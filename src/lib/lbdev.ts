@@ -1,0 +1,140 @@
+// Read a LightBurn device file (.lbdev, JSON with a "DeviceList") into PiLight
+// laser settings. Pure functions, so they can be tested in node.
+import type { Controller, GcodeBlocks, Machine } from "./types";
+
+export interface LbDevice {
+  /** what LightBurn called it */
+  name: string;
+  /** the settings PiLight could take from it */
+  patch: Partial<Machine>;
+  /** what was read, for the user to check */
+  found: string[];
+  /** things PiLight couldn't carry over */
+  notes: string[];
+}
+
+const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() && isFinite(+v) ? +v : undefined);
+
+/** Every device in the file. Throws with a readable message if it isn't one. */
+export function parseLbdev(text: string): LbDevice[] {
+  let raw: { DeviceList?: Record<string, unknown>[] };
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error("That file isn't a LightBurn device file (.lbdev).");
+  }
+  const list = Array.isArray(raw?.DeviceList) ? raw.DeviceList : [];
+  if (!list.length) throw new Error("No devices were found in that LightBurn file.");
+  return list.map(readDevice);
+}
+
+function readDevice(d: Record<string, unknown>): LbDevice {
+  const s = (d.Settings ?? {}) as Record<string, unknown>;
+  const patch: Partial<Machine> = {};
+  const found: string[] = [];
+  const notes: string[] = [];
+  const name = String(d.DisplayName || d.Name || "LightBurn laser").trim();
+
+  // controller: LightBurn's device type ("GRBL", "GRBL-M3", "Ruida", "EZCAD2"…)
+  const kind = `${d.Name ?? ""} ${d.ProfilePath ?? ""}`.toLowerCase();
+  let controller: Controller = "grbl";
+  if (kind.includes("ruida")) controller = "ruida";
+  else if (kind.includes("ezcad") || kind.includes("jcz") || kind.includes("galvo")) controller = "bjjcz";
+  else if (!kind.includes("grbl") && !kind.includes("gcode") && !kind.includes("marlin") && !kind.includes("smoothie"))
+    notes.push(`LightBurn's “${String(d.Name)}” controller is treated as GRBL G-code.`);
+  patch.controller = controller;
+  found.push(`controller: ${controller === "grbl" ? (kind.includes("custom gcode") ? "custom G-code" : "GRBL") : controller === "ruida" ? "Ruida (driver planned)" : "EZCAD galvo (driver planned)"}`);
+  if (controller === "bjjcz") Object.assign(patch, { motion: "galvo", origin: "center", kind: "fiber" } satisfies Partial<Machine>);
+
+  const w = num(d.Width), h = num(d.Height);
+  if (w && h) {
+    patch.bedW = w;
+    patch.bedH = h;
+    found.push(`work area ${w} × ${h} mm`);
+  }
+  // LightBurn flips Y for machines whose origin is at the back
+  if (patch.motion !== "galvo") {
+    if (d.MirrorX === true) notes.push("Its origin is on the right; PiLight places it on the left. Check the origin in Device Settings.");
+    patch.origin = d.MirrorY === true ? "rearLeft" : "frontLeft";
+    found.push(`origin ${patch.origin === "rearLeft" ? "rear left" : "front left"}`);
+  }
+
+  const baud = num(s.BaudRate);
+  if (baud && s.AllowComms !== false) {
+    patch.baud = baud;
+    found.push(`baud rate ${baud.toLocaleString()}`);
+  }
+  // the maker's own G-code (LightBurn "Custom GCode" devices such as the Bambu Lab R1)
+  const blocks = readBlocks(s.GCodeBlocks);
+  if (blocks) {
+    patch.gcode = blocks;
+    const parts = [blocks.header && "file header", blocks.start && "start", blocks.end && "end"].filter(Boolean);
+    if (parts.length) found.push(`its own G-code (${parts.join(", ")})`);
+    if (!blocks.fireCodes) found.push("power set on each move (no M3/M5)");
+    const g = s.GCodeBlocks as Record<string, unknown>;
+    if (String(g.print_progress ?? "").trim()) notes.push("Progress reports in the file (M73) aren't written yet.");
+  }
+  // devices LightBurn doesn't talk to: it only saves files for them
+  if (s.AllowComms === false) {
+    patch.fileOnly = true;
+    patch.connKind = "file";
+    patch.address = "";
+    found.push("jobs saved as G-code files");
+  } else {
+    const type = String(d.Type ?? "Serial").toLowerCase();
+    patch.connKind = type.includes("tcp") || type.includes("ethernet") || type.includes("network") || type.includes("udp") ? "tcp" : "serial";
+    const port = String(s.CommPort ?? "");
+    // a port saved on another computer (COM3 on Windows) means nothing here
+    patch.address = port.startsWith("/dev/") ? port : "";
+    if (port && !patch.address) notes.push(`It used ${port} on the computer it came from; pick this computer's port when connecting.`);
+  }
+
+  const sMax = num(s.S_Scale);
+  if (sMax) {
+    patch.sMax = sMax;
+    found.push(`max power S${sMax}`);
+  }
+  const speed = num(s.Sim_MaxSpeedX) ?? num(s.Sim_RapidSpeed);
+  if (speed) {
+    patch.maxRate = Math.round(speed * 60); // LightBurn: mm/s; PiLight: mm/min
+    found.push(`max speed ${speed} mm/s`);
+  }
+  const acc = num(s.Sim_MaxAccelX);
+  if (acc) {
+    patch.accel = acc;
+    found.push(`acceleration ${acc} mm/s²`);
+  }
+  if (s.EnableZ === true) {
+    patch.zAxis = true;
+    // LightBurn's "negative Z" = deeper is −Z (PiLight's normal direction)
+    patch.zReverse = s.NegativeZ === false;
+    found.push("motorised Z");
+  }
+  if (d.HomeOnStartup === true) {
+    patch.homeOnConnect = true;
+    found.push("homes when connected");
+  }
+  // power, when the name says (e.g. "Aliencell X1 20W")
+  const watts = /(\d+(?:\.\d+)?)\s*w(?:att)?s?\b/i.exec(name);
+  if (watts) patch.watts = +watts[1];
+  if (d.EnableProcessOffset === true) notes.push("Its laser / pointer offset isn't carried over.");
+  return { name, patch, found, notes };
+}
+
+/** LightBurn's GCodeBlocks → PiLight's, or null when it has nothing PiLight uses. */
+function readBlocks(raw: unknown): GcodeBlocks | null {
+  if (!raw || typeof raw !== "object") return null;
+  const g = raw as Record<string, unknown>;
+  const text = (k: string) => (typeof g[k] === "string" ? (g[k] as string).replace(/\r\n/g, "\n").trim() : "");
+  const fireOn = text("fire_on");
+  const b: GcodeBlocks = {
+    header: text("header"),
+    start: text("start_user"),
+    end: text("end_user"),
+    // LightBurn leaves fire_on empty when power is only the S on each move
+    fireCodes: "fire_on" in g ? fireOn !== "" : true,
+    airOn: text("air_on"),
+    airOff: text("air_off"),
+  };
+  return b.header || b.start || b.end || !b.fireCodes || b.airOn || b.airOff ? b : null;
+}

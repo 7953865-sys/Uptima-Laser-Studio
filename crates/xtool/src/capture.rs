@@ -1,0 +1,285 @@
+//! Logging proxy for learning an xTool machine's network protocol from your
+//! own traffic. It listens on the machine's ports, forwards every connection
+//! to the real machine, and records what each side sends.
+//!
+//! Connections that start with a TLS handshake are terminated with a
+//! throw-away self-signed certificate and re-encrypted towards the machine
+//! (which is not certificate-checked — it's your own device on your LAN), so
+//! the log holds the decrypted bytes. Plain connections are forwarded as-is.
+//!
+//! The log is JSON Lines: {"t","conn","port","tls","dir":"c2m"|"m2c"|"info","b64"|"msg"}
+
+use std::fs::File;
+use std::io::{self, ErrorKind, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::CryptoProvider;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
+use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, ServerConfig, ServerConnection, SignatureScheme};
+
+pub struct Log {
+    file: Mutex<File>,
+    start: Instant,
+}
+
+impl Log {
+    pub fn create(path: &str) -> io::Result<Arc<Log>> {
+        Ok(Arc::new(Log { file: Mutex::new(File::create(path)?), start: Instant::now() }))
+    }
+    fn write(&self, conn: u64, port: u16, tls: bool, dir: &str, data: &[u8]) {
+        let b64 = base64::engine::general_purpose::STANDARD.encode(data);
+        let line = format!(
+            "{{\"t\":{:.4},\"conn\":{conn},\"port\":{port},\"tls\":{tls},\"dir\":\"{dir}\",\"b64\":\"{b64}\"}}\n",
+            self.start.elapsed().as_secs_f64()
+        );
+        let _ = self.file.lock().unwrap().write_all(line.as_bytes());
+    }
+    pub fn info(&self, conn: u64, port: u16, msg: &str) {
+        let line = format!(
+            "{{\"t\":{:.4},\"conn\":{conn},\"port\":{port},\"dir\":\"info\",\"msg\":{}}}\n",
+            self.start.elapsed().as_secs_f64(),
+            serde_json::Value::String(msg.to_string())
+        );
+        let _ = self.file.lock().unwrap().write_all(line.as_bytes());
+        eprintln!("[{port}#{conn}] {msg}");
+    }
+}
+
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// Accepts any certificate: only used towards the user's own machine.
+#[derive(Debug)]
+struct AnyCert(Arc<CryptoProvider>);
+
+impl ServerCertVerifier for AnyCert {
+    fn verify_server_cert(&self, _: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+    fn verify_tls13_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+pub struct Tls {
+    server: Arc<ServerConfig>,
+    client: Arc<ClientConfig>,
+}
+
+impl Tls {
+    pub fn new() -> Result<Self, String> {
+        let ck = rcgen::generate_simple_self_signed(vec!["xtool.local".into(), "localhost".into()]).map_err(|e| e.to_string())?;
+        let cert = ck.cert.der().clone();
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(ck.key_pair.serialize_der()));
+        let server = ServerConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .map_err(|e| e.to_string())?;
+        let client = ClientConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AnyCert(provider())))
+            .with_no_client_auth();
+        Ok(Tls { server: Arc::new(server), client: Arc::new(client) })
+    }
+}
+
+/// Client config that accepts any server certificate — for talking to your
+/// own LAN devices (and tests); never use it for internet services.
+pub fn insecure_client_config() -> Arc<ClientConfig> {
+    Arc::new(
+        ClientConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .expect("tls versions")
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AnyCert(provider())))
+            .with_no_client_auth(),
+    )
+}
+
+/// Self-signed server config (tests / simulators).
+pub fn self_signed_server_config() -> Arc<ServerConfig> {
+    Tls::new().expect("tls").server
+}
+
+static CONN: AtomicU64 = AtomicU64::new(1);
+
+/// Listen on `listen:port`, forwarding to `machine:port`. Runs forever.
+pub fn proxy_port(listen: &str, port: u16, machine: String, tls: Arc<Tls>, log: Arc<Log>) -> io::Result<()> {
+    let l = TcpListener::bind((listen, port))?;
+    proxy_listener(l, port, machine, port, tls, log)
+}
+
+/// Forward every connection on `l` to `machine:upstream_port`, logging as `port`.
+pub fn proxy_listener(l: TcpListener, port: u16, machine: String, upstream_port: u16, tls: Arc<Tls>, log: Arc<Log>) -> io::Result<()> {
+    log.info(0, port, &format!("listening on {} → {machine}:{upstream_port}", l.local_addr()?));
+    for c in l.incoming() {
+        let Ok(client) = c else { continue };
+        let (machine, tls, log) = (machine.clone(), tls.clone(), log.clone());
+        thread::spawn(move || {
+            let id = CONN.fetch_add(1, Ordering::Relaxed);
+            if let Err(e) = handle(id, port, upstream_port, client, &machine, &tls, &log) {
+                log.info(id, port, &format!("connection ended: {e}"));
+            }
+        });
+    }
+    Ok(())
+}
+
+fn handle(id: u64, port: u16, upstream_port: u16, client: TcpStream, machine: &str, tls: &Tls, log: &Log) -> io::Result<()> {
+    let peer = client.peer_addr().map(|a| a.to_string()).unwrap_or_default();
+    let upstream = TcpStream::connect((machine, upstream_port))?;
+    client.set_nodelay(true).ok();
+    upstream.set_nodelay(true).ok();
+    let mut first = [0u8; 1];
+    client.set_read_timeout(Some(Duration::from_secs(3)))?;
+    let n = client.peek(&mut first).unwrap_or(0);
+    client.set_read_timeout(None)?;
+    let is_tls = n == 1 && first[0] == 0x16;
+    log.info(id, port, &format!("new connection from {peer} ({})", if is_tls { "TLS" } else { "plain" }));
+    if is_tls {
+        let sc = ServerConnection::new(tls.server.clone()).map_err(|e| io::Error::other(e.to_string()))?;
+        let name = ServerName::try_from(machine.to_string()).map_err(|e| io::Error::other(e.to_string()))?;
+        let cc = ClientConnection::new(tls.client.clone(), name).map_err(|e| io::Error::other(e.to_string()))?;
+        let mut a = Tls1 { conn: rustls::Connection::Server(sc), sock: client };
+        let mut b = Tls1 { conn: rustls::Connection::Client(cc), sock: upstream };
+        a.sock.set_nonblocking(true)?;
+        b.sock.set_nonblocking(true)?;
+        pump_tls(id, port, &mut a, &mut b, log)
+    } else {
+        let (c2, u2) = (client.try_clone()?, upstream.try_clone()?);
+        let la = (id, port);
+        let t = thread::scope(|s| {
+            let h = s.spawn(|| copy(la, client, u2, "c2m", log));
+            let r = copy(la, upstream, c2, "m2c", log);
+            let _ = h.join();
+            r
+        });
+        t
+    }
+}
+
+fn copy((id, port): (u64, u16), mut from: TcpStream, mut to: TcpStream, dir: &str, log: &Log) -> io::Result<()> {
+    let mut buf = [0u8; 16384];
+    loop {
+        let n = match from.read(&mut buf) {
+            Ok(0) | Err(_) => {
+                let _ = to.shutdown(Shutdown::Write);
+                return Ok(());
+            }
+            Ok(n) => n,
+        };
+        log.write(id, port, false, dir, &buf[..n]);
+        to.write_all(&buf[..n])?;
+    }
+}
+
+fn would_block(e: &io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+}
+
+/// One TLS connection driven by hand on a non-blocking socket, so decrypted
+/// data that rustls has already buffered is always delivered.
+struct Tls1 {
+    conn: rustls::Connection,
+    sock: TcpStream,
+}
+
+impl Tls1 {
+    /// Pull TLS records from the socket and return any plaintext. `Ok(None)` = closed.
+    fn pull(&mut self, out: &mut Vec<u8>) -> io::Result<Option<()>> {
+        let mut closed = false;
+        loop {
+            match self.conn.read_tls(&mut self.sock) {
+                Ok(0) => {
+                    closed = true;
+                    break;
+                }
+                Ok(_) => {
+                    self.conn.process_new_packets().map_err(|e| io::Error::other(e.to_string()))?;
+                }
+                Err(e) if would_block(&e) => break,
+                Err(e) => return Err(e),
+            }
+        }
+        let mut buf = [0u8; 16384];
+        loop {
+            match self.conn.reader().read(&mut buf) {
+                Ok(0) => {
+                    closed = true;
+                    break;
+                }
+                Ok(n) => out.extend_from_slice(&buf[..n]),
+                Err(e) if would_block(&e) => break,
+                Err(e) if e.kind() == ErrorKind::UnexpectedEof => {
+                    closed = true;
+                    break;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(if closed && out.is_empty() { None } else { Some(()) })
+    }
+    fn push(&mut self, data: &[u8]) -> io::Result<()> {
+        self.conn.writer().write_all(data)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        while self.conn.wants_write() {
+            match self.conn.write_tls(&mut self.sock) {
+                Ok(_) => {}
+                Err(e) if would_block(&e) => {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+}
+
+fn pump_tls(id: u64, port: u16, a: &mut Tls1, b: &mut Tls1, log: &Log) -> io::Result<()> {
+    loop {
+        b.flush()?; // drives the upstream handshake too
+        a.flush()?;
+        let mut idle = true;
+        let mut data = Vec::new();
+        if a.pull(&mut data)?.is_none() {
+            log.info(id, port, "app closed the connection");
+            return Ok(());
+        }
+        if !data.is_empty() {
+            log.write(id, port, true, "c2m", &data);
+            b.push(&data)?;
+            idle = false;
+        }
+        let mut data = Vec::new();
+        if b.pull(&mut data)?.is_none() {
+            log.info(id, port, "machine closed the connection");
+            return Ok(());
+        }
+        if !data.is_empty() {
+            log.write(id, port, true, "m2c", &data);
+            a.push(&data)?;
+            idle = false;
+        }
+        if idle {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+}

@@ -1,0 +1,1037 @@
+//! Toolpath planning: Doc → Job (a machine-independent list of moves).
+//! The same Job feeds the GRBL emitter today and galvo/Ruida drivers later.
+
+use serde::Serialize;
+
+use crate::dither::dither;
+use crate::geom::{path_bbox, rotate, BBox};
+use crate::machine::Machine;
+use crate::model::{CutDirection, Dither, Doc, ImageItem, Item, Layer, LayerMode, Path, Pt};
+use crate::raster::{resample, Adjust, ImageStore};
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Mv {
+    pub x: f64,
+    pub y: f64,
+    /// 0..1 of max power
+    pub power: f64,
+    /// mm/min
+    pub feed: f64,
+    pub rapid: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Section {
+    pub layer: Layer,
+    pub moves: Vec<Mv>,
+    /// focus depth for this section, mm below the focused height (machines
+    /// with a Z axis; 0 = in focus)
+    pub depth: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Job {
+    pub sections: Vec<Section>,
+    pub start: Pt,
+}
+
+struct Builder {
+    moves: Vec<Mv>,
+    pos: Pt,
+    rapid_feed: f64,
+}
+
+impl Builder {
+    fn rapid(&mut self, p: Pt) {
+        if p.dist(self.pos) < 1e-6 {
+            return;
+        }
+        self.moves.push(Mv { x: p.x, y: p.y, power: 0.0, feed: self.rapid_feed, rapid: true });
+        self.pos = p;
+    }
+    fn cut(&mut self, p: Pt, power: f64, feed: f64) {
+        if p.dist(self.pos) < 1e-9 {
+            return;
+        }
+        self.moves.push(Mv { x: p.x, y: p.y, power, feed, rapid: false });
+        self.pos = p;
+    }
+    /// Short hops stay as laser-off G1 moves so raster rows flow smoothly.
+    fn travel(&mut self, p: Pt, feed: f64, near: f64) {
+        if p.dist(self.pos) <= near {
+            self.cut(p, 0.0, feed);
+        } else {
+            self.rapid(p);
+        }
+    }
+}
+
+const MAX_RASTER_PIXELS: usize = 80_000_000;
+/// Bézier flattening tolerance for output, mm.
+const CURVE_TOL: f64 = 0.01;
+
+pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, String> {
+    let (sx, sy) = machine.to_design(0.0, 0.0);
+    let start = Pt::new(sx, sy);
+    let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed: machine.max_rate };
+    let mut sections = Vec::new();
+
+    for layer in doc.layers.iter().filter(|l| l.burns()) {
+        // automatic overscan: room to reach the layer's speed at the machine's acceleration
+        let auto;
+        let layer = if layer.overscan_auto {
+            auto = Layer { overscan: auto_overscan(layer.speed, machine.accel), ..layer.clone() };
+            &auto
+        } else {
+            layer
+        };
+        let items: Vec<&Item> = doc.items.iter().filter(|i| i.layer_id() == layer.id).collect();
+        if items.is_empty() {
+            continue;
+        }
+        let paths: Vec<Path> = items
+            .iter()
+            .filter_map(|i| if let Item::Vector(v) = i { Some(v.paths.iter().cloned()) } else { None })
+            .flatten()
+            .map(|p| p.resolved(CURVE_TOL))
+            .filter(|p| p.pts.len() >= 2)
+            .collect();
+        let imgs: Vec<&ImageItem> =
+            items.iter().filter_map(|i| if let Item::Image(im) = i { Some(im) } else { None }).collect();
+
+        // Z: each pass can sit at its own depth (only on machines with a Z axis)
+        let z_moves = machine.z_axis && (layer.z_offset != 0.0 || layer.z_step != 0.0);
+        for pass in 0..layer.passes.max(1) {
+            match layer.mode {
+                LayerMode::Tool => {} // never burned (filtered out above)
+                LayerMode::Line => plan_lines(&mut b, &paths, layer),
+                LayerMode::Fill | LayerMode::Image => {
+                    if layer.angle_step != 0.0 && pass > 0 {
+                        let turned = Layer { scan_angle: layer.scan_angle + pass as f64 * layer.angle_step, ..layer.clone() };
+                        plan_fill(&mut b, &paths, &turned);
+                    } else {
+                        plan_fill(&mut b, &paths, layer);
+                    }
+                    // Fill + Line: a crisp edge round what was just filled
+                    if layer.mode == LayerMode::Fill && layer.outline {
+                        let line = Layer {
+                            speed: layer.outline_speed,
+                            power_max: layer.outline_power,
+                            tabs: false,
+                            perforate: false,
+                            overcut: 0.0,
+                            ..layer.clone()
+                        };
+                        plan_lines(&mut b, &paths, &line);
+                    }
+                }
+            }
+            for im in &imgs {
+                plan_image(&mut b, im, layer, images)?;
+            }
+            if z_moves {
+                let moves = std::mem::take(&mut b.moves);
+                if !moves.is_empty() {
+                    sections.push(Section { layer: layer.clone(), moves, depth: layer.z_offset + pass as f64 * layer.z_step });
+                }
+            }
+        }
+        let moves = std::mem::take(&mut b.moves);
+        if !moves.is_empty() {
+            sections.push(Section { layer: layer.clone(), moves, depth: 0.0 });
+        }
+    }
+    let mut job = Job { sections, start };
+    place(&mut job, machine);
+    Ok(job)
+}
+
+/// Apply "Start From": shift every move so the chosen anchor of the burned
+/// area lands on the head position or the user origin.
+pub fn place(job: &mut Job, machine: &Machine) {
+    let Some((tx, ty)) = machine.start_from.target() else { return };
+    let mut bb = BBox::empty();
+    let mut pos = job.start;
+    for sec in &job.sections {
+        for mv in &sec.moves {
+            if !mv.rapid && mv.power > 0.0 {
+                bb.add(pos);
+                bb.add(Pt::new(mv.x, mv.y));
+            }
+            pos = Pt::new(mv.x, mv.y);
+        }
+    }
+    if bb.is_empty() {
+        return;
+    }
+    let (ax, ay) = machine.start_from.anchor_of(bb.min_x, bb.min_y, bb.max_x, bb.max_y);
+    let (dx, dy) = (tx - ax, ty - ay);
+    // the head is already there, and goes back there afterwards so the job can be repeated
+    if machine.start_from.mode == crate::machine::StartMode::Current {
+        job.start = Pt::new(tx, ty);
+    }
+    for sec in &mut job.sections {
+        for mv in &mut sec.moves {
+            mv.x += dx;
+            mv.y += dy;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- line mode
+
+fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer) {
+    // a fixed cut direction: turn closed loops round to match (as seen on screen, from above)
+    let oriented: Vec<Path> = paths
+        .iter()
+        .map(|p| {
+            let want = match layer.cut_direction {
+                CutDirection::Any => return p.clone(),
+                CutDirection::Clockwise => 1.0,
+                CutDirection::Anticlockwise => -1.0,
+            };
+            if !p.closed || p.pts.len() < 3 {
+                return p.clone();
+            }
+            // shoelace with y pointing down: positive = clockwise on screen
+            let n = p.pts.len();
+            let a: f64 = (0..n).map(|i| { let (q, r) = (p.pts[i], p.pts[(i + 1) % n]); q.x * r.y - r.x * q.y }).sum();
+            if a * want < 0.0 {
+                Path { pts: p.pts.iter().rev().copied().collect(), closed: true, nodes: None }
+            } else {
+                p.clone()
+            }
+        })
+        .collect();
+    let paths = &oriented[..];
+    // start points: sharp corners only (where a start / stop mark hides), if the shape has any
+    let starts: Vec<Vec<usize>> = paths
+        .iter()
+        .map(|p| {
+            let n = p.pts.len();
+            if !layer.start_at_corners || !p.closed || n < 3 {
+                return (0..n).collect();
+            }
+            let corners: Vec<usize> = (0..n)
+                .filter(|&k| {
+                    let (a, q, c) = (p.pts[(k + n - 1) % n], p.pts[k], p.pts[(k + 1) % n]);
+                    let (u, v) = ((q.x - a.x, q.y - a.y), (c.x - q.x, c.y - q.y));
+                    let (lu, lv) = (u.0.hypot(u.1), v.0.hypot(v.1));
+                    if lu < 1e-9 || lv < 1e-9 {
+                        return false;
+                    }
+                    // turn of 35° or more
+                    (u.0 * v.0 + u.1 * v.1) / (lu * lv) < 35f64.to_radians().cos()
+                })
+                .collect();
+            if corners.is_empty() { (0..n).collect() } else { corners }
+        })
+        .collect();
+    let feed = layer.speed * 60.0;
+    let power = layer.power_max / 100.0;
+    let n = paths.len();
+    let boxes: Vec<BBox> = paths.iter().map(path_bbox).collect();
+    let contains = |i: usize, j: usize| -> bool {
+        i != j && paths[i].closed && boxes[i].contains(&boxes[j]) && boxes[i].area() > boxes[j].area()
+    };
+    // blocks[i] = how many un-cut paths sit inside path i (cut inner shapes first)
+    let mut blocks: Vec<usize> = (0..n).map(|i| (0..n).filter(|&j| contains(i, j)).count()).collect();
+    let mut done = vec![false; n];
+
+    for _ in 0..n {
+        let mut best: Option<(usize, usize, bool, f64)> = None; // (path, start idx, reversed, dist)
+        for i in 0..n {
+            if done[i] || blocks[i] > 0 {
+                continue;
+            }
+            let p = &paths[i];
+            if p.closed {
+                for &k in &starts[i] {
+                    let q = p.pts[k];
+                    let d = q.dist(b.pos);
+                    if best.map_or(true, |bb| d < bb.3) {
+                        best = Some((i, k, false, d));
+                    }
+                }
+            } else {
+                let d0 = p.pts[0].dist(b.pos);
+                let d1 = p.pts[p.pts.len() - 1].dist(b.pos);
+                let (rev, d) = if d1 < d0 { (true, d1) } else { (false, d0) };
+                if best.map_or(true, |bb| d < bb.3) {
+                    best = Some((i, 0, rev, d));
+                }
+            }
+        }
+        let Some((i, k, rev, _)) = best.or_else(|| (0..n).find(|&i| !done[i]).map(|i| (i, 0, false, 0.0)))
+        else {
+            break;
+        };
+        done[i] = true;
+        for j in 0..n {
+            if !done[j] && contains(j, i) {
+                blocks[j] = blocks[j].saturating_sub(1);
+            }
+        }
+        let p = &paths[i];
+        let inner = (0..n).any(|j| contains(j, i));
+        let mut seq: Vec<Pt> = if p.closed {
+            let mut s: Vec<Pt> = p.pts[k..].iter().chain(p.pts[..k].iter()).copied().collect();
+            s.push(s[0]);
+            s
+        } else if rev {
+            p.pts.iter().rev().copied().collect()
+        } else {
+            p.pts.clone()
+        };
+        // overcut: carry a closed cut on past its start so the loop is sure to be through
+        let perforate = layer.perforate && layer.perf_cut > 0.0 && layer.perf_skip > 0.0;
+        let lead = p.closed && layer.lead_in > 0.0 && !layer.tabs && !perforate && seq.len() >= 3;
+        // the waste side here: outside an outer outline, inside a hole
+        let waste_dir = |at: Pt, tangent: (f64, f64)| -> (f64, f64) {
+            let l = tangent.0.hypot(tangent.1).max(1e-12);
+            let nl = (tangent.1 / l, -tangent.0 / l);
+            let probe = Pt::new(at.x + nl.0 * 0.05, at.y + nl.1 * 0.05);
+            let outward = if point_in(&p.pts, probe) { (-nl.0, -nl.1) } else { nl };
+            if inner { (-outward.0, -outward.1) } else { outward }
+        };
+        let lead_from = lead.then(|| {
+            // square to the edge at the start: the bisector of the two edges that meet there
+            let (p0, a, c) = (seq[0], seq[seq.len() - 2], seq[1]);
+            let (ti, to) = ((p0.x - a.x, p0.y - a.y), (c.x - p0.x, c.y - p0.y));
+            let (li, lo) = (ti.0.hypot(ti.1).max(1e-12), to.0.hypot(to.1).max(1e-12));
+            let w = waste_dir(p0, (ti.0 / li + to.0 / lo, ti.1 / li + to.1 / lo));
+            Pt::new(p0.x + w.0 * layer.lead_in, p0.y + w.1 * layer.lead_in)
+        });
+        if p.closed && layer.overcut > 0.0 && !layer.tabs && !perforate {
+            seq = with_overcut(seq, layer.overcut);
+        }
+        if let Some(from) = lead_from {
+            if layer.lead_out {
+                let n = seq.len();
+                let (a, e) = (seq[n - 2], seq[n - 1]);
+                let w = if layer.overcut > 0.0 { waste_dir(e, (e.x - a.x, e.y - a.y)) } else {
+                    let l = from.dist(e).max(1e-12);
+                    ((from.x - e.x) / l, (from.y - e.y) / l)
+                };
+                seq.push(Pt::new(e.x + w.0 * layer.lead_in, e.y + w.1 * layer.lead_in));
+            }
+            seq.insert(0, from);
+        }
+        // holding tabs: split the loop into burning and laser-off runs
+        let want_tabs = layer.tabs && p.closed && layer.tab_count > 0 && layer.tab_size > 0.0 && !(inner && layer.tabs_skip_inner);
+        let runs: Vec<(bool, Vec<Pt>)> = if perforate {
+            dash_runs(&seq, layer.perf_cut, layer.perf_skip)
+        } else if want_tabs {
+            // place tabs from the shape's own first point so they don't move with the start point
+            let off: f64 = p.pts[..=k].windows(2).map(|w| w[0].dist(w[1])).sum();
+            tab_runs(&seq, off, layer.tab_count as usize, layer.tab_size)
+        } else {
+            vec![(true, std::mem::take(&mut seq))]
+        };
+        b.rapid(runs[0].1[0]);
+        for (on, pts) in runs {
+            if on {
+                let pts = if layer.wobble && layer.wobble_size > 0.0 && layer.wobble_step > 0.0 {
+                    wobble(&pts, layer.wobble_size / 2.0, layer.wobble_step)
+                } else {
+                    pts
+                };
+                if pts[0].dist(b.pos) > 1e-9 {
+                    b.cut(pts[0], 0.0, feed);
+                }
+                for q in &pts[1..] {
+                    b.cut(*q, power, feed);
+                }
+            } else {
+                for q in &pts[1..] {
+                    b.cut(*q, 0.0, feed);
+                }
+            }
+        }
+    }
+}
+
+/// Overscan (mm) that lets the head reach `speed_mm_s` before the burn starts:
+/// the acceleration distance v²/2a, plus a quarter for the controller's
+/// look-ahead and half a millimetre, capped at 50 mm.
+pub fn auto_overscan(speed_mm_s: f64, accel_mm_s2: f64) -> f64 {
+    let v = speed_mm_s.max(0.0);
+    let a = accel_mm_s2.max(1.0);
+    (v * v / (2.0 * a) * 1.25 + 0.5).min(50.0)
+}
+
+/// Even-odd point-in-polygon.
+fn point_in(poly: &[Pt], p: Pt) -> bool {
+    let n = poly.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// Extend a closed loop (first point repeated at the end) by `over` mm along its start.
+pub fn with_overcut(mut seq: Vec<Pt>, over: f64) -> Vec<Pt> {
+    let loop_len: f64 = seq.windows(2).map(|w| w[0].dist(w[1])).sum();
+    let mut left = over.min(loop_len);
+    let n = seq.len();
+    let mut i = 0;
+    while left > 1e-9 && i + 1 < n {
+        let (a, b) = (seq[i], seq[i + 1]);
+        let d = a.dist(b);
+        if d >= left {
+            let t = left / d;
+            seq.push(Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            break;
+        }
+        seq.push(b);
+        left -= d;
+        i += 1;
+    }
+    seq
+}
+
+/// Split a closed loop (`seq`, first point repeated at the end) into
+/// alternating burn / skip runs, with `count` gaps of `size` mm spaced evenly
+/// around it. `off` is how far along the original loop `seq` starts, so tab
+/// positions depend on the shape, not on where the cut begins.
+pub fn tab_runs(seq: &[Pt], off: f64, count: usize, size: f64) -> Vec<(bool, Vec<Pt>)> {
+    let len: f64 = seq.windows(2).map(|w| w[0].dist(w[1])).sum();
+    if len <= 0.0 || count == 0 || size * count as f64 * 2.0 >= len {
+        return vec![(true, seq.to_vec())];
+    }
+    // gap intervals in seq's arc length, split where they wrap past the end
+    let step = len / count as f64;
+    let mut gaps: Vec<(f64, f64)> = Vec::new();
+    for i in 0..count {
+        let c = ((i as f64 + 0.5) * step - off).rem_euclid(len);
+        let (a, z) = (c - size / 2.0, c + size / 2.0);
+        if a < 0.0 {
+            gaps.push((a + len, len));
+            gaps.push((0.0, z));
+        } else if z > len {
+            gaps.push((a, len));
+            gaps.push((0.0, z - len));
+        } else {
+            gaps.push((a, z));
+        }
+    }
+    split_by_gaps(seq, gaps)
+}
+
+/// Perforation: burn `cut` mm, skip `skip` mm, all along the path.
+pub fn dash_runs(seq: &[Pt], cut: f64, skip: f64) -> Vec<(bool, Vec<Pt>)> {
+    let len: f64 = seq.windows(2).map(|w| w[0].dist(w[1])).sum();
+    if len <= 0.0 || cut <= 0.0 || skip <= 0.0 {
+        return vec![(true, seq.to_vec())];
+    }
+    let period = cut + skip;
+    let mut gaps = Vec::new();
+    let mut k = 0.0;
+    while k * period + cut < len {
+        gaps.push((k * period + cut, ((k + 1.0) * period).min(len)));
+        k += 1.0;
+    }
+    split_by_gaps(seq, gaps)
+}
+
+/// Split a polyline into burn / skip runs, skipping the given arc-length intervals.
+fn split_by_gaps(seq: &[Pt], mut gaps: Vec<(f64, f64)>) -> Vec<(bool, Vec<Pt>)> {
+    let len: f64 = seq.windows(2).map(|w| w[0].dist(w[1])).sum();
+    gaps.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    // cut points: every gap boundary, in order
+    let in_gap = |d: f64| gaps.iter().any(|g| d > g.0 + 1e-9 && d < g.1 - 1e-9);
+    let mut marks: Vec<f64> = gaps.iter().flat_map(|g| [g.0, g.1]).filter(|&d| d > 1e-9 && d < len - 1e-9).collect();
+    marks.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mut runs: Vec<(bool, Vec<Pt>)> = Vec::new();
+    let push = |runs: &mut Vec<(bool, Vec<Pt>)>, on: bool, q: Pt| match runs.last_mut() {
+        Some((o, v)) if *o == on => v.push(q),
+        Some((_, v)) => {
+            let last = *v.last().unwrap();
+            runs.push((on, vec![last, q]));
+        }
+        None => runs.push((on, vec![q])),
+    };
+    let mut d0 = 0.0;
+    let mut mi = 0;
+    let first_on = !in_gap(1e-6);
+    runs.push((first_on, vec![seq[0]]));
+    for w in seq.windows(2) {
+        let (a, c) = (w[0], w[1]);
+        let sl = a.dist(c);
+        let d1 = d0 + sl;
+        while mi < marks.len() && marks[mi] < d1 - 1e-9 {
+            let t = if sl > 0.0 { (marks[mi] - d0) / sl } else { 0.0 };
+            let q = Pt::new(a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t);
+            // the piece ending at this mark is burning unless it lies inside a gap
+            let mid = (marks[mi] + if mi > 0 { marks[mi - 1].max(d0) } else { d0 }) / 2.0;
+            push(&mut runs, !in_gap(mid), q);
+            mi += 1;
+        }
+        let from = if mi > 0 { marks[mi - 1].max(d0) } else { d0 };
+        push(&mut runs, !in_gap((from + d1) / 2.0), c);
+        d0 = d1;
+    }
+    runs.retain(|(_, v)| v.len() >= 2);
+    runs
+}
+
+/// Galvo wobble: trace small circles while advancing along the path.
+fn wobble(seq: &[Pt], r: f64, step: f64) -> Vec<Pt> {
+    let mut out = Vec::new();
+    let samples_per_loop = 16.0;
+    let ds = step / samples_per_loop;
+    let mut theta: f64 = 0.0;
+    for w in seq.windows(2) {
+        let (a, c) = (w[0], w[1]);
+        let len = a.dist(c);
+        let n = (len / ds).ceil().max(1.0) as usize;
+        for i in 0..n {
+            let t = i as f64 / n as f64;
+            let cx = a.x + (c.x - a.x) * t;
+            let cy = a.y + (c.y - a.y) * t;
+            out.push(Pt::new(cx + r * theta.cos(), cy + r * theta.sin()));
+            theta += std::f64::consts::TAU / samples_per_loop;
+        }
+    }
+    if let Some(l) = seq.last() {
+        out.push(Pt::new(l.x + r * theta.cos(), l.y + r * theta.sin()));
+    }
+    out
+}
+
+// ---------------------------------------------------------------- fill mode
+
+fn plan_fill(b: &mut Builder, paths: &[Path], layer: &Layer) {
+    if layer.fill_individually {
+        // one shape (with its holes, and anything overlapping it) at a time, nearest next
+        let mut groups = fill_groups(paths);
+        while !groups.is_empty() {
+            let at = b.pos;
+            let (i, _) = groups
+                .iter()
+                .enumerate()
+                .map(|(i, g)| (i, g.1.dist_to(at)))
+                .min_by(|a, c| a.1.partial_cmp(&c.1).unwrap())
+                .unwrap();
+            let (g, _) = groups.swap_remove(i);
+            fill_one(b, &g, layer);
+        }
+        return;
+    }
+    fill_one(b, paths, layer);
+}
+
+/// Closed shapes that touch or overlap (by bounding box) form one group, so
+/// outlines keep their holes. Open paths are left out (fills ignore them).
+pub fn fill_groups(paths: &[Path]) -> Vec<(Vec<Path>, BBox)> {
+    let closed: Vec<&Path> = paths.iter().filter(|p| p.closed && p.pts.len() >= 3).collect();
+    let boxes: Vec<BBox> = closed.iter().map(|p| path_bbox(p)).collect();
+    let n = closed.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn root(p: &mut Vec<usize>, mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    let overlap = |a: &BBox, c: &BBox| a.min_x <= c.max_x && c.min_x <= a.max_x && a.min_y <= c.max_y && c.min_y <= a.max_y;
+    // sweep in x so this stays fast with many shapes
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &c| boxes[a].min_x.partial_cmp(&boxes[c].min_x).unwrap());
+    for (k, &i) in order.iter().enumerate() {
+        for &j in &order[k + 1..] {
+            if boxes[j].min_x > boxes[i].max_x {
+                break;
+            }
+            if overlap(&boxes[i], &boxes[j]) {
+                let (ri, rj) = (root(&mut parent, i), root(&mut parent, j));
+                if ri != rj {
+                    parent[ri] = rj;
+                }
+            }
+        }
+    }
+    let mut groups: std::collections::BTreeMap<usize, (Vec<Path>, BBox)> = std::collections::BTreeMap::new();
+    for i in 0..n {
+        let r = root(&mut parent, i);
+        let g = groups.entry(r).or_insert_with(|| (Vec::new(), BBox::empty()));
+        g.0.push(closed[i].clone());
+        g.1.add(Pt::new(boxes[i].min_x, boxes[i].min_y));
+        g.1.add(Pt::new(boxes[i].max_x, boxes[i].max_y));
+    }
+    groups.into_values().collect()
+}
+
+fn fill_one(b: &mut Builder, paths: &[Path], layer: &Layer) {
+    if layer.offset_fill {
+        return plan_offset_fill(b, paths, layer);
+    }
+    fill_at(b, paths, layer, layer.scan_angle);
+    if layer.crosshatch {
+        fill_at(b, paths, layer, layer.scan_angle + 90.0);
+    }
+}
+
+/// Rings for an offset fill: the outline pulled in by half an interval, then
+/// by one more interval each time until nothing is left. Outermost ring first.
+pub fn offset_rings(paths: &[Path], interval: f64) -> Vec<Vec<Path>> {
+    let closed: Vec<Path> = paths.iter().filter(|p| p.closed && p.pts.len() >= 3).cloned().collect();
+    let iv = interval.max(0.01);
+    let mut rings = Vec::new();
+    if closed.is_empty() {
+        return rings;
+    }
+    let min_area = iv * iv * 0.25;
+    let keep = |ps: Vec<Path>| -> Vec<Path> {
+        ps.into_iter().filter(|p| p.pts.len() >= 3 && crate::geom::polygon_area(&p.pts).abs() > min_area).collect()
+    };
+    // each ring comes straight from the original outline (offsetting the
+    // previous ring would compound its rounded corners and double the points
+    // every time); a safety cap: 20 000 rings is 2 m of 0.1 mm interval
+    for k in 0..20_000 {
+        let ring = keep(crate::shapes::offset(&closed, -(iv / 2.0 + k as f64 * iv), true));
+        if ring.is_empty() {
+            break;
+        }
+        rings.push(ring);
+    }
+    rings
+}
+
+fn plan_offset_fill(b: &mut Builder, paths: &[Path], layer: &Layer) {
+    let feed = layer.speed * 60.0;
+    let power = layer.power_max / 100.0;
+    for ring in offset_rings(paths, layer.interval) {
+        let mut todo: Vec<&Path> = ring.iter().collect();
+        // nearest loop next, entered at its nearest point
+        while !todo.is_empty() {
+            let (mut bi, mut bk, mut bd) = (0, 0, f64::INFINITY);
+            for (i, p) in todo.iter().enumerate() {
+                for (k, q) in p.pts.iter().enumerate() {
+                    let d = q.dist(b.pos);
+                    if d < bd {
+                        (bi, bk, bd) = (i, k, d);
+                    }
+                }
+            }
+            let p = todo.swap_remove(bi);
+            let seq: Vec<Pt> = p.pts[bk..].iter().chain(p.pts[..=bk].iter()).copied().collect();
+            if bd > layer.interval * 1.5 {
+                b.rapid(seq[0]);
+            } else {
+                b.cut(seq[0], 0.0, feed); // step in to the next ring with the laser off
+            }
+            for q in &seq[1..] {
+                b.cut(*q, power, feed);
+            }
+        }
+    }
+}
+
+fn fill_at(b: &mut Builder, paths: &[Path], layer: &Layer, angle: f64) {
+    let closed: Vec<Vec<Pt>> = paths
+        .iter()
+        .filter(|p| p.closed && p.pts.len() >= 3)
+        .map(|p| p.pts.iter().map(|q| rotate(*q, -angle)).collect())
+        .collect();
+    if closed.is_empty() {
+        return;
+    }
+    let mut bb = BBox::empty();
+    closed.iter().flatten().for_each(|p| bb.add(*p));
+    let iv = layer.interval.max(0.01);
+    let feed = layer.speed * 60.0;
+    let power = layer.power_max / 100.0;
+    let ov = layer.overscan.max(0.0);
+    let back = |x: f64, y: f64| rotate(Pt::new(x, y), angle);
+    let near = (2.0 * ov + 4.0 * iv).max(5.0);
+    let ramp = (layer.ramp && layer.ramp_length > 0.0).then(|| DistField::new(&closed, &bb, (iv.min(layer.ramp_length / 8.0)).max(0.02)));
+    let pmin = (layer.ramp_min / 100.0).clamp(0.0, power);
+
+    let mut y = bb.min_y + iv / 2.0;
+    let mut flip = false;
+    let mut xs: Vec<f64> = Vec::new();
+    while y < bb.max_y {
+        xs.clear();
+        for poly in &closed {
+            let n = poly.len();
+            for i in 0..n {
+                let a = poly[i];
+                let c = poly[(i + 1) % n];
+                if (a.y <= y && c.y > y) || (c.y <= y && a.y > y) {
+                    xs.push(a.x + (y - a.y) * (c.x - a.x) / (c.y - a.y));
+                }
+            }
+        }
+        xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let mut segs: Vec<(f64, f64)> =
+            xs.chunks_exact(2).map(|c| (c[0], c[1])).filter(|(a, c)| c - a > 1e-6).collect();
+        if !segs.is_empty() {
+            let rev = layer.bidir && flip;
+            if rev {
+                segs.reverse();
+                segs.iter_mut().for_each(|s| *s = (s.1, s.0));
+            }
+            let dir = if rev { -1.0 } else { 1.0 };
+            b.travel(back(segs[0].0 - dir * ov, y), feed, near);
+            for &(s, e) in &segs {
+                b.cut(back(s, y), 0.0, feed);
+                match &ramp {
+                    None => b.cut(back(e, y), power, feed),
+                    Some(f) => {
+                        // walk the scan line, changing power where the ramp level changes
+                        let level = |x: f64| -> f64 {
+                            let t = (f.dist(x, y) / layer.ramp_length).clamp(0.0, 1.0);
+                            let p = pmin + (power - pmin) * t;
+                            (p * 50.0).round() / 50.0 // 2 % steps keep the G-code small
+                        };
+                        let step = f.res;
+                        let n = ((e - s).abs() / step).ceil().max(1.0) as usize;
+                        let mut cur = level(s + (e - s) * 0.5 / n as f64);
+                        for i in 1..n {
+                            let x = s + (e - s) * i as f64 / n as f64;
+                            let l = level(x + (e - s) * 0.5 / n as f64);
+                            if (l - cur).abs() > 1e-9 {
+                                b.cut(back(x, y), cur, feed);
+                                cur = l;
+                            }
+                        }
+                        b.cut(back(e, y), cur, feed);
+                    }
+                }
+            }
+            b.cut(back(segs[segs.len() - 1].1 + dir * ov, y), 0.0, feed);
+            flip = !flip;
+        }
+        y += iv;
+    }
+}
+
+/// Distance (mm) from points inside the fill to its nearest edge, on a grid
+/// (exact Euclidean distance transform, Felzenszwalb & Huttenlocher).
+pub struct DistField {
+    x0: f64,
+    y0: f64,
+    w: usize,
+    h: usize,
+    pub res: f64,
+    d: Vec<f32>,
+}
+
+impl DistField {
+    pub fn new(polys: &[Vec<Pt>], bb: &BBox, res: f64) -> Self {
+        // keep the grid to a few million cells
+        let mut res = res;
+        while ((bb.max_x - bb.min_x) / res) * ((bb.max_y - bb.min_y) / res) > 4.0e6 {
+            res *= 1.25;
+        }
+        let x0 = bb.min_x - res;
+        let y0 = bb.min_y - res;
+        let w = ((bb.max_x - bb.min_x) / res).ceil() as usize + 3;
+        let h = ((bb.max_y - bb.min_y) / res).ceil() as usize + 3;
+        const INF: f64 = 1e20;
+        // inside cells start at "infinity", outside cells are the seeds
+        let mut g = vec![0.0f64; w * h];
+        let mut xs: Vec<f64> = Vec::new();
+        for r in 0..h {
+            let yc = y0 + (r as f64 + 0.5) * res;
+            xs.clear();
+            for poly in polys {
+                let n = poly.len();
+                for i in 0..n {
+                    let (a, c) = (poly[i], poly[(i + 1) % n]);
+                    if (a.y <= yc && c.y > yc) || (c.y <= yc && a.y > yc) {
+                        xs.push(a.x + (yc - a.y) * (c.x - a.x) / (c.y - a.y));
+                    }
+                }
+            }
+            xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            for pair in xs.chunks_exact(2) {
+                for c in 0..w {
+                    let xc = x0 + (c as f64 + 0.5) * res;
+                    if xc > pair[0] && xc < pair[1] {
+                        g[r * w + c] = INF;
+                    }
+                }
+            }
+        }
+        // squared EDT: columns, then rows
+        let mut f = vec![0.0f64; w.max(h)];
+        let mut out = vec![0.0f64; w.max(h)];
+        for c in 0..w {
+            for r in 0..h {
+                f[r] = g[r * w + c];
+            }
+            edt1(&f[..h], &mut out[..h]);
+            for r in 0..h {
+                g[r * w + c] = out[r];
+            }
+        }
+        for r in 0..h {
+            f[..w].copy_from_slice(&g[r * w..r * w + w]);
+            edt1(&f[..w], &mut out[..w]);
+            g[r * w..r * w + w].copy_from_slice(&out[..w]);
+        }
+        // distance in mm from the cell centre to the nearest outside cell centre, less
+        // half a cell so it measures to the edge between them
+        let d = g.iter().map(|&v| ((v.sqrt() - 0.5).max(0.0) * res) as f32).collect();
+        Self { x0, y0, w, h, res, d }
+    }
+
+    pub fn dist(&self, x: f64, y: f64) -> f64 {
+        let c = (((x - self.x0) / self.res).floor() as isize).clamp(0, self.w as isize - 1) as usize;
+        let r = (((y - self.y0) / self.res).floor() as isize).clamp(0, self.h as isize - 1) as usize;
+        self.d[r * self.w + c] as f64
+    }
+}
+
+/// 1-D squared distance transform of a sampled function (lower envelope of parabolas).
+fn edt1(f: &[f64], d: &mut [f64]) {
+    let n = f.len();
+    if n == 0 {
+        return;
+    }
+    let mut v = vec![0usize; n];
+    let mut z = vec![0.0f64; n + 1];
+    let mut k = 0usize;
+    z[0] = f64::NEG_INFINITY;
+    z[1] = f64::INFINITY;
+    for q in 1..n {
+        loop {
+            let p = v[k];
+            let s = ((f[q] + (q * q) as f64) - (f[p] + (p * p) as f64)) / (2.0 * (q as f64 - p as f64));
+            if s <= z[k] && k > 0 {
+                k -= 1;
+                continue;
+            }
+            if s <= z[k] {
+                // k == 0: replace the first parabola
+                v[0] = q;
+                z[0] = f64::NEG_INFINITY;
+                z[1] = f64::INFINITY;
+                break;
+            }
+            k += 1;
+            v[k] = q;
+            z[k] = s;
+            z[k + 1] = f64::INFINITY;
+            break;
+        }
+    }
+    k = 0;
+    for q in 0..n {
+        while z[k + 1] < q as f64 {
+            k += 1;
+        }
+        let p = v[k];
+        d[q] = (q as f64 - p as f64).powi(2) + f[p];
+    }
+}
+
+// ---------------------------------------------------------------- image mode
+
+/// Gray grid on the machine's scan axes: (gray, cols, rows, x0, y0, px_w, px_h).
+/// Unrotated images map 1:1; rotated / mirrored ones are resampled in their
+/// own frame first, then bilinearly sampled onto horizontal scan lines over
+/// their bounding box (white outside the picture).
+#[allow(clippy::type_complexity)]
+fn raster_grid(im: &ImageItem, img: &crate::raster::GrayImage, iv: f64, adj: &Adjust) -> Result<(Vec<f32>, usize, usize, f64, f64, f64, f64), String> {
+    let too_big = |c: usize, r: usize| format!("'{}' is {c}×{r} dots at this interval — increase the line interval", im.name);
+    let lc = ((im.w / iv).round() as usize).max(1);
+    let lr = ((im.h / iv).round() as usize).max(1);
+    if lc * lr > MAX_RASTER_PIXELS {
+        return Err(too_big(lc, lr));
+    }
+    let rot = im.rotation.rem_euclid(360.0);
+    let plain = (rot < 1e-9 || (360.0 - rot) < 1e-9) && !im.flip_x && !im.flip_y;
+    let local = resample(img, lc, lr, adj);
+    if plain {
+        return Ok((local, lc, lr, im.x, im.y, im.w / lc as f64, im.h / lr as f64));
+    }
+    let (s, c) = im.rotation.to_radians().sin_cos();
+    let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
+    let (hw, hh) = (im.w / 2.0, im.h / 2.0);
+    // rotated corners → bounding box
+    let mut bb = BBox::empty();
+    for (lx, ly) in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)] {
+        bb.add(Pt::new(cx + lx * c - ly * s, cy + lx * s + ly * c));
+    }
+    let cols = (((bb.max_x - bb.min_x) / iv).ceil() as usize).max(1);
+    let rows = (((bb.max_y - bb.min_y) / iv).ceil() as usize).max(1);
+    if cols * rows > MAX_RASTER_PIXELS {
+        return Err(too_big(cols, rows));
+    }
+    let mut out = vec![1.0f32; cols * rows];
+    let (sx, sy) = (lc as f64 / im.w, lr as f64 / im.h);
+    for r in 0..rows {
+        let wy = bb.min_y + (r as f64 + 0.5) * iv - cy;
+        for col in 0..cols {
+            let wx = bb.min_x + (col as f64 + 0.5) * iv - cx;
+            // world → image frame (inverse rotation), then mirror
+            let mut u = wx * c + wy * s;
+            let mut v = -wx * s + wy * c;
+            if im.flip_x {
+                u = -u;
+            }
+            if im.flip_y {
+                v = -v;
+            }
+            if u.abs() > hw || v.abs() > hh {
+                continue;
+            }
+            let gx = ((u + hw) * sx - 0.5).clamp(0.0, (lc - 1) as f64);
+            let gy = ((v + hh) * sy - 0.5).clamp(0.0, (lr - 1) as f64);
+            let (x0i, y0i) = (gx.floor() as usize, gy.floor() as usize);
+            let (x1i, y1i) = ((x0i + 1).min(lc - 1), (y0i + 1).min(lr - 1));
+            let (fx, fy) = ((gx - x0i as f64) as f32, (gy - y0i as f64) as f32);
+            let at = |x: usize, y: usize| local[y * lc + x];
+            let top = at(x0i, y0i) * (1.0 - fx) + at(x1i, y0i) * fx;
+            let bot = at(x0i, y1i) * (1.0 - fx) + at(x1i, y1i) * fx;
+            out[r * cols + col] = top * (1.0 - fy) + bot * fy;
+        }
+    }
+    Ok((out, cols, rows, bb.min_x, bb.min_y, iv, iv))
+}
+
+fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore) -> Result<(), String> {
+    let img = images.get(&im.image_id).ok_or_else(|| format!("image '{}' is not loaded", im.name))?;
+    let iv = layer.interval.max(0.01);
+    let adj = Adjust { brightness: im.brightness, contrast: im.contrast, gamma: im.gamma, invert: im.invert };
+    let (gray, cols, rows, x0, y0, px_w, px_h) = raster_grid(im, img, iv, &adj)?;
+    // sharpen on the grid the laser will actually scan
+    let gray = if im.sharpen > 0.0 { crate::raster::unsharp(&gray, cols, rows, im.sharpen_radius.max(0.01) / iv, im.sharpen) } else { gray };
+    // dither on the final (possibly rotated) grid, so patterns stay crisp at any angle
+    let burn = if layer.dither == Dither::Halftone {
+        crate::dither::halftone(&gray, cols, rows, layer.halftone_cell / iv, layer.halftone_angle)
+    } else {
+        dither(&gray, cols, rows, layer.dither)
+    };
+    // mask: nothing burns outside the shape (applied after dithering, so its edge stays crisp)
+    let burn = if im.mask.iter().any(|p| p.closed && p.pts.len() >= 3) {
+        apply_mask(burn, cols, rows, x0, y0, px_w, px_h, &im.mask)
+    } else {
+        burn
+    };
+    let (pmin, pmax) = (layer.power_min / 100.0, layer.power_max / 100.0);
+    let gs = layer.dither == Dither::Grayscale;
+    let pw = |v: f32| -> f64 {
+        let v = v as f64;
+        let p = if gs {
+            if v < 0.004 { 0.0 } else { pmin + v * (pmax - pmin) }
+        } else {
+            v * pmax
+        };
+        (p * 255.0).round() / 255.0
+    };
+    let x_at = |c: usize| x0 + c as f64 * px_w;
+    let feed = layer.speed * 60.0;
+    let ov = layer.overscan.max(0.0);
+    let near = (2.0 * ov + 4.0 * px_h).max(5.0);
+    let dot = if gs { 0.0 } else { layer.dot_width.max(0.0) };
+    let mut flip = false;
+
+    for r in 0..rows {
+        let row = &burn[r * cols..(r + 1) * cols];
+        let segs = row_segments(row, &pw, &x_at, dot);
+        if segs.is_empty() {
+            continue;
+        }
+        let y = y0 + (r as f64 + 0.5) * px_h;
+        let (start, end) = (segs[0].0, segs[segs.len() - 1].1);
+        let rev = layer.bidir && flip;
+        if !rev {
+            b.travel(Pt::new(start - ov, y), feed, near);
+            for &(a, z, p) in &segs {
+                b.cut(Pt::new(a, y), 0.0, feed);
+                b.cut(Pt::new(z, y), p, feed);
+            }
+            b.cut(Pt::new(end + ov, y), 0.0, feed);
+        } else {
+            b.travel(Pt::new(end + ov, y), feed, near);
+            for &(a, z, p) in segs.iter().rev() {
+                b.cut(Pt::new(z, y), 0.0, feed);
+                b.cut(Pt::new(a, y), p, feed);
+            }
+            b.cut(Pt::new(start - ov, y), 0.0, feed);
+        }
+        flip = !flip;
+    }
+    Ok(())
+}
+
+/// Clear every grid cell whose centre is outside the mask (even-odd, so holes in the mask stay clear).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_mask(mut burn: Vec<f32>, cols: usize, rows: usize, x0: f64, y0: f64, px_w: f64, px_h: f64, mask: &[Path]) -> Vec<f32> {
+    let polys: Vec<Vec<Pt>> = mask.iter().filter(|p| p.closed && p.pts.len() >= 3).map(|p| p.resolved(CURVE_TOL).pts).collect();
+    let mut xs: Vec<f64> = Vec::new();
+    for r in 0..rows {
+        let y = y0 + (r as f64 + 0.5) * px_h;
+        xs.clear();
+        for poly in &polys {
+            let n = poly.len();
+            for i in 0..n {
+                let (a, b) = (poly[i], poly[(i + 1) % n]);
+                if (a.y <= y && b.y > y) || (b.y <= y && a.y > y) {
+                    xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
+                }
+            }
+        }
+        xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let mut k = 0;
+        let mut inside = false;
+        for c in 0..cols {
+            let x = x0 + (c as f64 + 0.5) * px_w;
+            while k < xs.len() && xs[k] <= x {
+                inside = !inside;
+                k += 1;
+            }
+            if !inside {
+                burn[r * cols + c] = 0.0;
+            }
+        }
+    }
+    burn
+}
+
+/// Burned stretches of one scan line, left to right: (x from, x to, power).
+/// Neighbouring pixels of the same power merge into one stretch. With a dot
+/// width, each block of burning is fired `dot` mm shorter (half off each end),
+/// keeping at least a quarter of it so single dots still mark.
+pub fn row_segments(row: &[f32], pw: &dyn Fn(f32) -> f64, x_at: &dyn Fn(usize) -> f64, dot: f64) -> Vec<(f64, f64, f64)> {
+    let mut segs: Vec<(f64, f64, f64)> = Vec::new();
+    let mut c = 0;
+    while c < row.len() {
+        let p = pw(row[c]);
+        let s = c;
+        while c < row.len() && pw(row[c]) == p {
+            c += 1;
+        }
+        if p > 0.0 {
+            segs.push((x_at(s), x_at(c), p));
+        }
+    }
+    if dot <= 0.0 {
+        return segs;
+    }
+    // trim only where burning meets blank (touching stretches form one block)
+    let mut i = 0;
+    while i < segs.len() {
+        let mut j = i;
+        while j + 1 < segs.len() && (segs[j + 1].0 - segs[j].1).abs() < 1e-9 {
+            j += 1;
+        }
+        let (a, z) = (segs[i].0, segs[j].1);
+        let len = z - a;
+        let cut = (dot / 2.0).min(len * 0.375);
+        segs[i].0 = a + cut;
+        segs[j].1 = z - cut;
+        i = j + 1;
+    }
+    segs.retain(|s| s.1 - s.0 > 1e-9);
+    segs
+}

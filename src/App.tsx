@@ -1,0 +1,455 @@
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getVersion } from "@tauri-apps/api/app";
+import { api, events, inTauri } from "./lib/api";
+import { laserKey } from "./lib/shortcuts";
+import { burnBus, getState, log, setState, useStore, type Tool } from "./lib/store";
+import {
+  copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, importFile, pasteClipboard,
+} from "./lib/actions";
+import { DesignCanvas } from "./ui/DesignCanvas";
+import { DockSidebar, FloatingPanes } from "./ui/Dock";
+import { Toolbars } from "./ui/Toolbars";
+import piSlice from "./assets/pi-slice.svg";
+import { MenuIcon } from "./ui/MenuIcon";
+import { PreferencesDialog } from "./ui/PreferencesDialog";
+import { ThemeEditor } from "./ui/ThemeEditor";
+import { AboutDialog } from "./ui/AboutDialog";
+import { AddLaserWizard } from "./ui/AddLaserWizard";
+import { usePrefs } from "./lib/prefs";
+import { ArrayButton } from "./ui/ArrayTool";
+import { Sim3D } from "./ui/Sim3D";
+import { GcodeView } from "./ui/GcodeView";
+import { BoxMaker } from "./ui/BoxMaker";
+import { BarcodeDialog } from "./ui/BarcodeTool";
+import { jobProgress, loadJobs } from "./lib/jobLog";
+import { systemFonts } from "./ui/FontPicker";
+import { MachineDialog } from "./ui/MachineDialog";
+import { MaterialTestDialog } from "./ui/MaterialTestDialog";
+import { ArtLibrary } from "./ui/ArtLibrary";
+import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
+import { MaterialLibrary } from "./ui/MaterialLibrary";
+import { CameraAlign } from "./ui/CameraAlign";
+import { PdfPagePicker } from "./ui/PdfPagePicker";
+import { loadCalibs } from "./lib/cameraRuntime";
+import { initLibrary } from "./lib/libraryActions";
+import { lastMachineId, loadMachineSettings, machineList, rememberChoice } from "./lib/machineSettings";
+import { RailSpinner } from "./ui/RailSpinner";
+import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
+import { autoConnect, canRound, radiusOf, setCornerRadius, setMaterialHeight } from "./lib/actions";
+
+/** Node editing: a curve with a node at each end. */
+const NODE_ICON = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+    <path d="M5.5 18.5C8 6 16 18 18.5 5.5" />
+    <circle cx="5.5" cy="18.5" r="2.4" fill="var(--panel)" />
+    <circle cx="18.5" cy="5.5" r="2.4" fill="var(--panel)" />
+  </svg>
+);
+
+/** Select: the classic Windows arrow pointer, white with a dark outline. */
+const POINTER_ICON = (
+  <svg width="20" height="20" viewBox="0 0 24 24">
+    <path d="M6 2.5V19l4.1-3.9 2.7 6.2 2.6-1.1-2.7-6.1h5.8z" fill="#fff" stroke="#111" strokeWidth="1.3" strokeLinejoin="miter" />
+  </svg>
+);
+
+/** Pan: an open hand, drawn in the text colour like the other tools. */
+const PAN_ICON = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L3.6 15.6a1.6 1.6 0 0 1 2.4-2.1L8 15.5" />
+  </svg>
+);
+
+// Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES)
+const TOOLS: { id: Tool; icon: ReactNode; label: string; key: string }[] = [
+  { id: "select", icon: POINTER_ICON, label: "Select & move", key: "V" },
+  { id: "node", icon: NODE_ICON, label: "Edit nodes (or double-click a shape)", key: "N" },
+  { id: "pen", icon: "✒", label: "Pen — click for corners, drag for curves", key: "B" },
+  { id: "line", icon: "✎", label: "Line / polyline", key: "L" },
+  { id: "text", icon: "T", label: "Text", key: "T" },
+  { id: "measure", icon: "⟷", label: "Measure — drag between two points", key: "M" },
+  { id: "pan", icon: PAN_ICON, label: "Pan", key: "H" },
+];
+
+function inField() {
+  const a = document.activeElement as HTMLElement | null;
+  return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
+}
+
+export default function App() {
+  const view = useStore((s) => s.view);
+  const tool = useStore((s) => s.tool);
+  const toast = useStore((s) => s.toast);
+  const machine = useStore((s) => s.machine);
+  const outFor = useStore((s) => s.outputFor);
+  const doc = useStore((s) => s.doc);
+  const dirty = useStore((s) => s.dirty);
+  const path = useStore((s) => s.projectPath);
+  const sides = useStore((s) => s.polygonSides);
+
+  // bootstrap + backend events
+  useEffect(() => {
+    if (!inTauri) return;
+    loadMachineSettings().then(() =>
+      api.presets().then((list) => {
+        const ms = machineList(list);
+        setState({ machines: ms, machine: getState().machine ?? ms.find((m) => m.id === lastMachineId()) ?? ms[0] ?? null });
+        // machines are known now, so a recovered project can pick its own
+        offerRecovery();
+        // no lasers yet: set one up first; otherwise the welcome, if it's due
+        if (!ms.length) setState({ addLaserOpen: true });
+        else if (shouldWelcome()) setState({ helpOpen: "start" });
+        // and connect to the last-used laser, if that's switched on
+        if (ms.length) autoConnect();
+      }),
+    );
+    // the close button asks before throwing unsaved work away
+    const unClose = getCurrentWindow().onCloseRequested((e) => {
+      e.preventDefault();
+      requestClose();
+    });
+    api.drivers().then((drivers) => setState({ drivers }));
+    initLibrary();
+    loadJobs();
+    const unSeries = initSeries();
+    systemFonts(); // read the installed fonts in the background, ready for the text tool
+    loadCalibs();
+    const subs = [
+      events.console(log),
+      events.status((status) => setState({ status })),
+      events.progress((progress) => {
+        setState({ progress });
+        jobProgress(progress);
+      }),
+      events.burns((b) => burnBus.forEach((f) => f(b))),
+      events.closed(() => setState({ connected: false, status: null, measuring: false })),
+      events.height(({ height }) => {
+        setState({ measuring: false });
+        if (height != null) setMaterialHeight(height);
+      }),
+      events.menu(handleMenu),
+    ];
+    const dd = getCurrentWebview().onDragDropEvent(async (e) => {
+      if (e.payload.type === "drop") for (const p of e.payload.paths) await importFile(p);
+    });
+    // laser shortcuts (no menu for them; see LASER_KEYS)
+    const laserKeys = (e: KeyboardEvent) => {
+      const id = laserKey(e);
+      if (!id) return;
+      e.preventDefault();
+      handleMenu(id);
+    };
+    window.addEventListener("keydown", laserKeys);
+    const copy = (e: ClipboardEvent) => { if (!inField()) { copySelection(); e.preventDefault(); } };
+    const cut = (e: ClipboardEvent) => { if (!inField()) { cutSelection(); e.preventDefault(); } };
+    const paste = (e: ClipboardEvent) => { if (!inField()) { pasteClipboard(); e.preventDefault(); } };
+    document.addEventListener("copy", copy);
+    document.addEventListener("cut", cut);
+    document.addEventListener("paste", paste);
+    // no browser menu (Reload, Inspect…) anywhere; text fields keep theirs for cut / copy / paste
+    const noBrowserMenu = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t?.closest("input, textarea, [contenteditable='true']")) e.preventDefault();
+    };
+    document.addEventListener("contextmenu", noBrowserMenu);
+    return () => {
+      subs.forEach((p) => p.then((u) => u()));
+      dd.then((u) => u());
+      unSeries();
+      unClose.then((u) => u());
+      document.removeEventListener("copy", copy);
+      window.removeEventListener("keydown", laserKeys);
+      document.removeEventListener("cut", cut);
+      document.removeEventListener("paste", paste);
+      document.removeEventListener("contextmenu", noBrowserMenu);
+    };
+  }, []);
+
+  // autosave unsaved work, as often as Preferences says (0 = off)
+  const autosaveMin = usePrefs().autosaveMinutes;
+  useEffect(() => {
+    if (!inTauri || autosaveMin <= 0) return;
+    const t = setInterval(autosaveTick, autosaveMin * 60_000);
+    return () => clearInterval(t);
+  }, [autosaveMin]);
+
+  // variable text follows its values (serial / CSV row), including after undo
+  const vars = doc.vars;
+  const firstVars = useRef(true);
+  useEffect(() => {
+    if (firstVars.current) { firstVars.current = false; return; }
+    refreshVariableText();
+  }, [vars]);
+
+  // pick the same machine next launch
+  useEffect(() => {
+    if (machine) rememberChoice(machine.id);
+  }, [machine?.id]);
+
+  // keep the estimate fresh (debounced); with "cut selected" on, the selection matters too
+  const cutSelected = useStore((s) => s.cutSelected);
+  const selKey = useStore((s) => (s.cutSelected ? s.selection.join(",") : ""));
+  useEffect(() => {
+    if (!machine) return;
+    if (outFor === doc && !cutSelected && !selKey) return;
+    const t = setTimeout(() => generateNow(), 600);
+    return () => clearTimeout(t);
+  }, [doc, machine, cutSelected, selKey]);
+
+  // window title: file — laser — PiLight version
+  const [appVersion, setAppVersion] = useState("");
+  useEffect(() => { if (inTauri) getVersion().then(setAppVersion).catch(() => {}); }, []);
+  const laserName = machine?.name;
+  useEffect(() => {
+    const file = path ? path.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/i, "") : "Untitled";
+    const title = [`${file}${dirty ? " •" : ""}`, laserName, `PiLight${appVersion ? ` v${appVersion}` : ""}`].filter(Boolean).join(" — ");
+    document.title = title;
+    if (inTauri) getCurrentWindow().setTitle(title).catch(() => {});
+  }, [path, dirty, laserName, appVersion]);
+
+  if (!inTauri) {
+    return <div className="no-tauri">PiLight runs as a desktop app. Start it with <code>npm run app</code>.</div>;
+  }
+
+  return (
+    <div className="app">
+      {/* the logo leads the first toolbar row (it doesn't move) */}
+      <Toolbars lead={<div className="brand brand-click" title="About PiLight" onClick={() => setState({ aboutOpen: true })}><img className="logo" src={piSlice} alt="" /><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>} />
+
+      <div className="body">
+        {view === "design" && (
+          <aside className="toolrail">
+            {TOOLS.map((t) => (
+              <Fragment key={t.id}>
+                <button className={tool === t.id ? "on" : ""} title={`${t.label} (${t.key})`} onClick={() => setState({ tool: t.id })}>
+                  {t.icon}
+                </button>
+                {t.id === "node" && <ShapesButton />}
+              </Fragment>
+            ))}
+            <ArrayButton />
+            <AppsButton />
+            <div className="rail-sep" />
+            <RadiusSpinner />
+            {(tool === "polygon" || tool === "star") && (
+              <RailSpinner
+                label={tool === "star" ? "Pts" : "Sides"}
+                title="Number of sides / star points for new shapes"
+                value={tool === "star" ? Math.max(3, sides - 1) : sides}
+                step={1}
+                min={3}
+                max={64}
+                integer
+                onChange={(v) => setState({ polygonSides: tool === "star" ? v + 1 : v })}
+              />
+            )}
+          </aside>
+        )}
+        <main className="main">
+          {view === "design" && <DesignCanvas />}
+          {view === "sim" && <Sim3D />}
+          {view === "gcode" && <GcodeView />}
+        </main>
+        <DockSidebar />
+      </div>
+      <FloatingPanes />
+      <BoxMaker />
+      <BarcodeDialog />
+      <MachineDialog />
+      <MaterialTestDialog />
+      <ArtLibrary />
+      <ShortcutsDialog />
+      <PreferencesDialog />
+      <AboutDialog />
+      <AddLaserWizard />
+      <ThemeEditor />
+      <GettingStarted />
+      <MaterialLibrary />
+      <CameraAlign />
+      <PdfPagePicker />
+      {toast && <div className={`toast ${toast.kind}`} onClick={() => setState({ toast: null })}>{toast.text}</div>}
+    </div>
+  );
+}
+
+/** Corner radius: applies to selected shapes, and to new rectangles, polygons, stars and closed lines. */
+function RadiusSpinner() {
+  const tool = useStore((s) => s.tool);
+  const r = useStore((s) => s.cornerRadius);
+  const sel = useStore((s) => s.selection);
+  const items = useStore((s) => s.doc.items);
+  const picked = items.filter((i) => sel.includes(i.id));
+  const roundable = picked.filter(canRound);
+  const editingSelection = (tool === "select" || tool === "node") && picked.length > 0;
+  const libShape = useStore((s) => s.libShape);
+  const drawsRoundable = ["rect", "polygon", "star", "line"].includes(tool) || (tool === "shape" && !!libInfo(libShape)?.roundable);
+  const disabled = editingSelection ? !roundable.length : !drawsRoundable && tool !== "select";
+  const value = editingSelection && roundable.length ? radiusOf(roundable[0]) : r;
+  const title = editingSelection
+    ? roundable.length
+      ? `Corner radius of the ${roundable.length} selected shape(s), mm`
+      : "Circles, open lines, text and bitmaps can't take a corner radius"
+    : "Corner radius for new rectangles, polygons, stars and closed line shapes, mm";
+  return (
+    <RailSpinner
+      label="Radius"
+      unit="mm"
+      title={title}
+      value={value}
+      step={0.5}
+      min={0}
+      max={500}
+      disabled={disabled}
+      onChange={(v) => {
+        setState({ cornerRadius: v });
+        if (editingSelection) setCornerRadius(v);
+      }}
+    />
+  );
+}
+
+type ShapeTool = "rect" | "ellipse" | "polygon" | "star";
+const BASIC_SHAPES: { tool: ShapeTool; name: string; key: string; d: string }[] = [
+  { tool: "rect", name: "Rectangle", key: "R", d: "M4 6.5h16v11H4z" },
+  { tool: "ellipse", name: "Ellipse", key: "E", d: "M3 12a9 7 0 1 0 18 0a9 7 0 1 0 -18 0z" },
+  { tool: "polygon", name: "Polygon", key: "P", d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" },
+  { tool: "star", name: "Star", key: "S", d: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
+];
+const isShapeTool = (t: Tool) => t === "shape" || BASIC_SHAPES.some((b) => b.tool === t);
+const svgIcon = (d: string, size = 20) => (
+  <svg width={size} height={size} viewBox="0 0 24 24"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" fillRule="evenodd" /></svg>
+);
+
+/**
+ * Shapes: one toolbar button standing for the current shape (rectangle to
+ * start with). Click it to draw that shape; click again for the flyout with
+ * the basic shapes first, then the shape library.
+ */
+function ShapesButton() {
+  const tool = useStore((s) => s.tool);
+  const lib = useStore((s) => s.libShape);
+  const [last, setLast] = useState<ShapeTool | "shape">("rect");
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  // the button follows whichever shape was picked last (also by keyboard: R, E, P, S)
+  useEffect(() => {
+    if (isShapeTool(tool)) setLast(tool as ShapeTool | "shape");
+  }, [tool]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  const libIcon = (t: (typeof LIBRARY)[number]["type"], size = 20) => svgIcon(iconPath(t), size);
+  const basic = BASIC_SHAPES.find((b) => b.tool === last);
+  const active = isShapeTool(tool);
+  const name = basic ? basic.name : libInfo(lib)?.name ?? "Shape";
+  const pick = (patch: Partial<{ tool: Tool; libShape: string }>) => {
+    setState(patch as never);
+    setOpen(false);
+  };
+  return (
+    <div className="shapes-btn" ref={ref}>
+      <button
+        className={active ? "on" : ""}
+        title={active ? `${name} — click for more shapes` : `${name} (click again for more shapes)`}
+        onClick={() => (active ? setOpen(!open) : setState({ tool: last }))}
+      >
+        {basic ? svgIcon(basic.d) : libIcon(lib)}
+        <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>▸</span>
+      </button>
+      {open && (
+        <div className="shapes-pop" title="Drag on the canvas to draw · Shift keeps it 1:1">
+          <div className="shapes-grid">
+            {BASIC_SHAPES.map((b) => (
+              <button key={b.tool} className={tool === b.tool ? "on" : ""} title={`${b.name} (${b.key})`} onClick={() => pick({ tool: b.tool })}>
+                {svgIcon(b.d, 24)}
+              </button>
+            ))}
+          </div>
+          <div className="shapes-sep" />
+          <div className="shapes-grid">
+            {LIBRARY.map((l) => (
+              <button
+                key={l.type}
+                className={tool === "shape" && l.type === lib ? "on" : ""}
+                title={l.name + (l.roundable ? " — corners can be rounded" : "")}
+                onClick={() => pick({ libShape: l.type, tool: "shape" })}
+              >
+                {libIcon(l.type, 24)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A small reusable flyout: closes on outside click or Escape. */
+function useFlyout() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return { open, setOpen, ref };
+}
+
+const strokeIcon = (body: ReactNode, size = 24) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">{body}</svg>
+);
+const APPS: { name: string; title: string; open: () => void; icon: ReactNode }[] = [
+  {
+    name: "QR code / barcode",
+    title: "QR code / barcode — make a scannable code from text or a link",
+    open: () => setState({ barcodeOpen: true }),
+    icon: <MenuIcon id="tools.barcode" size={24} />,
+  },
+  {
+    name: "Box Maker",
+    title: "Box Maker — boxes with finger joints, tabs & slots",
+    open: () => setState({ boxMakerOpen: true }),
+    icon: <MenuIcon id="tools.boxMaker" size={24} />,
+  },
+  {
+    name: "Art library",
+    title: "My art library — saved designs to reuse",
+    open: () => setState({ artLibraryOpen: true }),
+    icon: <MenuIcon id="tools.artLibrary" size={24} />,
+  },
+];
+
+/** Apps: the built-in generators and libraries, in one flyout. */
+function AppsButton() {
+  const { open, setOpen, ref } = useFlyout();
+  return (
+    <div className="shapes-btn" ref={ref}>
+      <button className={open ? "on" : ""} title="Apps — QR code / barcode, Box Maker, Art library" onClick={() => setOpen(!open)}>
+        {strokeIcon(<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />, 20)}
+        <span className="corner-tick">▸</span>
+      </button>
+      {open && (
+        <div className="shapes-pop apps-pop">
+          <div className="shapes-grid">
+            {APPS.map((a) => (
+              <button key={a.name} title={a.title} onClick={() => { setOpen(false); a.open(); }}>
+                {a.icon}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

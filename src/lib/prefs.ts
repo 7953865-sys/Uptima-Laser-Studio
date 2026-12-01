@@ -1,0 +1,104 @@
+// Preferences (PiLight ▸ Preferences…): how the editor behaves, kept between
+// runs. Machine-specific settings live in Device Settings instead.
+import { useSyncExternalStore } from "react";
+
+export interface Prefs {
+  /** UI theme id (built-in, "custom:<file>", or "system") */
+  theme: string;
+  // editor
+  /** minutes between autosaves of unsaved work; 0 = off */
+  autosaveMinutes: number;
+  /** go back to the Select tool after drawing a shape, line or curve */
+  selectAfterDraw: boolean;
+  /** scroll wheel zooms (⌘ / Ctrl + scroll pans); off = scroll pans, ⌘ zooms */
+  wheelZooms: boolean;
+  invertWheelZoom: boolean;
+  /** "Cut selected graphics" switched on at launch */
+  cutSelectedDefault: boolean;
+  /** open Help ▸ Getting Started every time PiLight starts */
+  welcomeEveryLaunch: boolean;
+  /** connect to the last-used laser when PiLight starts */
+  connectOnStart: boolean;
+  // units & grid
+  showGrid: boolean;
+  /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
+  snapGridDefault: boolean;
+  snapObjectsDefault: boolean;
+  /** grid snap step in mm; 0 = automatic (1 mm, or 1/16 in) */
+  snapStep: number;
+  // text
+  textFont: string;
+  textSize: number;
+  textBold: boolean;
+  // import
+  /** resolution assumed for bitmaps that don't say */
+  imageDpi: number;
+  /** shrink big imports to fit inside the work area */
+  fitImports: boolean;
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  theme: "pilight",
+  autosaveMinutes: 0.5,
+  selectAfterDraw: false,
+  wheelZooms: false,
+  invertWheelZoom: false,
+  cutSelectedDefault: false,
+  welcomeEveryLaunch: false,
+  connectOnStart: true,
+  showGrid: true,
+  snapGridDefault: true,
+  snapObjectsDefault: true,
+  snapStep: 0,
+  textFont: "Helvetica",
+  textSize: 12,
+  textBold: true,
+  imageDpi: 254,
+  fitImports: true,
+};
+
+const KEY = "pilight.prefs";
+
+/** Saved values over the defaults; wrong types and unknown keys are ignored. */
+export function sanitizePrefs(raw: unknown): Prefs {
+  const p = { ...DEFAULT_PREFS };
+  if (!raw || typeof raw !== "object") return p;
+  const r = raw as Record<string, unknown>;
+  for (const k of Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]) {
+    if (typeof r[k] === typeof DEFAULT_PREFS[k]) (p as Record<string, unknown>)[k] = r[k];
+  }
+  p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
+  p.snapStep = Math.max(0, Math.min(100, p.snapStep));
+  p.textSize = Math.max(0.5, Math.min(500, p.textSize));
+  p.imageDpi = Math.max(10, Math.min(5000, p.imageDpi));
+  return p;
+}
+
+function load(): Prefs {
+  try {
+    return sanitizePrefs(JSON.parse(localStorage.getItem(KEY) ?? "null"));
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+
+let prefs = load();
+const subs = new Set<() => void>();
+export const getPrefs = () => prefs;
+export const usePrefs = () =>
+  useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => prefs,
+  );
+export function setPrefs(p: Prefs) {
+  prefs = sanitizePrefs(p);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(prefs));
+  } catch {
+    /* not remembered */
+  }
+  subs.forEach((f) => f());
+}

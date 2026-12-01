@@ -1,0 +1,33 @@
+{
+  "name": "pilight",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri",
+    "app": "tauri dev",
+    "virtual-laser": "cargo run --release -p grbl-sim --bin virtual-laser --",
+    "test-cut": "cargo run --release -p pilight-core --example test_cut --",
+    "virtual-xtool": "cargo run --release -p xtool --bin virtual-xtool --",
+    "xtool-capture": "cargo run --release -p xtool --bin xtool-capture --"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "~2.12.0",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@types/three": "^0.170.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "5.7",
+    "vite": "^6.4.6"
+  }
+}

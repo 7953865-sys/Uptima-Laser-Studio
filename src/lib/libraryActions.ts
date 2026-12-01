@@ -1,0 +1,109 @@
+import { commit, getState, setState, toast } from "./store";
+import { entryId, entryLabel, isFavorite, loadLibrary, saveLibrary, settingsOf, type MaterialEntry } from "./library";
+
+let loaded = false;
+
+export async function initLibrary() {
+  try {
+    const library = await loadLibrary();
+    loaded = true;
+    setState({ library });
+  } catch (e) {
+    // never overwrite a library we couldn't read
+    toast(`Could not read the material library: ${e}. Changes won't be saved until this is fixed.`, "error");
+  }
+}
+
+function setEntries(entries: MaterialEntry[]) {
+  const library = { version: 1 as const, entries };
+  setState({ library });
+  if (loaded) saveLibrary(library, (e) => toast(e, "error"));
+}
+
+export const libraryEntries = () => getState().library.entries;
+
+export function addEntries(list: MaterialEntry[]) {
+  setEntries([...libraryEntries(), ...list]);
+}
+
+export function updateEntry(id: string, patch: Partial<MaterialEntry>) {
+  const now = new Date().toISOString();
+  setEntries(libraryEntries().map((e) => (e.id === id ? { ...e, ...patch, updated: now } : e)));
+}
+
+/** Star / unstar an entry for the selected machine (doesn't count as an edit). */
+export function toggleFavorite(id: string) {
+  const m = getState().machine;
+  if (!m) return toast("Pick a machine first: favourites are kept per laser.", "error");
+  setEntries(
+    libraryEntries().map((e) => {
+      if (e.id !== id) return e;
+      const set = new Set(e.favoriteFor ?? []);
+      if (isFavorite(e, m.id)) set.delete(m.id);
+      else set.add(m.id);
+      return { ...e, favoriteFor: [...set] };
+    }),
+  );
+}
+
+export function deleteEntry(id: string) {
+  setEntries(libraryEntries().filter((e) => e.id !== id));
+  // unlink layers that pointed at it
+  const doc = getState().doc;
+  if (doc.layers.some((l) => l.material?.entryId === id))
+    commit({ ...doc, layers: doc.layers.map((l) => (l.material?.entryId === id ? { ...l, material: undefined } : l)) });
+}
+
+export function duplicateEntry(id: string) {
+  const e = libraryEntries().find((x) => x.id === id);
+  if (!e) return;
+  const now = new Date().toISOString();
+  addEntries([{ ...e, id: entryId(), operation: `${e.operation} (copy)`, tested: false, favoriteFor: [], created: now, updated: now }]);
+}
+
+/** Copy an entry's settings onto a layer (and remember the link). */
+export function applyEntry(layerId: string, e: MaterialEntry) {
+  const doc = getState().doc;
+  const m = getState().machine;
+  const isStarter = e.id.startsWith("starter-");
+  commit({
+    ...doc,
+    layers: doc.layers.map((l) =>
+      l.id === layerId ? { ...l, ...e.settings, material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } } : l,
+    ),
+  });
+  if (!isStarter && e.machineId && m && e.machineId !== m.id)
+    toast(`Applied “${entryLabel(e)}” — note it was tuned on ${e.machineName}, not this machine.`);
+}
+
+/** Save a layer's current settings as a new library entry. */
+export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; operation: string; notes: string; tested: boolean }) {
+  const l = getState().doc.layers.find((x) => x.id === layerId);
+  const m = getState().machine;
+  if (!l) return;
+  const now = new Date().toISOString();
+  const e: MaterialEntry = {
+    id: entryId(),
+    ...meta,
+    machineId: m?.id ?? "",
+    machineName: m?.name ?? "",
+    settings: settingsOf(l),
+    // saved from a layer: straight into this laser's Favorite Materials
+    favoriteFor: m ? [m.id] : [],
+    source: "user",
+    created: now,
+    updated: now,
+  };
+  addEntries([e]);
+  const doc = getState().doc;
+  commit({ ...doc, layers: doc.layers.map((x) => (x.id === layerId ? { ...x, material: { entryId: e.id, label: entryLabel(e) } } : x)) });
+  toast(`Saved “${entryLabel(e)}” to the material library.`);
+}
+
+/** Overwrite an entry with a layer's (tweaked) settings. */
+export function updateEntryFromLayer(entryId: string, layerId: string) {
+  const l = getState().doc.layers.find((x) => x.id === layerId);
+  if (!l) return;
+  updateEntry(entryId, { settings: settingsOf(l) });
+  toast("Library entry updated with this layer's settings.");
+}

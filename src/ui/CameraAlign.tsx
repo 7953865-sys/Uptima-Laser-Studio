@@ -1,0 +1,422 @@
+import { useEffect, useRef, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { autoK1, calibrate, markPositions, type CameraCalib } from "../lib/camera";
+import { PHOTO, XTOOL_CAM, closeCamera, grabFrame, isStill, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
+import { X1_SURVEY_V, x1CalibAt, x1ModelFromBlobs, x1Place, x1Predict } from "../lib/xcamAlign";
+import { xtoolProfileFor } from "../lib/laserCatalog";
+import { Num } from "./fields";
+import { setsOwnFocus } from "../lib/actions";
+import { commit, getState, makeLayer, newId, setState, toast, useStore } from "../lib/store";
+import { ellipsePath } from "../lib/geom";
+import type { Item, Pt } from "../lib/types";
+import { Toggle } from "./fields";
+import { upY } from "../lib/coords";
+import { fmtLenU } from "../lib/units";
+
+type Step = "source" | "marks" | "click" | "result";
+
+/** Add 5 cross-and-circle marks on their own layer, ready to burn on scrap. */
+function addMarks() {
+  const s = getState();
+  const m = s.machine!;
+  const galvo = m.motion === "galvo";
+  const doc = s.doc;
+  const layer = makeLayer(doc.layers.length, {
+    name: "Camera alignment targets",
+    color: "#ff00aa",
+    mode: "line",
+    speed: galvo ? 800 : 25,
+    powerMax: galvo ? 40 : 35,
+    passes: 1,
+  });
+  const arm = Math.max(4, Math.min(10, m.bedW / 40));
+  const items: Item[] = markPositions(m.bedW, m.bedH).map((p, i) => ({
+    kind: "vector",
+    id: newId(),
+    layerId: layer.id,
+    name: `Alignment target ${i + 1}`,
+    paths: [
+      { closed: false, pts: [{ x: p.x - arm, y: p.y }, { x: p.x + arm, y: p.y }] },
+      { closed: false, pts: [{ x: p.x, y: p.y - arm }, { x: p.x, y: p.y + arm }] },
+      ellipsePath(p.x, p.y, arm * 0.45, arm * 0.45),
+    ],
+  }));
+  commit({ layers: [...doc.layers.filter((l) => l.name !== layer.name && l.name !== "Camera alignment marks"), layer], items: [...doc.items.filter((it) => !it.name.startsWith("Alignment mark") && !it.name.startsWith("Alignment target")), ...items] }, { activeLayerId: layer.id });
+}
+
+export function CameraAlign() {
+  const openState = useStore((s) => s.cameraAlignOpen);
+  const machine = useStore((s) => s.machine);
+  const device = useStore((s) => s.cameraDevice);
+  const xtoolCam = useStore((s) => setsOwnFocus(s));
+  const [snapping, setSnapping] = useState(false);
+  const [learning, setLearning] = useState(false);
+  const hasMarkers = useStore((s) => !!(s.machine && s.cameraCalibs[s.machine.id]?.x1));
+  // what PiLight knows about this model's camera (from the laser catalogue)
+  const profile = useStore((s) => xtoolProfileFor(s.machine));
+  const [step, setStep] = useState<Step>("source");
+  const [cams, setCams] = useState<{ id: string; label: string }[]>([]);
+  const [err, setErr] = useState("");
+  const [frame, setFrame] = useState<ImageData | null>(null);
+  const [clicks, setClicks] = useState<Pt[]>([]);
+  const [k1, setK1] = useState(0);
+  const [autoLens, setAutoLens] = useState(true);
+  const [removeMarks, setRemoveMarks] = useState(true);
+  const live = useRef<HTMLDivElement>(null);
+  const pic = useRef<HTMLCanvasElement>(null);
+  const [hover, setHover] = useState<Pt | null>(null);
+
+  const bedMarks = machine ? markPositions(machine.bedW, machine.bedH) : [];
+
+  useEffect(() => {
+    if (!openState) return;
+    setStep("source");
+    setClicks([]);
+    setFrame(null);
+    setErr("");
+    // an xTool X1-type laser has its own camera: nothing to choose
+    if (setsOwnFocus(getState())) {
+      closeCamera();
+      setState({ cameraDevice: XTOOL_CAM });
+      return;
+    }
+    if (getState().cameraDevice === XTOOL_CAM) setState({ cameraDevice: "" });
+    listCameras().then(setCams).catch(() => setCams([]));
+  }, [openState]);
+
+  // live preview element
+  useEffect(() => {
+    const el = sourceElement();
+    const host = live.current;
+    if (!host || !el || step !== "source") return;
+    el.style.width = "100%";
+    el.style.borderRadius = "8px";
+    host.replaceChildren(el);
+  });
+
+  // draw the frozen frame + clicks
+  useEffect(() => {
+    const c = pic.current;
+    if (!c || !frame) return;
+    const g = c.getContext("2d")!;
+    c.width = frame.width;
+    c.height = frame.height;
+    g.putImageData(frame, 0, 0);
+    const r = Math.max(6, frame.width / 160);
+    g.lineWidth = Math.max(2, frame.width / 600);
+    clicks.forEach((p, i) => {
+      g.strokeStyle = "#ff00aa";
+      g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(p.x - r * 2, p.y); g.lineTo(p.x + r * 2, p.y); g.moveTo(p.x, p.y - r * 2); g.lineTo(p.x, p.y + r * 2); g.stroke();
+      g.fillStyle = "#ff00aa";
+      g.font = `bold ${r * 2.4}px sans-serif`;
+      g.fillText(String(i + 1), p.x + r * 1.6, p.y - r * 1.6);
+    });
+  }, [frame, clicks]);
+
+  if (!openState || !machine) return null;
+  const close = () => setState({ cameraAlignOpen: false });
+
+  const useCamera = async (id: string) => {
+    setErr("");
+    try {
+      setState({ cameraDevice: id });
+      if (id === XTOOL_CAM) {
+        setSnapping(true);
+        try {
+          await snapXtool();
+        } finally {
+          setSnapping(false);
+        }
+      } else if (id === PHOTO) {
+        closeCamera();
+        const path = await open({ filters: [{ name: "Photo of the bed", extensions: ["jpg", "jpeg", "png"] }] });
+        if (!path || Array.isArray(path)) return;
+        await loadPhoto(path);
+      } else {
+        await openCamera(id);
+        setCams(await listCameras()); // labels appear after permission
+      }
+      setFrame(null);
+      setHover(null);
+      setClicks([]);
+      setErr("");
+      setState({});
+    } catch (e) {
+      setErr(`${e}`.includes("NotAllowed") ? "Camera access was refused. Allow PiLight in System Settings → Privacy & Security → Camera, then try again." : `Could not open the camera: ${e}`);
+    }
+  };
+
+  const capture = async () => {
+    if (device === XTOOL_CAM) {
+      // the marks were just burned: take a fresh photo
+      setSnapping(true);
+      try {
+        await snapXtool();
+      } catch (e) {
+        setSnapping(false);
+        return setErr(String(e).replace(/^Error: /, ""));
+      }
+      setSnapping(false);
+    }
+    const f = grabFrame();
+    if (!f) return setErr("No image yet — pick a camera or a photo first.");
+    setFrame(f);
+    setClicks([]);
+    setStep("click");
+  };
+
+  const toImage = (e: React.MouseEvent<HTMLCanvasElement>): Pt => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * frame!.width, y: ((e.clientY - r.top) / r.height) * frame!.height };
+  };
+  const onPicClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const p = toImage(e);
+    // click near an existing mark moves it; otherwise place the next one
+    const near = clicks.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < frame!.width / 60);
+    if (near >= 0) setClicks(clicks.map((q, i) => (i === near ? p : q)));
+    else if (clicks.length < 5) setClicks([...clicks, p]);
+  };
+
+  const result = (() => {
+    if (clicks.length !== 5 || !frame) return null;
+    try {
+      const k = autoLens ? autoK1(clicks, bedMarks, frame.width, frame.height) : k1;
+      return { k, ...calibrate(clicks, bedMarks, k, frame.width, frame.height) };
+    } catch (e) {
+      return { error: String(e).replace(/^Error: /, "") };
+    }
+  })();
+
+  /** X1: one-time red-dot calibration, then learn the bed markers. */
+  const learnX1 = async () => {
+    setErr("");
+    setLearning(true);
+    try {
+      // 1. homed photo → fit the camera to the 8 bed targets
+      const img = await snapXtool();
+      const W = img.naturalWidth, H = img.naturalHeight;
+      if (!profile) return setErr("PiLight doesn't know this model's bed targets yet, so it can't line the camera up by itself.");
+      const targets = profile.targets;
+      const model = x1ModelFromBlobs(lastBlobs, W, H, targets, undefined, profile.priorImg);
+      if ("error" in model) return setErr(model.error);
+      // 2. red dot at a few spots the head doesn't hide → place it on the laser grid
+      const prior = getState().cameraCalibs[machine.id]?.x1?.place ?? profile.priorPlace;
+      const { dots, bedV } = await surveyXtool(profile.survey.map((laser) => ({ laser, img: x1Predict(model, prior, laser, W, H, X1_SURVEY_V) })));
+      const placed = x1Place(model, dots, W, H, bedV, profile.dotCorrection);
+      if ("error" in placed) return setErr(placed.error);
+      const at = x1CalibAt(model, placed.place, getState().materialHeight);
+      const calib: CameraCalib = {
+        machineId: machine.id, source: XTOOL_CAM, label: "xTool X1 camera",
+        imageW: W, imageH: H, k1: model.k1, h: at.h, hInv: at.hInv,
+        rmsMm: model.rmsMm, maxMm: model.maxMm, created: new Date().toISOString(),
+        x1: { targets, model, place: placed.place, placeRmsMm: placed.rmsMm },
+      };
+      // a fresh snap so the overlay shows the bed without the head in the way
+      await snapXtool();
+      setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [machine.id]: calib }, cameraOverlay: true, cameraDevice: XTOOL_CAM }));
+      saveCalibs();
+      updateOverlay();
+      const u = getState().units, d = u === "in" ? 4 : 2;
+      toast(`Camera aligned: bed targets fit to ${fmtLenU(model.rmsMm, u, d)}, red dot at ${dots.length} spots agrees to ${fmtLenU(placed.rmsMm, u, d)}.`);
+      close();
+    } catch (e) {
+      setErr(String(e).replace(/^Error: /, ""));
+    } finally {
+      setLearning(false);
+    }
+  };
+
+  /** X1: take a photo and align from the learned markers. */
+  const alignX1 = async () => {
+    setErr("");
+    setLearning(true);
+    try {
+      toast(await refreshXtool());
+      close();
+    } catch (e) {
+      setErr(String(e).replace(/^Error: /, ""));
+    } finally {
+      setLearning(false);
+    }
+  };
+
+  const saveCalib = () => {
+    if (!result || "error" in result || !frame) return;
+    const calib: CameraCalib = {
+      machineId: machine.id,
+      source: device || PHOTO,
+      label: device === XTOOL_CAM ? "xTool X1 camera" : cams.find((c) => c.id === device)?.label ?? (device === PHOTO ? "Photo" : "Camera"),
+      imageW: frame.width,
+      imageH: frame.height,
+      k1: result.k,
+      h: result.h,
+      hInv: result.hInv,
+      rmsMm: result.rmsMm,
+      maxMm: result.maxMm,
+      created: new Date().toISOString(),
+    };
+    setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [machine.id]: calib }, cameraOverlay: true }));
+    saveCalibs();
+    if (removeMarks) {
+      const doc = getState().doc;
+      const layer = doc.layers.find((l) => l.name === "Camera alignment targets" || l.name === "Camera alignment marks");
+      if (layer) commit({ layers: doc.layers.filter((l) => l.id !== layer.id), items: doc.items.filter((i) => i.layerId !== layer.id) });
+    }
+    updateOverlay();
+    const u = getState().units, d = u === "in" ? 4 : 2;
+    toast(`Camera aligned — accuracy ${fmtLenU(result.rmsMm, u, d)} (worst target ${fmtLenU(result.maxMm, u, d)}).`);
+    close();
+  };
+
+  const quality = result && !("error" in result) ? (result.maxMm < 0.5 ? "excellent" : result.maxMm < 1.2 ? "good" : "poor") : null;
+  const nextMark = clicks.length < 5 ? bedMarks[clicks.length] : null;
+
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal camera-align">
+        <header>
+          <h2>Align camera</h2>
+          {!xtoolCam && <div className="steps">
+            {(["source", "marks", "click", "result"] as Step[]).map((s, i) => (
+              <span key={s} className={s === step ? "on" : ""}>{i + 1}. {{ source: "Camera", marks: "Engrave targets", click: "Click targets", result: "Check" }[s]}</span>
+            ))}
+          </div>}
+          <button className="icon-btn" onClick={close}>✕</button>
+        </header>
+        <div className="align-body">
+          {step === "source" && (
+            <>
+              {xtoolCam ? (
+                <div className="row"><b>Camera:</b>&nbsp;the X1's built-in workspace camera</div>
+              ) : (
+                <div className="row">
+                  <select className="grow" value={device} onChange={(e) => useCamera(e.target.value)}>
+                    <option value="">Choose a camera…</option>
+                    {cams.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                    <option value={PHOTO}>Use a photo of the bed…</option>
+                  </select>
+                  <button className="btn small" onClick={() => listCameras().then(setCams)}>↻</button>
+                </div>
+              )}
+              {snapping && <div className="muted-text">Taking a photo — the head homes and the lights come on. Keep the lid closed…</div>}
+              {device === XTOOL_CAM && !snapping && (
+                <div className="muted-text">
+                  {learning
+                    ? "Calibrating with the red dot — about 2 minutes. The head moves around the bed; nothing is burned. Keep the lid closed."
+                    : hasMarkers
+                      ? "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off."
+                      : profile
+                        ? "Nothing to engrave: PiLight photographs the X1's own bed targets and places them with its red dot (bare bed, no honeycomb or grid, lid closed). After that, every photo lines itself up."
+                        : "PiLight doesn't know this model's bed targets yet, so it can't line its camera up by itself."}
+                </div>
+              )}
+              <div className="live" ref={live}>{!sourceElement() && !snapping && !xtoolCam && <div className="muted-text">Pick the camera mounted over your laser — or a photo taken from directly above the bed (a phone photo works).</div>}</div>
+              {!xtoolCam && <div className="muted-text">The camera must not move after alignment. Re-align if you bump it or change the lid height.</div>}
+            </>
+          )}
+          {step === "marks" && (
+            <div className="marks-help">
+              <p><b>1.</b> Cover the bed with scrap (cardboard or plywood) and focus the laser as usual.</p>
+              <p><b>2.</b> Add the five alignment targets and engrave <i>only</i> that layer (switch the other layers' output off).</p>
+              <button className="btn primary" onClick={() => { addMarks(); toast("Added 5 alignment targets on their own layer — Start the job to engrave them."); }}>Add alignment targets to the design</button>
+              <p className="muted-text">Already engraved targets at these positions? Skip straight to the next step.</p>
+              <svg viewBox={`0 0 ${machine.bedW} ${machine.bedH}`} className="bed-mini">
+                <rect width={machine.bedW} height={machine.bedH} style={{ fill: "var(--bed)", stroke: "var(--grid-major)" }} />
+                {bedMarks.map((p, i) => (
+                  <g key={i} stroke="#ff00aa" strokeWidth={machine.bedW / 200}>
+                    <line x1={p.x - 8} y1={p.y} x2={p.x + 8} y2={p.y} /><line x1={p.x} y1={p.y - 8} x2={p.x} y2={p.y + 8} />
+                    <text x={p.x + 10} y={p.y - 10} fill="#ff00aa" stroke="none" fontSize={machine.bedW / 22}>{i + 1}</text>
+                  </g>
+                ))}
+              </svg>
+            </div>
+          )}
+          {step === "click" && frame && (
+            <div className="click-wrap">
+              <div className="click-guide">
+                {nextMark ? (
+                  <>Click the centre of target <b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? `${(nextMark.x / 25.4).toFixed(2)}, ${(upY(nextMark.y) / 25.4).toFixed(2)} in` : `${nextMark.x.toFixed(0)}, ${upY(nextMark.y).toFixed(0)} mm`} on the bed)</span></>
+                ) : (
+                  <>All five targets placed — click near one to move it, or continue.</>
+                )}
+                <button className="link-btn" disabled={!clicks.length} onClick={() => setClicks(clicks.slice(0, -1))}>Undo last</button>
+              </div>
+              <div className="pic-holder">
+                <canvas ref={pic} className="pic" onClick={onPicClick} onMouseMove={(e) => setHover(toImage(e))} onMouseLeave={() => setHover(null)} />
+                {hover && <Loupe frame={frame} at={hover} />}
+              </div>
+            </div>
+          )}
+          {step === "result" && result && (
+            "error" in result ? (
+              <div className="warning">⚠ {result.error}</div>
+            ) : (
+              <div className="result">
+                <div className={`quality q-${quality}`}>
+                  Accuracy: <b>{fmtLenU(result.rmsMm, getState().units, getState().units === "in" ? 4 : 2)}</b> average, worst target {fmtLenU(result.maxMm, getState().units, getState().units === "in" ? 4 : 2)} — {quality}
+                </div>
+                {quality === "poor" && <div className="warning">The targets don't fit well. Check each click is on a target's centre, in the right order (1 → 5), and that the lens correction is on.</div>}
+                <Toggle label="Correct lens distortion automatically" value={autoLens} onChange={setAutoLens} />
+                {!autoLens && (
+                  <label className="field">
+                    <span className="field-label">Lens correction (barrel −, pincushion +): {k1.toFixed(3)}</span>
+                    <input type="range" min={-0.4} max={0.3} step={0.005} value={k1} onChange={(e) => setK1(parseFloat(e.target.value))} />
+                  </label>
+                )}
+                {autoLens && <div className="muted-text">Lens correction found: {result.k.toFixed(3)}</div>}
+                <Toggle label="Remove the alignment targets from the design" value={removeMarks} onChange={setRemoveMarks} />
+              </div>
+            )
+          )}
+          {err && <div className="warning">⚠ {err}</div>}
+        </div>
+        <footer>
+          {step !== "source" && <button className="btn" onClick={() => setStep(step === "result" ? "click" : step === "click" ? "marks" : "source")}>Back</button>}
+          <span className="spacer" />
+          {step === "source" && device === XTOOL_CAM && !!profile && (
+            <>
+              {hasMarkers && <button className="btn" disabled={learning || snapping} onClick={alignX1}>Align from targets</button>}
+              <button className={hasMarkers ? "btn" : "btn primary"} disabled={learning || snapping} onClick={learnX1}>{learning ? "Calibrating…" : hasMarkers ? "Calibrate again" : "Calibrate camera (once, ~2 min)"}</button>
+            </>
+          )}
+          {step === "source" && device !== XTOOL_CAM && <button className="btn primary" disabled={!sourceElement()} onClick={() => setStep("marks")}>Next</button>}
+          {step === "marks" && <button className="btn primary" disabled={snapping} onClick={capture}>{snapping ? "Taking a photo…" : "Targets are engraved — take picture"}</button>}
+          {step === "click" && (
+            <>
+              {device !== PHOTO && <button className="btn" disabled={snapping} onClick={capture}>{snapping ? "Taking a photo…" : "Retake"}</button>}
+              <button className="btn primary" disabled={clicks.length !== 5} onClick={() => setStep("result")}>Check alignment</button>
+            </>
+          )}
+          {step === "result" && <button className="btn go" disabled={!result || "error" in result} onClick={saveCalib}>Save alignment</button>}
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+/** 5× magnifier so mark centres can be hit precisely. */
+const loupeCache = new WeakMap<ImageData, HTMLCanvasElement>();
+
+function Loupe({ frame, at }: { frame: ImageData; at: Pt }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current!;
+    const g = c.getContext("2d")!;
+    let src = loupeCache.get(frame);
+    if (!src) {
+      src = document.createElement("canvas");
+      src.width = frame.width;
+      src.height = frame.height;
+      src.getContext("2d")!.putImageData(frame, 0, 0);
+      loupeCache.set(frame, src);
+    }
+    const R = 24;
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 160, 160);
+    g.drawImage(src, at.x - R, at.y - R, R * 2, R * 2, 0, 0, 160, 160);
+    g.strokeStyle = "#ff00aa";
+    g.beginPath(); g.moveTo(80, 60); g.lineTo(80, 100); g.moveTo(60, 80); g.lineTo(100, 80); g.stroke();
+  }, [frame, at]);
+  return <canvas ref={ref} width={160} height={160} className="loupe" />;
+}

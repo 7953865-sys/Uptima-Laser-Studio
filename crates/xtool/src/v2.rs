@@ -1,0 +1,958 @@
+//! xTool "V2" network protocol (F1/P2/M1/X1/F2 firmware), clean-room from a
+//! capture of the user's own X1 (2026-11-30). See `captures/X1-PROTOCOL-NOTES.md`.
+//!
+//! Transport: TLS WebSocket on port 28900, `GET /websocket?id=<ms>&function=instruction`
+//! (a second `function=file_stream` socket carries file bytes). Each WebSocket
+//! binary message is a 10-byte header + body:
+//!
+//!   ba be | len(3, big-endian) | type(1) | crc16(body) | crc16(header[0..8])
+//!
+//! where type 0x04 = JSON and 0xA1 = file data. CRC-16/ARC (poly 0x8005, init 0,
+//! reflected, no final xor) — a keyless standard checksum, verified against the
+//! real capture and proven live (a self-built ping got a pong). For file (0xA1)
+//! frames the body CRC field is zero (payload integrity is the upload's MD5).
+//!
+//! Nothing here is taken from xTool's or any third party's code. The guest
+//! `userKey` below was observed in the clear in our own capture.
+//!
+//! Status: the instruction-socket protocol (framing, pairing, ping, requests)
+//! is implemented and the CRC/framing is unit-tested against real bytes; the
+//! file upload + job start path is implemented from the single capture and is
+//! NOT yet hardware-verified. First real jobs: low power, scrap, button-start.
+
+use std::io::{self, Read, Write};
+use std::net::TcpStream;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use serde_json::{json, Value};
+
+pub const PORT: u16 = 28900;
+/// Fixed guest key the app sends in the clear (base64 of "makeblock-xtool");
+/// observed in our own capture, not extracted from any app.
+const GUEST_USER_KEY: &str = "bWFrZWJsb2NrLXh0b29s";
+const GUEST_USER_ID: &str = "mk-guest";
+
+const T_JSON: u8 = 0x04;
+const T_FILE: u8 = 0xA1;
+
+// ------------------------------------------------------------------ CRC-16/ARC
+
+pub fn crc16_arc(data: &[u8]) -> u16 {
+    let mut crc: u16 = 0;
+    for &b in data {
+        crc ^= (b.reverse_bits() as u16) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x8005 } else { crc << 1 };
+        }
+    }
+    crc.reverse_bits()
+}
+
+// ------------------------------------------------------------------ framing
+
+/// Wrap a body in the 10-byte xTool header.
+pub fn frame(type_byte: u8, body: &[u8]) -> Vec<u8> {
+    let mut hdr = Vec::with_capacity(10 + body.len());
+    hdr.push(0xBA);
+    hdr.push(0xBE);
+    let len = body.len() as u32;
+    hdr.extend_from_slice(&len.to_be_bytes()[1..]); // 3-byte big-endian length
+    hdr.push(type_byte);
+    // body CRC (zero for file frames)
+    let body_crc = if type_byte == T_FILE { 0 } else { crc16_arc(body) };
+    hdr.extend_from_slice(&body_crc.to_be_bytes());
+    // header CRC over the first 8 bytes
+    let hdr_crc = crc16_arc(&hdr[0..8]);
+    hdr.extend_from_slice(&hdr_crc.to_be_bytes());
+    hdr.extend_from_slice(body);
+    hdr
+}
+
+/// Parse one frame from the front of `buf`; returns (type, body, bytes_consumed).
+pub fn parse_frame(buf: &[u8]) -> Option<(u8, Vec<u8>, usize)> {
+    if buf.len() < 10 || buf[0] != 0xBA || buf[1] != 0xBE {
+        return None;
+    }
+    let len = ((buf[2] as usize) << 16) | ((buf[3] as usize) << 8) | buf[4] as usize;
+    if buf.len() < 10 + len {
+        return None;
+    }
+    Some((buf[5], buf[10..10 + len].to_vec(), 10 + len))
+}
+
+/// Is `v` the machine's response to request `tid`?
+fn is_response_to(v: &Value, tid: u32) -> bool {
+    v.get("type").and_then(|t| t.as_str()) == Some("response") && v.get("transactionId").and_then(|t| t.as_u64()) == Some(tid as u64)
+}
+
+/// The session token, if `v` reports the user as authorized.
+fn authorized(v: &Value) -> Option<String> {
+    if v.pointer("/data/authState").and_then(|a| a.as_str()) != Some("TOKEN_AUTHORIZED") {
+        return None;
+    }
+    v.pointer("/data/sessionToken").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(str::to_string)
+}
+
+// ------------------------------------------------------------------ TLS/WebSocket
+
+#[derive(Debug)]
+struct NoVerify;
+
+impl rustls::client::danger::ServerCertVerifier for NoVerify {
+    fn verify_server_cert(
+        &self,
+        _end: &CertificateDer<'_>,
+        _inter: &[CertificateDer<'_>],
+        _name: &ServerName<'_>,
+        _ocsp: &[u8],
+        _now: UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        _m: &[u8],
+        _c: &CertificateDer<'_>,
+        _d: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+    fn verify_tls13_signature(
+        &self,
+        _m: &[u8],
+        _c: &CertificateDer<'_>,
+        _d: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        use rustls::SignatureScheme::*;
+        vec![
+            RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512, RSA_PKCS1_SHA1,
+            ECDSA_NISTP256_SHA256, ECDSA_NISTP384_SHA384, ED25519, RSA_PSS_SHA256,
+            RSA_PSS_SHA384, RSA_PSS_SHA512,
+        ]
+    }
+}
+
+type Tls = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// A TLS WebSocket connection to the machine, carrying xTool frames.
+pub struct WsConn {
+    tls: Tls,
+    rx: Vec<u8>,
+}
+
+impl WsConn {
+    /// `id` ties sockets together: the file_stream socket must use the same id
+    /// as the instruction socket, or the machine won't send it file requests.
+    fn connect(host: &str, function: &str, id: u64) -> Result<Self, String> {
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("TLS setup: {e}"))?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(NoVerify))
+            .with_no_client_auth();
+        let server_name = ServerName::try_from(host.to_string()).map_err(|_| format!("bad host {host}"))?;
+        let conn = rustls::ClientConnection::new(Arc::new(config), server_name).map_err(|e| format!("TLS: {e}"))?;
+        let sa = std::net::ToSocketAddrs::to_socket_addrs(&(host, PORT))
+            .map_err(|e| format!("resolve {host}: {e}"))?
+            .next()
+            .ok_or_else(|| format!("resolve {host}"))?;
+        let sock = TcpStream::connect_timeout(&sa, Duration::from_secs(5)).map_err(|e| format!("connect {host}:{PORT}: {e}"))?;
+        sock.set_read_timeout(Some(Duration::from_millis(400))).ok();
+        let mut ws = WsConn { tls: rustls::StreamOwned::new(conn, sock), rx: Vec::new() };
+        ws.handshake(host, function, id)?;
+        Ok(ws)
+    }
+
+    fn handshake(&mut self, host: &str, function: &str, id: u64) -> Result<(), String> {
+        // A fixed 16-byte key is accepted (the server does not validate Accept here).
+        let key = "AAAAAAAAAAAAAAAAAAAAAA==";
+        let req = format!(
+            "GET /websocket?id={}&function={} HTTP/1.1\r\nHost: {}:{}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {}\r\n\r\n",
+            id, function, host, PORT, key
+        );
+        self.tls.write_all(req.as_bytes()).map_err(|e| format!("ws write: {e}"))?;
+        // read until end of HTTP headers
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut head = Vec::new();
+        let mut tmp = [0u8; 1024];
+        while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+            match self.tls.read(&mut tmp) {
+                Ok(0) => return Err("ws closed during handshake".into()),
+                Ok(n) => head.extend_from_slice(&tmp[..n]),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) => return Err(format!("ws read: {e}")),
+            }
+            if Instant::now() > deadline {
+                return Err("ws handshake timeout".into());
+            }
+        }
+        let split = head.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let status = String::from_utf8_lossy(&head[..split]);
+        if !status.starts_with("HTTP/1.1 101") {
+            return Err(format!("ws upgrade failed: {}", status.lines().next().unwrap_or("")));
+        }
+        self.rx.extend_from_slice(&head[split + 4..]); // any WS bytes already read
+        Ok(())
+    }
+
+    /// Send one xTool frame as a masked binary WebSocket message.
+    fn send(&mut self, type_byte: u8, body: &[u8]) -> Result<(), String> {
+        let payload = frame(type_byte, body);
+        let n = payload.len();
+        let mut msg = vec![0x82u8]; // FIN + binary
+        if n < 126 {
+            msg.push(0x80 | n as u8);
+        } else if n < 65536 {
+            msg.push(0x80 | 126);
+            msg.extend_from_slice(&(n as u16).to_be_bytes());
+        } else {
+            msg.push(0x80 | 127);
+            msg.extend_from_slice(&(n as u64).to_be_bytes());
+        }
+        let mask = (now_ms() as u32).to_be_bytes();
+        msg.extend_from_slice(&mask);
+        msg.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+        self.tls.write_all(&msg).map_err(|e| format!("ws send: {e}"))
+    }
+
+    /// Receive the next xTool frame body (JSON value), waiting up to `wait`.
+    fn recv(&mut self, wait: Duration) -> Result<Option<(u8, Vec<u8>)>, String> {
+        let deadline = Instant::now() + wait;
+        loop {
+            if let Some(f) = self.take_ws_frame()? {
+                return Ok(Some(f));
+            }
+            if Instant::now() > deadline {
+                return Ok(None);
+            }
+            let mut tmp = [0u8; 4096];
+            match self.tls.read(&mut tmp) {
+                Ok(0) => return Err("connection closed by machine".into()),
+                Ok(n) => self.rx.extend_from_slice(&tmp[..n]),
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+                Err(e) => return Err(format!("ws read: {e}")),
+            }
+        }
+    }
+
+    /// Pull one complete WebSocket message out of the buffer and unwrap the xTool frame.
+    fn take_ws_frame(&mut self) -> Result<Option<(u8, Vec<u8>)>, String> {
+        loop {
+            if self.rx.len() < 2 {
+                return Ok(None);
+            }
+            let op = self.rx[0] & 0x0F;
+            let masked = self.rx[1] & 0x80 != 0;
+            let mut n = (self.rx[1] & 0x7F) as usize;
+            let mut off = 2;
+            if n == 126 {
+                if self.rx.len() < 4 {
+                    return Ok(None);
+                }
+                n = u16::from_be_bytes([self.rx[2], self.rx[3]]) as usize;
+                off = 4;
+            } else if n == 127 {
+                if self.rx.len() < 10 {
+                    return Ok(None);
+                }
+                n = u64::from_be_bytes(self.rx[2..10].try_into().unwrap()) as usize;
+                off = 10;
+            }
+            let mask_len = if masked { 4 } else { 0 };
+            if self.rx.len() < off + mask_len + n {
+                return Ok(None);
+            }
+            let mask = self.rx[off..off + mask_len].to_vec();
+            let mut payload = self.rx[off + mask_len..off + mask_len + n].to_vec();
+            if masked {
+                for (i, b) in payload.iter_mut().enumerate() {
+                    *b ^= mask[i % 4];
+                }
+            }
+            self.rx.drain(..off + mask_len + n);
+            match op {
+                0x8 => return Err("machine sent WebSocket close".into()),
+                0x9 | 0xA => continue, // ping/pong: ignore
+                _ => {
+                    if let Some((ty, body, _)) = parse_frame(&payload) {
+                        return Ok(Some((ty, body)));
+                    }
+                    // not an xTool frame; skip
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ client
+
+/// A paired session to one V2 machine (the instruction socket).
+pub struct XtoolV2 {
+    host: String,
+    /// session id shared by the instruction and file_stream sockets
+    conn_id: u64,
+    ws: WsConn,
+    session_token: String,
+    tid: u32,
+}
+
+impl XtoolV2 {
+    /// Open the instruction socket (not yet paired).
+    pub fn connect(host: &str) -> Result<Self, String> {
+        let conn_id = now_ms();
+        let ws = WsConn::connect(host, "instruction", conn_id)?;
+        Ok(Self { host: host.to_string(), conn_id, ws, session_token: String::new(), tid: 1 })
+    }
+
+    fn next_tid(&mut self) -> u32 {
+        let t = self.tid;
+        self.tid = self.tid.wrapping_add(1).max(1);
+        t
+    }
+
+    /// The next message from the machine (state reports, process events,
+    /// pongs…), waiting up to `wait`.
+    pub fn next_event(&mut self, wait: Duration) -> Result<Option<Value>, String> {
+        if let Some((_, b)) = self.ws.recv(wait)? {
+            return Ok(Some(serde_json::from_slice(&b).unwrap_or(Value::Null)));
+        }
+        Ok(None)
+    }
+
+    /// Send a keep-alive ping without waiting for the pong.
+    pub fn keepalive(&mut self) -> Result<(), String> {
+        self.send_request("GET", "/v1/user/ping", json!({}), 65510)
+    }
+
+    /// Send a JSON request with transactionId `tid`, without waiting for the reply.
+    fn send_request(&mut self, method: &str, url: &str, data: Value, tid: u32) -> Result<(), String> {
+        let mut req = json!({
+            "data": data, "method": method, "params": {},
+            "timestamp": now_ms(), "transactionId": tid, "type": "request", "url": url,
+        });
+        if !self.session_token.is_empty() {
+            req["sessionToken"] = json!(self.session_token);
+        }
+        let body = serde_json::to_vec(&req).map_err(|e| e.to_string())?;
+        self.ws.send(T_JSON, &body)
+    }
+
+    /// Wait for the response to `tid`; other messages are dropped.
+    fn wait_response(&mut self, tid: u32, wait: Duration) -> Result<Option<Value>, String> {
+        let deadline = Instant::now() + wait;
+        while Instant::now() < deadline {
+            if let Some((_, b)) = self.ws.recv(Duration::from_millis(300))? {
+                let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+                if is_response_to(&v, tid) {
+                    return Ok(Some(v));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Send a JSON request and wait for its response (matched by transactionId).
+    pub fn request(&mut self, method: &str, url: &str, data: Value) -> Result<Value, String> {
+        let tid = self.next_tid();
+        self.send_request(method, url, data, tid)?;
+        self.wait_response(tid, Duration::from_secs(8))?.ok_or_else(|| format!("no response to {url}"))
+    }
+
+    pub fn ping(&mut self) -> Result<(), String> {
+        let v = self.request("GET", "/v1/user/ping", json!({}))?;
+        if v.get("message").and_then(|m| m.as_str()) == Some("pong") {
+            Ok(())
+        } else {
+            Err("no pong".into())
+        }
+    }
+
+    /// Pair, as the machine expects (seen in our capture):
+    ///   1. `/v1/user/parity` with the saved pairing `token` (empty the first time).
+    ///      A known token is authorized at once — no button press.
+    ///   2. Otherwise (406 WAITING_BUTTON_CONFIRM) send `/v1/user/auth-status`;
+    ///      the machine answers that request only after its button is pressed,
+    ///      with a session token and a new long-lived pairing `token`.
+    /// Returns the pairing token to save for next time. `cancel` is polled while
+    /// waiting so the caller can give up (e.g. on disconnect).
+    pub fn pair(
+        &mut self,
+        saved_token: &str,
+        timeout: Duration,
+        on_wait: impl Fn(&str),
+        cancel: impl Fn() -> bool,
+    ) -> Result<String, String> {
+        let tid = self.next_tid();
+        self.send_request(
+            "GET",
+            "/v1/user/parity",
+            json!({"timezone": "UTC", "token": saved_token, "userID": GUEST_USER_ID, "userKey": GUEST_USER_KEY}),
+            tid,
+        )?;
+        let v = self.wait_response(tid, Duration::from_secs(8))?.ok_or("the laser did not answer the pairing request")?;
+        if let Some(sess) = authorized(&v) {
+            self.session_token = sess;
+            let tok = v.pointer("/data/token").and_then(|t| t.as_str()).unwrap_or(saved_token);
+            return Ok(tok.to_string());
+        }
+        if v.pointer("/data/authState").and_then(|a| a.as_str()) != Some("WAITING_BUTTON_CONFIRM") {
+            return Err(format!("pairing refused: {}", v.get("message").and_then(|m| m.as_str()).unwrap_or("unknown reply")));
+        }
+
+        // Ask for the auth status; the machine replies once the button is pressed.
+        let mut wait_tid = self.next_tid();
+        self.send_request("GET", "/v1/user/auth-status", json!({}), wait_tid)?;
+        on_wait("Press the confirm button on the laser to pair.");
+        let deadline = Instant::now() + timeout;
+        let mut last_ping = Instant::now();
+        while Instant::now() < deadline {
+            if cancel() {
+                return Err("pairing cancelled".into());
+            }
+            if let Some((_, b)) = self.ws.recv(Duration::from_millis(300))? {
+                let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+                if is_response_to(&v, wait_tid) {
+                    if let Some(sess) = authorized(&v) {
+                        self.session_token = sess;
+                        let tok = v.pointer("/data/token").and_then(|t| t.as_str()).unwrap_or("");
+                        return Ok(tok.to_string());
+                    }
+                    // answered without authorizing (e.g. its own timeout): ask again
+                    wait_tid = self.next_tid();
+                    self.send_request("GET", "/v1/user/auth-status", json!({}), wait_tid)?;
+                }
+            }
+            // keep-alive, without waiting for the pong (it must not swallow the auth reply)
+            if last_ping.elapsed() > Duration::from_secs(3) {
+                self.send_request("GET", "/v1/user/ping", json!({}), 65510)?;
+                last_ping = Instant::now();
+            }
+        }
+        Err("pairing timed out — the button wasn't pressed".into())
+    }
+
+    pub fn is_paired(&self) -> bool {
+        !self.session_token.is_empty()
+    }
+
+    /// A request that must succeed (`code` 0).
+    fn request_ok(&mut self, method: &str, url: &str, data: Value) -> Result<Value, String> {
+        let v = self.request(method, url, data)?;
+        match v.get("code").and_then(|c| c.as_i64()) {
+            Some(0) | None => Ok(v),
+            Some(c) => Err(format!("{url} refused (code {c}): {}", v.get("message").and_then(|m| m.as_str()).unwrap_or(""))),
+        }
+    }
+
+    /// Upload a `PROCESSING.zip` and queue it as `task_id`, following the
+    /// captured exchange:
+    ///   object-mode plane → busy on → open the file_stream socket → upload
+    ///   request (MD5, size, channel) → the machine *pulls* the bytes: it sends
+    ///   a 10-byte request `01 <ch> <offset u32> <len u32>` on file_stream and we
+    ///   answer `81 <ch> <offset u32> 00` + data → finish → busy off →
+    ///   process/parameter. The job then starts on the machine's button.
+    /// Hardware-tested only up to pairing; the first chunk layout matches the
+    /// capture, multi-chunk (> 64 KB) offsets are inferred.
+    pub fn send_job(&mut self, zip: &[u8], task_id: &str) -> Result<(), String> {
+        if !self.is_paired() {
+            return Err("not paired".into());
+        }
+        self.request_ok("POST", "/v1/project/process/object-mode", json!({"mode": "plane"}))?;
+        self.request_ok("POST", "/v1/project/control/busy", json!({"business": "DEVICE_OCCUPY", "enabled": true, "timeout": 60}))?;
+        let channel = (now_ms() % 200 + 20) as u8;
+        let result = (|| {
+            // the data socket must be open before the upload request: the machine
+            // asks for the bytes on it straight away
+            let mut fs = WsConn::connect(&self.host, "file_stream", self.conn_id)?;
+            self.request_ok(
+                "PUT",
+                "/v1/filetransfer/upload",
+                json!({"channel": channel, "digestdata": md5_hex(zip), "digesttype": 1,
+                       "filename": "PROCESSING.zip", "filesize": zip.len(), "filetype": 1, "packetsize": 65536}),
+            )?;
+            serve_file(&mut fs, channel, zip)?;
+            self.request_ok("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": 0, "message": "file transfer finish"}))?;
+            Ok::<(), String>(())
+        })();
+        if result.is_err() {
+            // don't leave a half-done transfer open on the machine
+            let _ = self.request("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": -1, "message": "file transfer cancel"}));
+        }
+        // always release the machine, even if the transfer failed
+        let _ = self.request("POST", "/v1/project/control/busy", json!({"business": "DEVICE_OCCUPY", "enabled": false}));
+        result?;
+        self.request_ok(
+            "PUT",
+            "/v1/project/process/parameter",
+            json!({"filename": "PROCESSING.zip", "filetype": "ZIP", "graveType": "CUTTING", "lensType": 1,
+                   "mode": "MOTOR", "taskID": task_id, "type": "PROCESS", "workhead": "CO2"}),
+        )?;
+        Ok(())
+    }
+
+    /// Download a small file from the machine (seen in the capture for
+    /// `laser_force_measure.json`, filetype 3): open file_stream, ask for the
+    /// download (the reply gives the size), request the bytes with
+    /// `01 <ch> <offset u32> <len u32>`, the machine answers `81 <ch> <offset u32> 00` + data.
+    pub fn download_file(&mut self, filename: &str, filetype: u32) -> Result<Vec<u8>, String> {
+        if !self.is_paired() {
+            return Err("not paired".into());
+        }
+        let channel = (now_ms() % 200 + 20) as u8;
+        let mut fs = WsConn::connect(&self.host, "file_stream", self.conn_id)?;
+        let v = self.request_ok(
+            "PUT",
+            "/v1/filetransfer/download",
+            json!({"channel": channel, "digesttype": 1, "filename": filename, "filetype": filetype, "packetsize": 65536}),
+        )?;
+        let size = v.pointer("/data/filesize").and_then(|s| s.as_u64()).ok_or("the laser didn't give the file size")? as usize;
+        // Ask for everything that's still missing; the machine answers in
+        // packets of up to 64 KB, each tagged with its offset (seen in the
+        // camera capture: one request for 1.27 MB, many 81-frames back).
+        let mut data = vec![0u8; size];
+        // which bytes have arrived (packets can come out of order)
+        let mut have = vec![false; size];
+        let mut got = 0usize;
+        let first_missing = |have: &[bool]| have.iter().position(|h| !h).unwrap_or(have.len());
+        let deadline = Instant::now() + Duration::from_secs(20 + size as u64 / 50_000);
+        while got < size {
+            // ask for the whole file (offset 0, as in the capture); a retry
+            // asks again from the start, since only offset 0 has been seen
+            let _ = first_missing(&have);
+            let mut req = vec![0x01, channel];
+            req.extend_from_slice(&0u32.to_be_bytes());
+            req.extend_from_slice(&(size as u32).to_be_bytes());
+            fs.send(T_FILE, &req)?;
+            let mut idle = Instant::now();
+            while got < size {
+                if Instant::now() > deadline {
+                    let _ = self.request("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": -1, "message": "file transfer cancel"}));
+                    return Err(format!("{filename}: the laser stopped sending ({got} of {size} bytes)"));
+                }
+                match fs.recv(Duration::from_millis(300))? {
+                    Some((ty, body)) if ty == T_FILE && body.len() >= 7 && body[0] == 0x81 && body[1] == channel => {
+                        // the position field counts 256-byte units (packet n of
+                        // 64 KB arrives as 00 n 00 … i.e. n·65536 = field·256)
+                        let off = u32::from_be_bytes(body[2..6].try_into().unwrap()) as usize * 256;
+                        let part = &body[7..];
+                        let end = (off + part.len()).min(size);
+                        if off < end {
+                            data[off..end].copy_from_slice(&part[..end - off]);
+                            for h in &mut have[off..end] {
+                                if !*h {
+                                    *h = true;
+                                    got += 1;
+                                }
+                            }
+                        }
+                        idle = Instant::now();
+                    }
+                    Some(_) => {}
+                    // nothing for a while: ask again from the first missing byte
+                    None if idle.elapsed() > Duration::from_secs(2) => break,
+                    None => {}
+                }
+            }
+        }
+        data.truncate(size);
+        let _ = self.request("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": 0, "message": "file transfer finish"}));
+        if v.pointer("/data/digestdata").and_then(|d| d.as_str()).is_some_and(|d| d != md5_hex(&data)) {
+            return Err(format!("{filename}: checksum mismatch"));
+        }
+        Ok(data)
+    }
+
+    /// Take a photo with one of the machine's cameras and return the JPEG.
+    /// `camera` is `"far"` (the workspace camera in the lid; seen in our
+    /// capture) or `"near"` (the close-up camera; name inferred from the
+    /// machine's `nearFillLight…` settings, not yet captured).
+    /// As in the capture: the lid must be closed; the head homes (out of
+    /// the picture), both fill lights go to full, then
+    /// `POST /v1/platform/camera/snap {params: {name}}` returns a file name on
+    /// the machine, which is downloaded as filetype 5. The lights go off again.
+    pub fn snap_photo(&mut self, camera: &str) -> Result<Vec<u8>, String> {
+        self.snap_photo_opts(camera, true)
+    }
+
+    /// `snap_photo`, optionally without homing first (the head stays where it is,
+    /// e.g. to photograph the red dot).
+    pub fn snap_photo_opts(&mut self, camera: &str, home: bool) -> Result<Vec<u8>, String> {
+        if !self.is_paired() {
+            return Err("not paired".into());
+        }
+        let lid = self.request_ok("GET", "/v1/project/peripheral/lid-status", json!({}))?;
+        if lid.pointer("/data/lidStatus").and_then(|l| l.as_bool()) == Some(true) {
+            return Err("close the lid first — the camera is in the lid".into());
+        }
+        if home {
+            self.request_ok_params("POST", "/v1/project/control/home", json!({}), json!({"axis": "ALL"}))?;
+            let _ = self.wait_notify("/v1/project/device/go-home/result", Duration::from_secs(60));
+        }
+        let lights = |c: &mut Self, b: u32| {
+            for side in ["left", "right"] {
+                let _ = c.request_ok_params("PUT", "/v1/project/peripheral/fill-light", json!({"brightness": b}), json!({"name": side}));
+            }
+        };
+        lights(self, 100);
+        std::thread::sleep(Duration::from_millis(1500)); // let the exposure settle
+        let result = (|| {
+            let v = self.request_ok_params("POST", "/v1/platform/camera/snap", json!({}), json!({"name": camera}))?;
+            let file = v.pointer("/data/filename").and_then(|f| f.as_str()).ok_or("the camera didn't return a photo")?.to_string();
+            self.download_file(&file, 5)
+        })();
+        lights(self, 0);
+        result
+    }
+
+    /// Like `request_ok`, with URL `params` (some endpoints take their
+    /// arguments there, e.g. `{"name": "left"}`).
+    fn request_ok_params(&mut self, method: &str, url: &str, data: Value, params: Value) -> Result<Value, String> {
+        let tid = self.next_tid();
+        let mut req = json!({
+            "data": data, "method": method, "params": params,
+            "timestamp": now_ms(), "transactionId": tid, "type": "request", "url": url,
+        });
+        if !self.session_token.is_empty() {
+            req["sessionToken"] = json!(self.session_token);
+        }
+        let body = serde_json::to_vec(&req).map_err(|e| e.to_string())?;
+        self.ws.send(T_JSON, &body)?;
+        let v = self.wait_response(tid, Duration::from_secs(20))?.ok_or_else(|| format!("no response to {url}"))?;
+        match v.get("code").and_then(|c| c.as_i64()) {
+            Some(0) | None => Ok(v),
+            Some(c) => Err(format!("{url} refused (code {c}): {}", v.get("message").and_then(|m| m.as_str()).unwrap_or(""))),
+        }
+    }
+
+    /// The V position that focuses the CO2 head on the empty bed, from the
+    /// machine's own calibration file (`CO2.b + CO2.delta`). For the user's X1
+    /// this is 152.2 − 1.043 = 151.157, exactly the V in the captured job.
+    pub fn co2_bed_focus_v(&mut self) -> Result<f64, String> {
+        let raw = self.download_file("laser_force_measure.json", 3)?;
+        let v: Value = serde_json::from_slice(&raw).map_err(|e| format!("calibration file: {e}"))?;
+        bed_focus_from_calibration(&v).ok_or_else(|| "the calibration file has no CO2 focus values".into())
+    }
+
+    /// Move to an absolute position and wait until the move finishes.
+    /// `coor` is `{"x":…, "y":…}` or `{"v":…}` (the focus axis, downward from the top).
+    fn move_abs(&mut self, coor: Value, speed: u32) -> Result<(), String> {
+        self.request_ok("POST", "/v1/project/control/absolute-move", json!({"coor": coor, "speed": speed}))?;
+        self.wait_notify("/v1/project/device/move/finish", Duration::from_secs(40))
+            .map(|_| ())
+            .ok_or_else(|| "the move didn't finish".to_string())
+    }
+
+    /// Wait for a NOTIFY with this name; returns its `info`.
+    fn wait_notify(&mut self, name: &str, wait: Duration) -> Option<Value> {
+        let deadline = Instant::now() + wait;
+        let mut last_ping = Instant::now();
+        while Instant::now() < deadline {
+            if last_ping.elapsed() > Duration::from_secs(3) {
+                let _ = self.keepalive();
+                last_ping = Instant::now();
+            }
+            if let Ok(Some((_, b))) = self.ws.recv(Duration::from_millis(300)) {
+                let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+                for ev in v.get("data").and_then(|d| d.as_array()).into_iter().flatten() {
+                    if ev.get("name").and_then(|n| n.as_str()) == Some(name) {
+                        return Some(ev.get("info").cloned().unwrap_or(Value::Null));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Switch the red measuring dot on/off (measure mode).
+    pub fn red_dot(&mut self, on: bool) -> Result<(), String> {
+        self.request_ok("POST", "/v1/project/control/request-measure", json!({"action": if on { "on" } else { "off" }})).map(|_| ())
+    }
+
+    /// Move the head (beam position, machine mm) and wait for the move to finish.
+    pub fn move_xy(&mut self, x: f64, y: f64) -> Result<(), String> {
+        self.move_abs(json!({"x": x, "y": y}), 30000)
+    }
+
+    /// Move the focus axis (V, mm down from the top; 0 = head up) and wait.
+    pub fn move_v(&mut self, v: f64) -> Result<(), String> {
+        self.move_abs(json!({"v": v}), 2400)
+    }
+
+    /// The red dot's offset from the CO2 beam (`laserDotCo2OffsetX/Y`).
+    pub fn red_dot_offset(&mut self) -> Result<(f64, f64), String> {
+        let cfg = self.request_ok("GET", "/v1/platform/device/config", json!({"kv": ["laserDotCo2OffsetX", "laserDotCo2OffsetY"]}))?;
+        Ok((
+            cfg.pointer("/data/laserDotCo2OffsetX").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            cfg.pointer("/data/laserDotCo2OffsetY").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        ))
+    }
+
+    /// One red-dot distance reading (mm from the sensor down to the surface).
+    fn laserdot_measure(&mut self) -> Result<f64, String> {
+        self.request_ok(
+            "POST",
+            "/v1/project/control/laserdot-measure",
+            json!({"finish": {"action": "NONE"}, "measurement": {"axis": "X", "retPos": 0, "retSpeed": 0}}),
+        )?;
+        let info = self.wait_notify("/v1/project/device/measure", Duration::from_secs(20)).ok_or("no measurement came back")?;
+        if info.get("code").and_then(|c| c.as_i64()).unwrap_or(0) != 0 {
+            return Err(format!("the laser couldn't measure here ({})", info.get("message").and_then(|m| m.as_str()).unwrap_or("")));
+        }
+        info.get("distance").and_then(|d| d.as_f64()).ok_or_else(|| "measurement had no distance".into())
+    }
+
+    /// Measure the surface under the CO2 beam position (`x`, `y`) with the red
+    /// dot, the way the capture does it: measure mode on → move the dot there
+    /// (the dot sits `laserDotCo2OffsetX/Y` behind and left of the beam, so the
+    /// beam goes to the point + offset) → coarse reading at
+    /// the current V → lower the head to ~7.3 mm above the surface → fine
+    /// reading → measure mode off. Returns the surface level as a V position
+    /// (V + distance), so `bed level − surface` is the material height.
+    /// The head is raised back to the top (V 0) afterwards.
+    pub fn measure_surface(&mut self, x: f64, y: f64, bed_w: f64, bed_h: f64) -> Result<f64, String> {
+        if !self.is_paired() {
+            return Err("not paired".into());
+        }
+        let cfg = self.request_ok("GET", "/v1/platform/device/config", json!({"kv": ["laserDotCo2OffsetX", "laserDotCo2OffsetY"]}))?;
+        let ox = cfg.pointer("/data/laserDotCo2OffsetX").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let oy = cfg.pointer("/data/laserDotCo2OffsetY").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let coord = self.request_ok("GET", "/v1/project/device/coordinate", json!({}))?;
+        let mut v_now = coord.pointer("/data/v").and_then(|v| v.as_f64()).unwrap_or(0.0);
+
+        self.request_ok("POST", "/v1/project/control/request-measure", json!({"action": "on"}))?;
+        let result = (|| {
+            let (dx, dy) = ((x + ox).clamp(0.0, bed_w), (y + oy).clamp(0.0, bed_h));
+            self.move_abs(json!({"x": dx, "y": dy}), 30000)?;
+            let coarse = v_now + self.laserdot_measure()?;
+            let target = coarse - 7.3;
+            if target > 0.0 && (target - v_now).abs() > 1.0 {
+                self.move_abs(json!({"v": target}), 2400)?;
+                v_now = target;
+            }
+            Ok::<f64, String>(v_now + self.laserdot_measure()?)
+        })();
+        // raise the head before anything else moves
+        let _ = self.move_abs(json!({"v": 0.0}), 2400);
+        let _ = self.request("POST", "/v1/project/control/request-measure", json!({"action": "off"}));
+        result
+    }
+}
+
+/// The empty bed's surface level (V + red-dot distance) sits this far above
+/// (smaller V than) the bed focus V. Measured on the user's X1 2026-11-30:
+/// 3.37 mm plywood (calipers) read 147.216 with bed focus 151.157 → bed 150.586 → 0.571.
+/// The app passes the selected model's value (its catalogue profile); this is the X1's.
+pub const BED_BELOW_FOCUS: f64 = 0.571;
+
+/// Material height from a surface level, given the bed focus V and the model's
+/// bed-below-focus constant.
+pub fn material_height(bed_focus_v: f64, surface: f64, bed_below_focus: f64) -> f64 {
+    (bed_focus_v - bed_below_focus) - surface
+}
+
+/// `CO2.b + CO2.delta` from `laser_force_measure.json`.
+pub fn bed_focus_from_calibration(v: &Value) -> Option<f64> {
+    let b = v.pointer("/CO2/b")?.as_f64()?;
+    let d = v.pointer("/CO2/delta").and_then(|d| d.as_f64()).unwrap_or(0.0);
+    Some(b + d)
+}
+
+/// Answer the machine's data requests on the file_stream socket until it has
+/// asked for every byte of `data`.
+fn serve_file(fs: &mut WsConn, channel: u8, data: &[u8]) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut served = 0usize;
+    while served < data.len() {
+        if Instant::now() > deadline {
+            return Err(format!("the laser stopped asking for the file ({served} of {} bytes sent)", data.len()));
+        }
+        let Some((ty, body)) = fs.recv(Duration::from_millis(300))? else { continue };
+        if ty != T_FILE || body.len() < 10 || body[0] != 0x01 || body[1] != channel {
+            continue;
+        }
+        let offset = u32::from_be_bytes(body[2..6].try_into().unwrap()) as usize;
+        let len = u32::from_be_bytes(body[6..10].try_into().unwrap()) as usize;
+        let start = offset.min(data.len());
+        let end = offset.saturating_add(len).min(data.len());
+        let mut reply = Vec::with_capacity(7 + end - start);
+        reply.extend_from_slice(&[0x81, channel]);
+        reply.extend_from_slice(&(offset as u32).to_be_bytes());
+        reply.push(0);
+        reply.extend_from_slice(&data[start..end]);
+        fs.send(T_FILE, &reply)?;
+        served = served.max(end);
+    }
+    Ok(())
+}
+
+/// A task id in the form the machine's own jobs use:
+/// `<uuid>_LASER_PLANE_CO2_<watts>W_VECTOR_CUTTING`.
+pub fn task_id(watts: f64) -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut bytes = [0u8; 16];
+    for (i, chunk) in bytes.chunks_mut(8).enumerate() {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(now_ms() as u128 * 31 + i as u128);
+        chunk.copy_from_slice(&h.finish().to_le_bytes());
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}_LASER_PLANE_CO2_{}W_VECTOR_CUTTING",
+        &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32], watts.round() as i64
+    )
+}
+
+/// Minimal MD5 (RFC 1321) — the upload digest the firmware expects.
+fn md5_hex(data: &[u8]) -> String {
+    let mut a0: u32 = 0x67452301;
+    let mut b0: u32 = 0xefcdab89;
+    let mut c0: u32 = 0x98badcfe;
+    let mut d0: u32 = 0x10325476;
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
+        14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15,
+        21, 6, 10, 15, 21,
+    ];
+    const K: [u32; 64] = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501, 0x698098d8,
+        0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340,
+        0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87,
+        0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c,
+        0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039,
+        0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
+        0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
+        0xeb86d391,
+    ];
+    let mut msg = data.to_vec();
+    let bitlen = (data.len() as u64).wrapping_mul(8);
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bitlen.to_le_bytes());
+    for block in msg.chunks(64) {
+        let mut m = [0u32; 16];
+        for (i, w) in m.iter_mut().enumerate() {
+            *w = u32::from_le_bytes(block[i * 4..i * 4 + 4].try_into().unwrap());
+        }
+        let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
+        for i in 0..64 {
+            let (f, g) = match i {
+                0..=15 => ((b & c) | (!b & d), i),
+                16..=31 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+                32..=47 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | !d), (7 * i) % 16),
+            };
+            let f = f.wrapping_add(a).wrapping_add(K[i]).wrapping_add(m[g]);
+            a = d;
+            d = c;
+            c = b;
+            b = b.wrapping_add(f.rotate_left(S[i]));
+        }
+        a0 = a0.wrapping_add(a);
+        b0 = b0.wrapping_add(b);
+        c0 = c0.wrapping_add(c);
+        d0 = d0.wrapping_add(d);
+    }
+    let mut out = String::with_capacity(32);
+    for v in [a0, b0, c0, d0] {
+        for byte in v.to_le_bytes() {
+            out.push_str(&format!("{byte:02x}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crc16_standard_check_value() {
+        // CRC-16/ARC check value for "123456789" is 0xBB3D.
+        assert_eq!(crc16_arc(b"123456789"), 0xBB3D);
+    }
+
+    #[test]
+    fn frame_matches_real_ping() {
+        // Exact ping body from captures/x1-session-2026-11-30.jsonl; the X1
+        // answered this with pong. Header must be babe00007d0427787f97.
+        let body = br#"{"data":{},"method":"GET","params":{},"timestamp":1796037923269,"transactionId":65510,"type":"request","url":"/v1/user/ping"}"#;
+        let f = frame(T_JSON, body);
+        assert_eq!(&f[..10], &[0xba, 0xbe, 0x00, 0x00, 0x7d, 0x04, 0x27, 0x78, 0x7f, 0x97]);
+        // round-trips
+        let (ty, got, used) = parse_frame(&f).unwrap();
+        assert_eq!(ty, T_JSON);
+        assert_eq!(got, &body[..]);
+        assert_eq!(used, f.len());
+    }
+
+    #[test]
+    fn file_frame_has_zero_body_crc() {
+        let f = frame(T_FILE, &[1, 2, 3, 4]);
+        assert_eq!(&f[6..8], &[0x00, 0x00], "file frames carry no body CRC");
+        assert_eq!(crc16_arc(&f[0..8]).to_be_bytes(), [f[8], f[9]]);
+    }
+
+    #[test]
+    fn pairing_replies_from_capture() {
+        // shapes of the X1's real replies (tokens replaced)
+        let waiting: Value = serde_json::from_str(
+            r#"{"code":406,"data":{"authState":"WAITING_BUTTON_CONFIRM"},"message":"need button confirm","transactionId":1,"type":"response"}"#,
+        )
+        .unwrap();
+        let ok: Value = serde_json::from_str(
+            r#"{"code":0,"data":{"authState":"TOKEN_AUTHORIZED","sessionToken":"SESS","token":"PAIR"},"message":"user auth success","transactionId":2,"type":"response"}"#,
+        )
+        .unwrap();
+        let notify: Value = serde_json::from_str(
+            r#"{"data":[{"info":{"key_type":4},"name":"/v1/project/event/key"}],"method":"NOTIFY","transactionId":4005091938,"type":"request"}"#,
+        )
+        .unwrap();
+        assert_eq!(authorized(&waiting), None);
+        assert_eq!(authorized(&ok).as_deref(), Some("SESS"));
+        assert!(is_response_to(&ok, 2) && !is_response_to(&ok, 1));
+        assert!(!is_response_to(&notify, 4005091938), "a NOTIFY is not a response");
+    }
+
+    #[test]
+    fn bed_focus_matches_captured_job() {
+        // the X1's laser_force_measure.json (capture) → the V in the captured job
+        let cal = serde_json::json!({"CO2": {"a": 1.2149308919906616, "b": 152.2, "c": 1.3534423112869263, "delta": -1.0432592630386353}});
+        let v = bed_focus_from_calibration(&cal).unwrap();
+        assert!((v - 151.157).abs() < 0.001, "{v}");
+    }
+
+    #[test]
+    fn plywood_reading_gives_its_caliper_thickness() {
+        let h = material_height(151.157, 147.216, BED_BELOW_FOCUS);
+        assert!((h - 3.37).abs() < 0.01, "{h}");
+    }
+
+    #[test]
+    fn task_id_shape() {
+        let t = task_id(55.0);
+        assert!(t.ends_with("_LASER_PLANE_CO2_55W_VECTOR_CUTTING"), "{t}");
+        let uuid = &t[..36];
+        assert_eq!(uuid.matches('-').count(), 4);
+        assert_eq!(&uuid[14..15], "4", "uuid v4: {uuid}");
+    }
+
+    #[test]
+    fn md5_known_vectors() {
+        assert_eq!(md5_hex(b""), "d41d8cd98f00b204e9800998ecf8427e");
+        assert_eq!(md5_hex(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
+    }
+}

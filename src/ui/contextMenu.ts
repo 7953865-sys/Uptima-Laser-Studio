@@ -1,0 +1,140 @@
+// Right-click on the design: a native OS context menu for what was clicked.
+// Items run the same commands as the main menus (handleMenu ids), so they
+// behave exactly the same.
+import { Menu, type IconMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
+import { Image } from "@tauri-apps/api/image";
+import { invoke } from "@tauri-apps/api/core";
+import ICONS from "../lib/icons.json";
+import { getState, selectedItems, setState } from "../lib/store";
+import {
+  fitsLayer, handleMenu, maskImage, maskPair, moveSelectionToLayer, pasteHasContent, putTextOnPath, textAndGuide, traceSelection, withGroups,
+} from "../lib/actions";
+import type { Item } from "../lib/types";
+
+type Entry = MenuItemOptions | IconMenuItemOptions | PredefinedMenuItemOptions | SubmenuOptions;
+const SEP: PredefinedMenuItemOptions = { item: "Separator" };
+const run = (id: string) => () => handleMenu(id);
+
+// the toolbar icons, drawn by the app to suit a light or dark menu (cached per appearance)
+const iconCache = new Map<string, Image | null>();
+let iconDark = true;
+async function loadIcons(dark: boolean) {
+  if (iconDark !== dark) iconCache.clear();
+  iconDark = dark;
+  const missing = Object.keys(ICONS).filter((id) => !iconCache.has(id));
+  await Promise.all(
+    missing.map(async (id) => {
+      try {
+        const r = await invoke<[number[], number, number] | null>("menu_icon", { id, dark });
+        iconCache.set(id, r ? await Image.new(new Uint8Array(r[0]), r[1], r[2]) : null);
+      } catch {
+        iconCache.set(id, null);
+      }
+    }),
+  );
+}
+/** `{ icon }` when this command has one, so it can be spread into a menu item. */
+const ic = (id: string): { icon?: Image } => {
+  const im = iconCache.get(id);
+  return im ? { icon: im } : {};
+};
+
+/** Build and show the menu. `hit` is the object under the pointer (null = empty canvas). */
+export async function showCanvasMenu(hit: Item | null) {
+  await loadIcons(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true);
+  const st = getState();
+  // right-clicking something that isn't selected selects it (with its group), like a left click
+  if (hit && !st.selection.includes(hit.id)) setState({ selection: withGroups([hit.id], st.doc.items) });
+  const sel = selectedItems();
+  const vectors = sel.filter((i) => i.kind === "vector");
+  const images = sel.filter((i) => i.kind === "image");
+  const grouped = sel.some((i) => i.groupId);
+  const editable = vectors.some((i) => i.kind === "vector" && (i.shape || i.text || i.barcode));
+
+  const items: Entry[] = [];
+  if (!sel.length) {
+    items.push(
+      { text: "Paste", accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: run("edit.paste"), ...ic("edit.paste") },
+      { text: "Select All", accelerator: "CmdOrCtrl+A", action: run("edit.selectAll"), ...ic("edit.selectAll") },
+      SEP,
+      { text: "Import Artwork…", accelerator: "CmdOrCtrl+I", action: run("file.import"), ...ic("file.import") },
+      { text: "Art Library…", action: run("tools.artLibrary"), ...ic("tools.artLibrary") },
+      { text: "QR Code / Barcode…", action: run("tools.barcode"), ...ic("tools.barcode") },
+      SEP,
+      { text: "Zoom to Work Area", accelerator: "CmdOrCtrl+0", action: run("view.zoomFit"), ...ic("view.zoomFit") },
+    );
+  } else {
+    items.push(
+      { text: "Cut", accelerator: "CmdOrCtrl+X", action: run("edit.cut"), ...ic("edit.cut") },
+      { text: "Copy", accelerator: "CmdOrCtrl+C", action: run("edit.copy"), ...ic("edit.copy") },
+      { text: "Paste", accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: run("edit.paste"), ...ic("edit.paste") },
+      { text: "Duplicate", accelerator: "CmdOrCtrl+D", action: run("edit.duplicate"), ...ic("edit.duplicate") },
+      { text: "Delete", action: run("edit.delete"), ...ic("edit.delete") },
+      SEP,
+    );
+    // what this particular selection can do
+    if (sel.length === 1 && vectors.length === 1) items.push({ text: "Edit Nodes", action: () => setState({ tool: "node" }) });
+    if (textAndGuide(sel)) items.push({ text: "Put Text on Path", action: () => putTextOnPath(), ...ic("tools.textOnPath") });
+    if (maskPair(sel)) items.push({ text: "Mask Image to Shape", action: () => maskImage(), ...ic("tools.mask") });
+    if (images.length) {
+      items.push(
+        { text: "Trace Image to Vectors", action: () => traceSelection(true) },
+        { text: "Trace Centrelines", action: () => traceSelection(true, true) },
+      );
+    }
+    if (vectors.length >= 2) {
+      items.push({
+        text: "Shape Tools",
+        items: [
+          { text: "Weld / Union", action: run("tools.union"), ...ic("tools.union") },
+          { text: "Subtract", action: run("tools.subtract"), ...ic("tools.subtract") },
+          { text: "Intersect", action: run("tools.intersect"), ...ic("tools.intersect") },
+          { text: "Exclude", action: run("tools.exclude"), ...ic("tools.exclude") },
+          SEP,
+          { text: "Combine", action: run("arrange.combine"), ...ic("arrange.combine") },
+          { text: "Auto-join", action: run("tools.join"), ...ic("tools.join") },
+          { text: "Delete Duplicates", action: run("tools.dedupe"), ...ic("tools.dedupe") },
+        ],
+      });
+    }
+    if (vectors.length) items.push({ text: "Break Apart", action: run("arrange.breakApart"), ...ic("arrange.breakApart") });
+    if (editable) items.push({ text: "Convert to Path", action: run("arrange.toPath"), ...ic("arrange.toPath") });
+    if (vectors.length) items.push({ text: "Offset Shapes…", action: run("tools.offset"), ...ic("tools.offset") });
+    items.push(SEP);
+    if (sel.length > 1) items.push({ text: "Group", accelerator: "CmdOrCtrl+G", action: run("arrange.group"), ...ic("arrange.group") });
+    if (grouped) items.push({ text: "Ungroup", accelerator: "CmdOrCtrl+Shift+G", action: run("arrange.ungroup"), ...ic("arrange.ungroup") });
+    items.push({
+      text: "Arrange",
+      items: [
+        { text: "Align Left", action: run("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
+        { text: "Align Centres Horizontally", action: run("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
+        { text: "Align Right", action: run("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },
+        SEP,
+        { text: "Align Top", action: run("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: sel.length > 1 },
+        { text: "Align Centres Vertically", action: run("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
+        { text: "Align Bottom", action: run("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: sel.length > 1 },
+        SEP,
+        { text: "Centre on Work Area", action: run("arrange.centerBed"), ...ic("arrange.centerBed") },
+        { text: "Flip Horizontal", action: run("arrange.flipH"), ...ic("arrange.flipH") },
+        { text: "Flip Vertical", action: run("arrange.flipV"), ...ic("arrange.flipV") },
+        { text: "Rotate 90°", action: run("arrange.rotate90"), ...ic("arrange.rotate90") },
+        SEP,
+        { text: "Nest Parts", action: run("arrange.nest"), ...ic("arrange.nest") },
+      ],
+    });
+    // move to a layer (checked = already all on it)
+    const layers = st.doc.layers;
+    items.push({
+      text: "Move to Layer",
+      // only layers that suit something selected (pictures ↔ Image layers)
+      items: layers.map((l) => ({
+        text: `${l.name}${sel.every((i) => i.layerId === l.id) ? "  ✓" : ""}`,
+        enabled: sel.some((i) => fitsLayer(i, l)),
+        action: () => moveSelectionToLayer(l.id),
+      })),
+    });
+    items.push(SEP, { text: "Save to Art Library…", action: () => setState({ artLibraryOpen: true }) });
+  }
+  const menu = await Menu.new({ items });
+  await menu.popup();
+}

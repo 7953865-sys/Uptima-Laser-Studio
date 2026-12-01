@@ -1,0 +1,99 @@
+import type { Blob, DotSeen } from "./xcamAlign";
+// Thin bridge to the Rust backend (Tauri commands + events).
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, LaserStatus, Machine, Output, Path, Progress } from "./types";
+
+export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export const api = {
+  presets: () => invoke<Machine[]>("machine_presets"),
+  drivers: () => invoke<DriverInfo[]>("output_drivers"),
+  importImage: (data: string, id?: string) => invoke<{ id: string; w: number; h: number }>("import_image", { data, id }),
+  traceImage: (imageId: string, x: number, y: number, w: number, h: number, threshold = 0.5) =>
+    invoke<Path[]>("trace_image", { imageId, x, y, w, h, threshold }),
+  tracePng: (data: string, x: number, y: number, w: number, h: number, threshold = 0.5) =>
+    invoke<Path[]>("trace_png", { data, x, y, w, h, threshold }),
+  booleanOp: (items: Path[][], op: "union" | "subtract" | "intersect" | "exclude") => invoke<Path[]>("boolean_op", { items, op }),
+  cleanPaths: (paths: Path[], op: "join" | "dedupe", tolerance: number) =>
+    invoke<[Path[], CleanReport]>("clean_paths", { paths, op, tolerance }),
+  traceCenterline: (imageId: string, x: number, y: number, w: number, h: number, threshold: number, spurMm: number) =>
+    invoke<Path[]>("trace_centerline", { imageId, x, y, w, h, threshold, spurMm }),
+  barcodePaths: (spec: BarcodeSpec) => invoke<Path[]>("barcode_paths", { spec }),
+  nestParts: (parts: Path[][], options: NestOptions) => invoke<(NestPlacement | null)[]>("nest_parts", { parts, options }),
+  offsetPaths: (paths: Path[], distance: number, round: boolean) => invoke<Path[]>("offset_paths", { paths, distance, round }),
+  pdfPageCount: (path: string) => invoke<number>("pdf_page_count", { path }),
+  importVector: (path: string, page?: number) =>
+    invoke<{ groups: [string, Path[]][]; widthMm: number; heightMm: number; warnings: string[] }>("import_vector", { path, page }),
+  fitCurves: (paths: Path[], tolerance: number, cornerAngle = 50) => invoke<Path[]>("fit_curves", { paths, tolerance, cornerAngle }),
+  generate: (doc: Doc, machine: Machine) => invoke<Output>("generate", { doc, machine }),
+  writeText: (path: string, contents: string) => invoke<void>("write_text_file", { path, contents }),
+  readText: (path: string) => invoke<string>("read_text_file", { path }),
+  readB64: (path: string) => invoke<string>("read_file_b64", { path }),
+  listPorts: () => invoke<{ name: string; desc: string }[]>("list_ports"),
+  /** Find my Laser: USB ports with a laser controller on them, and what it said */
+  findLasers: () => invoke<{ port: string; desc: string; baud: number; firmware: string; lines: string[] }[]>("find_lasers"),
+  connect: (kind: string, address: string, machine: Machine) => invoke<void>("connect", { kind, address, machine }),
+  disconnect: () => invoke<void>("disconnect"),
+  sendLine: (line: string) => invoke<void>("send_line", { line }),
+  realtime: (byte: number) => invoke<void>("realtime", { byte }),
+  startJob: (gcode: string) => invoke<void>("start_job", { gcode }),
+  sendXtoolV2Job: (doc: Doc, machine: Machine, thickness: number) => invoke<void>("send_xtool_v2_job", { doc, machine, thickness }),
+  xtoolCameraSnap: (camera: string) => invoke<void>("xtool_camera_snap", { camera }),
+  xtoolCameraLearn: (machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { machine, points }),
+  measureXtoolHeight: (at: { x: number; y: number }, machine: Machine, bedBelowFocus: number) => invoke<void>("measure_xtool_height", { x: at.x, y: at.y, machine, bedBelowFocus }),
+  stopJob: () => invoke<void>("stop_job"),
+  frameJob: (gcode: string) => invoke<void>("frame_job", { gcode }),
+  setSimSpeed: (speed: number) => invoke<void>("set_sim_speed", { speed }),
+  setOpenPanels: (panes: string[]) => invoke<void>("set_open_panels", { panes }),
+};
+
+export const events = {
+  console: (f: (m: ConsoleMsg) => void) => listen<ConsoleMsg>("laser-console", (e) => f(e.payload)),
+  status: (f: (s: LaserStatus) => void) => listen<LaserStatus>("laser-status", (e) => f(e.payload)),
+  progress: (f: (p: Progress) => void) => listen<Progress>("laser-progress", (e) => f(e.payload)),
+  burns: (f: (b: number[][]) => void) => listen<number[][]>("laser-burns", (e) => f(e.payload)),
+  closed: (f: () => void) => listen("laser-closed", () => f()),
+  photo: (f: (m: XtoolPhoto) => void) => listen<XtoolPhoto>("xtool-photo", (e) => f(e.payload)),
+  learn: (f: (m: { dots: DotSeen[]; error: string | null; bedV: number }) => void) => listen<{ dots: DotSeen[]; error: string | null; bedV: number }>("xtool-learn", (e) => f(e.payload)),
+  height: (f: (h: { height: number | null; ok: boolean }) => void) => listen<{ height: number | null; ok: boolean }>("xtool-height", (e) => f(e.payload)),
+  menu: (f: (id: string) => void) => listen<string>("menu", (e) => f(e.payload)),
+};
+
+export type { UnlistenFn };
+
+/** A photo from the xTool camera: saved path + marker blobs, or an error. */
+export interface XtoolPhoto {
+  path: string | null;
+  error: string | null;
+  blobs: Blob[];
+}
+
+export interface NestOptions {
+  sheetX: number;
+  sheetY: number;
+  sheetW: number;
+  sheetH: number;
+  margin: number;
+  spacing: number;
+  /** 1 = keep as is, 2 = also upside-down, 4 = 90° steps, 8 = 45° steps */
+  rotations: number;
+  /** nest inside this outline (a scrap) instead of the rectangle */
+  sheetOutline?: Path[];
+}
+
+/** Rotate about the part's bounding-box centre, then move. */
+export interface NestPlacement {
+  rotation: number;
+  dx: number;
+  dy: number;
+}
+
+export interface CleanReport {
+  pathsBefore: number;
+  pathsAfter: number;
+  openBefore: number;
+  openAfter: number;
+  duplicatesRemoved: number;
+  overlapMm: number;
+}

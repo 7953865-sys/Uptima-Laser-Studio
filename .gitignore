@@ -1,0 +1,13 @@
+node_modules
+dist
+target
+src-tauri/gen
+.DS_Store
+# raw laser recordings: they contain the X1's live session and pairing tokens
+captures/*.jsonl
+captures/*-report.txt
+captures/*.log
+
+# third-party and built files kept out of the repo
+*.lbvendor
+dist-mac/

@@ -1,0 +1,1018 @@
+import { useEffect, useRef, useState } from "react";
+import { rulerSteps, snapPitch, type Units } from "../lib/units";
+import { TOOL_KEYS } from "../lib/shortcuts";
+import { upY } from "../lib/coords";
+import { getPrefs, usePrefs } from "../lib/prefs";
+import { useThemeSeq } from "../lib/themes";
+import { showCanvasMenu } from "./contextMenu";
+
+/** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are anticlockwise from →, as on paper. */
+export function measureText(a: Pt, b: Pt, u: Units) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const f = (v: number) => (u === "in" ? (v / 25.4).toFixed(3) : v.toFixed(2));
+  const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
+  return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
+}
+import { addItems, commit, getState, pickable, shown, layerFor, newId, preview, pushHistory, setState, useStore } from "../lib/store";
+import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
+import { canMeasureHeight, measureMaterial } from "../lib/actions";
+import { addText, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
+import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
+import { libInfo } from "../lib/shapeLibrary";
+import * as cam from "../lib/cameraRuntime";
+import type { BBox, CurveNode, Doc, Item, Pt, ShapeSpec, ShapeType, VectorItem } from "../lib/types";
+
+type Drag =
+  | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
+  | { kind: "move"; start: Pt; before: Doc; ids: string[]; moved: boolean }
+  | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[] }
+  | { kind: "marquee"; start: Pt; cur: Pt; add: boolean }
+  | { kind: "create"; start: Pt; cur: Pt; square: boolean }
+  | { kind: "rotate"; center: Pt; a0: number; before: Doc; ids: string[]; deg: number }
+  | { kind: "nodeMove"; start: Pt; before: Doc; id: string; keys: string[]; moved: boolean; anchor: Pt }
+  | { kind: "pen"; idx: number }
+  | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
+  | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
+  | { kind: "measure" }
+  | { kind: "heightTarget"; moved: boolean };
+
+type Guide = { axis: "x" | "y"; at: number };
+
+const HANDLE = 7;
+
+export function DesignCanvas() {
+  usePrefs(); // redraw when the grid preference changes
+  useThemeSeq(); // …and when the theme changes
+  const ref = useRef<HTMLCanvasElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const doc = useStore((s) => s.doc);
+  const sel = useStore((s) => s.selection);
+  const tool = useStore((s) => s.tool);
+  const machine = useStore((s) => s.machine);
+  const status = useStore((s) => s.status);
+  const connected = useStore((s) => s.connected);
+  const ownFocus = useStore((s) => canMeasureHeight(s));
+  const heightTarget = useStore((s) => s.heightTarget);
+  const measuring = useStore((s) => s.measuring);
+  const materialHeight = useStore((s) => s.materialHeight);
+  const sides = useStore((s) => s.polygonSides);
+  const [view, setViewRaw] = useState({ scale: 2, ox: 40, oy: 40 });
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [cursor, setCursor] = useState<Pt | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const [, force] = useState(0);
+  const polyline = useRef<Pt[]>([]);
+  // the last measurement stays on screen until Esc, another measurement, or another tool
+  const measure = useRef<{ a: Pt; b: Pt } | null>(null);
+  useEffect(() => { if (tool !== "measure") measure.current = null; }, [tool]);
+  const pen = useRef<CurveNode[]>([]);
+  const spaceDown = useRef(false);
+  const userZoomed = useRef(false);
+  const guides = useRef<Guide[]>([]);
+  const units = useStore((s) => s.units);
+  const nodeSel = useStore((s) => s.nodeSel);
+  const ghosts = useStore((s) => s.ghosts);
+  const camShow = useStore((s) => s.cameraOverlay);
+  const camOpacity = useStore((s) => s.cameraOpacity);
+  useStore((s) => s.cameraFrameSeq);
+  const editItem = tool === "node" ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector") as VectorItem | undefined) : undefined;
+  const editNodes = editItem ? editItem.paths.map(nodesOf) : [];
+  /** Handles are shown for selected nodes and their neighbours. */
+  const visibleHandles = (): { pi: number; ki: number; which: "in" | "out"; at: Pt }[] => {
+    const out: { pi: number; ki: number; which: "in" | "out"; at: Pt }[] = [];
+    const show = new Set<string>();
+    for (const k of nodeSel) {
+      const [pi, ki] = parseKey(k);
+      const n = editNodes[pi]?.length ?? 0;
+      if (!n) continue;
+      show.add(nodeKey(pi, ki));
+      show.add(nodeKey(pi, (ki + 1) % n));
+      show.add(nodeKey(pi, (ki + n - 1) % n));
+    }
+    editNodes.forEach((ns, pi) => ns.forEach((nd, ki) => {
+      if (!show.has(nodeKey(pi, ki))) return;
+      if (nd.in) out.push({ pi, ki, which: "in", at: nd.in });
+      if (nd.out) out.push({ pi, ki, which: "out", at: nd.out });
+    }));
+    return out;
+  };
+  useEffect(() => { if (getState().nodeSel.length) setState({ nodeSel: [] }); }, [sel[0], tool]);
+
+  const bedW = machine?.bedW ?? 400;
+  const bedH = machine?.bedH ?? 400;
+  const PAD = 46;
+
+  // Keep the work area centred on any axis where it fits, and never let it
+  // drift off-screen on an axis where it is larger than the panel.
+  const geo = useRef({ w: 0, h: 0, bedW, bedH });
+  geo.current = { w: size.w, h: size.h, bedW, bedH };
+  const fitScale = () => {
+    const g = geo.current;
+    return Math.max(0.05, Math.min((g.w - PAD * 2) / g.bedW, (g.h - PAD * 2) / g.bedH));
+  };
+  const clampView = (v: { scale: number; ox: number; oy: number }) => {
+    const g = geo.current;
+    const scale = Math.max(fitScale() * 0.5, Math.min(200, v.scale));
+    const axis = (o: number, panel: number, content: number) =>
+      content <= panel - PAD * 2 ? (panel - content) / 2 : Math.min(PAD, Math.max(panel - content - PAD, o));
+    return { scale, ox: axis(v.ox, g.w, g.bedW * scale), oy: axis(v.oy, g.h, g.bedH * scale) };
+  };
+  const setView = (f: (v: { scale: number; ox: number; oy: number }) => { scale: number; ox: number; oy: number }) =>
+    setViewRaw((v) => clampView(f(v)));
+  const fit = () => {
+    userZoomed.current = false;
+    const s = fitScale();
+    setView(() => ({ scale: s, ox: 0, oy: 0 }));
+  };
+
+  useEffect(() => {
+    const el = wrap.current!;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Fit on start, on machine change, and on resize until the user zooms.
+  useEffect(() => {
+    if (!size.w || !size.h) return;
+    if (!userZoomed.current) fit();
+    else setView((v) => v);
+  }, [bedW, bedH, size.w, size.h]);
+
+  useEffect(() => {
+    const f = (c: "in" | "out" | "fit") => {
+      if (c === "fit") return fit();
+      userZoomed.current = true;
+      const k = c === "in" ? 1.25 : 0.8;
+      setView((v) => ({ scale: v.scale * k, ox: size.w / 2 - (size.w / 2 - v.ox) * k, oy: size.h / 2 - (size.h / 2 - v.oy) * k }));
+    };
+    zoomBus.add(f);
+    return () => void zoomBus.delete(f);
+  });
+
+  const toMm = (e: { clientX: number; clientY: number }): Pt => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left - view.ox) / view.scale, y: (e.clientY - r.top - view.oy) / view.scale };
+  };
+  const toPx = (p: Pt) => ({ x: p.x * view.scale + view.ox, y: p.y * view.scale + view.oy });
+
+  // What a click picks: an object only when the pointer is within PICK_PX
+  // screen pixels of one of its lines (inside a picture, or inside a shape on
+  // a Fill / Image layer, counts as on it). The nearest wins; the topmost on a tie.
+  const PICK_PX = 10;
+  const pickAt = (p: Pt, filter: (it: Item) => boolean = () => true): Item | null => {
+    const tol = PICK_PX / view.scale;
+    const modes = new Map(doc.layers.map((l) => [l.id, l.mode]));
+    let best: { it: Item; d: number } | null = null;
+    for (const it of [...doc.items].reverse()) {
+      if (!pickable(it, doc) || !filter(it)) continue;
+      const m = modes.get(it.layerId);
+      const d = hitDist(it, p, tol, m === "fill" || m === "image");
+      if (d != null && (!best || d < best.d - 1e-9)) best = { it, d };
+    }
+    return best?.it ?? null;
+  };
+
+  // ------------------------------------------------------------ render
+  useEffect(() => {
+    const c = ref.current!;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = size.w * dpr;
+    c.height = size.h * dpr;
+    const ctx = c.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const css = getComputedStyle(document.documentElement);
+    const col = (n: string) => css.getPropertyValue(n).trim();
+    ctx.fillStyle = col("--canvas-bg");
+    ctx.fillRect(0, 0, size.w, size.h);
+
+    // bed
+    const s = view.scale;
+    ctx.fillStyle = col("--bed");
+    ctx.fillRect(view.ox, view.oy, bedW * s, bedH * s);
+    // camera view of the material, under the grid and the design
+    if (camShow && cam.overlay && machine && cam.currentCalib()) {
+      ctx.save();
+      ctx.globalAlpha = camOpacity;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(cam.overlay, view.ox, view.oy, bedW * s, bedH * s);
+      ctx.restore();
+    }
+    // grid and rulers on round numbers of the display unit
+    const units = getState().units;
+    const rs = rulerSteps(s, units);
+    const minor = Math.max(rs.minor, units === "in" ? 25.4 / 8 : 10);
+    for (let i = 0, mm = 0; getPrefs().showGrid && mm <= Math.max(bedW, bedH) + 1e-6; i++, mm = i * minor) {
+      const major = Math.abs(mm / rs.major - Math.round(mm / rs.major)) < 1e-6;
+      ctx.strokeStyle = major ? col("--grid-major") : col("--grid");
+      ctx.lineWidth = 1;
+      if (mm <= bedW) {
+        const x = Math.round(view.ox + mm * s) + 0.5;
+        ctx.beginPath(); ctx.moveTo(x, view.oy); ctx.lineTo(x, view.oy + bedH * s); ctx.stroke();
+      }
+      if (mm <= bedH) {
+        // measured up from the lower-left origin
+        const y = Math.round(view.oy + (bedH - mm) * s) + 0.5;
+        ctx.beginPath(); ctx.moveTo(view.ox, y); ctx.lineTo(view.ox + bedW * s, y); ctx.stroke();
+      }
+    }
+    // rulers
+    ctx.fillStyle = col("--muted");
+    ctx.font = "10px ui-sans-serif, system-ui";
+    const step = Math.max(rs.label, units === "in" ? 25.4 : 50);
+    const lab = (mm: number) => String(Math.round(mm * rs.scale * 1000) / 1000) + (units === "in" && mm === 0 ? '"' : "");
+    // X along the bottom edge, from the 0,0 corner at the lower left
+    for (let i = 0, mm = 0; mm <= bedW + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), view.ox + mm * s + 2, view.oy + bedH * s + 13);
+    for (let i = 1, mm = step; mm <= bedH + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), view.ox - 26, view.oy + (bedH - mm) * s + 3);
+    ctx.strokeStyle = col("--grid-major");
+    ctx.strokeRect(view.ox + 0.5, view.oy + 0.5, bedW * s, bedH * s);
+
+    // origin marker
+    if (machine) {
+      const o = machine.origin === "frontLeft" ? { x: 0, y: bedH } : machine.origin === "center" ? { x: bedW / 2, y: bedH / 2 } : { x: 0, y: 0 };
+      const p = toPx(o);
+      ctx.fillStyle = col("--accent-2");
+      ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // items
+    const layers = new Map(doc.layers.map((l) => [l.id, l]));
+    for (const it of doc.items) {
+      const l = layers.get(it.layerId);
+      if (l?.hidden) continue;
+      const color = l?.color ?? "#888";
+      const off = l && !l.enabled;
+      ctx.globalAlpha = off ? 0.3 : 1;
+      if (it.kind === "image") {
+        const img = imageCache.get(it.imageId)?.el;
+        const c = toPx({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
+        const w = it.w * s, h = it.h * s;
+        ctx.save();
+        // masked: show only what will be engraved (the mask is in design space, so clip before turning)
+        const mask = it.mask?.filter((p) => p.closed && p.pts.length >= 3) ?? [];
+        if (mask.length) {
+          ctx.beginPath();
+          for (const p of mask) {
+            p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+            ctx.closePath();
+          }
+          ctx.clip("evenodd");
+        }
+        ctx.translate(c.x, c.y);
+        ctx.rotate(((it.rotation ?? 0) * Math.PI) / 180);
+        ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
+        if (img?.complete) {
+          ctx.filter = it.invert ? "invert(1) grayscale(1)" : "grayscale(1)";
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+          ctx.filter = "none";
+        } else {
+          ctx.fillStyle = "#666"; ctx.fillRect(-w / 2, -h / 2, w, h);
+        }
+        ctx.strokeStyle = color; ctx.lineWidth = 1;
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        for (const p of it.paths) {
+          p.pts.forEach((q, i) => {
+            const v = toPx(q);
+            if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y);
+          });
+          if (p.closed) ctx.closePath();
+        }
+        if (l?.mode === "fill" || l?.mode === "image") {
+          ctx.fillStyle = color + "55";
+          ctx.fill("evenodd");
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.25;
+        // tool layers (never burned) draw dashed so they read as guides
+        if (l?.mode === "tool") ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // previews (e.g. array copies), dashed
+    if (ghosts.length) {
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = col("--accent");
+      ctx.globalAlpha = 0.85;
+      for (const g of ghosts) {
+        ctx.beginPath();
+        if (g.kind === "image") {
+          imageCorners(g).forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+          ctx.closePath();
+        } else {
+          for (const p of g.paths) {
+            p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+            if (p.closed) ctx.closePath();
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // selection
+    const selItems = doc.items.filter((i) => sel.includes(i.id));
+    const b = unionBox(selItems);
+    if (b && tool !== "node") {
+      const a = toPx({ x: b.minX, y: b.minY });
+      const z = toPx({ x: b.maxX, y: b.maxY });
+      ctx.strokeStyle = col("--accent");
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(a.x - 3.5, a.y - 3.5, z.x - a.x + 7, z.y - a.y + 7);
+      ctx.setLineDash([]);
+      ctx.fillStyle = col("--panel");
+      ctx.strokeStyle = col("--accent");
+      for (const h of handles(a, z)) {
+        ctx.fillRect(h.x - HANDLE / 2, h.y - HANDLE / 2, HANDLE, HANDLE);
+        ctx.strokeRect(h.x - HANDLE / 2 + 0.5, h.y - HANDLE / 2 + 0.5, HANDLE - 1, HANDLE - 1);
+      }
+      const rh = rotHandle(a, z);
+      ctx.beginPath(); ctx.moveTo(rh.x, a.y - 4); ctx.lineTo(rh.x, rh.y + 5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(rh.x, rh.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // node editing overlay
+    if (editItem) {
+      const selSet = new Set(nodeSel);
+      ctx.strokeStyle = col("--accent");
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (const p of editItem.paths) {
+        p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+        if (p.closed) ctx.closePath();
+      }
+      ctx.stroke();
+      // handles
+      ctx.lineWidth = 1;
+      for (const h of visibleHandles()) {
+        const a = toPx(editNodes[h.pi][h.ki]), b = toPx(h.at);
+        ctx.strokeStyle = "#ff9b54";
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.fillStyle = "#ff9b54";
+        ctx.beginPath(); ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+      const N = 6;
+      editNodes.forEach((ns, pi) =>
+        ns.forEach((q, ki) => {
+          const v = toPx(q);
+          const on = selSet.has(nodeKey(pi, ki));
+          const end = !editItem.paths[pi].closed && (ki === 0 || ki === ns.length - 1);
+          ctx.fillStyle = on ? col("--accent") : col("--panel");
+          ctx.strokeStyle = on ? col("--canvas-ink") : col("--accent");
+          if (q.smooth || end) {
+            ctx.beginPath(); ctx.arc(v.x, v.y, N / 2 + 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          } else {
+            ctx.fillRect(v.x - N / 2, v.y - N / 2, N, N); ctx.strokeRect(v.x - N / 2 + 0.5, v.y - N / 2 + 0.5, N - 1, N - 1);
+          }
+        }),
+      );
+    }
+    if (drag.current?.kind === "nodeMarquee") {
+      const dm = drag.current;
+      const a = toPx(dm.start), z = toPx(dm.cur);
+      ctx.strokeStyle = col("--accent"); ctx.fillStyle = col("--accent") + "22";
+      ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y);
+      ctx.strokeRect(a.x + 0.5, a.y + 0.5, z.x - a.x, z.y - a.y);
+    }
+
+    // smart guides
+    ctx.strokeStyle = "#ff4fd8";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    for (const g of guides.current) {
+      ctx.beginPath();
+      if (g.axis === "x") { const x = Math.round(toPx({ x: g.at, y: 0 }).x) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, size.h); }
+      else { const y = Math.round(toPx({ x: 0, y: g.at }).y) + 0.5; ctx.moveTo(0, y); ctx.lineTo(size.w, y); }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    if (drag.current?.kind === "rotate") {
+      const c = toPx(drag.current.center);
+      ctx.fillStyle = "#ff4fd8";
+      ctx.font = "11px ui-monospace, Menlo, monospace";
+      ctx.fillText(`${drag.current.deg.toFixed(1)}°`, c.x + 10, c.y - 10);
+    }
+
+    // in-progress drags
+    const d = drag.current;
+    if (d?.kind === "marquee") {
+      const a = toPx(d.start), z = toPx(d.cur);
+      ctx.strokeStyle = col("--accent"); ctx.fillStyle = col("--accent") + "22";
+      ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y);
+      ctx.strokeRect(a.x + 0.5, a.y + 0.5, z.x - a.x, z.y - a.y);
+    }
+    if (d?.kind === "create") {
+      const spec = specFor(tool, d.start, d.cur, sides, d.square);
+      const path = spec && shapePath(spec);
+      if (path) {
+        ctx.strokeStyle = col("--accent");
+        ctx.beginPath();
+        path.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+        ctx.closePath(); ctx.stroke();
+      }
+    }
+    if (tool === "line" && polyline.current.length) {
+      ctx.strokeStyle = col("--accent");
+      ctx.beginPath();
+      [...polyline.current, ...(cursor ? [cursor] : [])].forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+      ctx.stroke();
+    }
+
+    // measurement
+    if (measure.current) {
+      const { a, b } = measure.current;
+      const pa = toPx(a), pb = toPx(b);
+      ctx.save();
+      ctx.strokeStyle = col("--accent-2");
+      ctx.fillStyle = col("--accent-2");
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      // end ticks, square to the line
+      const L = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1, nx = -(pb.y - pa.y) / L * 6, ny = (pb.x - pa.x) / L * 6;
+      for (const q of [pa, pb]) { ctx.beginPath(); ctx.moveTo(q.x - nx, q.y - ny); ctx.lineTo(q.x + nx, q.y + ny); ctx.stroke(); }
+      const label = measureText(a, b, getState().units);
+      ctx.font = "12px ui-sans-serif, system-ui";
+      const w = ctx.measureText(label).width + 12;
+      const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2 - 16;
+      ctx.fillStyle = col("--panel");
+      ctx.globalAlpha = 0.92;
+      ctx.fillRect(mx - w / 2, my - 11, w, 20);
+      ctx.globalAlpha = 1;
+      ctx.strokeRect(mx - w / 2 + 0.5, my - 10.5, w - 1, 19);
+      ctx.fillStyle = col("--text");
+      ctx.textAlign = "center";
+      ctx.fillText(label, mx, my + 4);
+      ctx.restore();
+    }
+
+    // pen preview
+    if (tool === "pen" && pen.current.length) {
+      const ns = pen.current;
+      const live: CurveNode[] = drag.current?.kind === "pen" || !cursor ? ns : [...ns, { x: cursor.x, y: cursor.y }];
+      const pts = flattenNodes(live, false);
+      ctx.strokeStyle = col("--accent");
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      for (const n of ns) {
+        const v = toPx(n);
+        for (const h of [n.in, n.out]) {
+          if (!h) continue;
+          const hv = toPx(h);
+          ctx.strokeStyle = "#ff9b54"; ctx.fillStyle = "#ff9b54";
+          ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(hv.x, hv.y); ctx.stroke();
+          ctx.beginPath(); ctx.arc(hv.x, hv.y, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = n === ns[0] ? col("--accent") : col("--panel");
+        ctx.strokeStyle = col("--accent");
+        ctx.fillRect(v.x - 3, v.y - 3, 6, 6); ctx.strokeRect(v.x - 2.5, v.y - 2.5, 5, 5);
+      }
+    }
+
+    // material-height target (lasers that measure with a red dot): drag it, click it to measure
+    if (ownFocus) {
+      const t = toPx(targetPt());
+      const c = measuring ? col("--accent") : "#d81b60";
+      ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(t.x, t.y, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(t.x, t.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(t.x + dx * 6, t.y + dy * 6); ctx.lineTo(t.x + dx * 14, t.y + dy * 14); }
+      ctx.stroke();
+      ctx.font = "11px -apple-system, system-ui, sans-serif";
+      ctx.fillText(measuring ? "Measuring…" : `Height ${materialHeight.toFixed(1)} mm`, t.x + 13, t.y - 11);
+    }
+
+    // laser head
+    if (connected && status?.hasPos) {
+      const p = toPx({ x: status.x, y: status.y });
+      ctx.strokeStyle = "#ff3d1a"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p.x - 12, p.y); ctx.lineTo(p.x + 12, p.y); ctx.moveTo(p.x, p.y - 12); ctx.lineTo(p.x, p.y + 12); ctx.stroke();
+    }
+  });
+
+  // ------------------------------------------------------------ events
+  /** the material-height target, design mm (middle of the bed until moved) */
+  const targetPt = (): Pt => heightTarget ?? { x: bedW / 2, y: bedH / 2 };
+  const onTarget = (e: { clientX: number; clientY: number }) => {
+    if (!ownFocus) return false;
+    const r = ref.current!.getBoundingClientRect();
+    const t = toPx(targetPt());
+    return Math.hypot(e.clientX - r.left - t.x, e.clientY - r.top - t.y) <= 14;
+  };
+  const handleAt = (px: Pt): number => {
+    const b = unionBox(doc.items.filter((i) => sel.includes(i.id)));
+    if (!b) return -1;
+    const a = toPx({ x: b.minX, y: b.minY }), z = toPx({ x: b.maxX, y: b.maxY });
+    const rh = rotHandle(a, z);
+    if (Math.hypot(rh.x - px.x, rh.y - px.y) <= 8) return 8;
+    return handles(a, z).findIndex((h) => Math.abs(h.x - px.x) <= HANDLE && Math.abs(h.y - px.y) <= HANDLE);
+  };
+
+  // ---- snapping
+  // grid snap: whole mm, or sixteenths of an inch
+  const snapTo = (v: number) => {
+    const pitch = getPrefs().snapStep || snapPitch(getState().units);
+    return Math.round(v / pitch) * pitch;
+  };
+  const snapTargets = (exclude: Set<string>) => {
+    const xs: number[] = [0, bedW / 2, bedW], ys: number[] = [0, bedH / 2, bedH];
+    if (getState().snapObjects)
+      for (const it of getState().doc.items) {
+        if (exclude.has(it.id) || !shown(it)) continue;
+        const b = itemBox(it);
+        xs.push(b.minX, (b.minX + b.maxX) / 2, b.maxX);
+        ys.push(b.minY, (b.minY + b.maxY) / 2, b.maxY);
+      }
+    return { xs, ys };
+  };
+  const nearest = (vals: number[], targets: number[], tol: number) => {
+    let best: { d: number; at: number } | null = null;
+    for (const v of vals) for (const t of targets) {
+      const d = t - v;
+      if (Math.abs(d) < tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t };
+    }
+    return best;
+  };
+  /** Snap a moving box; returns the adjusted delta and sets guides. */
+  const snapBox = (b: BBox, dx: number, dy: number, exclude: Set<string>, off: boolean) => {
+    guides.current = [];
+    if (off) return { dx, dy };
+    const tol = 7 / view.scale;
+    const { xs, ys } = snapTargets(exclude);
+    const mx = [b.minX + dx, (b.minX + b.maxX) / 2 + dx, b.maxX + dx];
+    const my = [b.minY + dy, (b.minY + b.maxY) / 2 + dy, b.maxY + dy];
+    const sx = nearest(mx, xs, tol), sy = nearest(my, ys, tol);
+    if (sx) { dx += sx.d; guides.current.push({ axis: "x", at: sx.at }); }
+    else if (getState().snapGrid) dx = snapTo(b.minX + dx) - b.minX;
+    if (sy) { dy += sy.d; guides.current.push({ axis: "y", at: sy.at }); }
+    else if (getState().snapGrid) dy = snapTo(b.minY + dy) - b.minY;
+    return { dx, dy };
+  };
+  const snapPt = (p: Pt, off: boolean, exclude: Set<string> = new Set()): Pt => {
+    guides.current = [];
+    if (off) return p;
+    const tol = 7 / view.scale;
+    const { xs, ys } = snapTargets(exclude);
+    const sx = nearest([p.x], xs, tol), sy = nearest([p.y], ys, tol);
+    const g = getState().snapGrid;
+    const x = sx ? sx.at : g ? snapTo(p.x) : p.x;
+    const y = sy ? sy.at : g ? snapTo(p.y) : p.y;
+    if (sx) guides.current.push({ axis: "x", at: sx.at });
+    if (sy) guides.current.push({ axis: "y", at: sy.at });
+    return { x, y };
+  };
+
+  const nodeAt = (p: Pt): string | null => {
+    const tol = 7 / view.scale;
+    let best: { k: string; d: number } | null = null;
+    editNodes.forEach((ns, pi) =>
+      ns.forEach((q, ki) => {
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < tol && (!best || d < best.d)) best = { k: nodeKey(pi, ki), d };
+      }),
+    );
+    return (best as { k: string } | null)?.k ?? null;
+  };
+  const handleHit = (p: Pt) => {
+    const tol = 6 / view.scale;
+    return visibleHandles().find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) < tol) ?? null;
+  };
+  const segmentAt = (p: Pt): { pi: number; seg: number; t: number } | null => {
+    if (!editItem) return null;
+    const tol = 6 / view.scale;
+    let best: { pi: number; seg: number; t: number; d: number } | null = null;
+    editNodes.forEach((ns, pi) => {
+      const segs = editItem.paths[pi].closed ? ns.length : ns.length - 1;
+      for (let i = 0; i < segs; i++) {
+        const r = closestOnSegment(ns, i, p);
+        if (r.d < tol && (!best || r.d < best.d)) best = { pi, seg: i, t: r.t, d: r.d };
+      }
+    });
+    return best;
+  };
+
+  const onNodeDown = (e: React.PointerEvent, p: Pt) => {
+    if (!editItem) {
+      const hit = pickAt(p, (it) => it.kind === "vector");
+      setState({ selection: hit ? [hit.id] : [], nodeSel: [] });
+      return;
+    }
+    const h = handleHit(p);
+    if (h) {
+      drag.current = { kind: "handleMove", before: doc, id: editItem.id, pi: h.pi, ki: h.ki, which: h.which, moved: false };
+      return;
+    }
+    const k = nodeAt(p);
+    if (k) {
+      let keys = nodeSel;
+      if (e.shiftKey) keys = nodeSel.includes(k) ? nodeSel.filter((x) => x !== k) : [...nodeSel, k];
+      else if (!nodeSel.includes(k)) keys = [k];
+      setState({ nodeSel: keys });
+      const [pi, ki] = parseKey(k);
+      drag.current = { kind: "nodeMove", start: p, before: doc, id: editItem.id, keys, moved: false, anchor: editNodes[pi][ki] };
+      return;
+    }
+    if (!segmentAt(p)) {
+      const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id);
+      if (other) { setState({ selection: [other.id], nodeSel: [] }); return; }
+    }
+    drag.current = { kind: "nodeMarquee", start: p, cur: p, add: e.shiftKey };
+  };
+
+  /** Rebuild one item's paths from edited nodes during a live drag. */
+  const previewNodes = (before: Doc, id: string, edit: (pi: number, ns: ReturnType<typeof nodesOf>) => ReturnType<typeof nodesOf>) => {
+    preview({
+      ...before,
+      items: before.items.map((it) => {
+        if (it.id !== id || it.kind !== "vector") return it;
+        const { shape: _s, text: _t, ...rest } = it;
+        return { ...rest, paths: it.paths.map((path, pi) => fromNodes(edit(pi, nodesOf(path)), path.closed)) };
+      }),
+    });
+  };
+
+  const onDown = (e: React.PointerEvent) => {
+    if (e.button === 2) return; // right button: the context menu handles it
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const p = toMm(e);
+    if (e.button === 1 || tool === "pan" || spaceDown.current) {
+      drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
+      return;
+    }
+    if (onTarget(e)) {
+      drag.current = { kind: "heightTarget", moved: false };
+      return;
+    }
+    if (tool === "measure") {
+      const a = snapPt(p, e.altKey);
+      measure.current = { a, b: a };
+      drag.current = { kind: "measure" };
+      force((n) => n + 1);
+      return;
+    }
+    if (tool === "line") {
+      const pts = polyline.current;
+      const tol = 8 / view.scale;
+      if (pts.length > 2 && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) < tol) return finishLine(true);
+      pts.push(snapPt(p, e.altKey));
+      force((n) => n + 1);
+      return;
+    }
+    if (tool === "node") return onNodeDown(e, p);
+    if (tool === "pen") {
+      const ns = pen.current;
+      if (ns.length > 2 && Math.hypot(ns[0].x - p.x, ns[0].y - p.y) < 8 / view.scale) return finishPen(true);
+      const sp = snapPt(p, e.altKey);
+      ns.push({ x: sp.x, y: sp.y });
+      drag.current = { kind: "pen", idx: ns.length - 1 };
+      force((n) => n + 1);
+      return;
+    }
+    if (tool === "text") {
+      addText(p.x, p.y);
+      setState({ tool: "select" });
+      return;
+    }
+    if (tool !== "select") {
+      const sp = snapPt(p, e.altKey);
+      drag.current = { kind: "create", start: sp, cur: sp, square: e.shiftKey };
+      return;
+    }
+    const r = ref.current!.getBoundingClientRect();
+    const h = handleAt({ x: e.clientX - r.left, y: e.clientY - r.top });
+    if (h === 8) {
+      const b = unionBox(doc.items.filter((i) => sel.includes(i.id)))!;
+      const center = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+      drag.current = { kind: "rotate", center, a0: Math.atan2(p.y - center.y, p.x - center.x), before: doc, ids: sel, deg: 0 };
+      return;
+    }
+    if (h >= 0) {
+      const b = unionBox(doc.items.filter((i) => sel.includes(i.id)))!;
+      drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel };
+      return;
+    }
+    const hit = pickAt(p);
+    if (hit) {
+      let ids = sel;
+      const unit = withGroups([hit.id]);
+      if (e.shiftKey) ids = sel.includes(hit.id) ? sel.filter((i) => !unit.includes(i)) : [...sel, ...unit];
+      else if (!sel.includes(hit.id)) ids = unit;
+      setState({ selection: ids, activeLayerId: hit.layerId });
+      drag.current = { kind: "move", start: p, before: doc, ids, moved: false };
+    } else {
+      // nothing near: inside the current selection's box still drags the selection
+      const sb = sel.length && !e.shiftKey ? unionBox(doc.items.filter((i) => sel.includes(i.id))) : null;
+      if (sb && p.x >= sb.minX && p.x <= sb.maxX && p.y >= sb.minY && p.y <= sb.maxY) {
+        drag.current = { kind: "move", start: p, before: doc, ids: sel, moved: false };
+        return;
+      }
+      drag.current = { kind: "marquee", start: p, cur: p, add: e.shiftKey };
+      if (!e.shiftKey) setState({ selection: [] });
+    }
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    const p = toMm(e);
+    setCursor(p);
+    const d = drag.current;
+    if (!d) return;
+    if (d.kind === "pan") {
+      setView((v) => ({ ...v, ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy }));
+    } else if (d.kind === "heightTarget") {
+      d.moved = true;
+      setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
+    } else if (d.kind === "measure" && measure.current) {
+      let b = snapPt(p, e.altKey);
+      // Shift: straight across, up or at 45°
+      if (e.shiftKey) {
+        const a = measure.current.a, dx = b.x - a.x, dy = b.y - a.y;
+        const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4), r = Math.hypot(dx, dy);
+        b = { x: a.x + r * Math.cos(ang), y: a.y + r * Math.sin(ang) };
+      }
+      measure.current = { ...measure.current, b };
+    } else if (d.kind === "move") {
+      let dx = p.x - d.start.x, dy = p.y - d.start.y;
+      if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+      d.moved = true;
+      const ids = new Set(d.ids);
+      const b0 = unionBox(d.before.items.filter((it) => ids.has(it.id)));
+      if (b0) ({ dx, dy } = snapBox(b0, dx, dy, ids, e.altKey));
+      preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? translate(it, dx, dy) : it)) });
+    } else if (d.kind === "scale") {
+      const { box: b, handle: h } = d;
+      // handles: 0 tl,1 t,2 tr,3 r,4 br,5 b,6 bl,7 l
+      const left = [0, 6, 7].includes(h), right = [2, 3, 4].includes(h);
+      const top = [0, 1, 2].includes(h), bottom = [4, 5, 6].includes(h);
+      const ax = left ? b.maxX : b.minX, ay = top ? b.maxY : b.minY;
+      const w = b.maxX - b.minX || 1, hh = b.maxY - b.minY || 1;
+      let sx = left || right ? (left ? ax - p.x : p.x - ax) / w : 1;
+      let sy = top || bottom ? (top ? ay - p.y : p.y - ay) / hh : 1;
+      const corner = h % 2 === 0;
+      if (corner && !e.shiftKey) { const k = Math.max(sx, sy); sx = k; sy = k; }
+      sx = Math.max(sx, 0.01); sy = Math.max(sy, 0.01);
+      const ids = new Set(d.ids);
+      preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? scaleAbout(it, ax, ay, sx, sy) : it)) });
+    } else if (d.kind === "pen") {
+      // dragging pulls out symmetric handles → a smooth curve node
+      const n = pen.current[d.idx];
+      if (n && Math.hypot(p.x - n.x, p.y - n.y) * view.scale > 3) {
+        n.out = { x: p.x, y: p.y };
+        n.in = { x: 2 * n.x - p.x, y: 2 * n.y - p.y };
+        n.smooth = true;
+      }
+      force((k) => k + 1);
+    } else if (d.kind === "nodeMove") {
+      d.moved = true;
+      // snap the grabbed node; the rest of the selection (and all handles) follow
+      const target = snapPt({ x: d.anchor.x + p.x - d.start.x, y: d.anchor.y + p.y - d.start.y }, e.altKey, new Set([d.id]));
+      const dx = target.x - d.anchor.x, dy = target.y - d.anchor.y;
+      const keys = new Set(d.keys);
+      const mv = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
+      previewNodes(d.before, d.id, (pi, ns) => ns.map((n, ki) => (keys.has(nodeKey(pi, ki)) ? { ...n, x: n.x + dx, y: n.y + dy, in: mv(n.in), out: mv(n.out) } : n)));
+    } else if (d.kind === "handleMove") {
+      d.moved = true;
+      const to = p;
+      previewNodes(d.before, d.id, (pi, ns) => (pi === d.pi ? ns.map((n, ki) => (ki === d.ki ? moveHandle(n, d.which, to, e.altKey) : n)) : ns));
+    } else if (d.kind === "nodeMarquee") {
+      d.cur = p;
+      force((n) => n + 1);
+    } else if (d.kind === "rotate") {
+      let deg = ((Math.atan2(p.y - d.center.y, p.x - d.center.x) - d.a0) * 180) / Math.PI;
+      if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+      d.deg = deg;
+      const ids = new Set(d.ids);
+      preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? rotateAbout(it, d.center.x, d.center.y, deg) : it)) });
+    } else if (d.kind === "marquee" || d.kind === "create") {
+      d.cur = d.kind === "create" ? snapPt(p, e.altKey) : p;
+      if (d.kind === "create") d.square = e.shiftKey;
+      force((n) => n + 1);
+    }
+  };
+
+  const onUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    guides.current = [];
+    if (!d) return;
+    if (d.kind === "heightTarget") {
+      // a click without dragging measures there
+      if (!d.moved && !getState().measuring) measureMaterial();
+      return;
+    }
+    if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove") && d.moved)) pushHistory(d.before);
+    if (d.kind === "nodeMarquee" && editItem) {
+      const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
+      const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
+      const keys: string[] = [];
+      editNodes.forEach((ns, pi) => ns.forEach((q, ki) => { if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) keys.push(nodeKey(pi, ki)); }));
+      setState({ nodeSel: d.add ? [...new Set([...nodeSel, ...keys])] : keys });
+      force((n) => n + 1);
+    }
+    if (d.kind === "marquee") {
+      const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
+      const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
+      if (x1 - x0 > 0.5 || y1 - y0 > 0.5) {
+        const inside = doc.items.filter((it) => { if (!pickable(it, doc)) return false; const b = itemBox(it); return b.minX >= x0 && b.maxX <= x1 && b.minY >= y0 && b.maxY <= y1; }).map((i) => i.id);
+        const grouped = withGroups(inside);
+        setState({ selection: d.add ? [...new Set([...sel, ...grouped])] : grouped });
+      }
+      force((n) => n + 1);
+    }
+    if (d.kind === "create") {
+      const spec = specFor(tool, d.start, d.cur, sides, d.square);
+      if (spec && spec.w > 0.2 && spec.h > 0.2) {
+        const names: Record<string, string> = { rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", star: "Star" };
+        addItems([{ kind: "vector", id: newId(), layerId: layerFor("line"), name: libInfo(spec.type)?.name ?? names[tool] ?? "Shape", paths: shapePaths(spec), shape: spec }]);
+        if (getPrefs().selectAfterDraw) setState({ tool: "select" });
+      }
+      force((n) => n + 1);
+    }
+  };
+
+  const finishPen = (closed: boolean) => {
+    const ns: CurveNode[] = [];
+    for (const n of pen.current) {
+      const prev = ns[ns.length - 1];
+      if (prev && Math.hypot(prev.x - n.x, prev.y - n.y) < 0.01) { if (n.out) prev.out = n.out; continue; } // double-click duplicates
+      ns.push(n);
+    }
+    pen.current = [];
+    if (ns.length >= 2) {
+      const path = fromNodes(ns, closed && ns.length >= 3);
+      addItems([{ kind: "vector", id: newId(), layerId: layerFor("line"), name: closed ? "Curve shape" : "Curve", paths: [path] }]);
+      if (getPrefs().selectAfterDraw) setState({ tool: "select" });
+    }
+    force((n) => n + 1);
+  };
+
+  const finishLine = (closed: boolean) => {
+    const pts = polyline.current;
+    polyline.current = [];
+    if (pts.length >= 2) {
+      const paths = [{ pts: [...pts], closed }];
+      const r = getState().cornerRadius;
+      const spec = closed ? pathSpec(paths, r) : null;
+      const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("line"), name: closed ? "Polygon" : "Line", paths: spec ? shapePaths(spec) : paths, ...(spec ? { shape: spec } : {}) };
+      addItems([it]);
+      if (getPrefs().selectAfterDraw) setState({ tool: "select" });
+    }
+    force((n) => n + 1);
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    // Preferences decide whether a plain scroll zooms or pans (the other needs ⌘ / Ctrl);
+    // a trackpad pinch always zooms
+    const pf = getPrefs();
+    const pinch = e.ctrlKey; // trackpad pinch (and Ctrl + scroll)
+    const zoom = pinch || (pf.wheelZooms ? !e.metaKey : e.metaKey);
+    if (zoom) {
+      const k = Math.exp(-e.deltaY * 0.01 * (pf.invertWheelZoom && !pinch ? -1 : 1));
+      userZoomed.current = true;
+      setView((v) => ({ scale: v.scale * k, ox: mx - (mx - v.ox) * k, oy: my - (my - v.oy) * k }));
+    } else {
+      setView((v) => ({ ...v, ox: v.ox - e.deltaX, oy: v.oy - e.deltaY }));
+    }
+  };
+
+  // keyboard
+  useEffect(() => {
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
+      if (getState().view !== "design") return;
+      if (e.key === " ") { spaceDown.current = true; e.preventDefault(); return; }
+      if (e.metaKey || e.ctrlKey) return;
+      const toolKey = TOOL_KEYS[e.key.toLowerCase()];
+      if (toolKey) { setState({ tool: toolKey }); return; }
+      const nodeMode = getState().tool === "node";
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        if (nodeMode) { if (getState().nodeSel.length) deleteNodes(); }
+        else deleteSelection();
+      }
+      if (e.key === "Escape") {
+        polyline.current = [];
+        if (measure.current) { measure.current = null; force((n) => n + 1); return; }
+        if (pen.current.length) { pen.current = []; force((n) => n + 1); return; }
+        if (nodeMode) setState({ tool: "select", nodeSel: [] });
+        else setState({ selection: [], tool: "select" });
+        force((n) => n + 1);
+      }
+      if (e.key === "Enter" && polyline.current.length) finishLine(false);
+      if (e.key === "Enter" && pen.current.length) finishPen(false);
+      const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (arrows[e.key] && nodeMode && getState().nodeSel.length) {
+        e.preventDefault();
+        const st = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+        const [dx, dy] = arrows[e.key];
+        nudgeNodes(dx * st, dy * st);
+        return;
+      }
+      if (arrows[e.key] && getState().selection.length) {
+        e.preventDefault();
+        const st = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+        const [dx, dy] = arrows[e.key];
+        const ids = new Set(getState().selection);
+        commit({ ...getState().doc, items: getState().doc.items.map((it: Item) => (ids.has(it.id) ? translate(it, dx * st, dy * st) : it)) });
+      }
+    };
+    const ku = (e: KeyboardEvent) => { if (e.key === " ") spaceDown.current = false; };
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
+  }, []);
+
+  const cursorStyle = tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : "crosshair";
+
+  return (
+    <div className="canvas-wrap" ref={wrap}>
+      <canvas
+        ref={ref}
+        style={{ width: size.w, height: size.h, cursor: cursorStyle }}
+        onPointerDown={onDown}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          // while drawing (shapes, line, pen, text) a right-click does nothing
+          if (tool !== "select" && tool !== "node" && tool !== "measure") return;
+          const p = toMm(e);
+          const hit = pickAt(p);
+          showCanvasMenu(hit).catch(() => {});
+        }}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerLeave={() => setCursor(null)}
+        onDoubleClick={(e) => {
+          if (tool === "line") return finishLine(false);
+          if (tool === "pen") return finishPen(false);
+          const p = toMm(e);
+          if (tool === "node") {
+            if (nodeAt(p)) return;
+            const sg = segmentAt(p);
+            if (sg) insertNodeAt(sg.pi, sg.seg, sg.t);
+            return;
+          }
+          if (tool === "select") {
+            const hit = pickAt(p, (it) => it.kind === "vector");
+            if (hit) setState({ tool: "node", selection: [hit.id] });
+          }
+        }}
+        onWheel={onWheel}
+      />
+      <div className="canvas-hud">
+        {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
+
+        {tool === "pen" && <span> · click = corner · click-drag = smooth curve · click the first node to close · Enter or double-click to finish · Esc cancels</span>}
+        {tool === "line" && <span> · click to add points, double-click or Enter to finish, click the first point to close</span>}
+        {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : "drag between two points"} · snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears</span>}
+        {tool === "node" && <span> · drag nodes or orange handles (Alt = break the smooth pair) · Shift-click / box to select several · double-click a segment to add a node · Delete removes · Esc to finish</span>}
+      </div>
+      {!doc.items.length && (
+        <div className="empty-hint">
+          <b>Start a design</b>
+          <span>Draw with the tools on the left, or File → Import Artwork (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function handles(a: Pt, z: Pt): Pt[] {
+  const mx = (a.x + z.x) / 2, my = (a.y + z.y) / 2;
+  const o = 3.5;
+  return [
+    { x: a.x - o, y: a.y - o }, { x: mx, y: a.y - o }, { x: z.x + o, y: a.y - o }, { x: z.x + o, y: my },
+    { x: z.x + o, y: z.y + o }, { x: mx, y: z.y + o }, { x: a.x - o, y: z.y + o }, { x: a.x - o, y: my },
+  ];
+}
+
+function rotHandle(a: Pt, z: Pt): Pt {
+  return { x: (a.x + z.x) / 2, y: a.y - 26 };
+}
+
+/** Shift-drag makes squares / circles / regular shapes. */
+function specFor(tool: string, a: Pt, b: Pt, sides: number, square = false): ShapeSpec | null {
+  if (tool === "shape") {
+    const lib = libInfo(getState().libShape)!;
+    let w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+    if (square) w = h = Math.max(w, h);
+    const x = b.x < a.x ? a.x - w : a.x, y = b.y < a.y ? a.y - h : a.y;
+    return { type: lib.type, x, y, w, h, radius: lib.roundable ? getState().cornerRadius : 0, sides: lib.sides ?? 0, inner: lib.inner ?? 0.5 };
+  }
+  if (!["rect", "ellipse", "polygon", "star"].includes(tool)) return null;
+  let w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+  if (square) w = h = Math.max(w, h);
+  const x = b.x < a.x ? a.x - w : a.x, y = b.y < a.y ? a.y - h : a.y;
+  const radius = tool === "ellipse" ? 0 : getState().cornerRadius;
+  return { type: tool as ShapeType, x, y, w, h, radius, sides: tool === "star" ? Math.max(3, sides - 1) : sides, inner: 0.45 };
+}

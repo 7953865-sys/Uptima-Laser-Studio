@@ -1,0 +1,340 @@
+// Mirrors the Rust types in crates/core (serde camelCase).
+
+export type Pt = { x: number; y: number };
+/** Bézier anchor; `in`/`out` are absolute control points. */
+export type CurveNode = { x: number; y: number; in?: Pt; out?: Pt; smooth?: boolean };
+/** `pts` is the flattened polyline; `nodes`, when present, is the true curve. */
+export type Path = { pts: Pt[]; closed: boolean; nodes?: CurveNode[] };
+
+export type LayerMode = "line" | "fill" | "image" | "tool";
+export type Dither = "threshold" | "floyd" | "atkinson" | "jarvis" | "stucki" | "ordered" | "grayscale" | "halftone";
+
+export interface Layer {
+  id: string;
+  name: string;
+  color: string;
+  mode: LayerMode;
+  speed: number; // mm/s
+  powerMax: number; // %
+  powerMin: number; // %
+  passes: number;
+  interval: number; // mm
+  scanAngle: number; // deg
+  dither: Dither;
+  bidir: boolean;
+  overscan: number; // mm
+  /** work the overscan out from speed and the machine's acceleration */
+  overscanAuto?: boolean;
+  airAssist: boolean;
+  enabled: boolean;
+  frequencyKhz: number;
+  pulseNs: number;
+  wobble: boolean;
+  wobbleSize: number;
+  wobbleStep: number;
+  /** holding tabs on closed cut shapes (line mode) */
+  tabs: boolean;
+  tabCount: number;
+  tabSize: number; // mm
+  tabsSkipInner: boolean;
+  /** fill mode: a second pass at 90° */
+  crosshatch: boolean;
+  /** fill mode: trace inward outlines instead of scan lines */
+  offsetFill: boolean;
+  /** fill: turn the scan angle this many degrees on each further pass */
+  angleStep: number;
+  /** fill each shape on its own, nearest next */
+  fillIndividually: boolean;
+  /** focus offset, mm deeper into the material, and extra depth per pass (Z-axis machines) */
+  zOffset: number;
+  zStep: number;
+  /** fill + line: trace the outlines after filling, at their own speed (mm/s) / power (%) */
+  outline: boolean;
+  outlineSpeed: number;
+  outlinePower: number;
+  /** fill mode: power rises from rampMin % at the edges to full over rampLength mm */
+  ramp: boolean;
+  rampLength: number;
+  rampMin: number;
+  /** image mode: fire each burned run this many mm shorter (beam wider than the interval) */
+  dotWidth: number;
+  /** halftone dot cell, mm, and screen angle, degrees */
+  halftoneCell: number;
+  halftoneAngle: number;
+  /** mm to carry closed cuts past their start */
+  overcut: number;
+  /** start closed cuts at sharp corners */
+  startAtCorners: boolean;
+  /** closed cuts go this way round (as seen on screen) */
+  cutDirection: "any" | "clockwise" | "anticlockwise";
+  /** mm to start closed cuts out in the waste (0 = off), and leave the same way */
+  leadIn: number;
+  leadOut: boolean;
+  /** dashed cuts: burn perfCut mm, skip perfSkip mm */
+  perforate: boolean;
+  perfCut: number;
+  perfSkip: number;
+  /** not drawn on the canvas (output is still `enabled`) */
+  hidden?: boolean;
+  /** drawn, but can't be selected or moved */
+  locked?: boolean;
+  /** library entry these settings came from (cleared when you start from scratch) */
+  material?: { entryId: string; label: string };
+}
+
+export interface TextSpec {
+  content: string;
+  font: string;
+  size: number; // cap height-ish, mm
+  bold: boolean;
+  italic: boolean;
+  /** multi-line alignment (default left) */
+  align?: "left" | "center" | "right";
+  /** line pitch as a multiple of the size (default 1.2) */
+  lineSpacing?: number;
+  /** extra mm between letters (default 0) */
+  letterSpacing?: number;
+  /** set when the text follows a curve */
+  onPath?: import("./textPath").OnPath;
+}
+
+export type BarKind = "qr" | "code128" | "ean13";
+
+/** A QR code / barcode that stays editable (data may use variable-text tokens). */
+export interface BarcodeSpec {
+  kind: BarKind;
+  data: string;
+  /** module (QR square / narrowest bar) width, mm */
+  module: number;
+  /** 1-D bar height, mm */
+  height: number;
+  /** QR error correction */
+  ec: "L" | "M" | "Q" | "H";
+  /** burn the light parts (slate, anodised aluminium) */
+  invert: boolean;
+  quiet: boolean;
+  /** top-left, mm (filled in when rendering) */
+  x: number;
+  y: number;
+}
+
+export type ShapeType = "rect" | "ellipse" | "polygon" | "star" | "path" | import("./shapeLibrary").LibType;
+
+/** Parameters for shapes that stay editable after drawing. */
+export interface ShapeSpec {
+  type: ShapeType;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** rect corner radius, mm */
+  radius: number;
+  /** polygon sides / star points */
+  sides: number;
+  /** star inner radius ratio 0.1..0.95 */
+  inner: number;
+  /** "path" shapes: the un-rounded outline, normalised to the 0..1 box */
+  base?: Path[];
+}
+
+export interface VectorItem {
+  kind: "vector";
+  id: string;
+  layerId: string;
+  name: string;
+  paths: Path[];
+  text?: TextSpec;
+  barcode?: BarcodeSpec;
+  shape?: ShapeSpec;
+  groupId?: string;
+}
+
+export interface ImageItem {
+  kind: "image";
+  id: string;
+  layerId: string;
+  name: string;
+  imageId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  brightness: number;
+  contrast: number;
+  gamma: number;
+  invert: boolean;
+  /** unsharp-mask strength (0 = off) and radius, mm */
+  sharpen?: number;
+  sharpenRadius?: number;
+  /** only engrave inside these closed outlines (design mm) */
+  mask?: Path[];
+  /** degrees about the image centre (clockwise on screen); x/y/w/h are the unrotated picture */
+  rotation?: number;
+  /** mirrored in the image's own frame */
+  flipX?: boolean;
+  flipY?: boolean;
+  groupId?: string;
+}
+
+export type Item = VectorItem | ImageItem;
+
+export interface Doc {
+  layers: Layer[];
+  items: Item[];
+  /** variable text state (serial number, CSV row) — saved with the project */
+  vars?: import("./variableText").VarText;
+  /** Print & Cut: where the two registration marks are in the design */
+  regMarks?: { p1: Pt; p2: Pt };
+}
+
+export type LaserKind = "diode" | "co2" | "fiber" | "mopa" | "uv";
+export type Controller = "grbl" | "bjjcz" | "ruida" | "xtool";
+
+export interface Machine {
+  id: string;
+  name: string;
+  kind: LaserKind;
+  motion: "gantry" | "galvo";
+  controller: Controller;
+  bedW: number;
+  bedH: number;
+  origin: "frontLeft" | "rearLeft" | "center";
+  sMax: number;
+  maxRate: number;
+  accel: number;
+  spot: number;
+  watts: number;
+  dynamicPower: boolean;
+  baud: number;
+  arcFitting: boolean;
+  /** protocol family: "xtool-d", "xtool-s1", "xtool-v2" or "" */
+  family: string;
+  /** xTool: home first and use absolute coordinates */
+  homeFirst: boolean;
+  rotary: Rotary;
+  startFrom: StartFrom;
+  /** motorised Z (head or bed) */
+  zAxis: boolean;
+  /** deeper focus is +Z on this machine (bed moves up) */
+  zReverse: boolean;
+  /** the maker's own G-code around each job (LightBurn "Custom GCode" devices) */
+  gcode?: GcodeBlocks;
+  // ---- set up by the Add Laser wizard (the planner doesn't use these)
+  /** maker and model, when it came from the catalogue */
+  maker?: string;
+  model?: string;
+  /** tallest object that fits under the head, mm (0 = not known / doesn't matter) */
+  maxHeight?: number;
+  autoFocus?: boolean;
+  camera?: boolean;
+  /** home the head as soon as PiLight connects */
+  homeOnConnect?: boolean;
+  /** how PiLight connects to it by default; editable in the Laser panel */
+  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "file";
+  /** jobs go to it as a saved G-code file (sent with the maker's app or a card), not a live connection */
+  fileOnly?: boolean;
+  /** serial port, host:port or IP address for connKind */
+  address?: string;
+}
+
+/** G-code a laser needs around every job. Empty strings mean PiLight's usual output. */
+export interface GcodeBlocks {
+  /** the very top of the file */
+  header: string;
+  /** machine setup before the job */
+  start: string;
+  /** after the job (replaces the park and M2) */
+  end: string;
+  /** switch the laser with M3/M4 … M5; false: power is only the S on each move */
+  fireCodes: boolean;
+  /** air assist on / off (empty: M8 / M9) */
+  airOn: string;
+  airOff: string;
+}
+
+export type StartMode = "absolute" | "current" | "user";
+
+/** Where a job runs: as placed on the bed, or anchored to the head / a saved origin. */
+export interface StartFrom {
+  mode: StartMode;
+  /** 0..8 row by row from the design's top-left; 4 = centre */
+  anchor: number;
+  userX: number;
+  userY: number;
+  /** filled in when the job is generated (Current position mode) */
+  headX: number;
+  headY: number;
+}
+
+export interface Rotary {
+  enabled: boolean;
+  kind: "roller" | "chuck";
+  axis: "y" | "a";
+  objectDiameter: number;
+  rollerDiameter: number;
+  /** motor steps per full turn of the roller / chuck */
+  stepsPerRotation: number;
+  /** controller Y steps per mm ($101) */
+  yStepsPerMm: number;
+  reverse: boolean;
+}
+
+export interface BBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export interface Stats {
+  timeS: number;
+  cutMm: number;
+  travelMm: number;
+  moves: number;
+  arcs: number;
+  bbox: BBox;
+}
+
+export interface Output {
+  gcode: string;
+  stats: Stats;
+  /** x0,y0,x1,y1,power(−1 rapid),section */
+  preview: number[][];
+  layerIds: string[];
+  warnings: string[];
+  /** convex hull of what burns (design mm), for rubber-band framing */
+  hull: number[][];
+}
+
+export interface DriverInfo {
+  controller: Controller;
+  name: string;
+  ext: string;
+  ready: boolean;
+}
+
+export interface LaserStatus {
+  state: string;
+  x: number;
+  y: number;
+  mx: number;
+  my: number;
+  mz: number;
+  feed: number;
+  s: number;
+  hasPos: boolean;
+}
+
+export interface Progress {
+  running: boolean;
+  sent: number;
+  acked: number;
+  total: number;
+  errors: number;
+  elapsedS: number;
+}
+
+export interface ConsoleMsg {
+  dir: "tx" | "rx" | "info" | "error";
+  text: string;
+}

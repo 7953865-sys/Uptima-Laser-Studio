@@ -1,0 +1,340 @@
+//! PiLight core: everything between a design and the bytes sent to a laser.
+
+pub mod arcs;
+pub mod barcode;
+pub mod centerline;
+pub mod cleanup;
+pub mod dither;
+pub mod fit;
+pub mod gcode;
+pub mod geom;
+pub mod import;
+pub mod machine;
+pub mod model;
+pub mod nest;
+pub mod output;
+pub mod plan;
+pub mod raster;
+pub mod shapes;
+pub mod trace;
+pub mod xcam;
+pub mod xtool_v2;
+
+use serde::Serialize;
+
+pub use gcode::Stats;
+pub use machine::Machine;
+pub use model::Doc;
+pub use raster::ImageStore;
+
+/// Preview segment: x0, y0, x1, y1 (design mm), power 0..1 (−1 = rapid),
+/// section index, and the job time (s) when this move ends — the same
+/// estimate as `stats.time_s`, so a preview timeline lines up with it.
+pub type Seg = [f32; 7];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Output {
+    pub gcode: String,
+    pub stats: Stats,
+    pub preview: Vec<Seg>,
+    pub layer_ids: Vec<String>,
+    pub warnings: Vec<String>,
+    /// convex hull of everything that burns (design mm, clockwise on screen),
+    /// for "rubber band" framing
+    pub hull: Vec<[f64; 2]>,
+}
+
+const MAX_PREVIEW: usize = 3_000_000;
+
+/// Both ends of every burning move.
+fn burn_points(job: &plan::Job) -> Vec<model::Pt> {
+    let mut out = Vec::new();
+    let mut pos = job.start;
+    for sec in &job.sections {
+        for mv in &sec.moves {
+            let p = model::Pt::new(mv.x, mv.y);
+            if !mv.rapid && mv.power > 0.0 {
+                out.push(pos);
+                out.push(p);
+            }
+            pos = p;
+        }
+    }
+    out
+}
+
+pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Output, String> {
+    let job = plan::plan(doc, machine, images)?;
+    let mut stats = gcode::estimate(&job, machine);
+    let mut warnings = Vec::new();
+    // Every job goes through the controller's output driver. Drivers that are
+    // not written yet fall back to GRBL so the job can still be simulated.
+    let driver = output::driver_for(machine.controller);
+    let gcode = match driver.emit(&job, machine) {
+        Ok(output::Payload::Text(t)) if matches!(machine.controller, machine::Controller::Grbl | machine::Controller::Xtool) => {
+            stats.arcs = t.lines().filter(|l| l.starts_with("G2X") || l.starts_with("G3X")).count();
+            t
+        }
+        Ok(output::Payload::Text(t)) => t,
+        Ok(output::Payload::Binary(b)) => format!("; binary job, {} bytes", b.len()),
+        Err(e) => {
+            warnings.push(format!("{e} Showing GRBL G-code so the job can be simulated."));
+            let mut n = 0;
+            let t = gcode::emit_grbl_counted(&job, machine, &mut n);
+            stats.arcs = n;
+            t
+        }
+    };
+
+    if !stats.bbox.is_empty()
+        && (stats.bbox.min_x < -0.01
+            || stats.bbox.min_y < -0.01
+            || stats.bbox.max_x > machine.bed_w + 0.01
+            || stats.bbox.max_y > machine.bed_h + 0.01)
+    {
+        warnings.push("Part of the job is outside the machine's work area.".into());
+    }
+    if machine.rotary.enabled {
+        if machine.motion != machine::Motion::Gantry {
+            warnings.push("Rotary is only supported on gantry machines — it was ignored.".into());
+        } else if !stats.bbox.is_empty() {
+            let h = stats.bbox.max_y - stats.bbox.min_y;
+            let c = machine.rotary.circumference();
+            if h > c + 0.01 {
+                warnings.push(format!(
+                    "The design is {h:.1} mm tall but the object is only {c:.1} mm round — it will wrap over itself."
+                ));
+            }
+        }
+    }
+    for l in doc.layers.iter().filter(|l| l.burns()) {
+        if l.speed <= 0.0 {
+            warnings.push(format!("Layer '{}' has zero speed.", l.name));
+        }
+    }
+
+    let mut preview = Vec::new();
+    let mut pos = job.start;
+    let mut clock = 0.0f64;
+    'outer: for (si, sec) in job.sections.iter().enumerate() {
+        for mv in &sec.moves {
+            if preview.len() >= MAX_PREVIEW {
+                warnings.push("Preview truncated (job is very large).".into());
+                break 'outer;
+            }
+            let p = if mv.rapid { -1.0 } else { mv.power as f32 };
+            clock += gcode::move_time(pos.dist(model::Pt::new(mv.x, mv.y)), mv.feed, machine.accel);
+            preview.push([pos.x as f32, pos.y as f32, mv.x as f32, mv.y as f32, p, si as f32, clock as f32]);
+            pos = model::Pt::new(mv.x, mv.y);
+        }
+    }
+    let layer_ids = job.sections.iter().map(|s| s.layer.id.clone()).collect();
+    let hull = geom::convex_hull(burn_points(&job));
+    Ok(Output { gcode, stats, preview, layer_ids, warnings, hull })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use model::*;
+
+    fn square(x: f64, y: f64, s: f64) -> Path {
+        Path::new(vec![Pt::new(x, y), Pt::new(x + s, y), Pt::new(x + s, y + s), Pt::new(x, y + s)], true)
+    }
+
+    #[test]
+    fn preview_times_add_up_to_the_estimate() {
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), ..Default::default() });
+        doc.layers.push(Layer { id: "b".into(), mode: LayerMode::Fill, interval: 0.5, ..Default::default() });
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "b".into(), name: "t".into(), paths: vec![square(60.0, 10.0, 20.0)] }));
+        let out = generate(&doc, &machine::presets().remove(0), &ImageStore::new()).unwrap();
+        let last = out.preview.last().unwrap()[6] as f64;
+        assert!((last - out.stats.time_s).abs() < 1e-3 * out.stats.time_s.max(1.0), "{last} vs {}", out.stats.time_s);
+        // never goes backwards
+        assert!(out.preview.windows(2).all(|w| w[1][6] >= w[0][6]));
+    }
+
+    #[test]
+    fn line_job_emits_gcode() {
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), ..Default::default() });
+        doc.items.push(Item::Vector(VectorItem {
+            id: "1".into(),
+            layer_id: "a".into(),
+            name: "sq".into(),
+            paths: vec![square(10.0, 10.0, 20.0), square(15.0, 15.0, 5.0)],
+        }));
+        let m = machine::presets().remove(0);
+        let out = generate(&doc, &m, &ImageStore::new()).unwrap();
+        assert!(out.gcode.contains("M4 S0"));
+        assert!(out.gcode.contains("S800"));
+        assert!((out.stats.cut_mm - 100.0).abs() < 1e-6, "{}", out.stats.cut_mm);
+        // inner square (15..20) is cut before the outer one
+        let first_cut = out.preview.iter().find(|s| s[4] > 0.0).unwrap();
+        assert!(first_cut[0] >= 15.0 && first_cut[0] <= 20.0);
+    }
+
+    #[test]
+    fn custom_gcode_blocks_wrap_the_job() {
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), air_assist: true, ..Default::default() });
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
+        let mut m = machine::presets().remove(0);
+        m.gcode = machine::GcodeBlocks {
+            header: "; printer_model=Test".into(),
+            start: "G28\n\nM17".into(),
+            end: "M400\nM18 X Y".into(),
+            fire_codes: false,
+            air_on: "M8 S100".into(),
+            air_off: "M8 S0".into(),
+        };
+        let g = generate(&doc, &m, &ImageStore::new()).unwrap().gcode;
+        assert!(g.starts_with("; printer_model=Test\n"), "{g}");
+        let (start, setup) = (g.find("G28\nM17\n").unwrap(), g.find("G21\n").unwrap());
+        assert!(start < setup);
+        assert!(!g.contains("M4 S0") && !g.contains("M5") && !g.contains("M2\n"), "{g}");
+        assert!(g.contains("M8 S100\n") && g.trim_end().ends_with("M400\nM18 X Y"), "{g}");
+        assert!(g.contains("S800"));
+    }
+
+    #[test]
+    fn bezier_circle_flattens_precisely() {
+        // 4-node circle, r = 10, kappa handles
+        let k = 0.5522847498 * 10.0;
+        let c = |x: f64, y: f64, ix: f64, iy: f64, ox: f64, oy: f64| CurveNode {
+            x, y, cin: Some(Pt::new(ix, iy)), out: Some(Pt::new(ox, oy)), smooth: true,
+        };
+        let nodes = vec![
+            c(10.0, 0.0, 10.0, -k, 10.0, k),
+            c(0.0, 10.0, k, 10.0, -k, 10.0),
+            c(-10.0, 0.0, -10.0, k, -10.0, -k),
+            c(0.0, -10.0, -k, -10.0, k, -10.0),
+        ];
+        let p = Path { pts: vec![], closed: true, nodes: Some(nodes) }.resolved(0.01);
+        let len = geom::path_length(&p);
+        assert!((len - 2.0 * std::f64::consts::PI * 10.0).abs() < 0.05, "{len}");
+        assert!(p.pts.iter().all(|q| ((q.x * q.x + q.y * q.y).sqrt() - 10.0).abs() < 0.03));
+    }
+
+    #[test]
+    fn circle_job_uses_arcs() {
+        let k = 0.5522847498 * 20.0;
+        let (cx, cy) = (100.0, 100.0);
+        let c = |x: f64, y: f64, ix: f64, iy: f64, ox: f64, oy: f64| CurveNode {
+            x: cx + x, y: cy + y, cin: Some(Pt::new(cx + ix, cy + iy)), out: Some(Pt::new(cx + ox, cy + oy)), smooth: true,
+        };
+        let nodes = vec![
+            c(20.0, 0.0, 20.0, -k, 20.0, k),
+            c(0.0, 20.0, k, 20.0, -k, 20.0),
+            c(-20.0, 0.0, -20.0, k, -20.0, -k),
+            c(0.0, -20.0, -k, -20.0, k, -20.0),
+        ];
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), ..Default::default() });
+        doc.items.push(Item::Vector(VectorItem {
+            id: "1".into(),
+            layer_id: "a".into(),
+            name: "c".into(),
+            paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes) }],
+        }));
+        let mut m = machine::presets().remove(0);
+        let with = generate(&doc, &m, &ImageStore::new()).unwrap();
+        m.arc_fitting = false;
+        let without = generate(&doc, &m, &ImageStore::new()).unwrap();
+        assert!(with.stats.arcs >= 1 && with.stats.arcs <= 8, "arcs {}", with.stats.arcs);
+        assert!(with.gcode.lines().count() * 5 < without.gcode.lines().count(), "{} vs {}", with.gcode.lines().count(), without.gcode.lines().count());
+        // every arc end must sit on the r=20 circle (machine Y is flipped: bed 400)
+        for l in with.gcode.lines().filter(|l| l.starts_with("G2X") || l.starts_with("G3X")) {
+            let x: f64 = l[l.find('X').unwrap() + 1..l.find('Y').unwrap()].parse().unwrap();
+            let y: f64 = l[l.find('Y').unwrap() + 1..l.find('I').unwrap()].parse().unwrap();
+            let r = ((x - 100.0).powi(2) + (y - 300.0).powi(2)).sqrt();
+            assert!((r - 20.0).abs() < 0.01, "{l} r={r}");
+        }
+    }
+
+    /// Arc G-code runs on the virtual GRBL without errors and burns a true circle.
+    #[test]
+    fn arc_gcode_runs_on_virtual_grbl() {
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), speed: 50.0, ..Default::default() });
+        // circle r=15 at (60,60) plus a rounded square, both as Bézier nodes
+        let k = 0.5522847498 * 15.0;
+        let (cx, cy) = (60.0, 60.0);
+        let c = |x: f64, y: f64, ix: f64, iy: f64, ox: f64, oy: f64| CurveNode {
+            x: cx + x, y: cy + y, cin: Some(Pt::new(cx + ix, cy + iy)), out: Some(Pt::new(cx + ox, cy + oy)), smooth: true,
+        };
+        let nodes = vec![
+            c(15.0, 0.0, 15.0, -k, 15.0, k), c(0.0, 15.0, k, 15.0, -k, 15.0),
+            c(-15.0, 0.0, -15.0, k, -15.0, -k), c(0.0, -15.0, -k, -15.0, k, -15.0),
+        ];
+        doc.items.push(Item::Vector(VectorItem {
+            id: "1".into(), layer_id: "a".into(), name: "c".into(),
+            paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes) }],
+        }));
+        let m = machine::presets().remove(0);
+        let out = generate(&doc, &m, &ImageStore::new()).unwrap();
+        assert!(out.stats.arcs > 0);
+        let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
+        emu.take_output();
+        for line in out.gcode.lines() {
+            emu.feed(format!("{line}\n").as_bytes());
+            let o = emu.take_output();
+            assert!(!o.contains("error"), "{line} -> {o}");
+            for _ in 0..2000 {
+                if !emu.is_busy() { break; }
+                emu.tick(0.05);
+            }
+        }
+        let burns = emu.take_burns();
+        assert!(!burns.is_empty());
+        // machine Y is flipped (front-left origin, bed 400)
+        let my = m.bed_h - cy;
+        for b in &burns {
+            let r = (((b.x1 as f64) - cx).powi(2) + ((b.y1 as f64) - my).powi(2)).sqrt();
+            assert!((r - 15.0).abs() < 0.05, "burn end off circle: r={r}");
+        }
+    }
+
+    #[test]
+    fn xtool_d1_dialect() {
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), ..Default::default() });
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
+        let m = machine::presets().into_iter().find(|m| m.id == "xtool-d1pro").unwrap();
+        let out = generate(&doc, &m, &ImageStore::new()).unwrap();
+        let lines: Vec<&str> = out.gcode.lines().filter(|l| !l.starts_with(';')).collect();
+        assert_eq!(&lines[..6], &["M17 S1", "M207 S1", "M106 S0", "M205 X430 Y400", "M101", "G92 X0 Y0"]);
+        assert_eq!(*lines.last().unwrap(), "M18");
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        // rear-left origin: design (10,10) is machine (10,10) — no Y flip
+        assert!(out.gcode.contains("X10Y10"));
+        // A galvo V2 model (F1) has no captured job format yet: falls back to GRBL with a warning.
+        let f1 = machine::presets().into_iter().find(|m| m.id == "xtool-f1").unwrap();
+        let out = generate(&doc, &f1, &ImageStore::new()).unwrap();
+        assert!(out.warnings.iter().any(|w| w.contains("galvo")), "{:?}", out.warnings);
+        // The X1 (gantry V2) now builds a job zip — no warning, binary payload.
+        let x1 = machine::presets().into_iter().find(|m| m.id == "xtool-x1").unwrap();
+        let out = generate(&doc, &x1, &ImageStore::new()).unwrap();
+        assert!(out.gcode.contains("binary job"), "x1 should emit a binary job: {}", out.gcode);
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    }
+
+    #[test]
+    fn fill_covers_area() {
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), mode: LayerMode::Fill, interval: 0.5, overscan: 0.0, ..Default::default() });
+        doc.items.push(Item::Vector(VectorItem {
+            id: "1".into(),
+            layer_id: "a".into(),
+            name: "sq".into(),
+            paths: vec![square(0.0, 0.0, 10.0)],
+        }));
+        let m = machine::presets().remove(0);
+        let out = generate(&doc, &m, &ImageStore::new()).unwrap();
+        // 20 scan lines × 10 mm
+        assert!((out.stats.cut_mm - 200.0).abs() < 1e-6, "{}", out.stats.cut_mm);
+    }
+}

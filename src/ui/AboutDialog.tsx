@@ -1,0 +1,28 @@
+// About PiLight: opened from the menu or by clicking the logo in the toolbar.
+import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { setState, useStore } from "../lib/store";
+import piSlice from "../assets/pi-slice.svg";
+
+export function AboutDialog() {
+  const open = useStore((s) => s.aboutOpen);
+  const [version, setVersion] = useState("");
+  useEffect(() => { if (open) getVersion().then(setVersion).catch(() => {}); }, [open]);
+  if (!open) return null;
+  const close = () => setState({ aboutOpen: false });
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
+      <div className="modal about-dialog" role="dialog" aria-label="About PiLight">
+        <button className="icon-btn about-x" onClick={close} autoFocus>✕</button>
+        <img className="about-logo" src={piSlice} alt="" />
+        <div className="brand about-name"><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>
+        {version && <div className="about-version">Version {version}</div>}
+        <div className="about-legal">
+          Copyright © 2026 SlicedPi Design
+          <br />
+          Licensed under MIT or Apache-2.0.
+        </div>
+      </div>
+    </div>
+  );
+}

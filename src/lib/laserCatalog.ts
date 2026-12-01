@@ -1,0 +1,101 @@
+// Known lasers for the Add Laser wizard's "By manufacturer and model" path.
+// Each model starts from one of the machine profiles PiLight ships (by id) and
+// may change a few things (power, work area). Add models here.
+import type { Machine } from "./types";
+import type { Vendor } from "./lbvendor";
+import { X1_PROFILE, type XtoolProfile } from "./xcamAlign";
+
+export interface CatalogModel {
+  model: string;
+  /** machine profile it's based on (crates/core/src/machine.rs presets) */
+  base: string;
+  /** laser power choices, watts (the first is the default) */
+  powers: number[];
+  /** anything that differs from the base profile */
+  patch?: Partial<Machine>;
+  /** a short note shown when it's picked */
+  note?: string;
+  /** xTool V2 models measured on a real machine: camera targets, red dot, Measure */
+  xtool?: XtoolProfile;
+  /** came from a manufacturer file (.lbvendor) the user imported */
+  imported?: { file: string; found: string[]; image?: string; supportUrl?: string };
+}
+
+export interface CatalogMaker {
+  maker: string;
+  models: CatalogModel[];
+}
+
+const v2 = "Uses xTool's encrypted protocol: design and test on the virtual laser for now.";
+
+const CATALOG: CatalogMaker[] = [
+  {
+    maker: "xTool",
+    models: [
+      { model: "D1 Pro / D1 Pro 2.0", base: "xtool-d1pro", powers: [10, 20, 40] },
+      { model: "S1", base: "xtool-s1", powers: [10, 20, 40], note: "USB support is experimental: try a low-power test first." },
+      { model: "F1 / F1 Ultra", base: "xtool-f1", powers: [10, 20], note: v2 },
+      { model: "F2", base: "xtool-f2", powers: [15], note: `Set up here with its 15 W blue diode (it also has a 5 W infrared laser). ${v2}` },
+      { model: "F2 Ultra", base: "xtool-f2ultra", powers: [60], note: `Set up here with its 60 W MOPA laser (it also has a 40 W diode). ${v2}` },
+      { model: "F2 Ultra UV", base: "xtool-f2ultra-uv", powers: [5], note: v2 },
+      { model: "P2 / P2S", base: "xtool-p2", powers: [55], note: v2 },
+      { model: "M1 / M1 Ultra", base: "xtool-m1", powers: [5, 10, 20], note: v2 },
+      { model: "M2", base: "xtool-m2", powers: [10, 20], note: `Set up here with its blue diode (it also takes a 3 W infrared module). ${v2}` },
+      { model: "X1", base: "xtool-x1", powers: [55], note: "Set up here with its CO2 module. Connects over Wi-Fi; its camera lines itself up from the bed targets.", xtool: X1_PROFILE },
+    ],
+  },
+  {
+    maker: "Ortur",
+    models: [
+      {
+        model: "Aufero 2 S2",
+        base: "diode-10w",
+        powers: [10, 20],
+        patch: { bedW: 390, bedH: 390, maxRate: 10200, accel: 1800, zAxis: true, maxHeight: 50 },
+        note: "GRBL diode. These use current-position jobs — position the head by hand and run from there.",
+      },
+    ],
+  },
+];
+
+/** The catalogue with each maker's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). */
+export const LASER_CATALOG: CatalogMaker[] = CATALOG.map((c) => ({
+  ...c,
+  models: [...c.models].sort((a, b) => a.model.localeCompare(b.model, undefined, { numeric: true, sensitivity: "base" })),
+}));
+
+/** The built-in list plus the makers imported from .lbvendor files. */
+export function catalogWith(vendors: Vendor[]): CatalogMaker[] {
+  const list: CatalogMaker[] = LASER_CATALOG.map((c) => ({ ...c, models: [...c.models] }));
+  for (const v of vendors) {
+    const models: CatalogModel[] = v.models.map((m) => ({
+      model: m.model,
+      base: m.patch.motion === "galvo" ? "fiber-30w" : "diode-10w",
+      powers: m.patch.watts ? [m.patch.watts] : [],
+      patch: { family: "", ...m.patch },
+      note: m.notes.join(" ") || undefined,
+      imported: { file: v.file, found: m.found, image: v.image, supportUrl: v.supportUrl },
+    }));
+    const same = list.find((c) => c.maker.toLowerCase() === v.maker.toLowerCase());
+    if (same) same.models.push(...models);
+    else list.push({ maker: v.maker, models });
+  }
+  // manufacturers A→Z
+  list.sort((a, b) => a.maker.localeCompare(b.maker, undefined, { sensitivity: "base" }));
+  return list;
+}
+
+/** The laser a catalogue pick describes (a new entry, not yet saved). */
+export function fromCatalog(profiles: Machine[], maker: string, model: CatalogModel, watts?: number): Machine | null {
+  const base = profiles.find((m) => m.id === model.base);
+  if (!base) return null;
+  const w = watts ?? model.patch?.watts ?? base.watts;
+  const power = model.powers.length ? ` ${w} W` : "";
+  return { ...base, ...model.patch, watts: w, maker, model: model.model, name: `${maker} ${model.model.split(" / ")[0]}${power}` };
+}
+
+/** The measured xTool profile for a laser added from the catalogue (by maker and model), if any. */
+export function xtoolProfileFor(m: { maker?: string; model?: string } | null | undefined): XtoolProfile | null {
+  if (!m?.maker || !m.model) return null;
+  return LASER_CATALOG.find((c) => c.maker === m.maker)?.models.find((x) => x.model === m.model)?.xtool ?? null;
+}

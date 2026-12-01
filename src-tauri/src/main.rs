@@ -1,0 +1,661 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod link;
+mod icons;
+mod probe;
+mod menu;
+mod session;
+
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use serde::Serialize;
+use pilight_core::model::{Doc, Path, Pt};
+use pilight_core::{machine, output, raster, trace, ImageStore, Machine};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use link::{Link, SerialLink, TcpLink, VirtualLink};
+use session::Cmd;
+
+struct AppState {
+    images: Arc<Mutex<ImageStore>>,
+    session: Mutex<Option<Sender<Cmd>>>,
+    sim_speed: Arc<AtomicU64>,
+    next_id: AtomicUsize,
+}
+
+type R<T> = Result<T, String>;
+
+fn b64(s: &str) -> R<Vec<u8>> {
+    let s = s.split_once(',').map(|x| x.1).unwrap_or(s); // allow data: URLs
+    base64::engine::general_purpose::STANDARD.decode(s).map_err(|e| e.to_string())
+}
+
+// ------------------------------------------------------------------ design
+
+#[tauri::command]
+fn machine_presets() -> Vec<Machine> {
+    machine::presets()
+}
+
+#[tauri::command]
+fn output_drivers() -> Vec<output::DriverInfo> {
+    output::drivers()
+}
+
+#[derive(Serialize)]
+struct ImageInfo {
+    id: String,
+    w: usize,
+    h: usize,
+}
+
+#[tauri::command]
+fn import_image(state: State<AppState>, data: String, id: Option<String>) -> R<ImageInfo> {
+    let img = raster::decode_gray(&b64(&data)?)?;
+    let id = id.unwrap_or_else(|| format!("img{}", state.next_id.fetch_add(1, Ordering::Relaxed)));
+    let info = ImageInfo { id: id.clone(), w: img.w, h: img.h };
+    state.images.lock().unwrap().insert(id, img);
+    Ok(info)
+}
+
+fn trace_into_rect(img: &raster::GrayImage, x: f64, y: f64, w: f64, h: f64, threshold: f32) -> Vec<Path> {
+    let (sx, sy) = (w / img.w as f64, h / img.h as f64);
+    let simplify = 0.6_f64.max(0.02 / sx.min(sy)); // ~0.02 mm or 0.6 px, whichever is larger
+    trace::trace(&img.data, img.w, img.h, threshold, simplify, |px, py| Pt::new(x + px * sx, y + py * sy))
+}
+
+#[tauri::command]
+fn trace_image(state: State<AppState>, image_id: String, x: f64, y: f64, w: f64, h: f64, threshold: f32) -> R<Vec<Path>> {
+    let store = state.images.lock().unwrap();
+    let img = store.get(&image_id).ok_or("image not loaded")?;
+    Ok(trace_into_rect(img, x, y, w, h, threshold))
+}
+
+/// Single lines down the middle of the image's dark strokes (line art, signatures).
+#[tauri::command]
+async fn trace_centerline(state: State<'_, AppState>, image_id: String, x: f64, y: f64, w: f64, h: f64, threshold: f32, spur_mm: f64) -> R<Vec<Path>> {
+    let images = state.images.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = images.lock().unwrap();
+        let img = store.get(&image_id).ok_or("image not loaded")?;
+        let (sx, sy) = (w / img.w as f64, h / img.h as f64);
+        let px = sx.min(sy).max(1e-6);
+        Ok(pilight_core::centerline::centerline(&img.data, img.w, img.h, threshold, spur_mm / px, 0.7, |px, py| Pt::new(x + px * sx, y + py * sy)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Trace a PNG rendered by the UI (used for text → vector outlines).
+#[tauri::command]
+fn trace_png(data: String, x: f64, y: f64, w: f64, h: f64, threshold: f32) -> R<Vec<Path>> {
+    let img = raster::decode_gray(&b64(&data)?)?;
+    Ok(trace_into_rect(&img, x, y, w, h, threshold))
+}
+
+/// Number of pages in a PDF / AI file.
+#[tauri::command]
+async fn pdf_page_count(path: String) -> R<usize> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = std::fs::read(&path).map_err(|e| format!("Could not open {path}: {e}"))?;
+        pilight_core::import::pdf::page_count(&bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Import a DXF, PDF or AI file as vector paths (mm, design space).
+#[tauri::command]
+async fn import_vector(path: String, page: Option<usize>) -> R<pilight_core::import::Imported> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = std::fs::read(&path).map_err(|e| format!("Could not open {path}: {e}"))?;
+        let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        match ext.as_str() {
+            "dxf" => pilight_core::import::dxf::import(&bytes),
+            "pdf" | "ai" => pilight_core::import::pdf::import(&bytes, page.unwrap_or(1)),
+            _ => Err(format!("Can't import .{ext} files as vectors")),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Fit smooth Bézier curves to (traced / offset / imported) polylines.
+#[tauri::command]
+async fn fit_curves(paths: Vec<Path>, tolerance: f64, corner_angle: f64) -> Vec<Path> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pilight_core::fit::fit_paths(&paths, pilight_core::fit::FitOptions { tolerance, corner_angle })
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+fn boolean_op(items: Vec<Vec<Path>>, op: pilight_core::shapes::BoolOp) -> Vec<Path> {
+    pilight_core::shapes::boolean(&items, op)
+}
+
+/// Font families installed on this computer, sorted, for the text tool.
+/// Names starting with "." are the system's private UI fonts. Read once
+/// (started at launch, so the list is usually ready before anyone asks).
+fn font_names() -> &'static Vec<String> {
+    static CACHE: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        let mut names: Vec<String> = db
+            .faces()
+            .filter_map(|f| f.families.first().map(|(n, _)| n.clone()))
+            .filter(|n| !n.starts_with('.') && !n.is_empty())
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names.dedup();
+        names
+    })
+}
+
+#[tauri::command]
+async fn system_fonts() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(|| font_names().clone()).await.unwrap_or_default()
+}
+
+/// Redraw the menu icons for a light or dark appearance (only if it changed).
+fn set_menu_theme<R: tauri::Runtime>(app: &tauri::AppHandle<R>, dark: bool) {
+    if icons::DARK.swap(dark, std::sync::atomic::Ordering::Relaxed) == dark {
+        return;
+    }
+    if let Ok(m) = menu::build(app) {
+        let _ = app.set_menu(m);
+    }
+}
+
+/// The menus' keyboard shortcuts, for the Keyboard Shortcuts window.
+#[tauri::command]
+fn menu_shortcuts() -> Vec<(String, String, String)> {
+    menu::SHORTCUTS.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn clean_paths(paths: Vec<Path>, op: String, tolerance: f64) -> R<(Vec<Path>, pilight_core::cleanup::CleanReport)> {
+    match op.as_str() {
+        "join" => Ok(pilight_core::cleanup::join(&paths, tolerance)),
+        "dedupe" => Ok(pilight_core::cleanup::dedupe(&paths, tolerance)),
+        _ => Err(format!("unknown clean-up '{op}'")),
+    }
+}
+
+#[tauri::command]
+fn barcode_paths(spec: pilight_core::barcode::BarcodeSpec) -> R<Vec<Path>> {
+    pilight_core::barcode::paths(&spec)
+}
+
+#[tauri::command]
+async fn nest_parts(parts: Vec<Vec<Path>>, options: pilight_core::nest::NestOptions) -> R<Vec<Option<pilight_core::nest::Placement>>> {
+    tauri::async_runtime::spawn_blocking(move || pilight_core::nest::nest(&parts, &options)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn offset_paths(paths: Vec<Path>, distance: f64, round: bool) -> Vec<Path> {
+    pilight_core::shapes::offset(&paths, distance, round)
+}
+
+#[tauri::command]
+async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<pilight_core::Output> {
+    let images = state.images.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = images.lock().unwrap();
+        pilight_core::generate(&doc, &machine, &store)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Build the xTool V2 job file (`PROCESSING.zip`) and queue it to the connected
+/// X1/M2/… session, which pairs (button press) and uploads it.
+#[tauri::command]
+async fn send_xtool_v2_job(state: State<'_, AppState>, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
+    let images = state.images.clone();
+    let task_id = xtool::v2::task_id(machine.watts);
+    let (job, machine) = tauri::async_runtime::spawn_blocking(move || -> R<_> {
+        let store = images.lock().unwrap();
+        let job = pilight_core::plan::plan(&doc, &machine, &store)?;
+        Ok((job, machine))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    send(&state, Cmd::JobV2(Box::new(job), Box::new(machine), thickness, task_id))
+}
+
+/// xTool V2: measure the material height with the red dot at a design point
+/// (the target on the canvas).
+#[tauri::command]
+fn measure_xtool_height(state: State<'_, AppState>, x: f64, y: f64, machine: Machine, bed_below_focus: f64) -> R<()> {
+    let (mx, my) = machine.to_machine(x, y);
+    send(&state, Cmd::Measure { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h, bed_below_focus })
+}
+
+/// xTool V2: take a photo with a machine camera; the result arrives as an
+/// `xtool-photo` event.
+#[tauri::command]
+fn xtool_camera_snap(state: State<'_, AppState>, camera: String) -> R<()> {
+    send(&state, Cmd::CameraSnap(camera))
+}
+
+/// xTool V2: red-dot survey at design points (x, y mm) with the image position
+/// the camera model expects for each (px); the result arrives as an
+/// `xtool-learn` event.
+#[tauri::command]
+fn xtool_camera_learn(state: State<'_, AppState>, machine: Machine, points: Vec<(f64, f64, f64, f64)>) -> R<()> {
+    send(&state, Cmd::LearnCamera(Box::new(machine), points))
+}
+
+#[tauri::command]
+fn write_text_file(path: String, contents: String) -> R<()> {
+    std::fs::write(&path, contents).map_err(|e| format!("Could not save {path}: {e}"))
+}
+
+fn library_path(app: &AppHandle) -> R<std::path::PathBuf> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    Ok(dir.join("materials.json"))
+}
+
+/// The material library JSON, or "" if none has been saved yet.
+#[tauri::command]
+fn library_load(app: AppHandle) -> R<String> {
+    let p = library_path(&app)?;
+    match std::fs::read_to_string(&p) {
+        Ok(s) => Ok(s),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("Could not read {}: {e}", p.display())),
+    }
+}
+
+/// Save atomically (write temp, then rename) and keep the previous file as .bak.
+#[tauri::command]
+fn library_save(app: AppHandle, json: String) -> R<String> {
+    let p = library_path(&app)?;
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| format!("Could not save the material library: {e}"))?;
+    if p.exists() {
+        let _ = std::fs::copy(&p, p.with_extension("json.bak"));
+    }
+    std::fs::rename(&tmp, &p).map_err(|e| format!("Could not save the material library: {e}"))?;
+    Ok(p.display().to_string())
+}
+
+fn appdata_file(app: &AppHandle, name: &str) -> R<std::path::PathBuf> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') || name.contains("..") {
+        return Err(format!("bad settings file name {name}"));
+    }
+    Ok(library_path(app)?.with_file_name(name))
+}
+
+/// Small JSON settings files in the app data folder ("" if missing).
+#[tauri::command]
+fn appdata_load(app: AppHandle, name: String) -> R<String> {
+    let p = appdata_file(&app, &name)?;
+    match std::fs::read_to_string(&p) {
+        Ok(s) => Ok(s),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("Could not read {}: {e}", p.display())),
+    }
+}
+
+#[tauri::command]
+fn appdata_save(app: AppHandle, name: String, json: String) -> R<()> {
+    let p = appdata_file(&app, &name)?;
+    let tmp = p.with_extension("tmp");
+    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+}
+
+/// The folder people put their own UI themes in (made if missing).
+fn themes_dir(app: &AppHandle) -> R<std::path::PathBuf> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("themes");
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+
+/// Every *.json theme file: (file name, contents), sorted by name.
+#[tauri::command]
+fn themes_list(app: AppHandle) -> R<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(themes_dir(&app)?).map_err(|e| e.to_string())?.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("json")) != Some(true) {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(&p) {
+            out.push((e.file_name().to_string_lossy().into_owned(), text));
+        }
+    }
+    out.sort_by_key(|(f, _)| f.to_lowercase());
+    Ok(out)
+}
+
+/// Write a theme file (a starting point to edit); returns its full path.
+#[tauri::command]
+fn themes_save(app: AppHandle, file: String, json: String) -> R<String> {
+    let safe: String = file.chars().map(|c| if c.is_alphanumeric() || " -_().".contains(c) { c } else { '_' }).collect();
+    let p = themes_dir(&app)?.join(safe);
+    std::fs::write(&p, json).map_err(|e| e.to_string())?;
+    Ok(p.to_string_lossy().into_owned())
+}
+
+/// Delete one of your theme files.
+#[tauri::command]
+fn themes_delete(app: AppHandle, file: String) -> R<()> {
+    if file.contains('/') || file.contains('\\') || file.starts_with('.') {
+        return Err("Not a theme file name".into());
+    }
+    std::fs::remove_file(themes_dir(&app)?.join(file)).map_err(|e| e.to_string())
+}
+
+/// Show the themes folder in Finder / Explorer / the file manager.
+#[tauri::command]
+fn themes_reveal(app: AppHandle) -> R<()> {
+    let d = themes_dir(&app)?;
+    #[cfg(target_os = "macos")]
+    let cmd = "open";
+    #[cfg(target_os = "windows")]
+    let cmd = "explorer";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let cmd = "xdg-open";
+    std::process::Command::new(cmd).arg(&d).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn read_file_b64(path: String) -> R<String> {
+    let b = std::fs::read(&path).map_err(|e| format!("Could not open {path}: {e}"))?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(b))
+}
+
+#[tauri::command]
+fn read_text_file(path: String) -> R<String> {
+    std::fs::read_to_string(&path).map_err(|e| format!("Could not open {path}: {e}"))
+}
+
+// ------------------------------------------------------------------ laser
+
+#[derive(Serialize)]
+struct PortInfo {
+    name: String,
+    desc: String,
+}
+
+#[tauri::command]
+fn list_ports() -> Vec<PortInfo> {
+    serialport::available_ports()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| !p.port_name.contains("Bluetooth") && !p.port_name.starts_with("/dev/tty."))
+        .map(|p| {
+            let desc = match p.port_type {
+                serialport::SerialPortType::UsbPort(u) => {
+                    format!("{} {}", u.manufacturer.unwrap_or_default(), u.product.unwrap_or_default()).trim().to_string()
+                }
+                _ => String::new(),
+            };
+            PortInfo { name: p.port_name, desc }
+        })
+        .collect()
+}
+
+/// Find my Laser: which USB ports have a laser controller on them (and its settings).
+#[tauri::command]
+async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
+    if state.session.lock().unwrap().is_some() {
+        return Err("Disconnect from the laser first, so its port is free to look at.".into());
+    }
+    tauri::async_runtime::spawn_blocking(probe::find).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
+    if let Some(tx) = state.session.lock().unwrap().take() {
+        let _ = tx.send(Cmd::Disconnect);
+    }
+    if kind == "xtool-wifi" {
+        if machine.family != "xtool-d" {
+            return Err("Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into());
+        }
+        let client = xtool::XtoolD::new(address.trim());
+        client.ping().map_err(|e| format!("No xTool answered at {}: {e}", client.addr))?;
+        let (tx, rx) = channel();
+        std::thread::spawn(move || session::run_xtool_http(app, client, rx));
+        *state.session.lock().unwrap() = Some(tx);
+        return Ok(());
+    }
+    if kind == "xtool-v2" {
+        if machine.family != "xtool-v2" {
+            return Err("This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into());
+        }
+        let host = address.trim().to_string();
+        let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
+        let (tx, rx) = channel();
+        std::thread::spawn(move || session::run_xtool_v2(app, client, host, rx));
+        *state.session.lock().unwrap() = Some(tx);
+        return Ok(());
+    }
+    let link: Box<dyn Link> = match kind.as_str() {
+        "virtual" => {
+            let app2 = app.clone();
+            let m = machine.clone();
+            // x0, y0, x1, y1 (design mm), power, feed, z0, z1 (Z / A axis)
+            let mut batch: Vec<[f32; 8]> = Vec::new();
+            let mut last = Instant::now();
+            Box::new(VirtualLink::new(
+                machine.bed_w,
+                machine.bed_h,
+                machine.max_rate,
+                state.sim_speed.clone(),
+                Box::new(move |burns| {
+                    for b in burns {
+                        let (x0, y0) = m.to_design(b.x0 as f64, b.y0 as f64);
+                        let (x1, y1) = m.to_design(b.x1 as f64, b.y1 as f64);
+                        batch.push([x0 as f32, y0 as f32, x1 as f32, y1 as f32, b.power, b.feed, b.z0, b.z1]);
+                    }
+                    if last.elapsed() > Duration::from_millis(30) || batch.len() > 20000 {
+                        let _ = app2.emit("laser-burns", std::mem::take(&mut batch));
+                        last = Instant::now();
+                    }
+                }),
+            ))
+        }
+        "serial" => Box::new(SerialLink::open(&address, machine.baud)?),
+        "tcp" => Box::new(TcpLink::open(&address)?),
+        other => return Err(format!("unknown connection type {other}")),
+    };
+    let xtool_family = (machine.controller == machine::Controller::Xtool).then(|| machine.family.clone());
+    if kind != "virtual" {
+        match (machine.controller, xtool_family.as_deref()) {
+            (machine::Controller::Grbl, _) | (machine::Controller::Xtool, Some("xtool-d")) | (machine::Controller::Xtool, Some("xtool-s1")) => {}
+            (machine::Controller::Xtool, _) => {
+                return Err("This xTool model uses xTool's newer encrypted protocol, which PiLight can't drive yet. Use the virtual laser to test jobs.".into())
+            }
+            _ => {
+                return Err(format!(
+                    "{} machines need their own driver, which is not written yet. Use the virtual laser to test jobs.",
+                    output::driver_for(machine.controller).name()
+                ))
+            }
+        }
+    }
+    let (tx, rx) = channel();
+    // xTool over USB: one line at a time and stop if the machine goes quiet
+    let flow = if kind == "serial" && xtool_family.is_some() { session::Flow::careful() } else { session::Flow::grbl() };
+    std::thread::spawn(move || session::run_grbl(app, link, machine, rx, flow));
+    *state.session.lock().unwrap() = Some(tx);
+    Ok(())
+}
+
+fn send(state: &State<AppState>, cmd: Cmd) -> R<()> {
+    let g = state.session.lock().unwrap();
+    let tx = g.as_ref().ok_or("Not connected to a laser")?;
+    tx.send(cmd).map_err(|_| "Connection closed".to_string())
+}
+
+#[tauri::command]
+fn disconnect(state: State<AppState>) {
+    if let Some(tx) = state.session.lock().unwrap().take() {
+        let _ = tx.send(Cmd::Disconnect);
+    }
+}
+
+#[tauri::command]
+fn send_line(state: State<AppState>, line: String) -> R<()> {
+    send(&state, Cmd::Line(line))
+}
+
+#[tauri::command]
+fn realtime(state: State<AppState>, byte: u8) -> R<()> {
+    send(&state, Cmd::Realtime(byte))
+}
+
+#[tauri::command]
+fn start_job(state: State<AppState>, gcode: String) -> R<()> {
+    send(&state, Cmd::Job(gcode.lines().map(String::from).collect()))
+}
+
+#[tauri::command]
+fn frame_job(state: State<AppState>, gcode: String) -> R<()> {
+    send(&state, Cmd::Frame(gcode.lines().map(String::from).collect()))
+}
+
+#[tauri::command]
+fn stop_job(state: State<AppState>) -> R<()> {
+    send(&state, Cmd::Stop)
+}
+
+#[tauri::command]
+fn set_sim_speed(state: State<AppState>, speed: f64) {
+    state.sim_speed.store(speed.clamp(0.1, 1000.0).to_bits(), Ordering::Relaxed);
+}
+
+/// The UI tells us which dock panes are open so the View menu can tick them.
+#[tauri::command]
+fn set_open_panels(app: AppHandle, panes: Vec<String>) {
+    menu::set_open_panes(&app, panes);
+}
+
+/// The app used to be called SME-Burn, with its data in a folder named after
+/// the old identifier. On first launch as PiLight, copy anything the new
+/// folder doesn't have yet (material library, machines, macros, art library,
+/// job history, camera calibration, an unsaved autosave). The old folder is
+/// left as it was.
+fn migrate_old_data(app: &AppHandle) {
+    use tauri::Manager;
+    let Ok(new_dir) = app.path().app_data_dir() else { return };
+    let Some(parent) = new_dir.parent() else { return };
+    let old_dir = parent.join("com.stevemakeseverything.smeburn");
+    let marker = new_dir.join(".migrated-from-sme-burn");
+    if !old_dir.is_dir() || marker.exists() {
+        return;
+    }
+    if std::fs::create_dir_all(&new_dir).is_err() {
+        return;
+    }
+    if let Ok(entries) = std::fs::read_dir(&old_dir) {
+        for e in entries.flatten() {
+            let from = e.path();
+            if !from.is_file() {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().replace("autosave.smeb", "autosave.pilight");
+            let to = new_dir.join(&name);
+            if !to.exists() {
+                let _ = std::fs::copy(&from, &to);
+            }
+        }
+    }
+    let _ = std::fs::write(&marker, "Settings were copied here from the SME-Burn data folder.\n");
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            migrate_old_data(app.handle());
+            // menu icons drawn to suit the system's light / dark appearance
+            if let Some(w) = app.get_webview_window("main") {
+                if let Ok(t) = w.theme() {
+                    set_menu_theme(app.handle(), t == tauri::Theme::Dark);
+                }
+            }
+            // read the installed fonts in the background straight away
+            std::thread::spawn(|| {
+                font_names();
+            });
+            Ok(())
+        })
+        .manage(AppState {
+            images: Arc::new(Mutex::new(ImageStore::new())),
+            session: Mutex::new(None),
+            sim_speed: Arc::new(AtomicU64::new(1.0f64.to_bits())),
+            next_id: AtomicUsize::new(1),
+        })
+        .menu(menu::build)
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::ThemeChanged(t) = e {
+                set_menu_theme(w.app_handle(), *t == tauri::Theme::Dark);
+            }
+        })
+        .on_menu_event(|app, event| {
+            let _ = app.emit("menu", event.id().0.clone());
+        })
+        .invoke_handler(tauri::generate_handler![
+            machine_presets,
+            output_drivers,
+            import_image,
+            trace_image,
+            trace_png,
+            boolean_op,
+            fit_curves,
+            import_vector,
+            pdf_page_count,
+            offset_paths,
+            nest_parts,
+            barcode_paths,
+            clean_paths,
+            menu_shortcuts,
+            trace_centerline,
+            system_fonts,
+            themes_list,
+            themes_save,
+            themes_reveal,
+            themes_delete,
+            icons::menu_icon,
+            generate,
+            write_text_file,
+            read_text_file,
+            read_file_b64,
+            library_load,
+            library_save,
+            appdata_load,
+            appdata_save,
+            list_ports,
+            find_lasers,
+            connect,
+            disconnect,
+            send_line,
+            realtime,
+            start_job,
+            frame_job,
+            stop_job,
+            set_sim_speed,
+            set_open_panels,
+            send_xtool_v2_job,
+            measure_xtool_height,
+            xtool_camera_snap,
+            xtool_camera_learn,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running PiLight");
+}

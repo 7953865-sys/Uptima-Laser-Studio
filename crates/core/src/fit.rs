@@ -1,0 +1,452 @@
+//! Polyline → smooth Bézier curves (Schneider, "An Algorithm for
+//! Automatically Fitting Digitized Curves", Graphics Gems 1990), with corner
+//! detection so sharp corners stay sharp and straight runs stay straight.
+
+use crate::model::{flatten_nodes, CurveNode, Path, Pt};
+
+#[derive(Clone, Copy, Debug)]
+pub struct FitOptions {
+    /// maximum distance the curve may stray from the input, mm
+    pub tolerance: f64,
+    /// turns sharper than this (degrees) are kept as corners
+    pub corner_angle: f64,
+}
+
+impl Default for FitOptions {
+    fn default() -> Self {
+        FitOptions { tolerance: 0.05, corner_angle: 50.0 }
+    }
+}
+
+type V = (f64, f64);
+fn sub(a: Pt, b: Pt) -> V {
+    (a.x - b.x, a.y - b.y)
+}
+fn add(a: Pt, v: V, k: f64) -> Pt {
+    Pt::new(a.x + v.0 * k, a.y + v.1 * k)
+}
+fn dot(a: V, b: V) -> f64 {
+    a.0 * b.0 + a.1 * b.1
+}
+fn len(v: V) -> f64 {
+    v.0.hypot(v.1)
+}
+fn norm(v: V) -> V {
+    let l = len(v);
+    if l < 1e-15 { (0.0, 0.0) } else { (v.0 / l, v.1 / l) }
+}
+fn neg(v: V) -> V {
+    (-v.0, -v.1)
+}
+
+type Bez = [Pt; 4];
+
+fn bez_at(b: &Bez, t: f64) -> Pt {
+    let mt = 1.0 - t;
+    let (a, c, d, e) = (mt * mt * mt, 3.0 * mt * mt * t, 3.0 * mt * t * t, t * t * t);
+    Pt::new(a * b[0].x + c * b[1].x + d * b[2].x + e * b[3].x, a * b[0].y + c * b[1].y + d * b[2].y + e * b[3].y)
+}
+
+/// Newton step for the parameter of the closest point on `b` to `p`.
+fn newton(b: &Bez, p: Pt, u: f64) -> f64 {
+    let q = bez_at(b, u);
+    // first and second derivatives
+    let q1 = [sub(b[1], b[0]), sub(b[2], b[1]), sub(b[3], b[2])].map(|v| (v.0 * 3.0, v.1 * 3.0));
+    let q2 = [(q1[1].0 - q1[0].0, q1[1].1 - q1[0].1), (q1[2].0 - q1[1].0, q1[2].1 - q1[1].1)].map(|v| (v.0 * 2.0, v.1 * 2.0));
+    let mt = 1.0 - u;
+    let d1 = (mt * mt * q1[0].0 + 2.0 * mt * u * q1[1].0 + u * u * q1[2].0, mt * mt * q1[0].1 + 2.0 * mt * u * q1[1].1 + u * u * q1[2].1);
+    let d2 = (mt * q2[0].0 + u * q2[1].0, mt * q2[0].1 + u * q2[1].1);
+    let diff = sub(q, p);
+    let num = dot(diff, d1);
+    let den = dot(d1, d1) + dot(diff, d2);
+    if den.abs() < 1e-12 { u } else { (u - num / den).clamp(0.0, 1.0) }
+}
+
+fn chord_params(d: &[Pt]) -> Vec<f64> {
+    let mut u = vec![0.0; d.len()];
+    for i in 1..d.len() {
+        u[i] = u[i - 1] + d[i].dist(d[i - 1]);
+    }
+    let total = u[u.len() - 1].max(1e-15);
+    u.iter_mut().for_each(|x| *x /= total);
+    u
+}
+
+/// Least-squares cubic through `d` with fixed end tangents.
+fn generate(d: &[Pt], u: &[f64], t1: V, t2: V) -> Bez {
+    let (first, last) = (d[0], d[d.len() - 1]);
+    let (mut c00, mut c01, mut c11, mut x0, mut x1) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for (i, &ui) in u.iter().enumerate() {
+        let mt = 1.0 - ui;
+        let (b0, b1, b2, b3) = (mt * mt * mt, 3.0 * ui * mt * mt, 3.0 * ui * ui * mt, ui * ui * ui);
+        let a1 = (t1.0 * b1, t1.1 * b1);
+        let a2 = (t2.0 * b2, t2.1 * b2);
+        c00 += dot(a1, a1);
+        c01 += dot(a1, a2);
+        c11 += dot(a2, a2);
+        let tmp = (
+            d[i].x - (first.x * (b0 + b1) + last.x * (b2 + b3)),
+            d[i].y - (first.y * (b0 + b1) + last.y * (b2 + b3)),
+        );
+        x0 += dot(a1, tmp);
+        x1 += dot(a2, tmp);
+    }
+    let det = c00 * c11 - c01 * c01;
+    let (mut al, mut ar) = if det.abs() > 1e-12 { ((x0 * c11 - x1 * c01) / det, (c00 * x1 - c01 * x0) / det) } else { (0.0, 0.0) };
+    let seg = first.dist(last);
+    let eps = 1e-6 * seg;
+    if al < eps || ar < eps {
+        al = seg / 3.0;
+        ar = seg / 3.0;
+    }
+    [first, add(first, t1, al), add(last, t2, ar), last]
+}
+
+/// Largest squared distance from the data to the curve, and where.
+fn max_err(d: &[Pt], b: &Bez, u: &[f64]) -> (f64, usize) {
+    let mut best = (0.0, d.len() / 2);
+    for i in 1..d.len() - 1 {
+        let e = len(sub(bez_at(b, u[i]), d[i]));
+        let e2 = e * e;
+        if e2 >= best.0 {
+            best = (e2, i);
+        }
+    }
+    best
+}
+
+/// A fitted curve and the range of data points it covers (inclusive).
+type Fitted = (Bez, usize, usize);
+
+/// One cubic for d[i0..=i1] with fixed end tangents, refined by Newton
+/// reparameterisation; returns it if it stays within `tol` of every point.
+fn try_single(d: &[Pt], t1: V, t2: V, tol: f64) -> Option<Bez> {
+    let mut u = chord_params(d);
+    let mut b = generate(d, &u, t1, t2);
+    for _ in 0..8 {
+        if max_err(d, &b, &u).0 < tol * tol {
+            return Some(b);
+        }
+        u = u.iter().enumerate().map(|(i, &ui)| newton(&b, d[i], ui)).collect();
+        b = generate(d, &u, t1, t2);
+    }
+    (max_err(d, &b, &u).0 < tol * tol).then_some(b)
+}
+
+/// Greedily merge neighbouring curves while one cubic still fits their data.
+fn merge_pass(chain: &[Pt], fitted: &mut Vec<Fitted>, tol: f64) {
+    let mut changed = true;
+    while changed && fitted.len() > 1 {
+        changed = false;
+        let mut k = 0;
+        while k + 1 < fitted.len() {
+            let (a, a0, _) = fitted[k];
+            let (b, _, b1) = fitted[k + 1];
+            let t1 = norm(sub(a[1], a[0]));
+            let t2 = norm(sub(b[2], b[3]));
+            if len(t1) > 0.5 && len(t2) > 0.5 && b1 > a0 + 1 {
+                if let Some(m) = try_single(&chain[a0..=b1], t1, t2, tol) {
+                    fitted[k] = (m, a0, b1);
+                    fitted.remove(k + 1);
+                    changed = true;
+                    continue;
+                }
+            }
+            k += 1;
+        }
+    }
+}
+
+fn fit_range(d: &[Pt], base: usize, t1: V, t2: V, tol: f64, out: &mut Vec<Fitted>, depth: usize) {
+    let n = d.len();
+    if n == 2 {
+        let dist = d[0].dist(d[1]) / 3.0;
+        out.push(([d[0], add(d[0], t1, dist), add(d[1], t2, dist), d[1]], base, base + 1));
+        return;
+    }
+    let mut u = chord_params(d);
+    let mut b = generate(d, &u, t1, t2);
+    let (mut e, mut split) = max_err(d, &b, &u);
+    let tol2 = tol * tol;
+    if e < tol2 {
+        out.push((b, base, base + n - 1));
+        return;
+    }
+    if e < tol2 * 16.0 {
+        for _ in 0..6 {
+            u = u.iter().enumerate().map(|(i, &ui)| newton(&b, d[i], ui)).collect();
+            b = generate(d, &u, t1, t2);
+            let r = max_err(d, &b, &u);
+            e = r.0;
+            split = r.1;
+            if e < tol2 {
+                out.push((b, base, base + n - 1));
+                return;
+            }
+        }
+    }
+    if depth > 40 {
+        out.push((b, base, base + n - 1));
+        return;
+    }
+    let split = split.clamp(1, n - 2);
+    let tc = norm(sub(d[split - 1], d[split + 1]));
+    let tc = if len(tc) < 0.5 { norm(sub(d[split - 1], d[split])) } else { tc };
+    fit_range(&d[..=split], base, t1, tc, tol, out, depth + 1);
+    fit_range(&d[split..], base + split, neg(tc), t2, tol, out, depth + 1);
+}
+
+/// Insert points so no gap exceeds `step` (errors are only measured at data points).
+fn densify(pts: &[Pt], step: f64) -> Vec<Pt> {
+    let mut out = vec![pts[0]];
+    for w in pts.windows(2) {
+        let n = (w[0].dist(w[1]) / step).ceil().max(1.0) as usize;
+        for k in 1..=n {
+            let t = k as f64 / n as f64;
+            out.push(Pt::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t));
+        }
+    }
+    out.dedup_by(|a, b| a.dist(*b) < 1e-9);
+    out
+}
+
+/// Taubin λ|μ smoothing (removes pixel / sampling noise without shrinking
+/// curves). Points flagged in `fixed` (corners, open ends) don't move.
+fn taubin(p: &mut [Pt], fixed: &[bool], closed: bool, iterations: usize) {
+    let n = p.len();
+    if n < 3 {
+        return;
+    }
+    for it in 0..iterations * 2 {
+        let f = if it % 2 == 0 { 0.5 } else { -0.53 };
+        let prev = p.to_vec();
+        for i in 0..n {
+            if fixed[i] || (!closed && (i == 0 || i == n - 1)) {
+                continue;
+            }
+            let (a, b) = (prev[(i + n - 1) % n], prev[(i + 1) % n]);
+            p[i].x += f * ((a.x + b.x) / 2.0 - prev[i].x);
+            p[i].y += f * ((a.y + b.y) / 2.0 - prev[i].y);
+        }
+    }
+}
+
+/// Indices of corners: points where the direction over a short window turns
+/// by more than `angle` degrees (non-maximum suppressed).
+fn corners(p: &[Pt], closed: bool, window: f64, angle: f64) -> Vec<usize> {
+    let n = p.len();
+    let idx = |i: isize| -> Option<usize> {
+        if closed { Some(i.rem_euclid(n as isize) as usize) } else if i >= 0 && (i as usize) < n { Some(i as usize) } else { None }
+    };
+    // walk along the polyline until `window` mm away
+    let reach = |i: usize, dir: isize| -> Option<usize> {
+        let mut j = i as isize;
+        let mut acc = 0.0;
+        for _ in 0..n {
+            let a = idx(j)?;
+            let b = idx(j + dir)?;
+            acc += p[a].dist(p[b]);
+            j += dir;
+            if acc >= window {
+                return Some(b);
+            }
+        }
+        idx(j)
+    };
+    let mut turn = vec![0.0f64; n];
+    for i in 0..n {
+        let (Some(a), Some(b)) = (reach(i, -1), reach(i, 1)) else { continue };
+        let (v1, v2) = (norm(sub(p[i], p[a])), norm(sub(p[b], p[i])));
+        if len(v1) < 0.5 || len(v2) < 0.5 {
+            continue;
+        }
+        turn[i] = dot(v1, v2).clamp(-1.0, 1.0).acos().to_degrees();
+    }
+    let mut out = Vec::new();
+    for i in 0..n {
+        if turn[i] < angle {
+            continue;
+        }
+        // keep only the sharpest point within the window
+        let mut is_max = true;
+        for d in [-1isize, 1] {
+            let mut j = i as isize;
+            let mut acc = 0.0;
+            loop {
+                let (Some(a), Some(b)) = (idx(j), idx(j + d)) else { break };
+                acc += p[a].dist(p[b]);
+                if acc > window || b == i {
+                    break;
+                }
+                if turn[b] > turn[i] || (turn[b] == turn[i] && b < i) {
+                    is_max = false;
+                    break;
+                }
+                j += d;
+            }
+        }
+        if is_max {
+            out.push(i);
+        }
+    }
+    out
+}
+
+/// Fit one polyline. Returns Bézier nodes (corners have independent handles).
+pub fn fit_polyline(pts: &[Pt], closed: bool, o: FitOptions) -> Option<(Vec<CurveNode>, bool)> {
+    let mut src: Vec<Pt> = pts.to_vec();
+    src.dedup_by(|a, b| a.dist(*b) < 1e-9);
+    if closed && src.len() > 2 && src[0].dist(src[src.len() - 1]) < 1e-9 {
+        src.pop();
+    }
+    if src.len() < 3 {
+        return None;
+    }
+    let tol = o.tolerance.max(1e-4);
+    let mut ring = src.clone();
+    if closed {
+        ring.push(src[0]);
+    }
+    let d = densify(&ring, tol * 2.0);
+    let mut dd: Vec<Pt> = if closed { d[..d.len() - 1].to_vec() } else { d.clone() };
+    let window = (tol * 6.0).max(0.25);
+    let mut cs = corners(&dd, closed, window, o.corner_angle);
+    if !closed {
+        cs.retain(|&i| i != 0 && i != dd.len() - 1);
+    }
+    // smooth away sampling noise (pixel staircases from tracing), corners pinned
+    let mut fixed = vec![false; dd.len()];
+    cs.iter().for_each(|&i| fixed[i] = true);
+    taubin(&mut dd, &fixed, closed, 4);
+    let dd = &dd[..];
+    // segments between corners (a closed path with no corner is split at 0 but kept smooth)
+    let mut beziers: Vec<(Bez, bool)> = Vec::new(); // (curve, ends at a corner)
+    let tangent_at = |p: &[Pt], i: usize| -> V {
+        let n = p.len();
+        let (a, b) = if closed { (p[(i + n - 1) % n], p[(i + 1) % n]) } else { (p[i.saturating_sub(1)], p[(i + 1).min(n - 1)]) };
+        norm(sub(b, a))
+    };
+    let chains: Vec<Vec<Pt>> = if closed {
+        if cs.is_empty() {
+            let mut c = dd.to_vec();
+            c.push(dd[0]);
+            vec![c]
+        } else {
+            (0..cs.len())
+                .map(|k| {
+                    let (a, b) = (cs[k], cs[(k + 1) % cs.len()]);
+                    let mut c = Vec::new();
+                    let mut i = a;
+                    loop {
+                        c.push(dd[i]);
+                        if i == b && c.len() > 1 {
+                            break;
+                        }
+                        i = (i + 1) % dd.len();
+                        if c.len() > dd.len() + 1 {
+                            break;
+                        }
+                    }
+                    c
+                })
+                .collect()
+        }
+    } else {
+        let mut bounds = vec![0];
+        bounds.extend(cs.iter().copied());
+        bounds.push(dd.len() - 1);
+        bounds.windows(2).map(|w| dd[w[0]..=w[1]].to_vec()).collect()
+    };
+    let smooth_loop = closed && cs.is_empty();
+    for (ci, chain) in chains.iter().enumerate() {
+        if chain.len() < 2 {
+            continue;
+        }
+        let (t1, t2) = if smooth_loop {
+            let t = tangent_at(dd, 0);
+            (t, neg(t))
+        } else {
+            (norm(sub(chain[1], chain[0])), norm(sub(chain[chain.len() - 2], chain[chain.len() - 1])))
+        };
+        let mut fitted = Vec::new();
+        fit_range(chain, 0, t1, t2, tol, &mut fitted, 0);
+        merge_pass(chain, &mut fitted, tol);
+        let last = fitted.len();
+        for (k, (b, _, _)) in fitted.into_iter().enumerate() {
+            let at_corner = k + 1 == last && !smooth_loop && (closed || ci + 1 < chains.len());
+            beziers.push((b, at_corner));
+        }
+    }
+    if beziers.is_empty() {
+        return None;
+    }
+    // straight segments: drop handles that sit on the chord
+    let straight = |b: &Bez| {
+        let chord = sub(b[3], b[0]);
+        let l = len(chord);
+        if l < 1e-9 {
+            return true;
+        }
+        let off = |p: Pt| ((p.x - b[0].x) * chord.1 - (p.y - b[0].y) * chord.0).abs() / l;
+        let along = |p: Pt| dot(sub(p, b[0]), chord) / (l * l);
+        off(b[1]) <= tol * 0.5 && off(b[2]) <= tol * 0.5 && (0.0..=1.0).contains(&along(b[1])) && (0.0..=1.0).contains(&along(b[2]))
+    };
+    let first_corner = !smooth_loop && closed;
+    let mut nodes = vec![CurveNode { x: beziers[0].0[0].x, y: beziers[0].0[0].y, cin: None, out: None, smooth: !first_corner && closed }];
+    for (b, at_corner) in &beziers {
+        let s = straight(b);
+        if !s {
+            nodes.last_mut().unwrap().out = Some(b[1]);
+        }
+        nodes.push(CurveNode { x: b[3].x, y: b[3].y, cin: if s { None } else { Some(b[2]) }, out: None, smooth: !at_corner });
+    }
+    if closed {
+        // the last node is the first one again: merge
+        let last = nodes.pop().unwrap();
+        nodes[0].cin = last.cin;
+        nodes[0].smooth = last.smooth || smooth_loop;
+    }
+    // merge consecutive straight segments that line up (one long edge, not several)
+    let mut i = 0;
+    while nodes.len() > 3 && i < nodes.len() {
+        let n = nodes.len();
+        let (a, b, c) = ((i + n - 1) % n, i, (i + 1) % n);
+        let interior = closed || (i > 0 && i < n - 1);
+        let straight_in = nodes[a].out.is_none() && nodes[b].cin.is_none();
+        let straight_out = nodes[b].out.is_none() && nodes[c].cin.is_none();
+        if interior && straight_in && straight_out {
+            let (pa, pb, pc) = (Pt::new(nodes[a].x, nodes[a].y), Pt::new(nodes[b].x, nodes[b].y), Pt::new(nodes[c].x, nodes[c].y));
+            let chord = sub(pc, pa);
+            let l = len(chord);
+            let off = if l < 1e-12 { 0.0 } else { ((pb.x - pa.x) * chord.1 - (pb.y - pa.y) * chord.0).abs() / l };
+            if off <= tol * 0.5 && dot(sub(pb, pa), chord) > 0.0 && dot(sub(pc, pb), chord) > 0.0 {
+                nodes.remove(b);
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if !closed {
+        nodes[0].smooth = false;
+        nodes.last_mut().unwrap().smooth = false;
+    }
+    Some((nodes, closed))
+}
+
+/// Fit every path; paths that can't be fitted are returned unchanged.
+pub fn fit_paths(paths: &[Path], o: FitOptions) -> Vec<Path> {
+    paths
+        .iter()
+        .map(|p| {
+            let src = p.resolved(o.tolerance * 0.25);
+            match fit_polyline(&src.pts, p.closed, o) {
+                Some((nodes, closed)) => {
+                    let curved = nodes.iter().any(|n| n.cin.is_some() || n.out.is_some());
+                    let pts = flatten_nodes(&nodes, closed, 0.02);
+                    Path { pts, closed, nodes: curved.then_some(nodes) }
+                }
+                None => p.clone(),
+            }
+        })
+        .collect()
+}
