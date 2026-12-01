@@ -50,7 +50,18 @@ cat > "$notes" <<EOF
 3. PiLight isn't signed by Apple yet, so the first time, **right-click PiLight → Open**, then choose **Open**.
    (Or run \`xattr -dr com.apple.quarantine /Applications/PiLight.app\` in Terminal.)
 
+## Installing on Windows (preview)
+
+The Windows installer is a preview: it builds and runs, but hasn't been tried with a laser on Windows yet.
+It's added to this page by GitHub about 20–30 minutes after the release appears.
+
+1. Download **PiLight_${version}_x64-setup.exe** below (64-bit Windows 10 or 11).
+2. Run it. PiLight isn't signed yet, so Windows may say **"Windows protected your PC"**:
+   click **More info → Run anyway**.
+3. It installs for your user account (no administrator needed) and adds PiLight to the Start menu.
+
 EOF
 gh release create "$tag" "$dmg" --title "PiLight $version" --notes-file "$notes" --generate-notes
 rm -f "$notes"
 echo "Released $tag: $(gh release view "$tag" --json url --jq .url)"
+echo "GitHub is now building the Windows installer and will add it to the release (gh run list --workflow release-windows.yml)."

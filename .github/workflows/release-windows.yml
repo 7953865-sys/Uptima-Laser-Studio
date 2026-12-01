@@ -1,0 +1,57 @@
+# Builds the Windows installer for a release and attaches it to the GitHub release.
+#
+# Runs by itself when `npm run release` pushes a vX.Y.Z tag (that script makes the release
+# and attaches the Mac DMG). To add the installer to an existing release, run it by hand:
+#   gh workflow run release-windows.yml -f tag=v0.1.0
+name: Windows installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach to (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install UI packages
+        run: npm ci
+
+      # tauri builds the UI first (beforeBuildCommand), then the app and its NSIS installer
+      - name: Build the installer
+        run: npx tauri build --bundles nsis
+
+      - name: Attach it to the release
+        shell: bash
+        run: |
+          exe=$(ls target/release/bundle/nsis/*-setup.exe)
+          echo "Built $exe"
+          # the release is created on the Mac right after the tag is pushed; wait for it
+          for i in $(seq 1 60); do
+            gh release view "$TAG" >/dev/null 2>&1 && break
+            echo "waiting for release $TAG…"; sleep 30
+          done
+          gh release upload "$TAG" "$exe" --clobber
