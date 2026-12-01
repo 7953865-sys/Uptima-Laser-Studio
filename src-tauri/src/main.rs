@@ -307,6 +307,43 @@ fn appdata_load(app: AppHandle, name: String) -> R<String> {
     }
 }
 
+/// Open a web page in the user's browser (https only).
+#[tauri::command]
+fn open_url(url: String) -> R<()> {
+    if !url.starts_with("https://") {
+        return Err("Only https:// links can be opened".into());
+    }
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(&url).spawn();
+    // rundll32 copes with & in the URL, unlike `cmd /c start`
+    #[cfg(target_os = "windows")]
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The operating system and its version, for bug reports ("macOS 26.2", "Windows 11 (10.0.26100)", "Ubuntu 24.04 LTS").
+#[tauri::command]
+fn os_version() -> String {
+    let out = |cmd: &str, args: &[&str]| {
+        std::process::Command::new(cmd).args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    };
+    if cfg!(target_os = "macos") {
+        format!("macOS {}", out("sw_vers", &["-productVersion"]))
+    } else if cfg!(target_os = "windows") {
+        // "Microsoft Windows [Version 10.0.26100.1234]"; build 22000 and up is Windows 11
+        let v = out("cmd", &["/c", "ver"]);
+        let num = v.rsplit(' ').next().unwrap_or("").trim_end_matches(']').to_string();
+        let build: u32 = num.split('.').nth(2).and_then(|b| b.parse().ok()).unwrap_or(0);
+        format!("Windows {} ({num})", if build >= 22000 { "11" } else { "10" })
+    } else {
+        std::fs::read_to_string("/etc/os-release").ok()
+            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string())))
+            .unwrap_or_else(|| "Linux".into())
+    }
+}
+
 #[tauri::command]
 fn appdata_save(app: AppHandle, name: String, json: String) -> R<()> {
     let p = appdata_file(&app, &name)?;
@@ -640,6 +677,8 @@ fn main() {
             library_save,
             appdata_load,
             appdata_save,
+            open_url,
+            os_version,
             list_ports,
             find_lasers,
             connect,

@@ -1819,6 +1819,8 @@ export function handleMenu(id: string) {
     },
     "help.shortcuts": () => setState({ helpOpen: "shortcuts" }),
     "help.start": () => setState({ helpOpen: "start" }),
+    "help.report": () => reportIssue("bug"),
+    "help.suggest": () => reportIssue("feature"),
     "help.virtualLaser": () => toast("Choose “Virtual” in the Laser panel and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
     "sim.clear": () => clearBus.forEach((f) => f()),
   };
@@ -1868,5 +1870,43 @@ export async function measureMaterial() {
   } catch (e) {
     setState({ measuring: false });
     toast(String(e), "error");
+  }
+}
+
+// ---------------------------------------------------------------- bug reports
+
+/** Public repository where people report problems and suggest features. */
+export const ISSUES_REPO = "https://github.com/stevemakeseverything/PiLight-issues";
+const CONNECTION: Record<string, string> = {
+  serial: "USB", tcp: "Wi-Fi / network", "xtool-wifi": "Wi-Fi / network", "xtool-v2": "Wi-Fi / network",
+  file: "Not connected / saving files", virtual: "Virtual laser",
+};
+
+/** Open a new report in the browser with PiLight's version, the computer and the laser filled in. */
+export async function reportIssue(kind: "bug" | "feature") {
+  const q = new URLSearchParams({ template: `${kind}.yml` });
+  const m = getState().machine;
+  const laser = m ? (m.maker && m.model ? `${m.maker} ${m.model}` : m.name) : "none";
+  if (kind === "bug") {
+    const [version, os] = await Promise.all([
+      import("@tauri-apps/api/app").then((a) => a.getVersion()).catch(() => ""),
+      api.osVersion().catch(() => ""),
+    ]);
+    if (version) q.set("version", version);
+    if (os) {
+      q.set("os", os.startsWith("macOS") ? "macOS" : os.startsWith("Windows") ? "Windows" : "Linux");
+      q.set("os_version", os);
+    }
+    q.set("laser", laser);
+    const conn = CONNECTION[getState().connKind];
+    if (conn) q.set("connection", conn);
+  } else if (m) {
+    q.set("laser", laser);
+  }
+  const url = `${ISSUES_REPO}/issues/new?${q}`;
+  try {
+    await api.openUrl(url);
+  } catch (e) {
+    toast(`Couldn't open your browser: ${e}`, "error");
   }
 }

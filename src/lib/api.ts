@@ -8,6 +8,8 @@ export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in
 
 export const api = {
   presets: () => invoke<Machine[]>("machine_presets"),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
+  osVersion: () => invoke<string>("os_version"),
   drivers: () => invoke<DriverInfo[]>("output_drivers"),
   importImage: (data: string, id?: string) => invoke<{ id: string; w: number; h: number }>("import_image", { data, id }),
   traceImage: (imageId: string, x: number, y: number, w: number, h: number, threshold = 0.5) =>

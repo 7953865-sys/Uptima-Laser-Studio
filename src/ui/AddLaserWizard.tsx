@@ -261,7 +261,7 @@ function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
             <div><b>From {imp.file}</b></div>
             <div className="muted-text">Read: {imp.found.join(" · ")}</div>
             <div className="row">
-              {imp.supportUrl && <a href={imp.supportUrl} target="_blank" rel="noreferrer">Maker's support</a>}
+              {imp.supportUrl && <a href={imp.supportUrl} onClick={(e) => { e.preventDefault(); api.openUrl(imp.supportUrl!).catch(() => {}); }}>Maker's support</a>}
               <button className="btn small" onClick={forget} title="Take this model off the list (you can import the file again)">Remove from list</button>
             </div>
           </div>
