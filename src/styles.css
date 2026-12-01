@@ -245,6 +245,12 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .icon-row button:disabled { opacity: 0.35; cursor: default; }
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px 8px; }
 .muted-text { font-size: 12px; color: var(--muted); }
+/* a small turning ring for slow laser tasks (photos, calibration); takes the text colour */
+.spinner { display: inline-block; width: 0.9em; height: 0.9em; flex: none; vertical-align: -0.12em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pilight-spin 0.8s linear infinite; }
+.btn .spinner { margin-right: 6px; }
+.busy-line { display: flex; align-items: center; gap: 8px; }
+@keyframes pilight-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 
 .rail-sep { width: 30px; height: 1px; background: var(--line); margin: 6px 0 4px; }
 .rail-spin { display: flex; flex-direction: column; align-items: center; width: 44px; gap: 1px; margin-top: 4px; }
@@ -336,6 +342,11 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .cam-facts { display: flex; gap: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
 .cam-facts .ok { color: var(--go); }
 .cam-facts .warn { color: var(--accent-2); }
+.modal.head-cam { position: fixed; right: 16px; bottom: 16px; width: 440px; z-index: 40; }
+.modal.head-cam.zoomed { width: min(1000px, calc(100vw - 40px)); }
+.head-cam-view { padding: 10px 12px; min-height: 120px; max-height: 70vh; overflow: auto; display: flex; align-items: center; justify-content: center; }
+.head-cam-view img { width: 100%; display: block; border-radius: 6px; cursor: zoom-in; }
+.modal.head-cam.zoomed .head-cam-view img { width: auto; max-width: none; cursor: zoom-out; }
 .modal.camera-align { width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
 .modal.camera-align .steps { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
 .modal.camera-align .steps .on { color: var(--text); font-weight: 700; }

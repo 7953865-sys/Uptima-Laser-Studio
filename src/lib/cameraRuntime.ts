@@ -1,9 +1,9 @@
 // Camera sources (USB camera via getUserMedia, or a photo of the bed), saved
 // calibrations, and the bed-space overlay image drawn under the design.
 import { invoke } from "@tauri-apps/api/core";
-import { api, events } from "./api";
+import { api, events, type XtoolPhoto } from "./api";
 import { invert3, warpToBed, type CameraCalib } from "./camera";
-import { x1CalibAt, x1ModelFromBlobs, type Blob, type DotSeen } from "./xcamAlign";
+import { X1_TARGET_COUNT, x1CalibAt, x1ModelFromBlobs, type Blob, type DotSeen } from "./xcamAlign";
 import type { Pt } from "./types";
 import { getState, setState, toast } from "./store";
 
@@ -83,12 +83,50 @@ function needXtool() {
 export async function snapXtool(): Promise<HTMLImageElement> {
   needXtool();
   closeCamera();
-  const result = once(events.photo, 120_000, { path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
+  // only the lid camera's photo (the head camera's close-ups arrive on the same event)
+  const result = once<XtoolPhoto>((f) => events.photo((m) => { if (m.camera !== "near") f(m); }), 120_000, { camera: "far", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
   await api.xtoolCameraSnap("far");
   const m = await result;
   if (!m.path) throw new Error(m.error ?? "No photo.");
   lastBlobs = m.blobs;
   return loadPhoto(m.path);
+}
+
+// ---------------------------------------------------------------- head camera (xTool X1 "near")
+
+const setHeadCam = (patch: Partial<ReturnType<typeof getState>["headCam"]>) => setState((s) => ({ headCam: { ...s.headCam, ...patch } }));
+
+/** Take a close-up with the head camera where the head is now (no homing). */
+export async function headCamSnap() {
+  needXtool();
+  setHeadCam({ open: true, busy: true, at: "where the head is" });
+  try {
+    await api.xtoolCameraSnap("near");
+  } catch (e) {
+    setHeadCam({ busy: false });
+    throw e;
+  }
+}
+
+/** Move the head over a design point (laser off) and take a close-up there. */
+export async function headCamLookAt(at: { x: number; y: number }) {
+  needXtool();
+  const m = getState().machine!;
+  setHeadCam({ open: true, busy: true, picking: false, at: `at X ${at.x.toFixed(0)}, Y ${at.y.toFixed(0)} mm` });
+  try {
+    await api.xtoolLookAt(at, m);
+  } catch (e) {
+    setHeadCam({ busy: false });
+    throw e;
+  }
+}
+
+/** A head-camera photo arrived (or failed). */
+export async function headCamPhoto(m: XtoolPhoto) {
+  if (m.camera !== "near") return;
+  if (!m.path) return setHeadCam({ busy: false });
+  const b64 = await api.readB64(m.path);
+  setHeadCam({ busy: false, src: `data:image/jpeg;base64,${b64}` });
 }
 
 /** Red-dot survey: put the dot at each laser point and look for it near the
@@ -104,15 +142,21 @@ export async function surveyXtool(points: { laser: Pt; img: Pt }[]): Promise<{ d
 }
 
 /** Take a new X1 photo, re-fit the camera from the bed targets (when learned),
- * and redraw the overlay. Returns a short note for the user. */
+ * and redraw the overlay. Returns a short note for the user.
+ * The fit is only redone when all 8 targets are visible: material covering one
+ * bends a re-fit by 1–2 mm (corner test 2026-12-01), while the saved fit stays
+ * right, so with any target covered the saved alignment is kept as it is. */
 export async function refreshXtool(): Promise<string> {
   const img = await snapXtool();
   const calib = currentCalib();
   let note = "Photo updated.";
   if (calib?.x1) {
     const m = x1ModelFromBlobs(lastBlobs, img.naturalWidth, img.naturalHeight, calib.x1.targets, calib.x1.model);
+    const hidden = "error" in m ? 0 : X1_TARGET_COUNT - (m.targetsFound ?? 0);
     if ("error" in m) note = `Photo updated, but not re-aligned: ${m.error}`;
-    else {
+    else if (hidden > 0) {
+      note = `Photo updated. ${hidden} of the ${X1_TARGET_COUNT} bed targets ${hidden === 1 ? "is" : "are"} covered, so PiLight kept the saved camera alignment.`;
+    } else {
       const next = { ...calib, x1: { ...calib.x1, model: m }, rmsMm: m.rmsMm, maxMm: m.maxMm };
       setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: next } }));
       saveCalibs();
@@ -191,7 +235,7 @@ export function updateOverlay(): boolean {
   const s = getState();
   const saved = currentCalib();
   // an X1 camera follows the material height (its model knows the camera's height)
-  const base = saved?.x1 ? { ...saved, k1: saved.x1.model.k1, ...x1CalibAt(saved.x1.model, saved.x1.place, s.materialHeight) } : saved;
+  const base = saved?.x1 ? { ...saved, k1: saved.x1.model.k1, k2: saved.x1.model.k2, k3: saved.x1.model.k3, ...x1CalibAt(saved.x1.model, saved.x1.place, s.materialHeight) } : saved;
   const calib = base && (base.nudgeX || base.nudgeY) ? { ...base, ...nudged(base.h, base.nudgeX ?? 0, base.nudgeY ?? 0) } : base;
   const m = s.machine;
   if (!calib || !m) return false;

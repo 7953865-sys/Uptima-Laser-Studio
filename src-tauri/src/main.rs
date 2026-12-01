@@ -217,16 +217,34 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
 /// Build the xTool V2 job file (`PROCESSING.zip`) and queue it to the connected
 /// X1/M2/… session, which pairs (button press) and uploads it.
 #[tauri::command]
-async fn send_xtool_v2_job(state: State<'_, AppState>, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
+async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
     let images = state.images.clone();
-    let task_id = xtool::v2::task_id(machine.watts);
+    // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
+    let capped = doc.layers.iter().any(|l| {
+        l.burns() && pilight_core::xtool_v2::x1_layer_for_job(l).speed < l.speed
+    });
+    if capped {
+        use tauri::Emitter;
+        let _ = app.emit(
+            "laser-console",
+            session::ConsoleMsg {
+                dir: "info",
+                text: format!("Fill and image layers run at most {} mm/s on this laser (as in xTool Studio).", pilight_core::xtool_v2::X1_MAX_RASTER_SPEED),
+            },
+        );
+    }
     let (job, machine) = tauri::async_runtime::spawn_blocking(move || -> R<_> {
         let store = images.lock().unwrap();
+        // fill and image layers need the X1's long raster run-up
+        let mut doc = doc;
+        doc.layers = doc.layers.iter().map(pilight_core::xtool_v2::x1_layer_for_job).collect();
         let job = pilight_core::plan::plan(&doc, &machine, &store)?;
         Ok((job, machine))
     })
     .await
     .map_err(|e| e.to_string())??;
+    // the machine files engraving jobs (fill, image) as GRAVE and cuts as CUTTING
+    let task_id = xtool::v2::task_id(machine.watts).replace("VECTOR_CUTTING", pilight_core::xtool_v2::job_kind(&job));
     send(&state, Cmd::JobV2(Box::new(job), Box::new(machine), thickness, task_id))
 }
 
@@ -243,6 +261,14 @@ fn measure_xtool_height(state: State<'_, AppState>, x: f64, y: f64, machine: Mac
 #[tauri::command]
 fn xtool_camera_snap(state: State<'_, AppState>, camera: String) -> R<()> {
     send(&state, Cmd::CameraSnap(camera))
+}
+
+/// xTool V2: move the head over a design point (laser off) and take a close-up with the
+/// head camera; the result arrives as an `xtool-photo` event with camera "near".
+#[tauri::command]
+fn xtool_look_at(state: State<'_, AppState>, x: f64, y: f64, machine: Machine) -> R<()> {
+    let (mx, my) = machine.to_machine(x, y);
+    send(&state, Cmd::LookAt { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h })
 }
 
 /// xTool V2: red-dot survey at design points (x, y mm) with the image position
@@ -561,6 +587,12 @@ fn start_job(state: State<AppState>, gcode: String) -> R<()> {
     send(&state, Cmd::Job(gcode.lines().map(String::from).collect()))
 }
 
+/// xTool V2: trace a closed path (design mm) with the red dot, as xTool Studio frames.
+#[tauri::command]
+fn frame_xtool_v2(state: State<AppState>, path: Vec<(f64, f64)>, machine: Machine, thickness: f64) -> R<()> {
+    send(&state, Cmd::FrameV2(path, Box::new(machine), thickness))
+}
+
 #[tauri::command]
 fn frame_job(state: State<AppState>, gcode: String) -> R<()> {
     send(&state, Cmd::Frame(gcode.lines().map(String::from).collect()))
@@ -687,12 +719,14 @@ fn main() {
             realtime,
             start_job,
             frame_job,
+            frame_xtool_v2,
             stop_job,
             set_sim_speed,
             set_open_panels,
             send_xtool_v2_job,
             measure_xtool_height,
             xtool_camera_snap,
+            xtool_look_at,
             xtool_camera_learn,
         ])
         .run(tauri::generate_context!())

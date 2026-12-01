@@ -51,6 +51,8 @@ export function CameraAlign() {
   const xtoolCam = useStore((s) => setsOwnFocus(s));
   const [snapping, setSnapping] = useState(false);
   const [learning, setLearning] = useState(false);
+  /** what a long X1 task is doing right now (shown next to a spinner) */
+  const [stage, setStage] = useState("");
   const hasMarkers = useStore((s) => !!(s.machine && s.cameraCalibs[s.machine.id]?.x1));
   // what PiLight knows about this model's camera (from the laser catalogue)
   const profile = useStore((s) => xtoolProfileFor(s.machine));
@@ -194,25 +196,28 @@ export function CameraAlign() {
     setLearning(true);
     try {
       // 1. homed photo → fit the camera to the 8 bed targets
+      setStage("Taking a photo of the bed — the head homes and the lights come on…");
       const img = await snapXtool();
       const W = img.naturalWidth, H = img.naturalHeight;
       if (!profile) return setErr("PiLight doesn't know this model's bed targets yet, so it can't line the camera up by itself.");
       const targets = profile.targets;
-      const model = x1ModelFromBlobs(lastBlobs, W, H, targets, undefined, profile.priorImg);
+      const model = x1ModelFromBlobs(lastBlobs, W, H, targets, undefined, profile.priorImg, profile.lens);
       if ("error" in model) return setErr(model.error);
       // 2. red dot at a few spots the head doesn't hide → place it on the laser grid
       const prior = getState().cameraCalibs[machine.id]?.x1?.place ?? profile.priorPlace;
+      setStage(`Finding the red dot at ${profile.survey.length} spots at the back-left — the head moves, nothing is burned…`);
       const { dots, bedV } = await surveyXtool(profile.survey.map((laser) => ({ laser, img: x1Predict(model, prior, laser, W, H, X1_SURVEY_V) })));
       const placed = x1Place(model, dots, W, H, bedV, profile.dotCorrection);
       if ("error" in placed) return setErr(placed.error);
       const at = x1CalibAt(model, placed.place, getState().materialHeight);
       const calib: CameraCalib = {
         machineId: machine.id, source: XTOOL_CAM, label: "xTool X1 camera",
-        imageW: W, imageH: H, k1: model.k1, h: at.h, hInv: at.hInv,
+        imageW: W, imageH: H, k1: model.k1, k2: model.k2, k3: model.k3, h: at.h, hInv: at.hInv,
         rmsMm: model.rmsMm, maxMm: model.maxMm, created: new Date().toISOString(),
         x1: { targets, model, place: placed.place, placeRmsMm: placed.rmsMm },
       };
       // a fresh snap so the overlay shows the bed without the head in the way
+      setStage("Taking a fresh photo of the bed…");
       await snapXtool();
       setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [machine.id]: calib }, cameraOverlay: true, cameraDevice: XTOOL_CAM }));
       saveCalibs();
@@ -224,6 +229,7 @@ export function CameraAlign() {
       setErr(String(e).replace(/^Error: /, ""));
     } finally {
       setLearning(false);
+      setStage("");
     }
   };
 
@@ -231,6 +237,7 @@ export function CameraAlign() {
   const alignX1 = async () => {
     setErr("");
     setLearning(true);
+    setStage("Taking a photo and lining it up with the bed targets…");
     try {
       toast(await refreshXtool());
       close();
@@ -238,6 +245,7 @@ export function CameraAlign() {
       setErr(String(e).replace(/^Error: /, ""));
     } finally {
       setLearning(false);
+      setStage("");
     }
   };
 
@@ -299,11 +307,14 @@ export function CameraAlign() {
                   <button className="btn small" onClick={() => listCameras().then(setCams)}>↻</button>
                 </div>
               )}
-              {snapping && <div className="muted-text">Taking a photo — the head homes and the lights come on. Keep the lid closed…</div>}
+              {snapping && <div className="muted-text busy-line"><span className="spinner" />Taking a photo — the head homes and the lights come on. Keep the lid closed…</div>}
+              {device === XTOOL_CAM && !snapping && learning && (
+                <div className="muted-text busy-line"><span className="spinner" />{stage || "Working…"}</div>
+              )}
               {device === XTOOL_CAM && !snapping && (
                 <div className="muted-text">
                   {learning
-                    ? "Calibrating with the red dot — about 2 minutes. The head moves around the bed; nothing is burned. Keep the lid closed."
+                    ? "Calibrating takes about 2 minutes (lining up from the targets, about 15 seconds). Keep the lid closed."
                     : hasMarkers
                       ? "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off."
                       : profile
@@ -377,14 +388,14 @@ export function CameraAlign() {
           {step === "source" && device === XTOOL_CAM && !!profile && (
             <>
               {hasMarkers && <button className="btn" disabled={learning || snapping} onClick={alignX1}>Align from targets</button>}
-              <button className={hasMarkers ? "btn" : "btn primary"} disabled={learning || snapping} onClick={learnX1}>{learning ? "Calibrating…" : hasMarkers ? "Calibrate again" : "Calibrate camera (once, ~2 min)"}</button>
+              <button className={hasMarkers ? "btn" : "btn primary"} disabled={learning || snapping} onClick={learnX1}>{learning ? <><span className="spinner" />Working…</> : hasMarkers ? "Calibrate again" : "Calibrate camera (once, ~2 min)"}</button>
             </>
           )}
           {step === "source" && device !== XTOOL_CAM && <button className="btn primary" disabled={!sourceElement()} onClick={() => setStep("marks")}>Next</button>}
-          {step === "marks" && <button className="btn primary" disabled={snapping} onClick={capture}>{snapping ? "Taking a photo…" : "Targets are engraved — take picture"}</button>}
+          {step === "marks" && <button className="btn primary" disabled={snapping} onClick={capture}>{snapping ? <><span className="spinner" />Taking a photo…</> : "Targets are engraved — take picture"}</button>}
           {step === "click" && (
             <>
-              {device !== PHOTO && <button className="btn" disabled={snapping} onClick={capture}>{snapping ? "Taking a photo…" : "Retake"}</button>}
+              {device !== PHOTO && <button className="btn" disabled={snapping} onClick={capture}>{snapping ? <><span className="spinner" />Taking a photo…</> : "Retake"}</button>}
               <button className="btn primary" disabled={clicks.length !== 5} onClick={() => setStep("result")}>Check alignment</button>
             </>
           )}

@@ -1256,6 +1256,14 @@ export async function frameJob() {
     return toast("Nothing to frame — add a shape on an enabled cut layer (tool layers aren't framed).", "error");
   }
   const m = s.machine;
+  if (m.controller === "xtool" && m.family === "xtool-v2" && s.connKind === "xtool-v2") {
+    // xTool V2 (X1…): the machine traces the outline with its red dot, started on its button
+    const loop: [number, number][] =
+      s.frameMode === "outline" && out.hull && out.hull.length >= 3
+        ? out.hull.map(([x, y]) => [x, y] as [number, number])
+        : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]];
+    return api.frameXtoolV2([...loop, loop[0]], placedMachine(m), s.materialHeight).catch((e) => toast(String(e), "error"));
+  }
   const tm = (x: number, y: number) => {
     if (m.origin === "frontLeft") return [x, m.bedH - y];
     if (m.origin === "center") return [x - m.bedW / 2, m.bedH / 2 - y];
@@ -1853,6 +1861,15 @@ export function setMaterialHeight(h: number) {
   }
 }
 
+/** Show the material-height target so it can be placed (then "Measure here" measures). */
+export function startHeightPick() {
+  const s = getState();
+  if (!s.machine || !s.connected || s.connKind !== "xtool-v2") return toast("Connect to the laser over the network first.", "error");
+  setState({ heightPicking: true });
+}
+
+export const cancelHeightPick = () => setState({ heightPicking: false });
+
 /** Measure the material height with the laser's red dot, at the target on the canvas. */
 export async function measureMaterial() {
   const s = getState();
@@ -1862,13 +1879,13 @@ export async function measureMaterial() {
     const m = s.machine;
     const profile = xtoolProfileFor(m);
     if (!profile) {
-      setState({ measuring: false });
+      setState({ measuring: false, heightPicking: false });
       return toast("PiLight hasn't been set up to measure with this model yet — type the material height instead.", "error");
     }
     const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
     await api.measureXtoolHeight(at, placedMachine(m), profile.bedBelowFocus);
   } catch (e) {
-    setState({ measuring: false });
+    setState({ measuring: false, heightPicking: false });
     toast(String(e), "error");
   }
 }

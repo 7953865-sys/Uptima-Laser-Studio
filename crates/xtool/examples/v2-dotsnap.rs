@@ -1,5 +1,5 @@
 //! Diagnostic: red dot on, head to (x, y), photo without homing, dot off.
-//! Usage: cargo run -p xtool --example v2-dotsnap -- <host> <out.jpg> <x> <y> [dot on|off] [V mm]
+//! Usage: cargo run -p xtool --example v2-dotsnap -- <host> <out.jpg> <x> <y> [dot on|off] [V mm|-] [far|near]
 use std::time::Duration;
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -17,13 +17,14 @@ fn main() {
     println!("dot offset {:?}", c.red_dot_offset());
     let dot = a.get(5).map(String::as_str) != Some("off");
     let v: Option<f64> = a.get(6).and_then(|s| s.parse().ok());
+    let camera = a.get(7).map(String::as_str).unwrap_or("far");
     if dot { c.red_dot(true).expect("dot on"); }
     let r = c.move_xy(x, y)
         .and_then(|_| match v { Some(v) => c.move_v(v), None => Ok(()) })
-        .and_then(|_| c.snap_photo_opts("far", false));
+        .and_then(|_| c.snap_photo_opts(camera, false));
     if dot { let _ = c.red_dot(false); }
     match r {
-        Ok(j) => { std::fs::write(out, &j).unwrap(); println!("saved {} bytes, head at {x},{y}", j.len()); }
+        Ok(j) => { let j = if camera == "near" { pilight_core::xcam::upright_near(&j).unwrap() } else { j }; std::fs::write(out, &j).unwrap(); println!("saved {} bytes, head at {x},{y}", j.len()); }
         Err(e) => println!("FAILED: {e}"),
     }
 }

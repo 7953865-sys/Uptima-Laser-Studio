@@ -67,6 +67,10 @@ fn burn_points(job: &plan::Job) -> Vec<model::Pt> {
 pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Output, String> {
     let job = plan::plan(doc, machine, images)?;
     let mut stats = gcode::estimate(&job, machine);
+    if machine.family == "xtool-v2" {
+        // the X1 also checks its air nozzle, moves its focus and homes: ~15 s a job
+        stats.time_s += xtool_v2::X1_JOB_OVERHEAD_S;
+    }
     let mut warnings = Vec::new();
     // Every job goes through the controller's output driver. Drivers that are
     // not written yet fall back to GRBL so the job can still be simulated.
@@ -175,6 +179,66 @@ mod tests {
         // inner square (15..20) is cut before the outer one
         let first_cut = out.preview.iter().find(|s| s[4] > 0.0).unwrap();
         assert!(first_cut[0] >= 15.0 && first_cut[0] <= 20.0);
+    }
+
+    #[test]
+    fn x1_fill_is_a_raster_block_like_xtool_studio() {
+        use crate::model::LayerMode;
+        let mut doc = Doc::default();
+        let fill = Layer { id: "f".into(), mode: LayerMode::Fill, speed: 300.0, power_max: 5.0, interval: 0.1, bidir: true, ..Default::default() };
+        let cut = Layer { id: "c".into(), mode: LayerMode::Line, speed: 20.0, power_max: 60.0, ..Default::default() };
+        doc.layers.push(crate::xtool_v2::x1_layer_for_job(&fill));
+        doc.layers.push(crate::xtool_v2::x1_layer_for_job(&cut));
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![square(200.0, 100.0, 10.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "c".into(), name: "sq".into(), paths: vec![square(250.0, 100.0, 10.0)] }));
+        let m = machine::presets().into_iter().find(|m| m.id == "xtool-x1").unwrap();
+        let job = plan::plan(&doc, &m, &ImageStore::new()).unwrap();
+        assert_eq!(crate::xtool_v2::job_kind(&job), "FILL_VECTOR_ENGRAVING");
+        let g = crate::xtool_v2::x1_motor_gcode(&job, &m, crate::xtool_v2::Focus::default()).unwrap();
+        assert!(g.contains("\"proc_mode\":[1,2]"), "{g}");
+        assert!(g.contains("# JS001 55W BITMAP START\n"), "{g}");
+        assert!(g.contains("\"bitmapMode\":\"grayscale\",\"density\":\"10.0000\",\"power\":[0,100],\"backlashValue\":0.32}"), "{g}");
+        assert!(g.contains("M1002 P2\n") && g.contains("M4707 S0\n") && g.contains("G1F18000S0\n"), "{g}");
+        assert!(g.contains("# JS001 55W BITMAP TAIL\nG1 S0\n# motion_end\n"), "{g}");
+        // burning runs carry S only when it changes: X-only moves at S50 (5 %)
+        assert!(g.lines().any(|l| l.starts_with("G1X") && l.ends_with("S50") && !l.contains('Y')), "{g}");
+        // the X1's run-up: ≥ 37.5 mm before the square at 300 mm/s
+        let xs: Vec<f64> = g.lines().filter(|l| l.starts_with("G1X") || l.starts_with("G0X"))
+            .filter_map(|l| l[3..].split(|c: char| c.is_ascii_alphabetic()).next()?.parse().ok()).collect();
+        assert!(xs.iter().cloned().fold(f64::INFINITY, f64::min) <= 200.0 - 37.4, "run-up too short");
+        // the cut layer is still a vector block at S600 with one VECTOR TAIL
+        assert!(g.contains("M1002 P1\n") && g.contains("S600F1200"), "{g}");
+        assert_eq!(g.matches("VECTOR TAIL").count(), 1, "{g}");
+        assert!(g.trim_end().ends_with("# JS001 55W TAIL"));
+    }
+
+    #[test]
+    fn items_outside_the_work_area_are_not_output() {
+        let mut doc = Doc::default();
+        doc.layers.push(Layer { id: "a".into(), ..Default::default() });
+        let m = machine::presets().remove(0);
+        // one square on the bed, one parked wholly off it, one half over the edge
+        doc.items.push(Item::Vector(VectorItem { id: "in".into(), layer_id: "a".into(), name: "in".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "off".into(), layer_id: "a".into(), name: "off".into(), paths: vec![square(m.bed_w + 50.0, 10.0, 20.0)] }));
+        let one = generate(&doc, &m, &ImageStore::new()).unwrap();
+        assert!((one.stats.cut_mm - 80.0).abs() < 1e-6, "only the square on the bed: {}", one.stats.cut_mm);
+        doc.items.push(Item::Vector(VectorItem { id: "edge".into(), layer_id: "a".into(), name: "edge".into(), paths: vec![square(m.bed_w - 10.0, 50.0, 20.0)] }));
+        let two = generate(&doc, &m, &ImageStore::new()).unwrap();
+        assert!((two.stats.cut_mm - 160.0).abs() < 1e-6, "a shape partly on the bed is still sent: {}", two.stats.cut_mm);
+    }
+
+    #[test]
+    fn x1_estimate_uses_its_raster_rules() {
+        use crate::model::LayerMode;
+        let m = machine::presets().into_iter().find(|m| m.id == "xtool-x1").unwrap();
+        let est = |speed: f64| {
+            let mut doc = Doc::default();
+            doc.layers.push(Layer { id: "f".into(), mode: LayerMode::Fill, speed, interval: 0.5, ..Default::default() });
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![square(250.0, 100.0, 30.0)] }));
+            generate(&doc, &m, &ImageStore::new()).unwrap().stats.time_s
+        };
+        // 1000 mm/s runs (and is timed) as 600 mm/s, so it's the same job as 600
+        assert!((est(1000.0) - est(600.0)).abs() < 1e-6, "{} vs {}", est(1000.0), est(600.0));
     }
 
     #[test]

@@ -22,12 +22,17 @@ pub enum Cmd {
     /// id the machine files it under. The session builds the `PROCESSING.zip`
     /// because the focus height needs the machine's own calibration.
     JobV2(Box<pilight_core::plan::Job>, Box<Machine>, f64, String),
+    /// xTool V2: trace this closed path (design mm) with the red dot; machine, material height
+    FrameV2(Vec<(f64, f64)>, Box<Machine>, f64),
     /// xTool V2: measure the material height with the red dot at this beam
     /// position (machine mm)
     /// (`bed_below_focus` comes from the model's catalogue profile)
     Measure { x: f64, y: f64, bed_w: f64, bed_h: f64, bed_below_focus: f64 },
     /// xTool V2: take a photo with a machine camera ("far" = workspace)
     CameraSnap(String),
+    /// xTool V2: move the head (laser off) so the beam is over this point (machine mm,
+    /// bed size for limits), then take a close-up with the head camera
+    LookAt { x: f64, y: f64, bed_w: f64, bed_h: f64 },
     /// xTool V2: red-dot survey — put the dot at each design point (mm) and
     /// look for it near the expected image position (px): (x, y, img_x, img_y)
     LearnCamera(Box<Machine>, Vec<(f64, f64, f64, f64)>),
@@ -61,6 +66,11 @@ pub struct Status {
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub running: bool,
+    /// `acked`/`total` is the share of the estimated running time (lasers that
+    /// don't report progress, like the xTool X1), not lines
+    pub by_time: bool,
+    /// the job's estimated running time, seconds (0 = the app uses its own)
+    pub estimate_s: f64,
     pub sent: usize,
     pub acked: usize,
     pub total: usize,
@@ -115,7 +125,7 @@ pub fn run_grbl(app: AppHandle, mut link: Box<dyn Link>, machine: Machine, rx: R
         loop {
             match rx.try_recv() {
                 Ok(Cmd::Line(l)) => manual.push_back(l),
-                Ok(Cmd::JobV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(_)) | Ok(Cmd::LearnCamera(..)) => {} // xTool-V2 only
+                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(_)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) => {} // xTool-V2 only
                 Ok(Cmd::Realtime(b)) => {
                     let _ = link.write_all(&[b]);
                 }
@@ -312,6 +322,8 @@ fn save_pairing(app: &AppHandle, host: &str, token: &str) {
 /// (candidate bed markers) found in it, or why it failed.
 #[derive(Clone, Serialize)]
 pub struct PhotoMsg {
+    /// which camera: "far" (lid) or "near" (on the head)
+    pub camera: String,
     pub path: Option<String>,
     pub error: Option<String>,
     pub blobs: Vec<pilight_core::xcam::Blob>,
@@ -340,10 +352,19 @@ pub struct LearnMsg {
 
 /// Take a photo, save it in app data, find the marker blobs.
 fn v2_photo(app: &AppHandle, client: &mut xtool::v2::XtoolV2, camera: &str, home: bool) -> PhotoMsg {
-    let fail = |e: String| PhotoMsg { path: None, error: Some(e), blobs: vec![] };
+    let fail = |e: String| PhotoMsg { camera: camera.to_string(), path: None, error: Some(e), blobs: vec![] };
     let jpg = match client.snap_photo_opts(camera, home) {
         Ok(j) => j,
         Err(e) => return fail(format!("Photo failed: {e}")),
+    };
+    // the head camera is mounted a quarter turn round; save it front-down
+    let jpg = if camera == "near" {
+        match pilight_core::xcam::upright_near(&jpg) {
+            Ok(j) => j,
+            Err(e) => return fail(format!("Photo failed: {e}")),
+        }
+    } else {
+        jpg
     };
     let Some(path) = app.path().app_data_dir().ok().map(|d| d.join(format!("xtool-camera-{camera}.jpg"))) else {
         return fail("No app data folder for the photo.".into());
@@ -351,8 +372,13 @@ fn v2_photo(app: &AppHandle, client: &mut xtool::v2::XtoolV2, camera: &str, home
     if let Err(e) = std::fs::write(&path, &jpg) {
         return fail(format!("Could not save the photo: {e}"));
     }
-    let blobs = pilight_core::xcam::decode(&jpg).map(|img| pilight_core::xcam::bright_blobs(&img)).unwrap_or_default();
-    PhotoMsg { path: Some(path.to_string_lossy().into_owned()), error: None, blobs }
+    // bed targets are only looked for in the lid camera's photos
+    let blobs = if camera == "far" {
+        pilight_core::xcam::decode(&jpg).map(|img| pilight_core::xcam::bright_blobs(&img)).unwrap_or_default()
+    } else {
+        vec![]
+    };
+    PhotoMsg { camera: camera.to_string(), path: Some(path.to_string_lossy().into_owned()), error: None, blobs }
 }
 
 /// The red-dot survey: for each design point, put the dot there, photograph
@@ -510,6 +536,23 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     let mut lid_open = false;
     // after an upload: the time we started waiting for the machine's "ready"
     let mut awaiting_ready: Option<Instant> = None;
+    // progress: the X1 only says start / pause / finish, so PiLight times the job
+    // against its own estimate (seconds) from the last upload
+    let mut est_s = 0.0_f64;
+    let mut run_start: Option<Instant> = None;
+    let mut paused_at: Option<Instant> = None;
+    let mut paused_for = Duration::ZERO;
+    let mut last_prog = Instant::now();
+    // the previous process event (the X1 repeats `cancel`)
+    let mut last_action = String::new();
+    // a red-dot frame is armed or running (its start/finish aren't a job's)
+    let mut framing = false;
+    let emit_prog = |app: &AppHandle, running: bool, done: bool, start: Option<Instant>, paused_for: Duration, paused_at: Option<Instant>, est_s: f64| {
+        let elapsed = start.map(|t| t.elapsed().saturating_sub(paused_for + paused_at.map(|p| p.elapsed()).unwrap_or_default())).unwrap_or_default();
+        let share = if done { 1.0 } else { (elapsed.as_secs_f64() / est_s.max(1.0)).min(0.99) };
+        let acked = (share * 1000.0).round() as usize;
+        let _ = app.emit("laser-progress", Progress { running, by_time: true, estimate_s: est_s, sent: acked, acked, total: 1000, errors: 0, elapsed_s: elapsed.as_secs_f64() });
+    };
     'main: loop {
         loop {
             match rx.try_recv() {
@@ -534,6 +577,8 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         bed_v: bed_focus_v.unwrap_or(pilight_core::xtool_v2::DEFAULT_BED_FOCUS_V),
                         thickness,
                     };
+                    est_s = pilight_core::xtool_v2::estimate_seconds(&job, &machine);
+                    framing = false;
                     let zip = match pilight_core::xtool_v2::build_job_zip(&job, &machine, focus) {
                         Ok(z) => z,
                         Err(e) => {
@@ -570,11 +615,13 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     if bed_focus_v.is_none() {
                         bed_focus_v = v2_bed_focus(&mut client, &console);
                     }
-                    let bed_v = 0.0; // the survey happens with the bed lowered (see v2_survey)
+                    // the laser's own focus calibration (CO2 b + delta), not the bed position
+                    let focus_v = bed_focus_v.unwrap_or(pilight_core::xtool_v2::DEFAULT_BED_FOCUS_V);
                     console("info", "Measuring the material height…".into());
                     match client.measure_surface(x, y, bed_w, bed_h) {
                         Ok(surface) => {
-                            let h = xtool::v2::material_height(bed_v, surface, bed_below_focus);
+                            let h = xtool::v2::material_height(focus_v, surface, bed_below_focus);
+                            console("info", format!("Red dot: surface level {surface:.2}, bed focus V {focus_v:.2}."));
                             if h < -1.0 {
                                 fail(format!("The red dot measured {:.1} mm below the bed — is it over a hole or off the bed?", -h));
                             } else {
@@ -588,15 +635,36 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_heard = Instant::now();
                     last_ping = Instant::now();
                 }
+                Ok(Cmd::LookAt { x, y, bed_w, bed_h }) => {
+                    let msg = if mode == "WorkPause" || mode == "WorkPlay" {
+                        PhotoMsg { camera: "near".into(), path: None, error: Some("The laser is busy with a job; take the close-up when it's idle.".into()), blobs: vec![] }
+                    } else if !client.is_paired() {
+                        PhotoMsg { camera: "near".into(), path: None, error: Some("Not paired with the laser yet.".into()), blobs: vec![] }
+                    } else {
+                        console("info", "Moving the head there for a close-up (laser off)…".into());
+                        match client.move_xy(x.clamp(0.0, bed_w), y.clamp(0.0, bed_h)) {
+                            Err(e) => PhotoMsg { camera: "near".into(), path: None, error: Some(format!("Couldn't move the head: {e}")), blobs: vec![] },
+                            Ok(()) => v2_photo(&app, &mut client, "near", false),
+                        }
+                    };
+                    if let Some(e) = &msg.error {
+                        console("error", e.clone());
+                    }
+                    let _ = app.emit("xtool-photo", msg);
+                    last_heard = Instant::now();
+                    last_ping = Instant::now();
+                }
                 Ok(Cmd::CameraSnap(camera)) => {
                     let busy = mode == "WorkPause" || mode == "WorkPlay";
                     let msg = if busy {
-                        PhotoMsg { path: None, error: Some("The laser is busy with a job; take the photo when it's idle.".into()), blobs: vec![] }
+                        PhotoMsg { camera: camera.clone(), path: None, error: Some("The laser is busy with a job; take the photo when it's idle.".into()), blobs: vec![] }
                     } else if !client.is_paired() {
-                        PhotoMsg { path: None, error: Some("Not paired with the laser yet.".into()), blobs: vec![] }
+                        PhotoMsg { camera: camera.clone(), path: None, error: Some("Not paired with the laser yet.".into()), blobs: vec![] }
                     } else {
-                        console("info", "Taking a photo (the head homes and the lights come on)…".into());
-                        let m = v2_photo(&app, &mut client, &camera, true);
+                        // the lid camera wants the head out of the way; the head camera looks where the head is
+                        let home = camera != "near";
+                        console("info", if home { "Taking a photo (the head homes and the lights come on)…" } else { "Taking a close-up with the head camera…" }.into());
+                        let m = v2_photo(&app, &mut client, &camera, home);
                         match &m.error {
                             None => console("info", "Photo taken ✓".into()),
                             Some(e) => console("error", e.clone()),
@@ -641,10 +709,74 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                 Ok(Cmd::Job(_)) | Ok(Cmd::Frame(_)) => {
                     console("info", "This xTool runs a prepared job file, not streamed G-code or a frame pass. Press Start to send the job.".into());
                 }
-                Ok(Cmd::Line(_)) | Ok(Cmd::Realtime(_)) | Ok(Cmd::Stop) => {}
+                Ok(Cmd::FrameV2(path, machine, thickness)) => {
+                    if mode == "WorkPause" || mode == "WorkPlay" {
+                        console("error", "The laser is busy with a job; frame when it's idle.".into());
+                        continue;
+                    }
+                    if !client.is_paired() {
+                        console("error", "Not paired with the laser yet.".into());
+                        continue;
+                    }
+                    if bed_focus_v.is_none() {
+                        bed_focus_v = v2_bed_focus(&mut client, &console);
+                    }
+                    let focus = pilight_core::xtool_v2::Focus {
+                        bed_v: bed_focus_v.unwrap_or(pilight_core::xtool_v2::DEFAULT_BED_FOCUS_V),
+                        thickness,
+                    };
+                    let sent = client.red_dot_offset().and_then(|dot| {
+                        if !pilight_core::xtool_v2::frame_reach(&path, &machine, dot) {
+                            console("info", "Part of the frame is too near the right or front edge for the red dot to reach (it sits behind and left of the laser); that part is traced along the edge.".into());
+                        }
+                        let zip = pilight_core::xtool_v2::build_frame_zip(&path, &machine, focus, dot)?;
+                        client.send_frame(&zip)
+                    });
+                    match sent {
+                        Ok(()) => {
+                            framing = true;
+                            awaiting_ready = Some(Instant::now());
+                            console("info", "Frame sent — press the button on the laser to trace it with the red dot.".into());
+                        }
+                        Err(e) => console("error", format!("Could not send the frame: {e}")),
+                    }
+                    last_heard = Instant::now();
+                }
+                Ok(Cmd::Stop) => {
+                    if !client.is_paired() {
+                        continue;
+                    }
+                    if mode == "WorkPlay" || mode == "WorkPause" || mode == "WorkReady" || awaiting_ready.is_some() {
+                        console("info", "Stopping the job…".into());
+                        if let Err(e) = client.cancel_job() {
+                            console("error", format!("Couldn't stop the job: {e}. Press Stop on the laser or open the lid."));
+                        }
+                        awaiting_ready = None;
+                    }
+                    last_heard = Instant::now();
+                }
+                // Pause (0x21) / Resume (0x7e) from the job panel
+                Ok(Cmd::Realtime(0x21)) if client.is_paired() => {
+                    if mode == "WorkPlay" {
+                        if let Err(e) = client.pause_job() {
+                            console("error", format!("Couldn't pause the job: {e}. Open the lid to pause it."));
+                        }
+                    }
+                    last_heard = Instant::now();
+                }
+                Ok(Cmd::Realtime(0x7e)) => {
+                    // xTool Studio has no resume request either: the machine's button goes on
+                    console("info", "Press the button on the laser to carry on with the job (lid closed).".into());
+                }
+                Ok(Cmd::Realtime(_)) => {}
+                Ok(Cmd::Line(_)) => {}
                 Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => break 'main,
                 Err(TryRecvError::Empty) => break,
             }
+        }
+        if run_start.is_some() && paused_at.is_none() && last_prog.elapsed() > Duration::from_millis(500) {
+            last_prog = Instant::now();
+            emit_prog(&app, true, false, run_start, paused_for, paused_at, est_s);
         }
         if last_ping.elapsed() > Duration::from_secs(3) {
             last_ping = Instant::now();
@@ -678,17 +810,64 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     let name = ev.get("name").and_then(|n| n.as_str()).unwrap_or("");
                     if name == "/v1/platform/device/process" {
                         let action = ev.pointer("/content/action").and_then(|a| a.as_str()).unwrap_or("");
+                        let prev_action = std::mem::replace(&mut last_action, action.to_string());
+                        if framing {
+                            match action {
+                                "ready" => {
+                                    awaiting_ready = None;
+                                    console("info", "Frame ready ✓ — press the button on the laser to trace it.".into());
+                                }
+                                "start" => console("info", "Tracing the frame…".into()),
+                                "finish" => {
+                                    // as xTool Studio: cancel after the trace so the head goes home
+                                    framing = false;
+                                    let _ = client.cancel_job();
+                                    console("info", "Frame done ✓".into());
+                                }
+                                "cancel" | "stop" => framing = false,
+                                _ => {}
+                            }
+                            continue;
+                        }
                         let msg = match action {
                             "ready" => {
                                 awaiting_ready = None;
                                 "Ready ✓ — press the button on the laser to start.".to_string()
                             }
-                            "start" => "Running…".into(),
-                            "resume" => "Resumed.".into(),
-                            "pause" => "Paused (press the button to resume).".into(),
+                            "start" => {
+                                if let Some(p) = paused_at.take() {
+                                    paused_for += p.elapsed();
+                                } else if run_start.is_none() {
+                                    run_start = Some(Instant::now());
+                                    paused_for = Duration::ZERO;
+                                }
+                                emit_prog(&app, true, false, run_start, paused_for, paused_at, est_s);
+                                "Running…".into()
+                            }
+                            "resume" => {
+                                if let Some(p) = paused_at.take() {
+                                    paused_for += p.elapsed();
+                                }
+                                "Resumed.".into()
+                            }
+                            "pause" => {
+                                paused_at.get_or_insert_with(Instant::now);
+                                "Paused (press the button to resume).".into()
+                            }
                             "pausing" => continue,
-                            "finish" => "Job finished ✓".into(),
-                            "stop" | "cancel" => "Job stopped.".into(),
+                            "finish" | "stop" | "cancel" => {
+                                // a stop sends `cancel` and then `finish`: report it once
+                                let stopped = action != "finish";
+                                if run_start.is_some() {
+                                    emit_prog(&app, false, !stopped, run_start, paused_for, paused_at, est_s);
+                                    run_start = None;
+                                    paused_at = None;
+                                } else if !stopped || prev_action == "cancel" || prev_action == "stop" {
+                                    // the X1 repeats `cancel`, then sends `finish`: say it once
+                                    continue;
+                                }
+                                if stopped { "Job stopped.".into() } else { "Job finished ✓".into() }
+                            }
                             other => format!("Laser: {other}"),
                         };
                         console("info", msg);
@@ -802,7 +981,7 @@ pub fn run_xtool_http(app: AppHandle, client: xtool::XtoolD, rx: Receiver<Cmd>) 
     'main: loop {
         loop {
             match rx.try_recv() {
-                Ok(Cmd::JobV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(_)) | Ok(Cmd::LearnCamera(..)) => {} // xTool-V2 only
+                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(_)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) => {} // xTool-V2 only
                 Ok(Cmd::Line(l)) => {
                     console("tx", l.clone());
                     match client.cmd(&l) {

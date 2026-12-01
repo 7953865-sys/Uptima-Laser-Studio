@@ -16,8 +16,11 @@ export interface CameraCalib {
   label: string;
   imageW: number;
   imageH: number;
-  /** radial distortion: x_d = x_u · (1 + k1·r²), r normalised to the half-diagonal */
+  /** radial distortion: x_d = x_u · (1 + k1·r² + k2·r⁴ + k3·r⁶), r normalised to the half-diagonal */
   k1: number;
+  /** higher lens terms (xTool X1's lid camera; missing = 0) */
+  k2?: number;
+  k3?: number;
   /** undistorted image px → bed mm */
   h: Mat3;
   /** bed mm → undistorted image px */
@@ -112,26 +115,35 @@ export function fitHomography(src: Pt[], dst: Pt[]): Mat3 {
 const halfDiag = (w: number, h: number) => Math.hypot(w, h) / 2;
 
 /** Undistorted → distorted image px. */
-export function distort(p: Pt, k1: number, w: number, h: number): Pt {
-  if (!k1) return p;
+export function distort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 0): Pt {
+  if (!k1 && !k2 && !k3) return p;
   const R = halfDiag(w, h), cx = w / 2, cy = h / 2;
   const x = (p.x - cx) / R, y = (p.y - cy) / R;
-  const f = 1 + k1 * (x * x + y * y);
+  const r2 = x * x + y * y;
+  const f = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
   return { x: cx + x * f * R, y: cy + y * f * R };
 }
 
-/** Distorted (as seen) → undistorted image px (fixed-point inversion). */
-export function undistort(p: Pt, k1: number, w: number, h: number): Pt {
-  if (!k1) return p;
+/** Distorted (as seen) → undistorted image px: solves r_d = r·(1 + k1·r² + k2·r⁴ + k3·r⁶) for r
+ * (Newton's method; a plain fixed-point loop doesn't settle near the corners with k2/k3). */
+export function undistort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 0): Pt {
+  if (!k1 && !k2 && !k3) return p;
   const R = halfDiag(w, h), cx = w / 2, cy = h / 2;
   const xd = (p.x - cx) / R, yd = (p.y - cy) / R;
-  let x = xd, y = yd;
-  for (let i = 0; i < 20; i++) {
-    const f = 1 + k1 * (x * x + y * y);
-    x = xd / f;
-    y = yd / f;
+  const rd = Math.hypot(xd, yd);
+  if (rd < 1e-12) return p;
+  let r = rd;
+  for (let i = 0; i < 30; i++) {
+    const r2 = r * r;
+    const g = r * (1 + r2 * (k1 + r2 * (k2 + r2 * k3))) - rd;
+    const dg = 1 + r2 * (3 * k1 + r2 * (5 * k2 + r2 * 7 * k3));
+    if (dg <= 1e-6) break; // past where the lens model folds over: keep the last good r
+    const step = g / dg;
+    r -= step;
+    if (Math.abs(step) < 1e-12) break;
   }
-  return { x: cx + x * R, y: cy + y * R };
+  const s = r / rd;
+  return { x: cx + xd * s * R, y: cy + yd * s * R };
 }
 
 // ---------------------------------------------------------------- calibration
@@ -149,9 +161,9 @@ export function calibrate(seen: Pt[], bed: Pt[], k1: number, imageW: number, ima
 }
 
 /** Image px (as seen) → bed mm. */
-export const imageToBed = (c: CameraCalib, p: Pt) => applyH(c.h, undistort(p, c.k1, c.imageW, c.imageH));
+export const imageToBed = (c: CameraCalib, p: Pt) => applyH(c.h, undistort(p, c.k1, c.imageW, c.imageH, c.k2, c.k3));
 /** Bed mm → image px (as seen). */
-export const bedToImage = (c: CameraCalib, p: Pt) => distort(applyH(c.hInv, p), c.k1, c.imageW, c.imageH);
+export const bedToImage = (c: CameraCalib, p: Pt) => distort(applyH(c.hInv, p), c.k1, c.imageW, c.imageH, c.k2, c.k3);
 
 /** Standard alignment mark positions (5 marks), in bed mm. */
 export function markPositions(bedW: number, bedH: number): Pt[] {

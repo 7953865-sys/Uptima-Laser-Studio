@@ -26,6 +26,8 @@ export interface Layer {
   /** work the overscan out from speed and the machine's acceleration */
   overscanAuto?: boolean;
   airAssist: boolean;
+  /** air assist strength, % (lasers that set it per layer, e.g. the xTool X1) */
+  airLevel?: number;
   enabled: boolean;
   frequencyKhz: number;
   pulseNs: number;
@@ -327,6 +329,10 @@ export interface LaserStatus {
 
 export interface Progress {
   running: boolean;
+  /** acked/total is the share of the estimated time (lasers that don't report progress, e.g. the xTool X1) */
+  byTime?: boolean;
+  /** the job's estimated running time, s (sent by lasers PiLight times itself; else the job panel's estimate) */
+  estimateS?: number;
   sent: number;
   acked: number;
   total: number;

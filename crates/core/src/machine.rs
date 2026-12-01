@@ -304,7 +304,7 @@ pub fn presets() -> Vec<Machine> {
         xtool("xtool-p2", "xTool P2 / P2S · CO2 600×305 (planned)", "xtool-v2", LaserKind::Co2, Motion::Gantry, 600.0, 305.0, 55.0, 115200),
         xtool("xtool-m1", "xTool M1 / M1 Ultra · 385×300 (planned)", "xtool-v2", LaserKind::Diode, Motion::Gantry, 385.0, 300.0, 10.0, 115200),
         xtool("xtool-m2", "xTool M2 · diode 426×320 (planned)", "xtool-v2", LaserKind::Diode, Motion::Gantry, 426.0, 320.0, 10.0, 115200),
-        xtool("xtool-x1", "xTool X1 · CO2 615×320 (planned)", "xtool-v2", LaserKind::Co2, Motion::Gantry, 615.0, 320.0, 55.0, 115200),
+        xtool("xtool-x1", "xTool X1 · CO2 615×320", "xtool-v2", LaserKind::Co2, Motion::Gantry, 615.0, 320.0, 55.0, 115200),
         xtool("xtool-f2", "xTool F2 · diode + IR galvo 115×115 (planned)", "xtool-v2", LaserKind::Diode, Motion::Galvo, 115.0, 115.0, 15.0, 115200),
         xtool("xtool-f2ultra", "xTool F2 Ultra · MOPA + diode galvo 220×220 (planned)", "xtool-v2", LaserKind::Mopa, Motion::Galvo, 220.0, 220.0, 60.0, 115200),
         xtool("xtool-f2ultra-uv", "xTool F2 Ultra UV · UV galvo 200×200 (planned)", "xtool-v2", LaserKind::Uv, Motion::Galvo, 200.0, 200.0, 5.0, 115200),

@@ -13,7 +13,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, pickable, shown, layerFor, newId, preview, pushHistory, setState, useStore } from "../lib/store";
+import { addItems, commit, getState, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { canMeasureHeight, measureMaterial } from "../lib/actions";
 import { addText, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
@@ -34,7 +34,6 @@ type Drag =
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "measure" }
-  | { kind: "heightTarget"; moved: boolean };
 
 type Guide = { axis: "x" | "y"; at: number };
 
@@ -54,6 +53,10 @@ export function DesignCanvas() {
   const ownFocus = useStore((s) => canMeasureHeight(s));
   const heightTarget = useStore((s) => s.heightTarget);
   const measuring = useStore((s) => s.measuring);
+  // after Measure: the material-height target follows the mouse; a click measures there
+  const picking = useStore((s) => s.heightPicking);
+  // head camera: after "Look at a spot" a target follows the mouse; a click sends the head there
+  const looking = useStore((s) => s.headCam.picking);
   const materialHeight = useStore((s) => s.materialHeight);
   const sides = useStore((s) => s.polygonSides);
   const [view, setViewRaw] = useState({ scale: 2, ox: 40, oy: 40 });
@@ -476,10 +479,10 @@ export function DesignCanvas() {
       }
     }
 
-    // material-height target (lasers that measure with a red dot): drag it, click it to measure
-    if (ownFocus) {
+    // material-height target (lasers that measure with a red dot): follows the mouse after Measure
+    if (ownFocus && picking) {
       const t = toPx(targetPt());
-      const c = measuring ? col("--accent") : "#d81b60";
+      const c = "#d81b60";
       ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(t.x, t.y, 9, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.arc(t.x, t.y, 2.5, 0, Math.PI * 2); ctx.fill();
@@ -487,7 +490,17 @@ export function DesignCanvas() {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(t.x + dx * 6, t.y + dy * 6); ctx.lineTo(t.x + dx * 14, t.y + dy * 14); }
       ctx.stroke();
       ctx.font = "11px -apple-system, system-ui, sans-serif";
-      ctx.fillText(measuring ? "Measuring…" : `Height ${materialHeight.toFixed(1)} mm`, t.x + 13, t.y - 11);
+      ctx.fillText("Click to measure here", t.x + 13, t.y - 11);
+    }
+
+    // head-camera spot (follows the mouse after "Look at a spot")
+    if (looking && cursor) {
+      const t = toPx(cursor);
+      ctx.strokeStyle = "#00a0c8"; ctx.fillStyle = "#00a0c8"; ctx.lineWidth = 1.5;
+      ctx.strokeRect(t.x - 10, t.y - 10, 20, 20);
+      ctx.beginPath(); ctx.arc(t.x, t.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "11px -apple-system, system-ui, sans-serif";
+      ctx.fillText("Click to look here", t.x + 14, t.y - 12);
     }
 
     // laser head
@@ -502,12 +515,6 @@ export function DesignCanvas() {
   // ------------------------------------------------------------ events
   /** the material-height target, design mm (middle of the bed until moved) */
   const targetPt = (): Pt => heightTarget ?? { x: bedW / 2, y: bedH / 2 };
-  const onTarget = (e: { clientX: number; clientY: number }) => {
-    if (!ownFocus) return false;
-    const r = ref.current!.getBoundingClientRect();
-    const t = toPx(targetPt());
-    return Math.hypot(e.clientX - r.left - t.x, e.clientY - r.top - t.y) <= 14;
-  };
   const handleAt = (px: Pt): number => {
     const b = unionBox(doc.items.filter((i) => sel.includes(i.id)));
     if (!b) return -1;
@@ -648,8 +655,16 @@ export function DesignCanvas() {
       drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
       return;
     }
-    if (onTarget(e)) {
-      drag.current = { kind: "heightTarget", moved: false };
+    // head camera: a click sends the head there for a close-up
+    if (looking) {
+      setState((s) => ({ headCam: { ...s.headCam, picking: false } }));
+      cam.headCamLookAt({ x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) }).catch((err: unknown) => toastMsg(String(err), "error"));
+      return;
+    }
+    // measuring: a click measures where the target is (under the mouse), then the target goes away
+    if (ownFocus && picking) {
+      setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) }, heightPicking: false });
+      measureMaterial();
       return;
     }
     if (tool === "measure") {
@@ -723,13 +738,13 @@ export function DesignCanvas() {
   const onMove = (e: React.PointerEvent) => {
     const p = toMm(e);
     setCursor(p);
+    if (ownFocus && getState().heightPicking) {
+      setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
+    }
     const d = drag.current;
     if (!d) return;
     if (d.kind === "pan") {
       setView((v) => ({ ...v, ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy }));
-    } else if (d.kind === "heightTarget") {
-      d.moved = true;
-      setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
     } else if (d.kind === "measure" && measure.current) {
       let b = snapPt(p, e.altKey);
       // Shift: straight across, up or at 45°
@@ -803,11 +818,6 @@ export function DesignCanvas() {
     drag.current = null;
     guides.current = [];
     if (!d) return;
-    if (d.kind === "heightTarget") {
-      // a click without dragging measures there
-      if (!d.moved && !getState().measuring) measureMaterial();
-      return;
-    }
     if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove") && d.moved)) pushHistory(d.before);
     if (d.kind === "nodeMarquee" && editItem) {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
@@ -903,6 +913,8 @@ export function DesignCanvas() {
       }
       if (e.key === "Escape") {
         polyline.current = [];
+        if (getState().heightPicking && !getState().measuring) { setState({ heightPicking: false }); return; }
+        if (getState().headCam.picking) { setState((s) => ({ headCam: { ...s.headCam, picking: false } })); return; }
         if (measure.current) { measure.current = null; force((n) => n + 1); return; }
         if (pen.current.length) { pen.current = []; force((n) => n + 1); return; }
         if (nodeMode) setState({ tool: "select", nodeSel: [] });
@@ -933,7 +945,7 @@ export function DesignCanvas() {
     return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
   }, []);
 
-  const cursorStyle = tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : "crosshair";
+  const cursorStyle = (ownFocus && picking) || looking ? "crosshair" : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : "crosshair";
 
   return (
     <div className="canvas-wrap" ref={wrap}>

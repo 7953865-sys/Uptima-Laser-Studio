@@ -42,10 +42,12 @@ export const api = {
   startJob: (gcode: string) => invoke<void>("start_job", { gcode }),
   sendXtoolV2Job: (doc: Doc, machine: Machine, thickness: number) => invoke<void>("send_xtool_v2_job", { doc, machine, thickness }),
   xtoolCameraSnap: (camera: string) => invoke<void>("xtool_camera_snap", { camera }),
+  xtoolLookAt: (at: { x: number; y: number }, machine: Machine) => invoke<void>("xtool_look_at", { x: at.x, y: at.y, machine }),
   xtoolCameraLearn: (machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { machine, points }),
   measureXtoolHeight: (at: { x: number; y: number }, machine: Machine, bedBelowFocus: number) => invoke<void>("measure_xtool_height", { x: at.x, y: at.y, machine, bedBelowFocus }),
   stopJob: () => invoke<void>("stop_job"),
   frameJob: (gcode: string) => invoke<void>("frame_job", { gcode }),
+  frameXtoolV2: (path: [number, number][], machine: Machine, thickness: number) => invoke<void>("frame_xtool_v2", { path, machine, thickness }),
   setSimSpeed: (speed: number) => invoke<void>("set_sim_speed", { speed }),
   setOpenPanels: (panes: string[]) => invoke<void>("set_open_panels", { panes }),
 };
@@ -66,6 +68,8 @@ export type { UnlistenFn };
 
 /** A photo from the xTool camera: saved path + marker blobs, or an error. */
 export interface XtoolPhoto {
+  /** "far" (lid camera) or "near" (head camera) */
+  camera: string;
   path: string | null;
   error: string | null;
   blobs: Blob[];

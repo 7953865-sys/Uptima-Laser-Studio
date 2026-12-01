@@ -73,10 +73,21 @@ const CURVE_TOL: f64 = 0.01;
 pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, String> {
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
-    let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed: machine.max_rate };
+    // xTool network lasers travel at their own fixed speed (their jobs say `G0 F30000`)
+    let rapid_feed = if machine.family == "xtool-v2" { machine.max_rate.min(crate::xtool_v2::X1_TRAVEL_FEED) } else { machine.max_rate };
+    let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed };
     let mut sections = Vec::new();
 
     for layer in doc.layers.iter().filter(|l| l.burns()) {
+        // xTool network lasers (X1 …) scan no faster than they can, with xTool's run-ups, so the
+        // preview, estimate and frame match the job that is sent
+        let x1;
+        let layer = if machine.family == "xtool-v2" {
+            x1 = crate::xtool_v2::x1_layer_for_job(layer);
+            &x1
+        } else {
+            layer
+        };
         // automatic overscan: room to reach the layer's speed at the machine's acceleration
         let auto;
         let layer = if layer.overscan_auto {
@@ -85,7 +96,8 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         } else {
             layer
         };
-        let items: Vec<&Item> = doc.items.iter().filter(|i| i.layer_id() == layer.id).collect();
+        // anything lying wholly outside the work area is "no output": not burned, framed or timed
+        let items: Vec<&Item> = doc.items.iter().filter(|i| i.layer_id() == layer.id && in_work_area(i, machine)).collect();
         if items.is_empty() {
             continue;
         }
@@ -144,6 +156,28 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     let mut job = Job { sections, start };
     place(&mut job, machine);
     Ok(job)
+}
+
+/// Whether any part of an item lies inside the work area (design mm, 0..bed_w × 0..bed_h).
+/// Items wholly outside it are parked there on purpose and never sent to the laser. On a
+/// rotary the design's depth is the object's surface, so nothing is left out there.
+pub fn in_work_area(item: &Item, machine: &Machine) -> bool {
+    if machine.rotary.enabled {
+        return true;
+    }
+    let mut bb = BBox::empty();
+    match item {
+        Item::Vector(v) => v.paths.iter().for_each(|p| p.resolved(CURVE_TOL).pts.iter().for_each(|q| bb.add(*q))),
+        Item::Image(im) => {
+            let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
+            let (c, s) = (im.rotation.to_radians().cos(), im.rotation.to_radians().sin());
+            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let (ox, oy) = (dx * im.w / 2.0, dy * im.h / 2.0);
+                bb.add(Pt::new(cx + ox * c - oy * s, cy + ox * s + oy * c));
+            }
+        }
+    }
+    !bb.is_empty() && bb.max_x >= 0.0 && bb.min_x <= machine.bed_w && bb.max_y >= 0.0 && bb.min_y <= machine.bed_h
 }
 
 /// Apply "Start From": shift every move so the chosen anchor of the burned

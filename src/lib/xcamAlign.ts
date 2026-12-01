@@ -160,13 +160,21 @@ export function cornersOf(found: { kind: "dot" | "target"; img: Pt }[], imageW =
  */
 export interface X1Model {
   k1: number;
+  /** higher lens terms (fixed per model from the laser catalogue; missing in fits saved before 2026-12-01) */
+  k2?: number;
+  k3?: number;
   h: CameraCalib["h"];
   nx: number;
   ny: number;
   camH: number;
   rmsMm: number;
   maxMm: number;
+  /** how many of the 8 bed targets the fit used (missing in fits saved before 2026-12-01) */
+  targetsFound?: number;
 }
+
+/** The X1 has 8 bed targets (4 white dots on the plate, 4 rings on the frame). */
+export const X1_TARGET_COUNT = 8;
 
 const lift = (p: Pt, z: number, nx: number, ny: number, camH: number): Pt => {
   const f = camH / (camH - z);
@@ -203,12 +211,21 @@ function minimise(f: (v: number[]) => number, start: number[], step: number[], i
   return pts[best];
 }
 
-/** Fit the camera model to markers whose local positions/heights are known. */
-export function fitX1Model(obs: { img: Pt; p: Pt; z: number }[], imageW: number, imageH: number, k1Fixed?: number): X1Model | null {
+/** A camera lens: radial terms k1, k2, k3 (see `distort`). */
+export interface X1Lens {
+  k1: number;
+  k2?: number;
+  k3?: number;
+}
+
+/** Fit the camera model to markers whose local positions/heights are known.
+ * `lens`: keep this lens (else k1 is fitted, k2 = k3 = 0). */
+export function fitX1Model(obs: { img: Pt; p: Pt; z: number }[], imageW: number, imageH: number, lens?: X1Lens): X1Model | null {
   if (obs.length < 6) return null;
+  const k1Fixed = lens?.k1, k2 = lens?.k2 ?? 0, k3 = lens?.k3 ?? 0;
   const solve = (k1: number, nx: number, ny: number, camH: number) => {
     if (camH < 80 || camH > 3000) return null;
-    const und = obs.map((o) => undistort(o.img, k1, imageW, imageH));
+    const und = obs.map((o) => undistort(o.img, k1, imageW, imageH, k2, k3));
     const plate = obs.map((o) => lift(o.p, o.z, nx, ny, camH));
     try {
       const h = fitHomography(und, plate);
@@ -238,14 +255,14 @@ export function fitX1Model(obs: { img: Pt; p: Pt; z: number }[], imageW: number,
   const k1 = k1Fixed ?? best[0];
   const r = solve(k1, best[1], best[2], best[3])!;
   return {
-    k1, h: r.h, nx: best[1], ny: best[2], camH: best[3],
+    k1, ...(k2 || k3 ? { k2, k3 } : {}), h: r.h, nx: best[1], ny: best[2], camH: best[3],
     rmsMm: Math.sqrt(r.errs.reduce((s, e) => s + e * e, 0) / r.errs.length), maxMm: Math.max(...r.errs),
   };
 }
 
 /** Image px → local mm on a plane `z` above the plate. */
 export function x1ImageToLocal(m: X1Model, img: Pt, z: number, imageW: number, imageH: number): Pt {
-  const pp = applyH(m.h, undistort(img, m.k1, imageW, imageH)); // where it'd be on the plate
+  const pp = applyH(m.h, undistort(img, m.k1, imageW, imageH, m.k2, m.k3)); // where it'd be on the plate
   const f = (m.camH - z) / m.camH;
   return { x: m.nx + (pp.x - m.nx) * f, y: m.ny + (pp.y - m.ny) * f };
 }
@@ -322,8 +339,11 @@ export interface XtoolProfile {
   survey: Pt[];
   /** the dot's error at bed level, added to the placement */
   dotCorrection: Pt;
-  /** Measure: the empty bed is this far above (smaller V than) the bed focus V */
+  /** Measure: the empty bed's red-dot level is this far above (smaller V than) the bed focus V;
+   * negative = below (see `BED_BELOW_FOCUS` in crates/xtool/src/v2.rs) */
   bedBelowFocus: number;
+  /** the lid camera's lens, if measured (else k1 is fitted to the 8 targets alone) */
+  lens?: X1Lens;
 }
 
 /** Everything PiLight keeps about an aligned X1 camera. */
@@ -343,12 +363,13 @@ export const X1_PRIOR_IMG: Record<string, Pt> = {
 
 /** Where a target at local position p, height z, should appear. */
 export function x1PredictTarget(m: X1Model, p: Pt, z: number, imageW: number, imageH: number): Pt {
-  return distort(applyH(invert3(m.h), lift(p, z, m.nx, m.ny, m.camH)), m.k1, imageW, imageH);
+  return distort(applyH(invert3(m.h), lift(p, z, m.nx, m.ny, m.camH)), m.k1, imageW, imageH, m.k2, m.k3);
 }
 
 /** Fit the camera model to the X1's bed targets found in a homed photo.
- * `prev`: the last model, to predict where each target should be. */
-export function x1ModelFromBlobs(blobs: Blob[], imageW: number, imageH: number, targets: X1Targets, prev?: X1Model, priorImg: Record<string, Pt> = X1_PRIOR_IMG): X1Model | { error: string } {
+ * `prev`: the last model, to predict where each target should be (a re-fit keeps its lens).
+ * `lens`: the model's known lens (laser catalogue), used for a first fit. */
+export function x1ModelFromBlobs(blobs: Blob[], imageW: number, imageH: number, targets: X1Targets, prev?: X1Model, priorImg: Record<string, Pt> = X1_PRIOR_IMG, lens?: X1Lens): X1Model | { error: string } {
   const cands = pickMarkers(blobs);
   const lay = x1Layout(targets);
   const sx = imageW / 3840, sy = imageH / 2160;
@@ -368,10 +389,10 @@ export function x1ModelFromBlobs(blobs: Blob[], imageW: number, imageH: number, 
   // a first fit has 12 unknowns: 7+ targets leave something to check; a re-fit keeps the lens (11)
   const need = prev ? 6 : 7;
   if (obs.length < need) return { error: `Found only ${obs.length} of the X1's 8 bed targets in the photo (${need} are needed). Clear the bed (no honeycomb or grid) and try again.` };
-  const m = fitX1Model(obs, imageW, imageH, prev?.k1);
+  const m = fitX1Model(obs, imageW, imageH, prev ? { k1: prev.k1, k2: prev.k2, k3: prev.k3 } : lens);
   if (!m) return { error: "Couldn't fit the camera to the bed targets." };
   if (!(m.rmsMm < 2)) return { error: `The bed targets don't fit the measurements (±${m.rmsMm.toFixed(1)} mm). Check the target measurements.` };
-  return m;
+  return { ...m, targetsFound: obs.length };
 }
 
 /** The red-dot survey happens with the bed lowered (V 0), like the photos. */
@@ -415,6 +436,13 @@ export function x1Place(m: X1Model, dots: DotSeen[], imageW: number, imageH: num
   return { place: { cos: 1, sin: 0, tx, ty }, rmsMm };
 }
 
+/** The X1 lid camera's lens, fitted 2026-12-01 to two engraved 5×3 grids (6 mm plywood and
+ * 1 mm card) together with the 8 bed targets. The targets alone can't pin the lens down (they
+ * all sit at the edge of the photo): with k1 only, marks between the targets and the middle
+ * read 1.5–2 mm toward the centre (rms 1.6 mm). With this lens: rms ~0.75 mm, and a lens
+ * fitted on either grid checked at 0.8–0.9 mm on the other. */
+export const X1_LENS: X1Lens = { k1: 0.1295, k2: -1.0637, k3: 1.0451 };
+
 /** The xTool X1, measured on the user's machine 2026-11-30. */
 export const X1_PROFILE: XtoolProfile = {
   targets: X1_TARGETS_DEFAULT,
@@ -422,5 +450,6 @@ export const X1_PROFILE: XtoolProfile = {
   priorPlace: X1_PRIOR_PLACE,
   survey: X1_SURVEY,
   dotCorrection: X1_DOT_CORRECTION,
-  bedBelowFocus: 0.571,
+  bedBelowFocus: -2.08, // 6 mm plywood (5.90–5.95 by calipers) read 147.31 by the red dot, bed focus 151.157 (2026-12-01)
+  lens: X1_LENS,
 };

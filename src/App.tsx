@@ -31,6 +31,8 @@ import { ArtLibrary } from "./ui/ArtLibrary";
 import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
+import { HeadCamera } from "./ui/HeadCamera";
+import { headCamPhoto } from "./lib/cameraRuntime";
 import { PdfPagePicker } from "./ui/PdfPagePicker";
 import { loadCalibs } from "./lib/cameraRuntime";
 import { initLibrary } from "./lib/libraryActions";
@@ -124,9 +126,11 @@ export default function App() {
         jobProgress(progress);
       }),
       events.burns((b) => burnBus.forEach((f) => f(b))),
-      events.closed(() => setState({ connected: false, status: null, measuring: false })),
+      events.closed(() => setState({ connected: false, status: null, measuring: false, heightPicking: false })),
+      events.photo((m) => void headCamPhoto(m)),
       events.height(({ height }) => {
-        setState({ measuring: false });
+        // the target is only shown while measuring
+        setState({ measuring: false, heightPicking: false });
         if (height != null) setMaterialHeight(height);
       }),
       events.menu(handleMenu),
@@ -268,6 +272,7 @@ export default function App() {
       <GettingStarted />
       <MaterialLibrary />
       <CameraAlign />
+      <HeadCamera />
       <PdfPagePicker />
       {toast && <div className={`toast ${toast.kind}`} onClick={() => setState({ toast: null })}>{toast.text}</div>}
     </div>

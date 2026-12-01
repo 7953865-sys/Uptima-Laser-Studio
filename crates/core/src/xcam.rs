@@ -16,6 +16,18 @@ pub fn decode(jpg: &[u8]) -> Result<RgbImage, String> {
     image::load_from_memory(jpg).map(|i| i.to_rgb8()).map_err(|e| format!("couldn't read the photo: {e}"))
 }
 
+/// The X1's head camera ("near") is mounted turned a quarter turn: the front of
+/// the bed is on the photo's left. Turn the photo 90° anticlockwise so the
+/// front is at the bottom, like the lid camera's photo, and re-save it as JPEG.
+pub fn upright_near(jpg: &[u8]) -> Result<Vec<u8>, String> {
+    let img = image::imageops::rotate270(&decode(jpg)?);
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
+        .encode_image(&img)
+        .map_err(|e| format!("couldn't save the photo: {e}"))?;
+    Ok(out)
+}
+
 /// A bright, roughly round spot.
 #[derive(Debug, Clone, Serialize)]
 pub struct Blob {
@@ -200,4 +212,21 @@ pub fn bright_blobs(img: &RgbImage) -> Vec<Blob> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn near_photo_turns_left_edge_to_bottom() {
+        // 40×20, white on the left quarter (the bed front in a raw near photo)
+        let img = RgbImage::from_fn(40, 20, |x, _| if x < 10 { image::Rgb([255, 255, 255]) } else { image::Rgb([0, 0, 0]) });
+        let mut jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 95).encode_image(&img).unwrap();
+        let up = decode(&upright_near(&jpg).unwrap()).unwrap();
+        assert_eq!((up.width(), up.height()), (20, 40));
+        assert!(up.get_pixel(10, 36)[0] > 200, "front should be at the bottom");
+        assert!(up.get_pixel(10, 4)[0] < 50);
+    }
 }

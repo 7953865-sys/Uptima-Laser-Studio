@@ -15,6 +15,8 @@ export function LayersPanel() {
   const machine = useStore((s) => s.machine);
   const units = useStore((s) => s.units);
   const galvo = machine?.motion === "galvo";
+  // xTool network lasers set the air assist strength per layer
+  const airLevels = machine?.controller === "xtool" && machine?.family === "xtool-v2";
   const layer = layers.find((l) => l.id === active) ?? layers[0];
   const counts = new Map<string, number>();
   items.forEach((i) => counts.set(i.layerId, (counts.get(i.layerId) ?? 0) + 1));
@@ -288,6 +290,9 @@ export function LayersPanel() {
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && <Toggle label="Bi-directional" value={layer.bidir} onChange={(bidir) => up({ bidir })} />}
             <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />
           </div>
+          {airLevels && layer.airAssist && (
+            <Num label="Air strength" unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint="How hard the air assist blows for this layer. Lower it if light pieces get blown around" />
+          )}
           {galvo && (
             <div className="galvo-box">
               <div className="mini-title">Galvo / fiber</div>

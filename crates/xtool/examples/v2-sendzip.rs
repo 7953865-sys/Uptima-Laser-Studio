@@ -25,7 +25,11 @@ fn main() {
     println!("connected; pairing with {} token", if saved.is_empty() { "no saved" } else { "the saved" });
     c.pair(&saved, Duration::from_secs(120), |m| println!("{m}"), || false).expect("pair");
     println!("paired; uploading {} bytes", zip.len());
-    let task = xtool::v2::task_id(watts);
+    let mut task = xtool::v2::task_id(watts);
+    // PILIGHT_TASK_KIND=VECTOR_ENGRAVING (etc.) to upload as another job kind, like xTool Studio
+    if let Ok(kind) = std::env::var("PILIGHT_TASK_KIND") {
+        task = task.replace("VECTOR_CUTTING", &kind);
+    }
     match c.send_job(&zip, &task) {
         Ok(()) => println!("upload accepted as task {task}"),
         Err(e) => {

@@ -203,41 +203,59 @@ struct Tls1 {
 
 impl Tls1 {
     /// Pull TLS records from the socket and return any plaintext. `Ok(None)` = closed.
+    /// Decrypted data is taken out after every read: rustls holds only ~16 KB of
+    /// plaintext, and reading more records before draining it failed and stalled
+    /// big transfers (camera photos stopped after 16 KB, 2026-12-01).
     fn pull(&mut self, out: &mut Vec<u8>) -> io::Result<Option<()>> {
         let mut closed = false;
         loop {
             match self.conn.read_tls(&mut self.sock) {
-                Ok(0) => {
-                    closed = true;
-                    break;
-                }
+                Ok(0) => closed = true,
                 Ok(_) => {
                     self.conn.process_new_packets().map_err(|e| io::Error::other(e.to_string()))?;
                 }
-                Err(e) if would_block(&e) => break,
+                Err(e) if would_block(&e) => {}
                 Err(e) => return Err(e),
             }
-        }
-        let mut buf = [0u8; 16384];
-        loop {
-            match self.conn.reader().read(&mut buf) {
-                Ok(0) => {
-                    closed = true;
-                    break;
-                }
-                Ok(n) => out.extend_from_slice(&buf[..n]),
-                Err(e) if would_block(&e) => break,
-                Err(e) if e.kind() == ErrorKind::UnexpectedEof => {
-                    closed = true;
-                    break;
-                }
-                Err(e) => return Err(e),
+            if self.drain(out)? {
+                closed = true;
+            }
+            if closed || !self.sock_has_more() {
+                break;
             }
         }
         Ok(if closed && out.is_empty() { None } else { Some(()) })
     }
-    fn push(&mut self, data: &[u8]) -> io::Result<()> {
-        self.conn.writer().write_all(data)
+    /// Move all decrypted bytes into `out`; true if the peer closed.
+    fn drain(&mut self, out: &mut Vec<u8>) -> io::Result<bool> {
+        let mut buf = [0u8; 16384];
+        loop {
+            match self.conn.reader().read(&mut buf) {
+                Ok(0) => return Ok(true),
+                Ok(n) => out.extend_from_slice(&buf[..n]),
+                Err(e) if would_block(&e) => return Ok(false),
+                Err(e) if e.kind() == ErrorKind::UnexpectedEof => return Ok(true),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    /// Whether more bytes are waiting on the (non-blocking) socket.
+    fn sock_has_more(&self) -> bool {
+        let mut b = [0u8; 1];
+        matches!(self.sock.peek(&mut b), Ok(n) if n > 0)
+    }
+    /// Queue `data` for this side, sending as rustls's outgoing buffer fills: writing a
+    /// 1 MB camera-photo packet in one go failed with "failed to write whole buffer"
+    /// and dropped the connection (2026-12-01).
+    fn push(&mut self, mut data: &[u8]) -> io::Result<()> {
+        while !data.is_empty() {
+            let n = self.conn.writer().write(data)?;
+            data = &data[n..];
+            if n == 0 || self.conn.wants_write() {
+                self.flush()?;
+            }
+        }
+        Ok(())
     }
     fn flush(&mut self) -> io::Result<()> {
         while self.conn.wants_write() {

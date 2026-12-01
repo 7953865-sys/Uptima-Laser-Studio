@@ -61,6 +61,10 @@ export interface AppState {
   materialHeight: number;
   /** a red-dot height measurement is running */
   measuring: boolean;
+  /** the material-height target is shown on the canvas to be placed (Measure pressed) */
+  heightPicking: boolean;
+  /** the head (close-up) camera window: open, its latest photo (data URL), busy taking one, picking a spot */
+  headCam: { open: boolean; src: string | null; busy: boolean; picking: boolean; at: string };
   /** where on the bed to measure the material height (design mm); null = middle of the bed */
   heightTarget: { x: number; y: number } | null;
   toast: { text: string; kind: "info" | "error" } | null;
@@ -131,6 +135,7 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
     overscan: 2.5,
     overscanAuto: false,
     airAssist: true,
+    airLevel: 100,
     enabled: true,
     frequencyKhz: 30,
     pulseNs: 200,
@@ -216,6 +221,8 @@ let state: AppState = {
     }
   })(),
   measuring: false,
+  heightPicking: false,
+  headCam: { open: false, src: null, busy: false, picking: false, at: "" },
   heightTarget: null,
   toast: null,
   polygonSides: 6,

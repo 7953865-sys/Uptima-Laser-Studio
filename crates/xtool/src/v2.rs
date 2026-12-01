@@ -336,8 +336,12 @@ impl XtoolV2 {
 
     /// Send a JSON request with transactionId `tid`, without waiting for the reply.
     fn send_request(&mut self, method: &str, url: &str, data: Value, tid: u32) -> Result<(), String> {
+        self.send_request_params(method, url, json!({}), data, tid)
+    }
+
+    fn send_request_params(&mut self, method: &str, url: &str, params: Value, data: Value, tid: u32) -> Result<(), String> {
         let mut req = json!({
-            "data": data, "method": method, "params": {},
+            "data": data, "method": method, "params": params,
             "timestamp": now_ms(), "transactionId": tid, "type": "request", "url": url,
         });
         if !self.session_token.is_empty() {
@@ -366,6 +370,84 @@ impl XtoolV2 {
         let tid = self.next_tid();
         self.send_request(method, url, data, tid)?;
         self.wait_response(tid, Duration::from_secs(8))?.ok_or_else(|| format!("no response to {url}"))
+    }
+
+    /// Upload a file the machine pulls over the file_stream socket, then wait for the
+    /// machine's own `filetransfer/finish` (see `send_job`).
+    fn upload_file(&mut self, data: &[u8], filename: &str) -> Result<(), String> {
+        let channel = (now_ms() % 200 + 20) as u8;
+        let result = (|| {
+            // the data socket must be open before the upload request: the machine
+            // asks for the bytes on it straight away
+            let mut fs = WsConn::connect(&self.host, "file_stream", self.conn_id)?;
+            self.request_ok(
+                "PUT",
+                "/v1/filetransfer/upload",
+                json!({"channel": channel, "digestdata": md5_hex(data), "digesttype": 1,
+                       "filename": filename, "filesize": data.len(), "filetype": 1, "packetsize": 65536}),
+            )?;
+            serve_file(&mut fs, channel, data)?;
+            // The X1 checks the file and then sends *us* `filetransfer/finish` (xTool Studio
+            // waits for it, recorded 2026-12-01). Finishing it ourselves straight away cut big
+            // files off: jobs over ~14.5 KB uploaded but never armed.
+            match self.wait_finish(channel, Duration::from_secs(10 + data.len() as u64 / 20_000)) {
+                Some(0) => {}
+                Some(code) => return Err(format!("the laser rejected the file (code {code})")),
+                // older firmware (Bernie's small jobs) never sent one: finish it ourselves
+                None => {
+                    self.request_ok("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": 0, "message": "file transfer finish"}))?;
+                }
+            }
+            Ok::<(), String>(())
+        })();
+        if result.is_err() {
+            // don't leave a half-done transfer open on the machine
+            let _ = self.request("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": -1, "message": "file transfer cancel"}));
+        }
+        result
+    }
+
+    /// Send a red-dot frame trace (`build_frame_zip`), as xTool Studio does (recorded
+    /// 2026-12-01): frame type `laserdot`, upload `border.zip`, then `process/parameter`
+    /// with `type: FRAME` and a millisecond task id. The machine arms it (`ready`) and the
+    /// button starts the trace; it ends with `finish`, and a CANCEL sends the head home.
+    pub fn send_frame(&mut self, zip: &[u8]) -> Result<(), String> {
+        if !self.is_paired() {
+            return Err("not paired".into());
+        }
+        self.request_ok("POST", "/v1/project/process/frame-type", json!({"type": "laserdot"}))?;
+        self.upload_file(zip, "border.zip")?;
+        self.request_ok(
+            "PUT",
+            "/v1/project/process/parameter",
+            json!({"taskID": now_ms().to_string(), "filetype": "ZIP", "filename": "border.zip",
+                   "mode": "MOTOR", "type": "FRAME", "workhead": "CO2", "graveType": "GRAVE"}),
+        )?;
+        Ok(())
+    }
+
+    /// Stop the running (or paused, or armed) job, as xTool Studio's Stop does (recorded
+    /// 2026-12-01). The machine answers with `cancel` (twice) then `finish`, and homes the head.
+    pub fn cancel_job(&mut self) -> Result<(), String> {
+        self.device_control("CANCEL")
+    }
+
+    /// Pause the running job, as xTool Studio's Pause does (recorded 2026-12-01): the machine
+    /// answers `pausing`, then `pause`. Studio has no resume request: the job goes on when the
+    /// machine's button is pressed (then `resume`).
+    pub fn pause_job(&mut self) -> Result<(), String> {
+        self.device_control("PAUSE")
+    }
+
+    /// `POST /v1/project/device/control` with `params {action}` (data `{}`).
+    fn device_control(&mut self, action: &str) -> Result<(), String> {
+        let tid = self.next_tid();
+        self.send_request_params("POST", "/v1/project/device/control", json!({"action": action}), json!({}), tid)?;
+        let v = self.wait_response(tid, Duration::from_secs(8))?.ok_or("no response from the laser")?;
+        match v.get("code").and_then(|c| c.as_i64()) {
+            Some(0) | None => Ok(()),
+            Some(c) => Err(format!("the laser refused (code {c}): {}", v.get("message").and_then(|m| m.as_str()).unwrap_or(""))),
+        }
     }
 
     pub fn ping(&mut self) -> Result<(), String> {
@@ -469,32 +551,17 @@ impl XtoolV2 {
         }
         self.request_ok("POST", "/v1/project/process/object-mode", json!({"mode": "plane"}))?;
         self.request_ok("POST", "/v1/project/control/busy", json!({"business": "DEVICE_OCCUPY", "enabled": true, "timeout": 60}))?;
-        let channel = (now_ms() % 200 + 20) as u8;
-        let result = (|| {
-            // the data socket must be open before the upload request: the machine
-            // asks for the bytes on it straight away
-            let mut fs = WsConn::connect(&self.host, "file_stream", self.conn_id)?;
-            self.request_ok(
-                "PUT",
-                "/v1/filetransfer/upload",
-                json!({"channel": channel, "digestdata": md5_hex(zip), "digesttype": 1,
-                       "filename": "PROCESSING.zip", "filesize": zip.len(), "filetype": 1, "packetsize": 65536}),
-            )?;
-            serve_file(&mut fs, channel, zip)?;
-            self.request_ok("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": 0, "message": "file transfer finish"}))?;
-            Ok::<(), String>(())
-        })();
-        if result.is_err() {
-            // don't leave a half-done transfer open on the machine
-            let _ = self.request("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": -1, "message": "file transfer cancel"}));
-        }
+        let result = self.upload_file(zip, "PROCESSING.zip");
         // always release the machine, even if the transfer failed
         let _ = self.request("POST", "/v1/project/control/busy", json!({"business": "DEVICE_OCCUPY", "enabled": false}));
         result?;
         self.request_ok(
             "PUT",
             "/v1/project/process/parameter",
-            json!({"filename": "PROCESSING.zip", "filetype": "ZIP", "graveType": "CUTTING", "lensType": 1,
+            // xTool Studio: `…_VECTOR_CUTTING` jobs are CUTTING, its engraving kinds
+            // (`VECTOR_ENGRAVING`, `FILL_VECTOR_ENGRAVING`, `BITMAP_ENGRAVING`) are GRAVE
+            json!({"filename": "PROCESSING.zip", "filetype": "ZIP",
+                   "graveType": if task_id.ends_with("ENGRAVING") { "GRAVE" } else { "CUTTING" }, "lensType": 1,
                    "mode": "MOTOR", "taskID": task_id, "type": "PROCESS", "workhead": "CO2"}),
         )?;
         Ok(())
@@ -574,8 +641,9 @@ impl XtoolV2 {
 
     /// Take a photo with one of the machine's cameras and return the JPEG.
     /// `camera` is `"far"` (the workspace camera in the lid; seen in our
-    /// capture) or `"near"` (the close-up camera; name inferred from the
-    /// machine's `nearFillLight…` settings, not yet captured).
+    /// capture) or `"near"` (the camera on the head, looking down; name inferred from the
+    /// machine's `nearFillLight…` settings; works on the X1, 4208×3120, not
+    /// captured from xTool's app).
     /// As in the capture: the lid must be closed; the head homes (out of
     /// the picture), both fill lights go to full, then
     /// `POST /v1/platform/camera/snap {params: {name}}` returns a file name on
@@ -646,10 +714,44 @@ impl XtoolV2 {
     /// Move to an absolute position and wait until the move finishes.
     /// `coor` is `{"x":…, "y":…}` or `{"v":…}` (the focus axis, downward from the top).
     fn move_abs(&mut self, coor: Value, speed: u32) -> Result<(), String> {
+        // A move to where the axes already are never sends `move/finish` (seen 2026-12-01:
+        // V 0 right after a photo had lowered the bed timed out and failed calibration).
+        if let Ok(now) = self.request_ok("GET", "/v1/project/device/coordinate", json!({})) {
+            let there = coor.as_object().is_some_and(|want| {
+                want.iter().all(|(axis, v)| match (now.pointer(&format!("/data/{axis}")).and_then(|a| a.as_f64()), v.as_f64()) {
+                    (Some(a), Some(b)) => (a - b).abs() < 0.01,
+                    _ => false,
+                })
+            });
+            if there {
+                return Ok(());
+            }
+        }
         self.request_ok("POST", "/v1/project/control/absolute-move", json!({"coor": coor, "speed": speed}))?;
         self.wait_notify("/v1/project/device/move/finish", Duration::from_secs(40))
             .map(|_| ())
             .ok_or_else(|| "the move didn't finish".to_string())
+    }
+
+    /// Wait for the machine's own `filetransfer/finish` request for `channel`; returns its code.
+    fn wait_finish(&mut self, channel: u8, wait: Duration) -> Option<i64> {
+        let deadline = Instant::now() + wait;
+        let mut last_ping = Instant::now();
+        while Instant::now() < deadline {
+            if last_ping.elapsed() > Duration::from_secs(3) {
+                let _ = self.keepalive();
+                last_ping = Instant::now();
+            }
+            if let Ok(Some((_, b))) = self.ws.recv(Duration::from_millis(300)) {
+                let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+                if v.get("url").and_then(|u| u.as_str()) == Some("/v1/filetransfer/finish")
+                    && v.pointer("/data/channel").and_then(|c| c.as_u64()) == Some(channel as u64)
+                {
+                    return Some(v.pointer("/data/code").and_then(|c| c.as_i64()).unwrap_or(0));
+                }
+            }
+        }
+        None
     }
 
     /// Wait for a NOTIFY with this name; returns its `info`.
@@ -748,11 +850,14 @@ impl XtoolV2 {
     }
 }
 
-/// The empty bed's surface level (V + red-dot distance) sits this far above
-/// (smaller V than) the bed focus V. Measured on the user's X1 2026-11-30:
-/// 3.37 mm plywood (calipers) read 147.216 with bed focus 151.157 → bed 150.586 → 0.571.
+/// Measure's calibration: material height = (bed focus V − this) − surface level (V + red-dot
+/// distance). Set 2026-12-01 on the user's X1 from 6 mm plywood that calipers put at 5.90–5.95 mm
+/// everywhere: the red dot read 147.46 / 146.97 / 147.32 / 147.50 / 147.32 near its edges (avg
+/// 147.31; its warped middle read 145.3) with bed focus V 151.157, so 151.157 − x − 147.31 = 5.925
+/// → x = −2.08. The bare black bed reads 153.71–153.79 here, i.e. about −0.5 mm (the dot sits a
+/// little deep on the black bed). Earlier values: +0.571 (one Nov 30 reading), −2.4 (bed only).
 /// The app passes the selected model's value (its catalogue profile); this is the X1's.
-pub const BED_BELOW_FOCUS: f64 = 0.571;
+pub const BED_BELOW_FOCUS: f64 = -2.08;
 
 /// Material height from a surface level, given the bed focus V and the model's
 /// bed-below-focus constant.
@@ -768,9 +873,12 @@ pub fn bed_focus_from_calibration(v: &Value) -> Option<f64> {
 }
 
 /// Answer the machine's data requests on the file_stream socket until it has
-/// asked for every byte of `data`.
+/// asked for every byte of `data`. A request is `01 <ch> <pos u32> <len u32>`, where
+/// `pos` counts 256-byte units (the X1 asks for a 205 KB file as 131072 bytes at 0, then
+/// the rest at pos 512 = byte 131072; tested 2026-12-01). The reply is
+/// `81 <ch> <pos> 00` + the bytes, echoing the request's `pos`.
 fn serve_file(fs: &mut WsConn, channel: u8, data: &[u8]) -> Result<(), String> {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut deadline = Instant::now() + Duration::from_secs(20);
     let mut served = 0usize;
     while served < data.len() {
         if Instant::now() > deadline {
@@ -780,17 +888,22 @@ fn serve_file(fs: &mut WsConn, channel: u8, data: &[u8]) -> Result<(), String> {
         if ty != T_FILE || body.len() < 10 || body[0] != 0x01 || body[1] != channel {
             continue;
         }
-        let offset = u32::from_be_bytes(body[2..6].try_into().unwrap()) as usize;
+        let pos = u32::from_be_bytes(body[2..6].try_into().unwrap());
         let len = u32::from_be_bytes(body[6..10].try_into().unwrap()) as usize;
+        let offset = pos as usize * 256;
+        if std::env::var_os("PILIGHT_XTOOL_DEBUG").is_some() {
+            eprintln!("file request: byte {offset} len {len} (file {} bytes)", data.len());
+        }
         let start = offset.min(data.len());
         let end = offset.saturating_add(len).min(data.len());
         let mut reply = Vec::with_capacity(7 + end - start);
         reply.extend_from_slice(&[0x81, channel]);
-        reply.extend_from_slice(&(offset as u32).to_be_bytes());
+        reply.extend_from_slice(&pos.to_be_bytes());
         reply.push(0);
         reply.extend_from_slice(&data[start..end]);
         fs.send(T_FILE, &reply)?;
         served = served.max(end);
+        deadline = Instant::now() + Duration::from_secs(20);
     }
     Ok(())
 }
@@ -936,9 +1049,13 @@ mod tests {
     }
 
     #[test]
-    fn plywood_reading_gives_its_caliper_thickness() {
-        let h = material_height(151.157, 147.216, BED_BELOW_FOCUS);
-        assert!((h - 3.37).abs() < 0.01, "{h}");
+    fn readings_on_the_x1_give_their_thickness() {
+        // 6 mm plywood, 5.90–5.95 by calipers, read 147.31 near its edges (2026-12-01)
+        let ply = material_height(151.157, 147.31, BED_BELOW_FOCUS);
+        assert!((ply - 5.925).abs() < 0.02, "{ply}");
+        // the bare black bed reads a little deep: about −0.5, well inside Measure's −1 mm allowance
+        let bed = material_height(151.157, 153.75, BED_BELOW_FOCUS);
+        assert!(bed < 0.0 && bed > -1.0, "{bed}");
     }
 
     #[test]

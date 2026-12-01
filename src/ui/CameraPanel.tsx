@@ -13,6 +13,8 @@ export function CameraPanel() {
   const live = useStore((s) => s.cameraLive);
   useStore((s) => s.cameraFrameSeq);
   const [busy, setBusy] = useState(false);
+  // lasers with a camera on the head (xTool X1 over the network)
+  const headCamOk = useStore((s) => s.connKind === "xtool-v2" && s.machine?.family === "xtool-v2");
   const materialHeight = useStore((s) => s.materialHeight);
   // an X1 camera's overlay follows the material height
   useEffect(() => {
@@ -45,7 +47,10 @@ export function CameraPanel() {
   };
 
   return (
-    <Section title="Camera" right={<button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{calib ? "Re-align…" : "Align…"}</button>}>
+    <Section title="Camera" right={<>
+      {headCamOk && <button className="btn small" onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title="Close-ups from the camera on the laser head">Head camera…</button>}
+      <button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{calib ? "Re-align…" : "Align…"}</button>
+    </>}>
       {!calib ? (
         <div className="muted-text">Show the material on the bed under your design. Align a camera mounted above the laser (or use a photo of the bed) to get started.</div>
       ) : (
@@ -65,7 +70,7 @@ export function CameraPanel() {
             <Num label="Fine-tune Y" unit="mm" value={calib.nudgeY ?? 0} step={0.1} digits={1} onChange={(v) => setNudge(calib.nudgeX ?? 0, v)} />
           </div>
           <div className="row">
-            <button className="btn small" disabled={busy} onClick={refresh}>{busy ? "Taking photo…" : "Update image"}</button>
+            <button className="btn small" disabled={busy} onClick={refresh}>{busy ? <><span className="spinner" />Taking photo…</> : "Update image"}</button>
             {!isStill(calib.source) && <Toggle label="Live (1 fps)" value={live} onChange={(v) => { if (v && !sourceElement()) startSavedCamera(); setLive(v); }} />}
             <span className="spacer" />
             <button

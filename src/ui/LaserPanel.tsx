@@ -19,7 +19,7 @@ import { MenuIcon } from "./MenuIcon";
 import { loadMacros, macroLines, newMacroId, saveMacros, type Macro } from "../lib/macros";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
-import { canMeasureHeight, measureMaterial, setMaterialHeight, setsOwnFocus } from "../lib/actions";
+import { canMeasureHeight, cancelHeightPick, measureMaterial, setMaterialHeight, setsOwnFocus, startHeightPick } from "../lib/actions";
 import { cancelSeries, addRegistrationMarks, alignToPrint, exportArtworkSvg, hasVariableText, useSelectedAsMarks } from "../lib/actions";
 import { lengthError } from "../lib/printCut";
 import { describe } from "../lib/series";
@@ -31,6 +31,17 @@ export function fmtTime(s: number) {
   if (!isFinite(s)) return "—";
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
   return h ? `${h}h ${m}m` : m ? `${m}m ${sec}s` : `${sec}s`;
+}
+
+/** Elapsed against the estimate: "1m 20s elapsed · about 2m 05s left (estimate 3m 25s)",
+ * "… 15s over the estimate", or at the end "took 3m 40s (estimate 3m 25s)". */
+function timing(elapsed: number, estimate: number, running: boolean) {
+  if (!(estimate > 0)) return running ? `${fmtTime(elapsed)} elapsed` : `took ${fmtTime(elapsed)}`;
+  if (!running) return `took ${fmtTime(elapsed)} (estimate ${fmtTime(estimate)})`;
+  const left = estimate - elapsed;
+  return left >= 0
+    ? `${fmtTime(elapsed)} elapsed · about ${fmtTime(left)} left (estimate ${fmtTime(estimate)})`
+    : `${fmtTime(elapsed)} elapsed · ${fmtTime(-left)} over the estimate (${fmtTime(estimate)})`;
 }
 
 const ANCHOR_NAMES = ["Top left", "Top", "Top right", "Left", "Centre", "Right", "Bottom left", "Bottom", "Bottom right"];
@@ -414,6 +425,7 @@ export function MovePane() {
 function MaterialHeightBox() {
   const height = useStore((s) => s.materialHeight);
   const measuring = useStore((s) => s.measuring);
+  const picking = useStore((s) => s.heightPicking);
   const hasMeasure = useStore((s) => canMeasureHeight(s));
   const canMeasure = useStore((s) => s.connected && s.connKind === "xtool-v2" && !s.progress?.running);
   return (
@@ -422,10 +434,12 @@ function MaterialHeightBox() {
       <div className="material-height-row">
         <Num label="Height" unit="mm" value={height} min={0} max={80} step={0.5} digits={1} onChange={setMaterialHeight}
           hint="How thick the material is. The laser adjusts its focus for this thickness." />
-        {hasMeasure && <button className="btn small" disabled={!canMeasure || measuring} onClick={() => measureMaterial()}
-          title="Measure the material with the laser's red dot, at the pink target on the design. Drag the target to move it; click it to measure.">
-          {measuring ? "Measuring…" : "Measure"}
-        </button>}
+        {hasMeasure && (
+          <button className={picking ? "btn small primary" : "btn small"} disabled={!canMeasure || measuring} onClick={picking ? cancelHeightPick : startHeightPick}
+            title={picking ? "Click on the design where the material should be measured (Esc or Measure again to cancel)" : "Measure the material with the laser's red dot: then click on the design where"}>
+            Measure
+          </button>
+        )}
       </div>
     </div>
   );
@@ -440,6 +454,9 @@ export function JobPane() {
   const [paused, setPaused] = useState(false);
   const running = !!progress?.running;
   const pct = progress && progress.total ? (progress.acked / progress.total) * 100 : 0;
+  // xTool network lasers pause from PiLight but only go on from their own button
+  const buttonResumes = useStore((s) => s.connKind === "xtool-v2");
+  const held = useStore((s) => s.status?.state === "Hold");
   const out = useStore((s) => s.output);
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc);
   const toFile = useStore((s) => s.connKind === "file" && !s.connected);
@@ -474,15 +491,19 @@ export function JobPane() {
             </button>
           </span>
           <button className="btn go" disabled={!connected || running} onClick={startJob}>Start</button>
-          <button className="btn" disabled={!running} onClick={() => { setPaused(!paused); pauseResume(); }}>{paused ? "Resume" : "Pause"}</button>
+          {buttonResumes ? (
+            <button className="btn" disabled={!running || held} onClick={() => void api.realtime(0x21)} title={held ? "Press the button on the laser to carry on (lid closed)" : "Pause the job; carry on with the laser's button"}>{held ? "Paused" : "Pause"}</button>
+          ) : (
+            <button className="btn" disabled={!running} onClick={() => { setPaused(!paused); pauseResume(); }}>{paused ? "Resume" : "Pause"}</button>
+          )}
           <button className="btn danger" disabled={!connected} onClick={() => { setPaused(false); stopLaser(); }}>Stop</button>
         </div>}
         {progress && (
           <div className="progress">
             <div className="bar"><div style={{ width: `${pct}%` }} /></div>
             <div className="progress-text">
-              {!running ? "Finished" : progress.acked >= progress.total ? "Finishing — last moves in the machine's buffer" : `${progress.acked.toLocaleString()} / ${progress.total.toLocaleString()} lines`}
-              {" · "}{fmtTime(progress.elapsedS)}
+              {!running ? (progress.acked >= progress.total ? "Finished" : "Stopped") : progress.byTime ? `About ${Math.round(pct)}%` : progress.acked >= progress.total ? "Finishing — last moves in the machine's buffer" : `${progress.acked.toLocaleString()} / ${progress.total.toLocaleString()} lines`}
+              {" · "}{timing(progress.elapsedS, progress.estimateS || out?.stats.timeS || 0, running)}
               {progress.errors ? <b className="err"> · {progress.errors} errors</b> : null}
             </div>
           </div>

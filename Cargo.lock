@@ -3061,6 +3061,7 @@ dependencies = [
  "i_overlay",
  "image",
  "lopdf",
+ "miniz_oxide 0.8.9",
  "qrcode",
  "rqrr",
  "serde",

@@ -163,6 +163,8 @@ pub struct Layer {
     /// work the overscan out from the speed and the machine's acceleration
     pub overscan_auto: bool,
     pub air_assist: bool,
+    /// air assist strength, percent (lasers that set it per layer, e.g. the xTool X1; others are on/off)
+    pub air_level: f64,
     pub enabled: bool,
     // ---- galvo / fiber / MOPA ----
     pub frequency_khz: f64,
@@ -257,6 +259,7 @@ impl Default for Layer {
             overscan: 2.5,
             overscan_auto: false,
             air_assist: true,
+            air_level: 100.0,
             enabled: true,
             frequency_khz: 30.0,
             pulse_ns: 200.0,

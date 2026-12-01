@@ -106,15 +106,29 @@ pub fn x1_motor_gcode(job: &Job, m: &Machine, focus: Focus) -> Result<String, St
     // --- header comments the firmware parses ---
     g.push_str(&format!("# {watt_label} HEAD\n"));
     g.push_str("# WorkingInfo={\"head\":4}\n");
-    g.push_str("# WorkingInfo={\"proc_mode\":[1]}\n");
+    // the kinds of block in the job: 1 vector cut, 2 fill, 3 image (as xTool Studio lists them)
+    let mut modes: Vec<u8> = job.sections.iter().filter(|s| s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0))
+        .map(|s| raster_kind(&s.layer).unwrap_or(1)).collect();
+    modes.sort_unstable();
+    modes.dedup();
+    if modes.is_empty() {
+        modes.push(1);
+    }
+    let modes: Vec<String> = modes.iter().map(|k| k.to_string()).collect();
+    g.push_str(&format!("# WorkingInfo={{\"proc_mode\":[{}]}}\n", modes.join(",")));
     g.push_str(&format!("# WorkingInfo={{\"thickness\":{}}}\n", num(focus.thickness)));
     g.push_str(&format!(
         "# WorkingInfo={{\"process_bbox\":[{},{},{},{}]}}\n",
         num(bx0), num(by0), num(bx1), num(by1)
     ));
     g.push_str(&format!("# WorkingInfo={{\"max_power\":{}}}\n", (max_power * 100.0).round() as i64));
-    g.push_str("# WorkingInfo={\"min_speed\":100}\n");
-    g.push_str(&format!("# gc={{\"skipVAxis\":true,\"keys\":[\"x\",\"y\"],\"maxZ\":{},\"cameraYDir\":-1}}\n", num(focus_v)));
+    // slowest cutting speed, mm/s (xTool Studio writes its slowest layer's)
+    let min_speed = job.sections.iter().flat_map(|s| s.moves.iter()).filter(|mv| !mv.rapid && mv.power > 0.0)
+        .map(|mv| mv.feed / 60.0).fold(f64::INFINITY, f64::min);
+    let min_speed = if min_speed.is_finite() { min_speed.round().max(1.0) as i64 } else { 100 };
+    g.push_str(&format!("# WorkingInfo={{\"min_speed\":{min_speed}}}\n"));
+    // maxZ: the bed focus V, as in xTool Studio's and Bernie's jobs (not the job's V)
+    g.push_str(&format!("# gc={{\"skipVAxis\":true,\"keys\":[\"x\",\"y\"],\"maxZ\":{},\"cameraYDir\":-1}}\n", num(focus.bed_v)));
     // --- setup block (verbatim from the capture; opaque xTool M-codes) ---
     for line in [
         "G90", "G1 F30000", "G0 F30000", "G20",
@@ -129,28 +143,55 @@ pub fn x1_motor_gcode(job: &Job, m: &Machine, focus: Focus) -> Result<String, St
         g.push_str(line);
         g.push('\n');
     }
-    // --- motion ---
-    g.push_str(&format!("# {} VECTOR START\n", watt_label));
-    g.push_str(&format!(
-        "# blockConfig={{\"powerFactor\":{},\"isVector\":true,\"useOffset\":false,\"offset\":{{\"x\":0,\"y\":0}}}}\n",
-        num(max_power)
-    ));
-    g.push_str("# motion_start\nM1002 P1\nM4707 S0.5\n");
+    // --- motion: one block per layer, as xTool Studio writes them (recorded 2026-12-01) ---
+    // Each block's `powerFactor` is its layer's power and each line's S is the power in tenths
+    // of a percent (Studio: 60 % → S600; Bernie: 2 % → S20). Air assist is `M15 S0–1000` per
+    // block (Studio: 100 % → S1000, 10 % → S100). Line layers are vector blocks (`M1002 P1`,
+    // sharing one VECTOR TAIL); horizontal fills and images are raster blocks like Studio's
+    // (`BITMAP START … BITMAP TAIL`, `M1002 P2` fill / `P3` image, modal G1 moves).
+    let mut vector_open = false;
+    let close_vector = |g: &mut String, open: &mut bool| {
+        if *open {
+            g.push_str(&format!("G0X0Y0\n# {watt_label} VECTOR TAIL\nG1 S0\n# motion_end\n"));
+            *open = false;
+        }
+    };
     for s in &job.sections {
+        let layer_max = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
+        if layer_max <= 0.0 {
+            // travel only (no burning): no block of its own
+            for mv in &s.moves {
+                let (x, y) = m.to_machine(mv.x, mv.y);
+                g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
+            }
+            continue;
+        }
+        let air = if s.layer.air_assist { (s.layer.air_level.clamp(0.0, 100.0) * 10.0).round() as i64 } else { 0 };
+        if let Some(kind) = raster_kind(&s.layer) {
+            close_vector(&mut g, &mut vector_open);
+            write_raster_block(&mut g, s, m, &watt_label, kind, layer_max, air);
+            continue;
+        }
+        g.push_str(&format!("# {} VECTOR START\n", watt_label));
+        g.push_str(&format!(
+            "# blockConfig={{\"powerFactor\":{},\"isVector\":true,\"useOffset\":false,\"offset\":{{\"x\":0,\"y\":0}}}}\n",
+            num(layer_max)
+        ));
+        g.push_str(&format!("# motion_start\nM1002 P1\nM15 S{air}\nM4707 S0.5\n"));
+        vector_open = true;
         for mv in &s.moves {
             let (x, y) = m.to_machine(mv.x, mv.y);
             if mv.rapid || mv.power <= 0.0 {
                 g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
             } else {
-                // S scaled by s_max (1000 for xTool), matching the capture's S20 at ~2%.
-                let sv = (mv.power * m.s_max).round() as i64;
+                let sv = (mv.power * m.s_max).round().max(1.0) as i64;
                 g.push_str(&format!("G1X{}Y{}S{}F{}\n", num(x), num(y), sv, num(mv.feed)));
             }
         }
     }
-    g.push_str("G0X0Y0\n");
+    close_vector(&mut g, &mut vector_open);
     // --- tail (verbatim) ---
-    g.push_str(&format!("# {} VECTOR TAIL\nG1 S0\n# motion_end\n# END\n", watt_label));
+    g.push_str("# END\n");
     for line in ["G0 V0 F2400", "G0 F30000", "G0 X0 Y0 F30000", "G0 U0 F30000", "G1 S0", "M6", "M4641 S0"] {
         g.push_str(line);
         g.push('\n');
@@ -159,66 +200,253 @@ pub fn x1_motor_gcode(job: &Job, m: &Machine, focus: Focus) -> Result<String, St
     Ok(g)
 }
 
+/// Raster blocks: 2 = fill (`FILL_VECTOR_ENGRAVING`), 3 = image (`BITMAP_ENGRAVING`). Only
+/// horizontal scans: angled fills, crosshatch and offset fills stay vector blocks.
+fn raster_kind(l: &crate::model::Layer) -> Option<u8> {
+    use crate::model::LayerMode;
+    match l.mode {
+        LayerMode::Image => Some(3),
+        LayerMode::Fill if l.scan_angle.rem_euclid(180.0).abs() < 1e-6 && !l.crosshatch && !l.offset_fill => Some(2),
+        _ => None,
+    }
+}
+
+/// The X1's raster run-up per side, mm, as xTool Studio writes it: 40 mm at 300 mm/s,
+/// 93 mm at 484 mm/s, 139 mm at 600 mm/s (recorded 2026-12-01) — exactly v² / 2727 + 7.
+/// (A first guess, v² / 2400 with no limit, asked for 417 mm at 1000 mm/s and the head swept the
+/// whole bed; Studio caps raster speed at `X1_MAX_RASTER_SPEED` instead.)
+pub fn x1_raster_overscan(speed_mm_s: f64) -> f64 {
+    let v = speed_mm_s.min(X1_MAX_RASTER_SPEED);
+    v * v / 2727.0 + 7.0
+}
+
+/// Fastest raster speed on the X1, mm/s: xTool Studio sent a 1000 mm/s image at 600 (F36000).
+pub const X1_MAX_RASTER_SPEED: f64 = 600.0;
+
+/// Backlash for right-to-left scan rows, mm, from Studio's `backlashValue` (and the shift it
+/// applies): 0.32 at 300 mm/s, 0.3536 at 484, 0.465 at 600. Straight lines between those,
+/// and the first one carried on below 300 mm/s.
+fn x1_backlash(speed_mm_s: f64) -> f64 {
+    let pts = [(300.0, 0.32), (484.0, 0.3536), (600.0, 0.465)];
+    let v = speed_mm_s.min(X1_MAX_RASTER_SPEED);
+    let seg = if v <= pts[1].0 { (pts[0], pts[1]) } else { (pts[1], pts[2]) };
+    let ((v0, b0), (v1, b1)) = seg;
+    (b0 + (b1 - b0) * (v - v0) / (v1 - v0)).max(0.0)
+}
+
+/// A layer as the X1 should run it: fill and image layers no faster than the X1 scans, with
+/// its raster run-up.
+pub fn x1_layer_for_job(l: &crate::model::Layer) -> crate::model::Layer {
+    let mut l = l.clone();
+    if raster_kind(&l).is_some() {
+        // like xTool Studio: no faster than the X1 can scan, with its run-up for that speed
+        l.speed = l.speed.min(X1_MAX_RASTER_SPEED);
+        l.overscan = l.overscan.max(x1_raster_overscan(l.speed));
+        l.overscan_auto = false;
+    }
+    l
+}
+
+/// The job kind for the task id (`<uuid>_LASER_PLANE_CO2_55W_<kind>`): the machine files
+/// engraving jobs as GRAVE and cuts as CUTTING.
+pub fn job_kind(job: &Job) -> &'static str {
+    let kinds: Vec<u8> = job.sections.iter().filter_map(|s| raster_kind(&s.layer)).collect();
+    if kinds.contains(&3) {
+        "BITMAP_ENGRAVING"
+    } else if kinds.contains(&2) {
+        "FILL_VECTOR_ENGRAVING"
+    } else {
+        "VECTOR_CUTTING"
+    }
+}
+
+/// One raster block in xTool Studio's form: modal `G1` moves (only what changes), gaps and
+/// run-ups at scan speed with S0, right-to-left rows moved left by the backlash.
+fn write_raster_block(g: &mut String, s: &crate::plan::Section, m: &Machine, watt_label: &str, kind: u8, layer_max: f64, air: i64) {
+    use crate::model::Dither;
+    let speed = s.layer.speed.max(1.0);
+    let backlash = if s.layer.bidir { x1_backlash(speed) } else { 0.0 };
+    let mode = if kind == 2 || s.layer.dither == Dither::Grayscale { "grayscale" } else { "Jarvis" };
+    g.push_str(&format!("# {watt_label} BITMAP START\n"));
+    g.push_str(&format!(
+        "# blockConfig={{\"powerFactor\":{},\"isVector\":false,\"useOffset\":false,\"offset\":{{\"x\":0,\"y\":0}},\"bitmapMode\":\"{mode}\",\"density\":\"{:.4}\",\"power\":[0,100],\"backlashValue\":{}}}\n",
+        num(layer_max),
+        1.0 / s.layer.interval.max(0.01),
+        num((backlash * 10000.0).round() / 10000.0)
+    ));
+    g.push_str(&format!("# motion_start\nM1002 P{kind}\nM15 S{air}\nM4707 S0\n"));
+    let feed = s.moves.iter().find(|mv| !mv.rapid).map(|mv| mv.feed).unwrap_or(speed * 60.0);
+    g.push_str(&format!("G1F{}S0\n", num(feed)));
+    let (mut cx, mut cy, mut cs, mut cf) = (f64::NAN, f64::NAN, 0_i64, feed);
+    let mut prev: Option<(f64, f64)> = None;
+    for mv in &s.moves {
+        let (x, y) = m.to_machine(mv.x, mv.y);
+        if mv.rapid {
+            g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
+            (cx, cy) = (x, y);
+            prev = Some((x, y));
+            continue;
+        }
+        // right-to-left along a row: Studio shifts those points left by the backlash
+        let leftward = prev.is_some_and(|(px, py)| (py - y).abs() < 1e-6 && x < px - 1e-6);
+        prev = Some((x, y));
+        let x = if leftward { x - backlash } else { x };
+        let sv = (mv.power * m.s_max).round() as i64;
+        let mut line = String::from("G1");
+        if !((x - cx).abs() < 5e-4) {
+            line.push_str(&format!("X{}", num(x)));
+        }
+        if !((y - cy).abs() < 5e-4) {
+            line.push_str(&format!("Y{}", num(y)));
+        }
+        if line.len() == 2 {
+            continue; // no movement
+        }
+        if sv != cs {
+            line.push_str(&format!("S{sv}"));
+        }
+        if (mv.feed - cf).abs() > 1e-6 {
+            line.push_str(&format!("F{}", num(mv.feed)));
+        }
+        g.push_str(&line);
+        g.push('\n');
+        (cx, cy, cs, cf) = (x, y, sv, mv.feed);
+    }
+    g.push_str(&format!("# {watt_label} BITMAP TAIL\nG1 S0\n# motion_end\n"));
+}
+
 fn task_multi_json(motor_len: usize) -> String {
     format!(
         "{{\n  \"seg-0\": {{\n    \"cycle_num\": 1,\n    \"galvo_file_name\": \"galvo_0.gc\",\n    \"galvo_file_size\": 0,\n    \"mode\": \"MOTOR\",\n    \"motor_file_name\": \"motor_0.gc\",\n    \"motor_file_size\": {motor_len},\n    \"workhead\": \"CO2\"\n  }},\n  \"task_list\": [\n    \"seg-0\"\n  ],\n  \"task_total\": 1\n}}"
     )
 }
 
-/// One member of a stored (uncompressed) zip.
-fn zip_member(name: &str, data: &[u8], out: &mut Vec<u8>, central: &mut Vec<u8>, offset: u32) {
+/// One zip member, stored or (like xTool Studio's job files) deflated.
+fn zip_member(name: &str, data: &[u8], deflate: bool, out: &mut Vec<u8>, central: &mut Vec<u8>, offset: u32) {
     let crc = crc32(data);
+    let packed = if deflate && !data.is_empty() { miniz_oxide::deflate::compress_to_vec(data, 6) } else { data.to_vec() };
+    let method: u16 = if deflate && !data.is_empty() { 8 } else { 0 };
     let n = name.len() as u16;
-    let sz = data.len() as u32;
-    // local file header
-    out.extend_from_slice(&[0x50, 0x4b, 0x03, 0x04]);
-    // version needed, flags, method 0 (stored), mod time, mod date (1980-01-01)
-    out.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0]);
+    let (csz, usz) = (packed.len() as u32, data.len() as u32);
+    // local file header: version needed, flags, method, mod time, mod date (1980-01-01)
+    out.extend_from_slice(&[0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0]);
+    out.extend_from_slice(&method.to_le_bytes());
+    out.extend_from_slice(&[0, 0, 0x21, 0]);
     out.extend_from_slice(&crc.to_le_bytes());
-    out.extend_from_slice(&sz.to_le_bytes()); // compressed
-    out.extend_from_slice(&sz.to_le_bytes()); // uncompressed
+    out.extend_from_slice(&csz.to_le_bytes());
+    out.extend_from_slice(&usz.to_le_bytes());
     out.extend_from_slice(&n.to_le_bytes());
     out.extend_from_slice(&[0, 0]); // extra len
     out.extend_from_slice(name.as_bytes());
-    out.extend_from_slice(data);
-    // central directory record
-    central.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02]);
-    // made by, needed, flags, method (stored), mod time, mod date (match the local header)
-    central.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0]);
+    out.extend_from_slice(&packed);
+    // central directory record: made by, needed, flags, method, mod time, mod date
+    central.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02, 20, 0, 20, 0, 0, 0]);
+    central.extend_from_slice(&method.to_le_bytes());
+    central.extend_from_slice(&[0, 0, 0x21, 0]);
     central.extend_from_slice(&crc.to_le_bytes());
-    central.extend_from_slice(&sz.to_le_bytes());
-    central.extend_from_slice(&sz.to_le_bytes());
+    central.extend_from_slice(&csz.to_le_bytes());
+    central.extend_from_slice(&usz.to_le_bytes());
     central.extend_from_slice(&n.to_le_bytes());
     central.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); // extra/comment/disk/attrs
     central.extend_from_slice(&offset.to_le_bytes());
     central.extend_from_slice(name.as_bytes());
 }
 
+/// The X1's travel speed, mm/min: its jobs (Studio's and Bernie's) set `G0 F30000`.
+pub const X1_TRAVEL_FEED: f64 = 30000.0;
+
+/// The X1's fixed start and end of a job, seconds: air-nozzle check, focus moves, homing.
+pub const X1_JOB_OVERHEAD_S: f64 = 15.0;
+
+/// Running time of a job on an X1, seconds: PiLight's estimate (each move at its speed,
+/// travel at `X1_TRAVEL_FEED`) plus the machine's fixed start and end. The X1 reports no
+/// progress while it runs, so PiLight's progress bar times the job against this.
+pub fn estimate_seconds(job: &Job, m: &Machine) -> f64 {
+    crate::gcode::estimate(job, m).time_s + X1_JOB_OVERHEAD_S
+}
+
 /// Build the complete `PROCESSING.zip` for a gantry V2 job.
 pub fn build_job_zip(job: &Job, m: &Machine, focus: Focus) -> Result<Vec<u8>, String> {
     let motor = x1_motor_gcode(job, m, focus)?;
-    let galvo = String::new();
     let task = task_multi_json(motor.len());
-    let members: [(&str, &[u8]); 3] =
-        [("galvo_0.gc", galvo.as_bytes()), ("motor_0.gc", motor.as_bytes()), ("task_multi.json", task.as_bytes())];
+    // deflated like xTool Studio's (its 295 KB image job uploaded as 25 KB)
+    Ok(zip_of(&[("galvo_0.gc", b""), ("motor_0.gc", motor.as_bytes()), ("task_multi.json", task.as_bytes())], true))
+}
 
+/// The red-dot frame trace, laid out as xTool Studio sends it (`border.zip`, recorded
+/// 2026-12-01): `galvo.gc` (empty) and `motor.gc` with one `WALKBORDER` block at power 0,
+/// F6000. Studio uses its own offset frame (`useOffset`); here the offset is off (as in
+/// PiLight's jobs, which burn exactly where the file says) and the head path is moved by the
+/// red dot's offset instead: the dot sits behind and left of the beam (dot = beam − offset),
+/// so the beam goes to path + offset and the dot traces `path` (design mm). Points the head
+/// can't reach are clamped to the bed; `frame_reach` says whether any were.
+/// Uploaded as `border.zip` and started on the machine's button (`type: FRAME`).
+pub fn build_frame_zip(path: &[(f64, f64)], m: &Machine, focus: Focus, dot_offset: (f64, f64)) -> Result<Vec<u8>, String> {
+    if path.len() < 2 {
+        return Err("nothing to frame".into());
+    }
+    let v = focus.v()?;
+    let watt = m.watts.round() as i64;
+    let mut g = String::new();
+    g.push_str(&format!("# JS001 {watt}W HEAD\n\n"));
+    g.push_str(&format!("# gc={{\"skipVAxis\":true,\"keys\":[\"x\",\"y\"],\"maxZ\":{},\"cameraYDir\":-1}}\n", num(focus.bed_v)));
+    for line in ["G90", "G1 F30000 ", "G0 F30000", "M4711 S2500", "M32 X2500 Y2500 U200", "M4708 A1", "M541 S0"] {
+        g.push_str(line);
+        g.push('\n');
+    }
+    g.push_str(&format!("G0 V{} F2400\nG0 F30000\nG0 U0 F30000\n\n", num(v)));
+    g.push_str("# JS001 WALKBORDER VECTOR START\n");
+    g.push_str(&format!(
+        "# blockConfig={{\"powerFactor\":0,\"isVector\":true,\"useOffset\":false,\"offset\":{{\"x\":0,\"y\":0}}}}\n"
+    ));
+    g.push_str("# motion_start\n");
+    let head = |px: f64, py: f64| {
+        let (x, y) = m.to_machine(px, py);
+        ((x + dot_offset.0).clamp(0.0, m.bed_w), (y + dot_offset.1).clamp(0.0, m.bed_h))
+    };
+    let (x0, y0) = head(path[0].0, path[0].1);
+    g.push_str(&format!("G0X{}Y{}\n", num(x0), num(y0)));
+    for (i, &(px, py)) in path.iter().enumerate().skip(1) {
+        let (x, y) = head(px, py);
+        if i == 1 {
+            g.push_str(&format!("G1X{}Y{}S0F6000\n", num(x), num(y)));
+        } else {
+            g.push_str(&format!("G1X{}Y{}\n", num(x), num(y)));
+        }
+    }
+    g.push_str(&format!("# JS001 {watt}W VECTOR TAIL\nG1 S0\n# motion_end\nG0 U0 F30000\nG1 S0\nM6\n# JS001 {watt}W TAIL\n"));
+    Ok(zip_of(&[("galvo.gc", b""), ("motor.gc", g.as_bytes())], false))
+}
+
+/// Whether the red dot can reach every point of `path` (design mm): the head must go to
+/// point + dot offset, which runs out of travel near the right and front edges.
+pub fn frame_reach(path: &[(f64, f64)], m: &Machine, dot_offset: (f64, f64)) -> bool {
+    path.iter().all(|&(px, py)| {
+        let (x, y) = m.to_machine(px, py);
+        let (hx, hy) = (x + dot_offset.0, y + dot_offset.1);
+        (-0.01..=m.bed_w + 0.01).contains(&hx) && (-0.01..=m.bed_h + 0.01).contains(&hy)
+    })
+}
+
+/// A zip of `members`, deflated or stored.
+fn zip_of(members: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
     for (name, data) in members {
         let offset = out.len() as u32;
-        zip_member(name, data, &mut out, &mut central, offset);
+        zip_member(name, data, deflate, &mut out, &mut central, offset);
     }
     let cd_offset = out.len() as u32;
     let cd_size = central.len() as u32;
     out.extend_from_slice(&central);
     // end of central directory
     out.extend_from_slice(&[0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0]);
-    out.extend_from_slice(&3u16.to_le_bytes()); // entries on disk
-    out.extend_from_slice(&3u16.to_le_bytes()); // total entries
+    out.extend_from_slice(&(members.len() as u16).to_le_bytes()); // entries on disk
+    out.extend_from_slice(&(members.len() as u16).to_le_bytes()); // total entries
     out.extend_from_slice(&cd_size.to_le_bytes());
     out.extend_from_slice(&cd_offset.to_le_bytes());
     out.extend_from_slice(&[0, 0]); // comment len
-    Ok(out)
+    out
 }
 
 #[cfg(test)]
@@ -255,14 +483,16 @@ mod tests {
         let mut names = Vec::new();
         for _ in 0..count {
             assert_eq!(&zip[cd..cd + 4], &[0x50, 0x4b, 0x01, 0x02], "central header");
-            let (crc, size, nlen) = (u32le(cd + 16), u32le(cd + 24), u16le(cd + 28));
+            let (method, crc, csize, nlen) = (u16le(cd + 10), u32le(cd + 16), u32le(cd + 20), u16le(cd + 28));
             let extra = u16le(cd + 30) + u16le(cd + 32);
             let local = u32le(cd + 42);
             let name = std::str::from_utf8(&zip[cd + 46..cd + 46 + nlen]).unwrap().to_string();
             assert_eq!(&zip[local..local + 4], &[0x50, 0x4b, 0x03, 0x04], "local header for {name}");
             let (lnlen, lextra) = (u16le(local + 26), u16le(local + 28));
             assert_eq!(&zip[local + 30..local + 30 + lnlen], name.as_bytes(), "local name for {name}");
-            let data = &zip[local + 30 + lnlen + lextra..local + 30 + lnlen + lextra + size];
+            let raw = &zip[local + 30 + lnlen + lextra..local + 30 + lnlen + lextra + csize];
+            let data = if method == 8 { miniz_oxide::inflate::decompress_to_vec(raw).unwrap() } else { raw.to_vec() };
+            let data = &data[..];
             assert_eq!(crc32(data) as usize, crc, "crc of {name}");
             names.push(name);
             cd += 46 + nlen + extra;
@@ -271,8 +501,63 @@ mod tests {
         let gc = x1_motor_gcode(&job, &m, Focus { bed_v: 151.157, thickness: 3.0 }).unwrap();
         assert!(gc.contains("G0 V148.157 F2400"), "head raised by the material height");
         assert!(gc.contains("\"thickness\":3"));
-        assert!(gc.contains("G1X40Y10S200F6000"), "motion with S=power*s_max:\n{gc}");
+        assert!(gc.contains("G1X40Y10S200F6000"), "lines carry S in tenths of a percent:\n{gc}");
+        assert!(gc.contains("\"powerFactor\":0.2,"), "the block sets the power:\n{gc}");
         assert!(gc.contains("process_bbox"), "header present");
+    }
+
+    #[test]
+    fn each_layer_gets_its_own_power_and_air() {
+        // like xTool Studio's two squares: 10 % and 30 % layers in one job
+        let m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-x1").unwrap();
+        let sq = |x: f64, p: f64| {
+            vec![
+                crate::plan::Mv { x, y: 10.0, power: 0.0, feed: 30000.0, rapid: true },
+                crate::plan::Mv { x: x + 10.0, y: 10.0, power: p, feed: 6000.0, rapid: false },
+            ]
+        };
+        let low = crate::model::Layer { air_assist: true, air_level: 10.0, ..Default::default() };
+        let high = crate::model::Layer { air_assist: false, ..Default::default() };
+        let mut job = Job::default();
+        job.sections.push(crate::plan::Section { layer: low, depth: 0.0, moves: sq(10.0, 0.1) });
+        job.sections.push(crate::plan::Section { layer: high, depth: 0.0, moves: sq(40.0, 0.3) });
+        let gc = x1_motor_gcode(&job, &m, Focus::default()).unwrap();
+        assert!(gc.contains("\"max_power\":30"), "{gc}");
+        assert_eq!(gc.matches("VECTOR START").count(), 2, "{gc}");
+        assert_eq!(gc.matches("VECTOR TAIL").count(), 1, "{gc}");
+        let first = gc.find("\"powerFactor\":0.1,").expect("10 % block");
+        let second = gc.find("\"powerFactor\":0.3,").expect("30 % block");
+        assert!(first < second);
+        assert!(gc[first..second].contains("M15 S100\n"), "10 % air on the first layer:\n{gc}");
+        assert!(gc[second..].contains("M15 S0\n"), "air off on the second:\n{gc}");
+        assert!(gc.contains("G1X20Y10S100F6000") && gc.contains("G1X50Y10S300F6000"), "S per layer:\n{gc}");
+    }
+
+    #[test]
+    fn frame_zip_like_studio() {
+        let m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-x1").unwrap();
+        let path = [(214.931, 188.761), (267.477, 188.761), (267.477, 198.705), (214.931, 198.705), (214.931, 188.761)];
+        let zip = build_frame_zip(&path, &m, Focus::default(), (76.599, 50.003)).unwrap();
+        let text = String::from_utf8_lossy(&zip);
+        assert!(text.contains("galvo.gc") && text.contains("motor.gc") && !text.contains("task_multi"));
+        assert!(text.contains("# JS001 WALKBORDER VECTOR START"));
+        assert!(text.contains("\"useOffset\":false"), "{text}");
+        // the head runs at the path + the red dot's offset, so the dot traces the path
+        assert!(text.contains("G0X291.53Y238.764\nG1X344.076Y238.764S0F6000\nG1X344.076Y248.708\n"), "{text}");
+        assert!(frame_reach(&path, &m, (76.599, 50.003)));
+        assert!(!frame_reach(&[(580.0, 10.0), (590.0, 10.0)], &m, (76.599, 50.003)), "beyond the right edge");
+    }
+
+    #[test]
+    fn x1_runup_and_backlash_match_studio() {
+        for (v, runup, back) in [(300.0, 40.0, 0.32), (484.0, 93.0, 0.3536), (600.0, 139.0, 0.465)] {
+            assert!((x1_raster_overscan(v) - runup).abs() < 0.2, "{v}: {}", x1_raster_overscan(v));
+            assert!((x1_backlash(v) - back).abs() < 1e-6, "{v}: {}", x1_backlash(v));
+        }
+        // faster than the X1 scans: as at 600 mm/s, like Studio
+        assert_eq!(x1_raster_overscan(1000.0), x1_raster_overscan(600.0));
+        let l = x1_layer_for_job(&crate::model::Layer { mode: crate::model::LayerMode::Image, speed: 1000.0, ..Default::default() });
+        assert_eq!(l.speed, 600.0);
     }
 
     #[test]
