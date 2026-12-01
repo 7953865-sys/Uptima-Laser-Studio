@@ -15,8 +15,10 @@ export function LayersPanel() {
   const machine = useStore((s) => s.machine);
   const units = useStore((s) => s.units);
   const galvo = machine?.motion === "galvo";
+  // lasers with two sources (xTool F2 Ultra: MOPA + diode) pick one per layer
+  const twoSources = machine?.controller === "xtool" && machine?.family === "xtool-v2" && machine?.motion === "galvo" && machine?.kind === "mopa";
   // xTool network lasers set the air assist strength per layer
-  const airLevels = machine?.controller === "xtool" && machine?.family === "xtool-v2";
+  const airLevels = machine?.controller === "xtool" && machine?.family === "xtool-v2" && machine?.motion === "gantry";
   const layer = layers.find((l) => l.id === active) ?? layers[0];
   const counts = new Map<string, number>();
   items.forEach((i) => counts.set(i.layerId, (counts.get(i.layerId) ?? 0) + 1));
@@ -335,12 +337,23 @@ export function LayersPanel() {
           {galvo && (
             <div className="galvo-box">
               <div className="mini-title">Galvo / fiber</div>
-              <div className="grid2">
-                <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
-                {(machine?.kind === "mopa" || machine?.kind === "uv") && (
-                  <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
-                )}
-              </div>
+              {twoSources && (
+                <Select<"mopa" | "diode">
+                  label="Laser source"
+                  value={layer.laserSource === "diode" ? "diode" : "mopa"}
+                  options={[["mopa", "MOPA (fiber)"], ["diode", "Diode (blue)"]]}
+                  onChange={(v) => up({ laserSource: v })}
+                  hint="Which of the laser's two sources burns this layer"
+                />
+              )}
+              {!(twoSources && layer.laserSource === "diode") && (
+                <div className="grid2">
+                  <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
+                  {(machine?.kind === "mopa" || machine?.kind === "uv") && (
+                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
+                  )}
+                </div>
+              )}
               {layer.mode === "line" && (
                 <>
                   <Toggle label="Wobble" value={layer.wobble} onChange={(wobble) => up({ wobble })} hint="Spiral along cut lines to widen the kerf" />

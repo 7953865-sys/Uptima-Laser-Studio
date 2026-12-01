@@ -169,6 +169,8 @@ pub struct Layer {
     // ---- galvo / fiber / MOPA ----
     pub frequency_khz: f64,
     pub pulse_ns: f64,
+    /// which source burns this layer on lasers with two (xTool F2 Ultra: "" or "mopa" = MOPA, "diode")
+    pub laser_source: String,
     pub wobble: bool,
     pub wobble_size: f64,
     pub wobble_step: f64,
@@ -263,6 +265,7 @@ impl Default for Layer {
             enabled: true,
             frequency_khz: 30.0,
             pulse_ns: 200.0,
+            laser_source: String::new(),
             wobble: false,
             wobble_size: 0.3,
             wobble_step: 0.1,

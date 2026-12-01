@@ -220,7 +220,7 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
 async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
     let images = state.images.clone();
     // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
-    let capped = doc.layers.iter().any(|l| {
+    let capped = machine.motion == pilight_core::machine::Motion::Gantry && doc.layers.iter().any(|l| {
         l.burns() && pilight_core::xtool_v2::x1_layer_for_job(l).speed < l.speed
     });
     if capped {
@@ -237,7 +237,9 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, do
         let store = images.lock().unwrap();
         // fill and image layers need the X1's long raster run-up
         let mut doc = doc;
-        doc.layers = doc.layers.iter().map(pilight_core::xtool_v2::x1_layer_for_job).collect();
+        if machine.motion == pilight_core::machine::Motion::Gantry {
+            doc.layers = doc.layers.iter().map(pilight_core::xtool_v2::x1_layer_for_job).collect();
+        }
         let job = pilight_core::plan::plan(&doc, &machine, &store)?;
         Ok((job, machine))
     })

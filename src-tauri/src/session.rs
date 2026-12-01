@@ -526,10 +526,18 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         console("info", "Disconnected.".into());
         return;
     }
-    let mut bed_focus_v: Option<f64> = None;
-    if client.is_paired() {
-        bed_focus_v = v2_bed_focus(&mut client, &console);
+    // xTool F2 Ultra and kin speak a different request set from the X1 (same framing and pairing)
+    let gs = client.is_gs();
+    if gs {
+        console("info", "Connected (xTool F2 Ultra protocol) ✓".into());
     }
+    let mut gs_prev = String::new();
+    let mut gs_stop_sent = false;
+    // what the F2 Ultra is already doing (a frame left looping, a job armed or running)
+    let gs_busy_at_connect = if gs { client.gs_cur_mode() } else { None };
+    // the X1's CO2 focus calibration: fetched when first needed (gantry jobs, frames, Measure,
+    // camera calibration), not at connect — galvo lasers like the F2 Ultra don't have the file
+    let mut bed_focus_v: Option<f64> = None;
     let mut last_ping = Instant::now();
     let mut last_heard = Instant::now();
     let mut mode = String::new();
@@ -547,6 +555,14 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     let mut last_action = String::new();
     // a red-dot frame is armed or running (its start/finish aren't a job's)
     let mut framing = false;
+    if let Some((m, sub, desc)) = &gs_busy_at_connect {
+        if m == "Work" {
+            framing = desc == "frame";
+            gs_prev = if sub == "working" { "P_WORKING".into() } else { "P_WORK".into() };
+            mode = if sub == "working" { "WorkPlay".into() } else { "WorkReady".into() };
+            console("info", if framing { "The laser is still tracing a frame — press Stop to end it." } else { "The laser has a job armed or running." }.into());
+        }
+    }
     let emit_prog = |app: &AppHandle, running: bool, done: bool, start: Option<Instant>, paused_for: Duration, paused_at: Option<Instant>, est_s: f64| {
         let elapsed = start.map(|t| t.elapsed().saturating_sub(paused_for + paused_at.map(|p| p.elapsed()).unwrap_or_default())).unwrap_or_default();
         let share = if done { 1.0 } else { (elapsed.as_secs_f64() / est_s.max(1.0)).min(0.99) };
@@ -561,6 +577,37 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         console("error", "The laser is still busy with a job (running or paused). Finish or cancel it on the machine first.".into());
                         continue;
                     }
+                    if gs {
+                        // F2 Ultra: a `.xf` job, armed for the machine's button
+                        est_s = pilight_core::xtool_v2::estimate_seconds(&job, &machine);
+                        framing = false;
+                        let sent = pilight_core::xtool_gs::build_xf(&job, &machine).and_then(|xf| {
+                            console("info", format!("Uploading job ({:.1} KB)…", xf.len() as f64 / 1024.0));
+                            client.gs_send_job(&xf, &task_id[..task_id.len().min(36)])
+                        });
+                        match sent {
+                            Ok(()) => {
+                                // the F2 Ultra reports "armed" just before it answers the upload, so the
+                                // report can be missed: ask it directly
+                                match client.gs_cur_mode() {
+                                    Some((m, sub, _)) if m == "Work" && sub == "workReady" => {
+                                        gs_prev = "P_WORK".into();
+                                        mode = "WorkReady".into();
+                                        awaiting_ready = None;
+                                        console("info", "Ready ✓ — press the button on the laser to start.".into());
+                                    }
+                                    _ => {
+                                        console("info", "Job uploaded — waiting for the laser to accept it…".into());
+                                        awaiting_ready = Some(Instant::now());
+                                    }
+                                }
+                            }
+                            Err(e) => console("error", format!("Could not send the job: {e}")),
+                        }
+                        let _ = thickness;
+                        last_heard = Instant::now();
+                        continue;
+                    }
                     let paired = client.is_paired()
                         || match v2_pair(&app, &mut client, &host, &rx) {
                             Paired::Yes => true,
@@ -570,7 +617,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     if !paired {
                         continue;
                     }
-                    if bed_focus_v.is_none() {
+                    if bed_focus_v.is_none() && machine.motion == pilight_core::machine::Motion::Gantry {
                         bed_focus_v = v2_bed_focus(&mut client, &console);
                     }
                     let focus = pilight_core::xtool_v2::Focus {
@@ -714,11 +761,28 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         console("error", "The laser is busy with a job; frame when it's idle.".into());
                         continue;
                     }
+                    if gs {
+                        // F2 Ultra: the diode traces the outline at once, over and over, until Stop
+                        let g = pilight_core::xtool_gs::gs_frame_gcode(&path, &machine);
+                        match client.gs_send_frame(&g) {
+                            Ok(()) => {
+                                framing = true;
+                                // it starts by itself; its "working" report can come before the answer
+                                gs_prev = "P_WORKING".into();
+                                mode = "WorkPlay".into();
+                                console("info", "Framing — the laser traces the outline until you press Stop.".into());
+                            }
+                            Err(e) => console("error", format!("Could not send the frame: {e}")),
+                        }
+                        let _ = thickness;
+                        last_heard = Instant::now();
+                        continue;
+                    }
                     if !client.is_paired() {
                         console("error", "Not paired with the laser yet.".into());
                         continue;
                     }
-                    if bed_focus_v.is_none() {
+                    if bed_focus_v.is_none() && machine.motion == pilight_core::machine::Motion::Gantry {
                         bed_focus_v = v2_bed_focus(&mut client, &console);
                     }
                     let focus = pilight_core::xtool_v2::Focus {
@@ -746,9 +810,15 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     if !client.is_paired() {
                         continue;
                     }
-                    if mode == "WorkPlay" || mode == "WorkPause" || mode == "WorkReady" || awaiting_ready.is_some() {
-                        console("info", "Stopping the job…".into());
-                        if let Err(e) = client.cancel_job() {
+                    if gs || mode == "WorkPlay" || mode == "WorkPause" || mode == "WorkReady" || awaiting_ready.is_some() || framing {
+                        console("info", if framing { "Stopping the frame…" } else { "Stopping the job…" }.into());
+                        let stopped = if gs {
+                            gs_stop_sent = true;
+                            client.gs_processing("stop")
+                        } else {
+                            client.cancel_job()
+                        };
+                        if let Err(e) = stopped {
                             console("error", format!("Couldn't stop the job: {e}. Press Stop on the laser or open the lid."));
                         }
                         awaiting_ready = None;
@@ -758,7 +828,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                 // Pause (0x21) / Resume (0x7e) from the job panel
                 Ok(Cmd::Realtime(0x21)) if client.is_paired() => {
                     if mode == "WorkPlay" {
-                        if let Err(e) = client.pause_job() {
+                        if let Err(e) = if gs { client.gs_processing("pause") } else { client.pause_job() } {
                             console("error", format!("Couldn't pause the job: {e}. Open the lid to pause it."));
                         }
                     }
@@ -787,8 +857,10 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         }
         // listen to what the machine reports (process events, state, lid)
         match client.next_event(Duration::from_millis(100)) {
-            Ok(Some(v)) => {
+            Ok(Some(raw)) => {
                 last_heard = Instant::now();
+                let evs = if gs { gs_translate(&raw, &mut gs_prev, &mut gs_stop_sent) } else { vec![raw] };
+                for v in evs {
                 if let Some(m) = v.pointer("/data/~1v1~1platform~1device~1state/mode").and_then(|m| m.as_str()) {
                     if m != mode {
                         mode = m.to_string();
@@ -813,15 +885,18 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         let prev_action = std::mem::replace(&mut last_action, action.to_string());
                         if framing {
                             match action {
+                                "ready" if gs => awaiting_ready = None,
                                 "ready" => {
                                     awaiting_ready = None;
                                     console("info", "Frame ready ✓ — press the button on the laser to trace it.".into());
                                 }
                                 "start" => console("info", "Tracing the frame…".into()),
                                 "finish" => {
-                                    // as xTool Studio: cancel after the trace so the head goes home
+                                    // as xTool Studio: cancel after the trace so the head goes home (X1)
                                     framing = false;
-                                    let _ = client.cancel_job();
+                                    if !gs {
+                                        let _ = client.cancel_job();
+                                    }
                                     console("info", "Frame done ✓".into());
                                 }
                                 "cancel" | "stop" => framing = false,
@@ -875,6 +950,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         console("error", format!("Laser reports {name}: {}", ev.get("info").map(|i| i.to_string()).unwrap_or_default()));
                     }
                 }
+                }
             }
             Ok(None) => {}
             Err(e) => {
@@ -893,6 +969,39 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     }
     let _ = app.emit("laser-closed", ());
     console("info", "Disconnected.".into());
+}
+
+/// Turn an xTool F2 Ultra report into the X1-shaped events the session already handles:
+/// `/work/mode` modes become the X1's state modes and process actions (ready, start, pause,
+/// resume, finish, cancel; `P_WORK_DONE` is a finished job). Other F2 Ultra reports are ignored for now.
+fn gs_translate(raw: &serde_json::Value, prev: &mut String, stop_sent: &mut bool) -> Vec<serde_json::Value> {
+    use serde_json::json;
+    if raw.get("url").and_then(|u| u.as_str()) != Some("/work/mode") {
+        return vec![];
+    }
+    let Some(m) = raw.pointer("/data/info/mode").and_then(|m| m.as_str()) else { return vec![] };
+    let state = match m {
+        "P_WORK" => "WorkReady",
+        "P_WORKING" => "WorkPlay",
+        "P_PAUSE" => "WorkPause",
+        _ => "Idle",
+    };
+    let mut out = vec![json!({"data": {"/v1/platform/device/state": {"mode": state}}})];
+    let action = match (prev.as_str(), m) {
+        (p, "P_WORK") if p != "P_WORK" => Some("ready"),
+        ("P_PAUSE", "P_WORKING") => Some("resume"),
+        (p, "P_WORKING") if p != "P_WORKING" => Some("start"),
+        (p, "P_PAUSE") if p != "P_PAUSE" => Some("pause"),
+        ("P_WORK" | "P_WORKING" | "P_PAUSE", "P_IDLE") => Some(if std::mem::take(stop_sent) { "cancel" } else { "finish" }),
+        // a finished job: the F2 Ultra shows "finished" and stays in P_WORK_DONE (2026-12-01)
+        (p, "P_WORK_DONE") if p != "P_WORK_DONE" => Some(if std::mem::take(stop_sent) { "cancel" } else { "finish" }),
+        _ => None,
+    };
+    *prev = m.to_string();
+    if let Some(a) = action {
+        out.push(json!({"data": [{"name": "/v1/platform/device/process", "content": {"action": a}}]}));
+    }
+    out
 }
 
 fn strip(l: &str) -> String {

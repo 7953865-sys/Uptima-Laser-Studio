@@ -19,6 +19,7 @@ pub mod shapes;
 pub mod trace;
 pub mod xcam;
 pub mod xtool_v2;
+pub mod xtool_gs;
 
 use serde::Serialize;
 
@@ -67,7 +68,7 @@ fn burn_points(job: &plan::Job) -> Vec<model::Pt> {
 pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Output, String> {
     let job = plan::plan(doc, machine, images)?;
     let mut stats = gcode::estimate(&job, machine);
-    if machine.family == "xtool-v2" {
+    if machine.family == "xtool-v2" && machine.motion == machine::Motion::Gantry {
         // the X1 also checks its air nozzle, moves its focus and homes: ~15 s a job
         stats.time_s += xtool_v2::X1_JOB_OVERHEAD_S;
     }

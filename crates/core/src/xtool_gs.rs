@@ -1,0 +1,318 @@
+//! xTool F2 Ultra ("GS004") job files, clean-room from our own recording of xTool Studio
+//! (2026-12-01, see `captures/F2U-PROTOCOL-NOTES.md`). The connection, pairing and upload are
+//! the X1's (`xtool::v2`); the requests and the job file differ.
+//!
+//! A job is `tmp.xf`, a tar of `description.json` (per-layer settings), `motion.bgcode` (the
+//! G-code, compressed: `encode_bgcode`), `border.gcode` (the frame) and `preview.jpg`. A frame on
+//! its own is `tmpFrame.gcode`, plain text. Coordinates are galvo-field mm, S is power in tenths
+//! of a percent and F is mm/min, as on the X1. Each layer burns with the MOPA ("red", `G22`, with
+//! `G0H<pulse ns>` and `G0Q<kHz>`) or the diode ("blue", `G21`). Coordinates are the canvas's
+//! own, 0–220 mm from the top-left of the field (checked 2026-12-01: a frame of a shape at the
+//! canvas's centre traced in the field's centre; converting to the preset's centre-origin frame
+//! put a lower-left shape up-left of centre).
+
+use crate::machine::Machine;
+use crate::plan::Job;
+use crate::xtool_v2::estimate_seconds;
+
+/// The model code Studio writes in the markers (`# GS004-4 HEAD`).
+const MARK: &str = "GS004-4";
+
+/// The frame's trace: the diode at 6.4 % (`S64`), 24 m/s (as Studio's).
+const FRAME_S: i64 = 64;
+const FRAME_F: f64 = 1_440_000.0;
+
+fn num(v: f64) -> String {
+    crate::gcode::num(v)
+}
+
+/// Whether a layer burns with the diode (else the MOPA).
+fn diode(l: &crate::model::Layer) -> bool {
+    l.laser_source.eq_ignore_ascii_case("diode")
+}
+
+/// The job's G-code as text, laid out like xTool Studio's (setup, one block per layer, tail).
+pub fn gs_motion_gcode(job: &Job, m: &Machine) -> String {
+    let mut g = String::new();
+    g.push_str("# date=\n# version=1.10.15\n# algorithmVersion=\n");
+    g.push_str(&format!("# gc={{\"size\":{{\"w\":{},\"h\":{}}}}}\n", num(m.bed_w), num(m.bed_h)));
+    g.push_str("# gc={\"offset\":{\"x\":0,\"y\":0}}\n# gc={\"start\":{\"x\":0,\"y\":0.0000}}\n");
+    g.push_str("# gc={\"keys\":[\"x\",\"y\"],\"rm\":1,\"is3DMode\":false}\n# timeConfig=\n");
+    // setup, verbatim from Studio's job (opaque xTool codes)
+    for line in [
+        "G90", "G0 F3000", "G4P5", "G198 P85 \"M9401 D2 V500\"", "M9064 B3", "G198 P70 \"M9064 B3\"",
+        "G198 P78 \"M9064 B3\"", "M9039 C2", "G198 P69 \"M9039 C2\"", "G198 P76 \"M9039 V50\"",
+        "G198 P76 \"M9043 H1 I1 J1 K194 L1 M1\"", "G4P5",
+    ] {
+        g.push_str(line);
+        g.push('\n');
+    }
+    g.push_str(&format!("# {MARK} HEAD\nG0 F180000\nM4 S0\nG1 F180000\nG0 X0 Y0\n"));
+    for s in &job.sections {
+        let layer_max = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
+        if layer_max <= 0.0 {
+            continue;
+        }
+        g.push_str(&format!("# {MARK} VECTOR HEAD\n# motion_start\nG4P1\n"));
+        if diode(&s.layer) {
+            g.push_str("G21\nG90\n");
+        } else {
+            g.push_str(&format!("G22\nG90\nG0H{}\nG0Q{}\n", num(s.layer.pulse_ns.round()), num(s.layer.frequency_khz.round())));
+        }
+        g.push_str("G4P1\nM523P40\n");
+        g.push_str(&format!("# blockConfig={{\"powerFactor\":{},\"isVector\":true,\"crossDot\":false}}\n", num(layer_max)));
+        let mut first_cut = true;
+        for mv in &s.moves {
+            let (x, y) = (mv.x, mv.y);
+            if mv.rapid || mv.power <= 0.0 {
+                g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
+            } else {
+                let sv = (mv.power * m.s_max).round().max(1.0) as i64;
+                // Studio puts S and F on the first cut of a block; repeating them is harmless
+                let _ = first_cut;
+                first_cut = false;
+                g.push_str(&format!("G1X{}Y{}S{}F{}\n", num(x), num(y), sv, num(mv.feed)));
+            }
+        }
+        g.push_str(&format!("# {MARK} VECTOR TAIL\n# motion_end\n"));
+    }
+    g.push_str(&format!("# END\n# {MARK} TAIL\nG90\nG0 S0\nG1 F180000\nM536 U0\nM6 P1\n"));
+    g
+}
+
+/// A frame trace round `path` (design mm, closed), as Studio's `tmpFrame.gcode`: the diode at
+/// low power, very fast.
+pub fn gs_frame_gcode(path: &[(f64, f64)], _m: &Machine) -> String {
+    let mut g = format!("\n# {MARK} HEAD\nG0 F180000\nM4 S0\nG1 F180000\nM114 S1\n\n\n# {MARK} VECTOR HEAD\n# motion_start\n\nG21\nG90\n\n");
+    g.push_str(&format!("# blockConfig={{\"powerFactor\":{},\"isVector\":true,\"crossDot\":false}}\n", num(FRAME_S as f64 / 1000.0)));
+    for (i, &(px, py)) in path.iter().enumerate() {
+        let (x, y) = (px, py);
+        if i == 0 {
+            g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
+        } else if i == 1 {
+            g.push_str(&format!("G1X{}Y{}S{}F{}\n", num(x), num(y), FRAME_S, num(FRAME_F)));
+        } else {
+            g.push_str(&format!("G1X{}Y{}\n", num(x), num(y)));
+        }
+    }
+    g.push_str(&format!("\n# {MARK} VECTOR TAIL\n# motion_end\n# END\n# {MARK} TAIL\nG90\nG0 S0\nG1 F180000\nM536 U0\nM6 P1\n\n"));
+    g
+}
+
+/// Compress G-code text the way xTool's `.bgcode` is: characters become ASCII + 0xA0, digit
+/// runs become packed decimal (two digits a byte; a whole part is padded with a leading 0, a
+/// fraction with a trailing 0), and after `#` the rest of the line stays plain ASCII.
+pub fn encode_bgcode(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for (li, line) in text.split('\n').enumerate() {
+        if li > 0 {
+            out.push(b'\n');
+        }
+        let b = line.as_bytes();
+        let mut i = 0;
+        let mut after_point = false;
+        while i < b.len() {
+            let c = b[i];
+            if c == b'#' {
+                out.push(c + 0xA0);
+                out.extend_from_slice(&b[i + 1..]);
+                break;
+            }
+            if c.is_ascii_digit() {
+                let start = i;
+                while i < b.len() && b[i].is_ascii_digit() {
+                    i += 1;
+                }
+                let mut digits: Vec<u8> = b[start..i].iter().map(|d| d - b'0').collect();
+                if digits.len() % 2 == 1 {
+                    if after_point { digits.push(0) } else { digits.insert(0, 0) }
+                }
+                for pair in digits.chunks(2) {
+                    out.push(pair[0] << 4 | pair[1]);
+                }
+                after_point = false;
+                continue;
+            }
+            after_point = c == b'.';
+            out.push(c.wrapping_add(0xA0));
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Turn `.bgcode` back into text (for checks).
+pub fn decode_bgcode(b: &[u8]) -> String {
+    let mut s = String::new();
+    for (li, line) in b.split(|&c| c == b'\n').enumerate() {
+        if li > 0 {
+            s.push('\n');
+        }
+        let mut comment = false;
+        for &c in line {
+            if comment {
+                s.push(c as char);
+            } else if c >= 0xA0 {
+                let ch = (c - 0xA0) as char;
+                s.push(ch);
+                comment = ch == '#';
+            } else {
+                s.push_str(&format!("{:02x}", c));
+            }
+        }
+    }
+    s
+}
+
+/// The per-layer settings Studio lists in `description.json`.
+fn description(job: &Job) -> String {
+    let mut params = Vec::new();
+    let (mut red, mut blue) = (false, false);
+    for (i, s) in job.sections.iter().enumerate() {
+        let max = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
+        if max <= 0.0 {
+            continue;
+        }
+        let src = if diode(&s.layer) { "blue" } else { "red" };
+        if src == "red" { red = true } else { blue = true }
+        params.push(format!(
+            "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"processingLightSource\":\"{src}\",\"power\":{},\"repeat\":1,\"pulseWidth\":{},\"mopaFrequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
+            s.layer.mode != crate::model::LayerMode::Line,
+            num(s.layer.speed),
+            num((max * 100.0 * 10.0).round() / 10.0),
+            num(s.layer.pulse_ns.round()),
+            num(s.layer.frequency_khz.round()),
+            i + 1,
+            (i + 1) * 10 + 1
+        ));
+    }
+    let light = match (red, blue) { (true, true) => "mixed", (false, true) => "blue", _ => "red" };
+    format!(
+        "{{\"mode\":\"LASER_PLANE\",\"light\":\"{light}\",\"create_time\":\"\",\"axis\":\"\",\"processingParams\":[{}],\"material\":0,\"time\":\"{}\"}}",
+        params.join(","),
+        estimate_seconds_raw(job)
+    )
+}
+
+fn estimate_seconds_raw(job: &Job) -> i64 {
+    let mut t = 0.0;
+    let mut at: Option<(f64, f64)> = None;
+    for s in &job.sections {
+        for mv in &s.moves {
+            if let Some((x, y)) = at {
+                let d = ((mv.x - x).powi(2) + (mv.y - y).powi(2)).sqrt();
+                t += d / mv.feed.max(1.0) * 60.0;
+            }
+            at = Some((mv.x, mv.y));
+        }
+    }
+    let _ = estimate_seconds; // the X1's includes its own start/end time
+    t.round() as i64
+}
+
+/// The job's outline for `border.gcode` (its bounding box).
+fn job_outline(job: &Job) -> Vec<(f64, f64)> {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for s in &job.sections {
+        for mv in s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0) {
+            x0 = x0.min(mv.x); y0 = y0.min(mv.y); x1 = x1.max(mv.x); y1 = y1.max(mv.y);
+        }
+    }
+    if !x0.is_finite() {
+        return vec![];
+    }
+    vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+}
+
+/// A small white thumbnail for the laser's screen.
+fn preview_jpg() -> Vec<u8> {
+    let img = image::RgbImage::from_pixel(64, 64, image::Rgb([255, 255, 255]));
+    let mut out = Vec::new();
+    let _ = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&img);
+    out
+}
+
+/// The complete `tmp.xf` (a tar) for a job.
+pub fn build_xf(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
+    let motion = gs_motion_gcode(job, m);
+    let outline = job_outline(job);
+    if outline.is_empty() {
+        return Err("Nothing to burn.".into());
+    }
+    let border = gs_frame_gcode(&outline, m);
+    let files: [(&str, Vec<u8>); 4] = [
+        ("preview.jpg", preview_jpg()),
+        ("border.gcode", border.into_bytes()),
+        ("motion.bgcode", encode_bgcode(&motion)),
+        ("description.json", description(job).into_bytes()),
+    ];
+    Ok(tar(&files))
+}
+
+/// A plain ustar archive.
+fn tar(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (name, data) in files {
+        let mut h = [0u8; 512];
+        h[..name.len()].copy_from_slice(name.as_bytes());
+        let put = |h: &mut [u8; 512], at: usize, s: &str| h[at..at + s.len()].copy_from_slice(s.as_bytes());
+        put(&mut h, 100, "000644 \0");
+        put(&mut h, 108, "000765 \0");
+        put(&mut h, 116, "000024 \0");
+        put(&mut h, 124, &format!("{:011o} ", data.len()));
+        put(&mut h, 136, &format!("{:011o} ", 0));
+        h[156] = b'0';
+        put(&mut h, 257, "ustar\0");
+        put(&mut h, 263, "00");
+        // checksum: the header's bytes with the checksum field as spaces
+        h[148..156].copy_from_slice(b"        ");
+        let sum: u32 = h.iter().map(|&b| b as u32).sum();
+        put(&mut h, 148, &format!("{:06o}\0 ", sum));
+        out.extend_from_slice(&h);
+        out.extend_from_slice(data);
+        out.resize(out.len().div_ceil(512) * 512, 0);
+    }
+    out.extend_from_slice(&[0u8; 1024]);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bgcode_matches_studio_bytes() {
+        // lines from Studio's motion.bgcode (2026-12-01): X80.653 → F8 80 CE 65 30; F180000 → E6 18 00 00
+        assert_eq!(encode_bgcode("G0X80.653Y94.047"), vec![0xE7, 0x00, 0xF8, 0x80, 0xCE, 0x65, 0x30, 0xF9, 0x94, 0xCE, 0x04, 0x70]);
+        assert_eq!(encode_bgcode("G0 F180000"), vec![0xE7, 0x00, 0xC0, 0xE6, 0x18, 0x00, 0x00]);
+        assert_eq!(encode_bgcode("M536 U0"), vec![0xED, 0x05, 0x36, 0xC0, 0xF5, 0x00]);
+        assert_eq!(encode_bgcode("# GS004-4 HEAD"), [&[0xC3u8][..], b" GS004-4 HEAD"].concat());
+        assert_eq!(decode_bgcode(&encode_bgcode("G1X104.047S10F1200")), "G01X0104.0470S10F1200");
+    }
+
+    #[test]
+    fn xf_is_a_tar_with_studios_four_files() {
+        let m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-f2ultra").unwrap();
+        let mut job = Job::default();
+        let mut layer = crate::model::Layer::default();
+        layer.pulse_ns = 200.0;
+        layer.frequency_khz = 65.0;
+        job.sections.push(crate::plan::Section {
+            layer,
+            depth: 0.0,
+            moves: vec![
+                crate::plan::Mv { x: 80.0, y: 94.0, power: 0.0, feed: 30000.0, rapid: true },
+                crate::plan::Mv { x: 90.0, y: 94.0, power: 0.01, feed: 1200.0, rapid: false },
+            ],
+        });
+        let xf = build_xf(&job, &m).unwrap();
+        assert_eq!(&xf[257..262], b"ustar");
+        for name in ["preview.jpg", "border.gcode", "motion.bgcode", "description.json"] {
+            assert!(xf.windows(name.len()).any(|w| w == name.as_bytes()), "{name}");
+        }
+        let text = gs_motion_gcode(&job, &m);
+        assert!(text.contains("G22\nG90\nG0H200\nG0Q65\n"), "{text}");
+        // canvas coordinates as they are (0–220 from the top-left)
+        assert!(text.contains("G1X90Y94S10F1200"), "{text}");
+    }
+}

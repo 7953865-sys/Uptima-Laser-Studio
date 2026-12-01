@@ -31,6 +31,8 @@ export interface Layer {
   enabled: boolean;
   frequencyKhz: number;
   pulseNs: number;
+  /** which source burns the layer on lasers with two (xTool F2 Ultra): "" / "mopa" = MOPA, "diode" */
+  laserSource?: string;
   wobble: boolean;
   wobbleSize: number;
   wobbleStep: number;

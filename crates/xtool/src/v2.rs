@@ -426,6 +426,77 @@ impl XtoolV2 {
         Ok(())
     }
 
+    // ------------------------------------------------------------ xTool F2 Ultra ("GS") requests
+    // A different request set from the X1's (captures/F2U-PROTOCOL-NOTES.md); framing,
+    // pairing and file transfer are shared.
+
+    /// Whether this machine speaks the F2 Ultra's request set (`/v1/device/machineInfo`).
+    pub fn is_gs(&mut self) -> bool {
+        self.request("GET", "/v1/device/machineInfo", json!({}))
+            .ok()
+            .and_then(|v| v.get("code").and_then(|c| c.as_i64()))
+            == Some(0)
+    }
+
+    /// Upload a job (`tmp.xf`) and arm it: the machine's button starts it.
+    pub fn gs_send_job(&mut self, xf: &[u8], task_id: &str) -> Result<(), String> {
+        self.upload_file(xf, "tmp.xf")?;
+        let tid = self.next_tid();
+        self.send_request_params(
+            "PUT",
+            "/v1/processing/upload/config",
+            json!({"autoStart": 0, "taskId": task_id}),
+            json!({"fileType": "xf", "autoStart": 0, "taskId": task_id}),
+            tid,
+        )?;
+        self.gs_reply(tid, "the laser didn't take the job")
+    }
+
+    /// Upload a frame trace (`tmpFrame.gcode`): it starts at once and repeats until stopped.
+    pub fn gs_send_frame(&mut self, gcode: &str) -> Result<(), String> {
+        self.upload_file(gcode.as_bytes(), "tmpFrame.gcode")?;
+        let tid = self.next_tid();
+        self.send_request_params(
+            "PUT",
+            "/v1/processing/upload/config",
+            json!({"loopPrint": "1", "gcodeType": "frame"}),
+            json!({"fileType": "txt", "autoStart": 1, "loopPrint": "1", "gcodeType": "frame"}),
+            tid,
+        )?;
+        self.gs_reply(tid, "the laser didn't take the frame")
+    }
+
+    /// `pause`, `stop` (and, unrecorded, `resume`) for the job or frame that's running.
+    pub fn gs_processing(&mut self, action: &str) -> Result<(), String> {
+        let tid = self.next_tid();
+        self.send_request_params("PUT", "/v1/processing/state", json!({"action": action}), json!({}), tid)?;
+        self.gs_reply(tid, "the laser refused")
+    }
+
+    /// What the machine is doing now: `(mode, subMode, desc)` from `/v1/device/runtime-infos`
+    /// `curMode`, e.g. ("Work", "working", "frame") while a frame loops, or ("Idle", …).
+    pub fn gs_cur_mode(&mut self) -> Option<(String, String, String)> {
+        let v = self.request("GET", "/v1/device/runtime-infos", json!({})).ok()?;
+        let m = v.pointer("/data/curMode")?;
+        let f = |k: &str| m.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        Some((f("mode"), f("subMode"), f("desc")))
+    }
+
+    /// Start the head's auto-focus.
+    pub fn gs_autofocus(&mut self) -> Result<(), String> {
+        let tid = self.next_tid();
+        self.send_request_params("POST", "/v1/laser-head/focus/control", json!({}), json!({"action": "auto_start"}), tid)?;
+        self.gs_reply(tid, "auto-focus refused")
+    }
+
+    fn gs_reply(&mut self, tid: u32, what: &str) -> Result<(), String> {
+        let v = self.wait_response(tid, Duration::from_secs(10))?.ok_or_else(|| format!("{what} (no answer)"))?;
+        match v.get("code").and_then(|c| c.as_i64()) {
+            Some(0) | None => Ok(()),
+            Some(c) => Err(format!("{what} (code {c}): {}", v.get("message").and_then(|m| m.as_str()).unwrap_or(""))),
+        }
+    }
+
     /// Stop the running (or paused, or armed) job, as xTool Studio's Stop does (recorded
     /// 2026-12-01). The machine answers with `cancel` (twice) then `finish`, and homes the head.
     pub fn cancel_job(&mut self) -> Result<(), String> {

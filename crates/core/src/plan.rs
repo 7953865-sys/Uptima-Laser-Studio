@@ -74,7 +74,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
     // xTool network lasers travel at their own fixed speed (their jobs say `G0 F30000`)
-    let rapid_feed = if machine.family == "xtool-v2" { machine.max_rate.min(crate::xtool_v2::X1_TRAVEL_FEED) } else { machine.max_rate };
+    let rapid_feed = if machine.family == "xtool-v2" && machine.motion == crate::machine::Motion::Gantry { machine.max_rate.min(crate::xtool_v2::X1_TRAVEL_FEED) } else { machine.max_rate };
     let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed };
     let mut sections = Vec::new();
 
@@ -82,7 +82,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         // xTool network lasers (X1 …) scan no faster than they can, with xTool's run-ups, so the
         // preview, estimate and frame match the job that is sent
         let x1;
-        let layer = if machine.family == "xtool-v2" {
+        let layer = if machine.family == "xtool-v2" && machine.motion == crate::machine::Motion::Gantry {
             x1 = crate::xtool_v2::x1_layer_for_job(layer);
             &x1
         } else {
