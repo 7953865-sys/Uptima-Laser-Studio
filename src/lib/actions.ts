@@ -1843,8 +1843,12 @@ export function handleMenu(id: string) {
 
 /** This laser can measure the material with its red dot (a measured catalogue profile). */
 export function canMeasureHeight(s = getState()) {
-  return setsOwnFocus(s) && !!xtoolProfileFor(s.machine);
+  return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo");
 }
+
+/** xTool galvos (F2 Ultra): the lift position its auto-focus reports on the bare bed, mm; material
+ * height = reported z − this. The user's F2 Ultra, 2026-12-01: bare bed 7.62, a 5.94 mm jig plate 13.56. */
+const GS_BED_Z = 7.62;
 
 /** Lasers that set their own focus height from the material height (xTool X1 and kin, over the network). */
 export function setsOwnFocus(s = getState()) {
@@ -1865,6 +1869,8 @@ export function setMaterialHeight(h: number) {
 export function startHeightPick() {
   const s = getState();
   if (!s.machine || !s.connected || s.connKind !== "xtool-v2") return toast("Connect to the laser over the network first.", "error");
+  // a galvo (F2 Ultra) measures at the field's centre: no target to place
+  if (s.machine.motion === "galvo") return void measureMaterial();
   setState({ heightPicking: true });
 }
 
@@ -1877,6 +1883,11 @@ export async function measureMaterial() {
   setState({ measuring: true });
   try {
     const m = s.machine;
+    if (m.motion === "galvo") {
+      // F2 Ultra: its own auto-focus at the centre; it focuses itself and reports the height
+      await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), GS_BED_Z);
+      return;
+    }
     const profile = xtoolProfileFor(m);
     if (!profile) {
       setState({ measuring: false, heightPicking: false });

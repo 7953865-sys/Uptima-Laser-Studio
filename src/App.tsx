@@ -32,7 +32,7 @@ import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
 import { HeadCamera } from "./ui/HeadCamera";
-import { headCamPhoto } from "./lib/cameraRuntime";
+import { XTOOL_FIELD, headCamPhoto, refreshXtoolField } from "./lib/cameraRuntime";
 import { PdfPagePicker } from "./ui/PdfPagePicker";
 import { loadCalibs } from "./lib/cameraRuntime";
 import { initLibrary } from "./lib/libraryActions";
@@ -132,6 +132,11 @@ export default function App() {
         // the target is only shown while measuring
         setState({ measuring: false, heightPicking: false });
         if (height != null) setMaterialHeight(height);
+        // xTool galvos (F2 Ultra): the camera rides on the lift, so its photo is right for the surface
+        // it just focused on: take a fresh one, as xTool Studio does after measuring
+        const st = getState();
+        if (height != null && st.machine?.motion === "galvo" && st.cameraCalibs[st.machine.id]?.source === XTOOL_FIELD)
+          refreshXtoolField().catch(() => {});
       }),
       events.menu(handleMenu),
     ];

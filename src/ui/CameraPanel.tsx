@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PHOTO, XTOOL_CAM, closeCamera, isStill, refreshXtool, saveCalibs, setLive, setNudge, sourceElement, startSavedCamera, updateOverlay } from "../lib/cameraRuntime";
+import { PHOTO, XTOOL_CAM, XTOOL_FIELD, closeCamera, isStill, refreshXtool, refreshXtoolField, saveCalibs, setLive, setNudge, sourceElement, startSavedCamera, updateOverlay } from "../lib/cameraRuntime";
 import { setState, toast, useStore } from "../lib/store";
 import { Num, Section, Toggle } from "./fields";
 import { fmtLenU } from "../lib/units";
@@ -14,7 +14,9 @@ export function CameraPanel() {
   useStore((s) => s.cameraFrameSeq);
   const [busy, setBusy] = useState(false);
   // lasers with a camera on the head (xTool X1 over the network)
-  const headCamOk = useStore((s) => s.connKind === "xtool-v2" && s.machine?.family === "xtool-v2");
+  const headCamOk = useStore((s) => s.connKind === "xtool-v2" && s.machine?.family === "xtool-v2" && s.machine?.motion === "gantry");
+  // the F2 Ultra and kin: a factory-calibrated camera, nothing to align
+  const fieldCam = useStore((s) => s.machine?.controller === "xtool" && s.machine?.family === "xtool-v2" && s.machine?.motion === "galvo");
   const materialHeight = useStore((s) => s.materialHeight);
   // an X1 camera's overlay follows the material height
   useEffect(() => {
@@ -32,6 +34,10 @@ export function CameraPanel() {
   const refresh = async () => {
     setBusy(true);
     try {
+      if (fieldCam) {
+        toast(await refreshXtoolField());
+        return;
+      }
       if (calib?.source === XTOOL_CAM) {
         setState({ cameraDevice: XTOOL_CAM });
         toast(await refreshXtool());
@@ -49,14 +55,21 @@ export function CameraPanel() {
   return (
     <Section title="Camera" right={<>
       {headCamOk && <button className="btn small" onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title="Close-ups from the camera on the laser head">Head camera…</button>}
-      <button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{calib ? "Re-align…" : "Align…"}</button>
+      {!fieldCam && <button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{calib ? "Re-align…" : "Align…"}</button>}
     </>}>
-      {!calib ? (
+      {!calib && fieldCam ? (
+        <>
+          <div className="muted-text">Show the material under your design with the laser's own camera. It's calibrated at the factory, so there's nothing to align.</div>
+          <div className="row">
+            <button className="btn small" disabled={busy} onClick={refresh}>{busy ? <><span className="spinner" />Taking photo…</> : "Take photo"}</button>
+          </div>
+        </>
+      ) : !calib ? (
         <div className="muted-text">Show the material on the bed under your design. Align a camera mounted above the laser (or use a photo of the bed) to get started.</div>
       ) : (
         <>
           <div className="cam-facts">
-            <span>{calib.source === PHOTO ? "📷 Photo" : calib.source === XTOOL_CAM ? "📷 xTool X1 camera" : `🎥 ${calib.label}`}</span>
+            <span>{calib.source === PHOTO ? "📷 Photo" : calib.source === XTOOL_CAM ? "📷 xTool X1 camera" : calib.source === XTOOL_FIELD ? "📷 xTool camera (factory calibrated)" : `🎥 ${calib.label}`}</span>
             <span className={calib.maxMm < 1.2 ? "ok" : "warn"} title={`Average ${fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2)}, worst ${fmtLenU(calib.maxMm, units, units === "in" ? 4 : 2)}`}>±{fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2)}</span>
             <span>{new Date(calib.created).toLocaleDateString()}</span>
           </div>

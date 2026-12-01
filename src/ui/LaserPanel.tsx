@@ -371,7 +371,12 @@ export function MovePane() {
   const jogFeed = Math.min(machine?.maxRate ?? 3000, 3000);
   const hasPos = connected && status?.hasPos;
   const fmtPos = (v: number) => (units === "in" ? `${(v / 25.4).toFixed(3)} in` : `${v.toFixed(2)} mm`);
+  // a galvo steers the beam with mirrors: there's no head to jog or home
+  const galvo = machine?.motion === "galvo";
   return (
+    <div className={galvo ? "pane-off" : undefined}>
+      {galvo && <div className="pane-note muted-text">Galvo lasers have no moving head to jog or home. Use Frame to see where a job will go.</div>}
+      <fieldset disabled={galvo} className="pane-fieldset">
       <Section title="Move">
         <div className="pos-current">
           <div className="pos-xy">
@@ -406,6 +411,8 @@ export function MovePane() {
           </div>
         </div>
       </Section>
+      </fieldset>
+    </div>
   );
 }
 
@@ -416,6 +423,7 @@ function MaterialHeightBox() {
   const measuring = useStore((s) => s.measuring);
   const picking = useStore((s) => s.heightPicking);
   const hasMeasure = useStore((s) => canMeasureHeight(s));
+  const galvoMeasure = useStore((s) => s.machine?.motion === "galvo");
   const canMeasure = useStore((s) => s.connected && s.connKind === "xtool-v2" && !s.progress?.running);
   return (
     <div className="material-height">
@@ -424,7 +432,7 @@ function MaterialHeightBox() {
           hint="How thick the material is. The laser adjusts its focus for this thickness." />
         {hasMeasure && (
           <button className={picking ? "btn small primary" : "btn small"} disabled={!canMeasure || measuring} onClick={picking ? cancelHeightPick : startHeightPick}
-            title={picking ? "Click on the design where the material should be measured (Esc or Measure again to cancel)" : "Measure the material with the laser's red dot: then click on the design where"}>
+            title={picking ? "Click on the design where the material should be measured (Esc or Measure again to cancel)" : galvoMeasure ? "Measure the material and focus (at the centre of the field)" : "Measure the material with the laser's red dot: then click on the design where"}>
             Measure
           </button>
         )}

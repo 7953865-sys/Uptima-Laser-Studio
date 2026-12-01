@@ -575,6 +575,9 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .dock-split { flex: none; height: 10px; cursor: ns-resize; background: var(--line); border-top: 3px solid var(--panel); border-bottom: 3px solid var(--panel); }
 .dock-split:hover { background: var(--accent); }
 .pane-note { padding: 14px 12px; }
+/* a pane that doesn't apply to this laser (Move on a galvo): shown, but greyed and inactive */
+.pane-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.pane-off .pane-fieldset { opacity: 0.4; pointer-events: none; }
 .float-pane {
   position: fixed; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line);
   border-radius: 9px; box-shadow: 0 14px 40px var(--shadow); overflow: hidden;

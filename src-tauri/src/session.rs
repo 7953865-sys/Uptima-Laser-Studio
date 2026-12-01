@@ -532,6 +532,8 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         console("info", "Connected (xTool F2 Ultra protocol) ✓".into());
     }
     let mut gs_prev = String::new();
+    // the F2 Ultra's factory camera grid, fetched with the first photo
+    let mut gs_grid: Option<(usize, Vec<(f64, f64)>)> = None;
     let mut gs_stop_sent = false;
     // what the F2 Ultra is already doing (a frame left looping, a job armed or running)
     let gs_busy_at_connect = if gs { client.gs_cur_mode() } else { None };
@@ -646,6 +648,30 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     }
                     last_heard = Instant::now();
                 }
+                Ok(Cmd::Measure { bed_below_focus, .. }) if gs => {
+                    // F2 Ultra: Measure is its own auto-focus, at the field's centre; it moves its lift
+                    // to focus and reports where. For these lasers `bed_below_focus` carries the lift
+                    // position on the bare bed, so material height = z − that.
+                    if mode == "WorkPause" || mode == "WorkPlay" {
+                        console("error", "The laser is busy with a job; measure when it's idle.".into());
+                        let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                        continue;
+                    }
+                    console("info", "Measuring and focusing (the head moves, the laser stays off)…".into());
+                    match client.gs_autofocus().and_then(|_| client.gs_wait_focus(Duration::from_secs(60))) {
+                        Ok(z) => {
+                            let h = ((z - bed_below_focus).max(0.0) * 10.0).round() / 10.0;
+                            console("info", format!("Focused ✓ — material height {h:.1} mm (lift at {z:.2})."));
+                            let _ = app.emit("xtool-height", HeightMsg { height: Some(h), ok: true });
+                        }
+                        Err(e) => {
+                            console("error", format!("Measuring failed: {e}"));
+                            let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                        }
+                    }
+                    last_heard = Instant::now();
+                    last_ping = Instant::now();
+                }
                 Ok(Cmd::Measure { x, y, bed_w, bed_h, bed_below_focus }) => {
                     let fail = |e: String| {
                         console("error", e);
@@ -697,6 +723,39 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     if let Some(e) = &msg.error {
                         console("error", e.clone());
                     }
+                    let _ = app.emit("xtool-photo", msg);
+                    last_heard = Instant::now();
+                    last_ping = Instant::now();
+                }
+                Ok(Cmd::CameraSnap(_)) if gs => {
+                    // F2 Ultra: its camera, straightened onto the field with its factory grid
+                    let msg = if mode == "WorkPause" || mode == "WorkPlay" {
+                        PhotoMsg { camera: "field".into(), path: None, error: Some("The laser is busy; take the photo when it's idle.".into()), blobs: vec![] }
+                    } else {
+                        console("info", "Taking a photo with the laser's camera…".into());
+                        let grid = match gs_grid.take() {
+                            Some(g) => Ok(g),
+                            None => client.gs_camera_grid(),
+                        };
+                        let res = grid.and_then(|(n, pts)| {
+                            let jpg = client.gs_snap()?;
+                            let field = pilight_core::xcam::warp_grid(&jpg, &pts, n, 220.0, GS_FIELD_PPM)?;
+                            gs_grid = Some((n, pts));
+                            let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("xtool-camera-field.jpg");
+                            std::fs::write(&path, &field).map_err(|e| format!("Could not save the photo: {e}"))?;
+                            Ok(path.to_string_lossy().into_owned())
+                        });
+                        match res {
+                            Ok(path) => {
+                                console("info", "Photo taken ✓".into());
+                                PhotoMsg { camera: "field".into(), path: Some(path), error: None, blobs: vec![] }
+                            }
+                            Err(e) => {
+                                console("error", format!("Photo failed: {e}"));
+                                PhotoMsg { camera: "field".into(), path: None, error: Some(e), blobs: vec![] }
+                            }
+                        }
+                    };
                     let _ = app.emit("xtool-photo", msg);
                     last_heard = Instant::now();
                     last_ping = Instant::now();
@@ -970,6 +1029,9 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     let _ = app.emit("laser-closed", ());
     console("info", "Disconnected.".into());
 }
+
+/// F2 Ultra camera photos are straightened onto the 220 mm field at this many pixels per mm.
+const GS_FIELD_PPM: f64 = 8.0;
 
 /// Turn an xTool F2 Ultra report into the X1-shaped events the session already handles:
 /// `/work/mode` modes become the X1's state modes and process actions (ready, start, pause,

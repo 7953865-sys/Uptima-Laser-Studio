@@ -19,6 +19,51 @@ pub fn decode(jpg: &[u8]) -> Result<RgbImage, String> {
 /// The X1's head camera ("near") is mounted turned a quarter turn: the front of
 /// the bed is on the photo's left. Turn the photo 90° anticlockwise so the
 /// front is at the bottom, like the lid camera's photo, and re-save it as JPEG.
+/// Straighten a photo onto the work field using a factory calibration grid: `grid` holds the
+/// photo position (px) of every point of an `n` × `n` grid spaced evenly over a square field
+/// `field_mm` wide, row by row from the top-left (xTool F2 Ultra `global_calib.json`: 23 × 23
+/// over 220 mm). Returns a JPEG of the field at `ppm` pixels per mm, top-left = field (0, 0).
+pub fn warp_grid(jpg: &[u8], grid: &[(f64, f64)], n: usize, field_mm: f64, ppm: f64) -> Result<Vec<u8>, String> {
+    if n < 2 || grid.len() != n * n {
+        return Err(format!("the camera calibration has {} points, not {}", grid.len(), n * n));
+    }
+    let src = image::load_from_memory(jpg).map_err(|e| format!("couldn't read the photo: {e}"))?.to_rgb8();
+    let (sw, sh) = (src.width() as f64, src.height() as f64);
+    let size = (field_mm * ppm).round() as u32;
+    let step = field_mm / (n - 1) as f64;
+    let mut out = image::RgbImage::new(size, size);
+    for v in 0..size {
+        for u in 0..size {
+            let (x, y) = ((u as f64 + 0.5) / ppm, (v as f64 + 0.5) / ppm);
+            let (fi, fj) = ((x / step).clamp(0.0, (n - 1) as f64 - 1e-9), (y / step).clamp(0.0, (n - 1) as f64 - 1e-9));
+            let (i, j) = (fi.floor() as usize, fj.floor() as usize);
+            let (tx, ty) = (fi - i as f64, fj - j as f64);
+            let p = |a: usize, b: usize| grid[b * n + a];
+            let (p00, p10, p01, p11) = (p(i, j), p(i + 1, j), p(i, j + 1), p(i + 1, j + 1));
+            let ix = (p00.0 * (1.0 - tx) + p10.0 * tx) * (1.0 - ty) + (p01.0 * (1.0 - tx) + p11.0 * tx) * ty;
+            let iy = (p00.1 * (1.0 - tx) + p10.1 * tx) * (1.0 - ty) + (p01.1 * (1.0 - tx) + p11.1 * tx) * ty;
+            if ix < 0.0 || iy < 0.0 || ix >= sw - 1.0 || iy >= sh - 1.0 {
+                continue;
+            }
+            // bilinear sample
+            let (x0, y0) = (ix.floor() as u32, iy.floor() as u32);
+            let (fx, fy) = (ix - x0 as f64, iy - y0 as f64);
+            let c = |dx: u32, dy: u32| src.get_pixel(x0 + dx, y0 + dy).0;
+            let (a, b, cc, d) = (c(0, 0), c(1, 0), c(0, 1), c(1, 1));
+            let mut px = [0u8; 3];
+            for k in 0..3 {
+                let top = a[k] as f64 * (1.0 - fx) + b[k] as f64 * fx;
+                let bot = cc[k] as f64 * (1.0 - fx) + d[k] as f64 * fx;
+                px[k] = (top * (1.0 - fy) + bot * fy).round() as u8;
+            }
+            out.put_pixel(u, v, image::Rgb(px));
+        }
+    }
+    let mut buf = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 88).encode_image(&out).map_err(|e| format!("couldn't save the photo: {e}"))?;
+    Ok(buf)
+}
+
 pub fn upright_near(jpg: &[u8]) -> Result<Vec<u8>, String> {
     let img = image::imageops::rotate270(&decode(jpg)?);
     let mut out = Vec::new();

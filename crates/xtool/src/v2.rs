@@ -482,11 +482,87 @@ impl XtoolV2 {
         Some((f("mode"), f("subMode"), f("desc")))
     }
 
-    /// Start the head's auto-focus.
+    /// The F2 Ultra's factory camera calibration (`global_calib.json`): the photo position of
+    /// each point of an n × n grid over the field, row by row. Returns (n, points).
+    pub fn gs_camera_grid(&mut self) -> Result<(usize, Vec<(f64, f64)>), String> {
+        let raw = self.download_file("global_calib.json", 3)?;
+        let v: Value = serde_json::from_slice(&raw).map_err(|e| format!("camera calibration: {e}"))?;
+        let n = v.get("grid_num_w").and_then(|n| n.as_u64()).unwrap_or(0) as usize;
+        let s = v.get("data0").and_then(|d| d.as_str()).ok_or("camera calibration: no grid")?;
+        let pts: Vec<(f64, f64)> = s
+            .split(']')
+            .filter_map(|p| {
+                let p = p.trim().trim_start_matches('[');
+                let (a, b) = p.split_once(',')?;
+                Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+            })
+            .collect();
+        Ok((n, pts))
+    }
+
+    /// A photo from the F2 Ultra's camera, as xTool Studio takes it (2026-12-01): IR light and
+    /// pointer off, `POST /v1/camera`, `GET /v1/camera/snap {name: main}`, download, lights back on.
+    pub fn gs_snap(&mut self) -> Result<Vec<u8>, String> {
+        self.gs_snap_ir(false)
+    }
+
+    /// `gs_snap`, with the IR (height-measuring) light left on if `ir` (its dot shows in the photo).
+    pub fn gs_snap_ir(&mut self, ir: bool) -> Result<Vec<u8>, String> {
+        let set = |c: &mut Self, url: &str, params: Value, data: Value| {
+            let tid = c.next_tid();
+            c.send_request_params("PUT", url, params, data, tid).and_then(|_| c.gs_reply(tid, url))
+        };
+        let _ = set(self, "/v1/peripheral/param", json!({"type": "ir_led"}), json!({"action": if ir { "on" } else { "off" }, "index": 0}));
+        let _ = set(self, "/v1/laser-head/parameter", json!({}), json!({"action": "power", "ctrl": "set", "value": 0}));
+        let shot = (|| {
+            let tid = self.next_tid();
+            self.send_request_params("POST", "/v1/camera", json!({"exp": 0, "stream": "0"}), json!({}), tid)?;
+            self.gs_reply(tid, "camera")?;
+            let tid = self.next_tid();
+            self.send_request_params("GET", "/v1/camera/snap", json!({"timeOut": 30000, "name": "main"}), json!({}), tid)?;
+            let v = self.wait_response(tid, Duration::from_secs(35))?.ok_or("the camera didn't answer")?;
+            let file = v.pointer("/data/filename").and_then(|f| f.as_str()).ok_or_else(|| format!("no photo: {}", v.get("message").and_then(|m| m.as_str()).unwrap_or("")))?.to_string();
+            self.download_file(&file, 5)
+        })();
+        let _ = set(self, "/v1/peripheral/param", json!({"type": "ir_led"}), json!({"action": "on", "index": 0}));
+        let _ = set(self, "/v1/laser-head/parameter", json!({}), json!({"action": "power", "ctrl": "set", "value": 21}));
+        shot
+    }
+
+    /// Start the head's auto-focus, as xTool Studio's Measure does (2026-12-01): mode
+    /// `P_AUTOFOCUS`, then `auto_start`. The machine measures at the field's centre, moves its
+    /// lift to focus, reports `/laser_head/value {z}` and `FOCUS_FINISHED` (see `gs_wait_focus`).
     pub fn gs_autofocus(&mut self) -> Result<(), String> {
+        let tid = self.next_tid();
+        self.send_request_params("PUT", "/v1/device/mode", json!({}), json!({"mode": "P_AUTOFOCUS"}), tid)?;
+        let _ = self.gs_reply(tid, "auto-focus mode");
         let tid = self.next_tid();
         self.send_request_params("POST", "/v1/laser-head/focus/control", json!({}), json!({"action": "auto_start"}), tid)?;
         self.gs_reply(tid, "auto-focus refused")
+    }
+
+    /// Wait for an auto-focus to finish; returns the lift position `z` it focused at (mm).
+    pub fn gs_wait_focus(&mut self, wait: Duration) -> Result<f64, String> {
+        let deadline = Instant::now() + wait;
+        let mut z = None;
+        let mut last_ping = Instant::now();
+        while Instant::now() < deadline {
+            if last_ping.elapsed() > Duration::from_secs(3) {
+                let _ = self.keepalive();
+                last_ping = Instant::now();
+            }
+            let Some((_, b)) = self.ws.recv(Duration::from_millis(300))? else { continue };
+            let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+            if v.get("url").and_then(|u| u.as_str()) == Some("/laser_head/value") {
+                if let Some(zz) = v.pointer("/data/info/z").and_then(|z| z.as_f64()) {
+                    z = Some(zz);
+                }
+            }
+            if v.pointer("/data/type").and_then(|t| t.as_str()) == Some("FOCUS_FINISHED") {
+                return z.ok_or_else(|| "the laser finished focusing but didn't say where".into());
+            }
+        }
+        Err("auto-focus didn't finish in time".into())
     }
 
     fn gs_reply(&mut self, tid: u32, what: &str) -> Result<(), String> {

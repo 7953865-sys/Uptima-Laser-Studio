@@ -10,8 +10,10 @@ import { getState, setState, toast } from "./store";
 export const PHOTO = "photo";
 /** the xTool X1's workspace camera (in the lid): a photo the laser takes on request */
 export const XTOOL_CAM = "xtool-far";
+/** the xTool F2 Ultra's camera: photos come straightened onto the field (factory calibration) */
+export const XTOOL_FIELD = "xtool-field";
 /** sources that are still photos rather than a live video stream */
-export const isStill = (id: string | undefined) => id === PHOTO || id === XTOOL_CAM;
+export const isStill = (id: string | undefined) => id === PHOTO || id === XTOOL_CAM || id === XTOOL_FIELD;
 
 let stream: MediaStream | null = null;
 let video: HTMLVideoElement | null = null;
@@ -90,6 +92,33 @@ export async function snapXtool(): Promise<HTMLImageElement> {
   if (!m.path) throw new Error(m.error ?? "No photo.");
   lastBlobs = m.blobs;
   return loadPhoto(m.path);
+}
+
+// ---------------------------------------------------------------- xTool F2 Ultra camera
+
+/** Take a photo with the F2 Ultra's camera. It arrives already straightened onto the field
+ * (its factory calibration), so it lines up with the bed by scale alone: no aligning. */
+export async function refreshXtoolField(): Promise<string> {
+  needXtool();
+  const m = getState().machine!;
+  const result = once<XtoolPhoto>((f) => events.photo((p) => { if (p.camera === "field") f(p); }), 120_000, { camera: "field", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
+  await api.xtoolCameraSnap("main");
+  const r = await result;
+  if (!r.path) throw new Error(r.error ?? "No photo.");
+  const img = await loadPhoto(r.path);
+  const ppm = img.naturalWidth / m.bedW; // the photo covers the field exactly
+  const old = getState().cameraCalibs[m.id];
+  const calib: CameraCalib = {
+    machineId: m.id, source: XTOOL_FIELD, label: "xTool camera",
+    imageW: img.naturalWidth, imageH: img.naturalHeight, k1: 0,
+    h: [1 / ppm, 0, 0, 0, 1 / ppm, 0, 0, 0, 1], hInv: [ppm, 0, 0, 0, ppm, 0, 0, 0, 1],
+    rmsMm: 0, maxMm: 0, created: new Date().toISOString(),
+    nudgeX: old?.source === XTOOL_FIELD ? old.nudgeX : 0, nudgeY: old?.source === XTOOL_FIELD ? old.nudgeY : 0,
+  };
+  setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [m.id]: calib }, cameraOverlay: true, cameraDevice: XTOOL_FIELD }));
+  saveCalibs();
+  updateOverlay();
+  return "Photo updated.";
 }
 
 // ---------------------------------------------------------------- head camera (xTool X1 "near")
