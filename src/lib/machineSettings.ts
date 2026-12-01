@@ -150,5 +150,16 @@ export function resetMachine(id: string): Machine | null {
 }
 
 let idSeq = 0;
+/** Add a virtual laser (it runs jobs in the 3D Simulator) and select it. */
+export function addSimulator(): Machine {
+  const base = catalogue().find((m) => m.id === "diode-10w") ?? catalogue()[0];
+  const m: Machine = {
+    ...base, id: newLaserId(), name: "Virtual Laser", maker: undefined, model: undefined,
+    bedW: 400, bedH: 400, simulator: true, connKind: "virtual", address: "", fileOnly: false,
+  };
+  saveMachine(m);
+  return m;
+}
+
 export const newLaserId = () => `laser-${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 export const newMachineId = newLaserId;

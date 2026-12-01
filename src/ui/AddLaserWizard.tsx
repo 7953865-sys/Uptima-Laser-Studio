@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { setState, toast, useStore, type ConnKind } from "../lib/store";
-import { catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
+import { addSimulator, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog } from "../lib/laserCatalog";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
@@ -38,8 +38,9 @@ export function AddLaserWizard() {
   const [path, setPath] = useState<Path | null>(null);
   const [draft, setDraft] = useState<Machine | null>(null);
   const [name, setName] = useState("");
+  const [noLaser, setNoLaser] = useState(false); // "Add a virtual laser" (runs in the 3D Simulator)
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setNoLaser(false); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -53,6 +54,11 @@ export function AddLaserWizard() {
     setDraft(m);
     setName(m.name);
     go(skipConnection ? "name" : "connect");
+  };
+  const addSim = () => {
+    const m = addSimulator();
+    setState({ addLaserOpen: false, connKind: "virtual", address: "", connected: false });
+    toast(`Added “${m.name}”: its jobs run in the 3D Simulator.`);
   };
   const finish = () => {
     if (!draft || !name.trim()) return;
@@ -78,9 +84,9 @@ export function AddLaserWizard() {
           {step === "choose" && (
             <>
               <p className="wiz-lead">{hasLasers ? "How would you like to add it?" : "Let's set up your first laser. How would you like to add it?"}</p>
-              <div className="wiz-paths">
+              <div className={`wiz-paths${noLaser ? " off" : ""}`}>
                 {PATHS.map(([p, title, text, icon]) => (
-                  <button key={p} className="wiz-path" onClick={() => { setPath(p); go(p); }}>
+                  <button key={p} className="wiz-path" disabled={noLaser} onClick={() => { setPath(p); go(p); }}>
                     {icon}
                     <b>{title}</b>
                     <span>{text}</span>
@@ -108,8 +114,15 @@ export function AddLaserWizard() {
         </div>
         <footer>
           {trail.length > 1 && <button className="btn" onClick={back}>Back</button>}
+          {step === "choose" && (
+            <label className="toggle" title="A laser that runs jobs in the 3D Simulator: nothing is burned. Handy before your laser arrives, or to try things out">
+              <input type="checkbox" checked={noLaser} onChange={(e) => setNoLaser(e.target.checked)} />
+              <span>Add a virtual laser</span>
+            </label>
+          )}
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
+          {step === "choose" && noLaser && <button className="btn primary" onClick={addSim}>Add virtual laser</button>}
           {step === "connect" && <button className="btn primary" onClick={() => go("name")}>Next</button>}
           {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>Add laser</button>}
         </footer>
@@ -121,7 +134,7 @@ export function AddLaserWizard() {
 /** What the laser will be set up as. */
 function Summary({ m }: { m: Machine }) {
   const kind = { diode: "Diode", co2: "CO2", fiber: "Fiber", mopa: "MOPA", uv: "UV" }[m.kind];
-  const conn = { serial: `USB ${m.address || "(port chosen when connecting)"}`, tcp: `Network ${m.address}`, "xtool-wifi": `Wi-Fi ${m.address}`, "xtool-v2": `Network ${m.address}`, virtual: "Virtual laser", file: "Saves a G-code file" }[m.connKind ?? "virtual"];
+  const conn = { serial: `USB ${m.address || "(port chosen when connecting)"}`, tcp: `Network ${m.address}`, "xtool-wifi": `Wi-Fi ${m.address}`, "xtool-v2": `Wi-Fi ${m.address}`, virtual: "3D Simulator", file: "Saves a G-code file" }[m.connKind ?? "virtual"];
   const extras = [m.autoFocus && "auto focus", m.camera && "camera", m.homeOnConnect && "homes when connected", m.zAxis && "motorised Z"].filter(Boolean);
   return (
     <div className="wiz-summary">
@@ -400,14 +413,18 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
   const kinds = connKindsFor(m);
   const kind = kinds.some(([k]) => k === m.connKind) ? m.connKind! : kinds[0][0];
   const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
+  // nothing is chosen until the user picks how it connects; only then do its details (port, address) show
+  const [picked, setPicked] = useState(false);
   const scan = () => api.listPorts().then(setPorts).catch(() => setPorts([]));
   useEffect(() => { if (kind !== m.connKind) up({ connKind: kind }); }, []);
-  useEffect(() => { if (kind === "serial") scan(); }, [kind]);
+  useEffect(() => { if (picked && kind === "serial") scan(); }, [kind, picked]);
+  const show = (k: ConnKind) => picked && kind === k;
   return (
     <div className="wiz-form">
       <p className="wiz-lead">How does PiLight usually connect to it?</p>
-      <Segmented<ConnKind> value={kind} onChange={(k) => up({ connKind: k, address: k === m.connKind ? m.address : "" })} options={kinds} />
-      {kind === "serial" && (
+      <Segmented<ConnKind> value={picked ? kind : ("" as ConnKind)} onChange={(k) => { setPicked(true); up({ connKind: k, address: k === m.connKind ? m.address : "" }); }} options={kinds} />
+      {!picked && <div className="muted-text">Pick one to set it up.</div>}
+      {show("serial") && (
         <>
           <div className="row">
             <select className="grow" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })}>
@@ -420,16 +437,15 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
           <div className="muted-text">Baud rate {m.baud.toLocaleString()} (change it in Device Settings if needed).</div>
         </>
       )}
-      {kind === "tcp" && <input className="wide" placeholder="host:port, e.g. 192.168.1.50:23" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />}
-      {kind === "xtool-wifi" && <input className="wide" placeholder="The laser's IP address, e.g. 192.168.1.42" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />}
-      {kind === "xtool-v2" && (
+      {show("tcp") && <input className="wide" placeholder="host:port, e.g. 192.168.1.50:23" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />}
+      {show("xtool-wifi") && <input className="wide" placeholder="The laser's IP address, e.g. 192.168.1.42" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />}
+      {show("xtool-v2") && (
         <>
           <input className="wide" placeholder="The laser's IP address, e.g. 192.168.3.60" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />
-          <div className="muted-text">Find it in xTool's app (device info) or your router. xTool's newer network models (X1, M2, F2, P2, M1 …).</div>
+          <div className="muted-text">Find it in xTool's app (device info) or your router's list of devices.</div>
         </>
       )}
-      {kind === "file" && <div className="muted-text">PiLight saves each job as a G-code file, with the laser's own start and end code, for you to send with {m.maker ? `${m.maker}'s` : "the maker's"} app or copy to the laser.</div>}
-      {kind === "virtual" && <div className="muted-text">The virtual laser burns in the 3D Simulator: a safe way to try things before the real laser is connected.</div>}
+      {show("file") && <div className="muted-text">PiLight saves each job as a G-code file, with the laser's own start and end code, for you to send with {m.maker ? `${m.maker}'s` : "the maker's"} app or copy to the laser.</div>}
       <div className="muted-text">You can change this later in the Laser panel if the connection changes.</div>
       <Summary m={{ ...m, connKind: kind }} />
     </div>

@@ -1214,7 +1214,7 @@ export async function disconnectLaser() {
 export async function startJob() {
   const s = getState();
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
-  if (!s.connected) return toast("Connect to a laser (or the virtual laser) first.", "error");
+  if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
@@ -1245,7 +1245,7 @@ export async function startJob() {
 
 export async function frameJob() {
   const s = getState();
-  if (!s.connected) return toast("Connect to a laser (or the virtual laser) first.", "error");
+  if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
   const out = await generateNow();
   if (!out || !s.machine) return;
   const b = out.stats.bbox;

@@ -231,21 +231,22 @@ export function LaserPane() {
 
   return (
     <>
-      <Section title="Machine">
-        <select
-          className="machine-select"
-          value={machine?.id ?? ""}
-          disabled={connected}
-          onChange={(e) => {
-            if (e.target.value === "__add") return setState({ addLaserOpen: true });
-            setState({ machine: machines.find((m) => m.id === e.target.value) ?? null, output: null });
-          }}
-          title="Your lasers (add one with ＋ Add a laser…)"
-        >
-          {!machines.length && <option value="">No lasers yet</option>}
-          {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          <option value="__add">＋ Add a laser…</option>
-        </select>
+      <Section>
+        <label className="field">
+          <span className="field-label">Laser</span>
+          <select
+            className="machine-select"
+            value={machine?.id ?? ""}
+            disabled={connected}
+            onChange={(e) => {
+              setState({ machine: machines.find((m) => m.id === e.target.value) ?? null, output: null });
+            }}
+            title="Your lasers (add one with Add laser…)"
+          >
+            {!machines.length && <option value="">No lasers yet</option>}
+            {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
         <div className="row machine-actions">
           <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Device settings: work area, origin, max power, speed… (⇧⌘,)">
             <MenuIcon id="app.settings" size={14} />
@@ -289,11 +290,13 @@ export function LaserPane() {
       </Section>
 
       <Section title="Connection" right={<span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? "Connected" : "Offline"}</span>}>
-        <Segmented<ConnKind>
-          value={kind}
-          onChange={(k) => !connected && setConn({ connKind: k, address: k === machine?.connKind ? machine?.address ?? "" : "" })}
-          options={kinds}
-        />
+        {kinds.length > 1 && (
+          <Segmented<ConnKind>
+            value={kind}
+            onChange={(k) => !connected && setConn({ connKind: k, address: k === machine?.connKind ? machine?.address ?? "" : "" })}
+            options={kinds}
+          />
+        )}
         {kind === "serial" && (
           <div className="row">
             <select className="grow" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })}>

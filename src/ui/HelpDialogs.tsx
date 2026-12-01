@@ -6,6 +6,7 @@ import { CANVAS_KEYS, prettyKey } from "../lib/shortcuts";
 import { connectLaser, importDialog, setUnits } from "../lib/actions";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { getPrefs } from "../lib/prefs";
+import { addSimulator } from "../lib/machineSettings";
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 const MENU_GROUP: Record<string, string> = { file: "File", edit: "Edit", arrange: "Arrange", tools: "Tools", laser: "Laser", view: "View", help: "Help", app: "App" };
@@ -118,9 +119,13 @@ export function GettingStarted() {
           ))}
           {step(3, "Connect", (
             <>
-              Choose USB, network or <b>Virtual</b> in the Laser panel. The virtual laser burns in the 3D Simulator, a safe way to try everything first.
+              Add your laser (Laser panel ▸ Add laser…) and press Connect. No laser yet? A <b>virtual laser</b> runs jobs in the 3D Simulator, a safe way to try everything first.
               <div className="row">
-                <button className="btn small" disabled={connected} onClick={() => { setState({ connKind: "virtual" }); connectLaser(); }}>Connect the virtual laser</button>
+                <button className="btn small" disabled={connected} onClick={() => {
+                  const sim = getState().machines.find((m) => m.simulator) ?? addSimulator();
+                  setState({ machine: sim, connKind: "virtual", address: "" });
+                  connectLaser();
+                }}>Use a virtual laser</button>
               </div>
             </>
           ), connected)}

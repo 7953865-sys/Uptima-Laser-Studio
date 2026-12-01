@@ -148,7 +148,7 @@ export function MachineDialog() {
                 <button className="btn small" disabled={!connected || reading} onClick={readController} title="Send $$ and fill in the work area, max power, speed and acceleration">
                   {reading ? "Reading…" : "Read from controller ($$)"}
                 </button>
-                {!connected && <span className="muted-text">Connect first (the virtual laser works too).</span>}
+                {!connected && <span className="muted-text">Connect first (a virtual laser works too).</span>}
               </div>
             </>
           )}
@@ -249,7 +249,7 @@ function GcodeSection({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void
       <Toggle
         label="Jobs are saved as files"
         value={!!m.fileOnly}
-        onChange={(fileOnly) => up({ fileOnly, connKind: fileOnly ? "file" : m.connKind === "file" ? "virtual" : m.connKind })}
+        onChange={(fileOnly) => up({ fileOnly, connKind: fileOnly ? "file" : m.connKind === "file" ? undefined : m.connKind })}
         hint="For lasers that take a G-code file sent with the maker's app or a card, rather than a live connection"
       />
     </section>

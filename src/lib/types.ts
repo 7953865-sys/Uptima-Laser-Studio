@@ -231,6 +231,8 @@ export interface Machine {
   camera?: boolean;
   /** home the head as soon as PiLight connects */
   homeOnConnect?: boolean;
+  /** a virtual laser ("Add a virtual laser"): it runs jobs in the 3D Simulator, nothing else */
+  simulator?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */
   connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "file";
   /** jobs go to it as a saved G-code file (sent with the maker's app or a card), not a live connection */
