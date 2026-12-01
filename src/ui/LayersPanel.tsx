@@ -1,7 +1,7 @@
 import { commit, getState, makeLayer, setState, toast, updateLayer, useStore } from "../lib/store";
 import type { Layer } from "../lib/types";
-import { Num, Section, Segmented, Select, Toggle } from "./fields";
-import { useEffect, useState } from "react";
+import { Num, Section, Select, Toggle } from "./fields";
+import { useEffect, useRef, useState } from "react";
 import { differences, isFavorite, summary, thicknessLabel } from "../lib/library";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
@@ -29,13 +29,49 @@ export function LayersPanel() {
     if (counts.get(id)) return;
     commit({ ...getState().doc, layers: layers.filter((l) => l.id !== id) }, { activeLayerId: layers.find((l) => l.id !== id)?.id ?? "" });
   };
-  const move = (id: string, d: number) => {
-    const i = layers.findIndex((l) => l.id === id);
-    const j = i + d;
-    if (j < 0 || j >= layers.length) return;
-    const ls = [...layers];
-    [ls[i], ls[j]] = [ls[j], ls[i]];
-    commit({ ...getState().doc, layers: ls });
+  // drag a layer up or down to change the order layers run in (top first); a short press is a click
+  const listRef = useRef<HTMLDivElement>(null);
+  const [dropAt, setDropAt] = useState<number | null>(null); // insertion index while dragging
+  const dragging = useRef<{ id: string; y0: number; moved: boolean; at: number | null } | null>(null);
+  const swallowClick = useRef(false);
+  const rowDown = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, input")) return;
+    dragging.current = { id, y0: e.clientY, moved: false, at: null };
+    const onMove = (ev: PointerEvent) => {
+      const d = dragging.current;
+      if (!d) return;
+      if (!d.moved && Math.abs(ev.clientY - d.y0) < 5) return;
+      d.moved = true;
+      document.body.classList.add("dragging-layer");
+      const rows = [...(listRef.current?.querySelectorAll<HTMLElement>(".layer-row") ?? [])];
+      let at = rows.length;
+      for (let k = 0; k < rows.length; k++) {
+        const r = rows[k].getBoundingClientRect();
+        if (ev.clientY < r.top + r.height / 2) { at = k; break; }
+      }
+      d.at = at;
+      setDropAt(at);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.classList.remove("dragging-layer");
+      const d = dragging.current;
+      dragging.current = null;
+      setDropAt(null);
+      if (!d?.moved || d.at == null) return;
+      swallowClick.current = true; // the click that ends a drag isn't a click on a layer
+      setTimeout(() => (swallowClick.current = false), 0);
+      const ls = [...getState().doc.layers];
+      const from = ls.findIndex((l) => l.id === d.id);
+      const to = d.at > from ? d.at - 1 : d.at;
+      if (from < 0 || to === from) return;
+      const [l] = ls.splice(from, 1);
+      ls.splice(to, 0, l);
+      commit({ ...getState().doc, layers: ls });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
   };
   // layers that hold something selected (marked in the list)
   const selLayers = new Set(items.filter((it) => sel.includes(it.id)).map((it) => it.layerId));
@@ -68,17 +104,19 @@ export function LayersPanel() {
       title="Layers & cut settings"
       right={<button className="icon-btn" title="Add layer" onClick={addLayer}>＋</button>}
     >
-      <div className="layer-list">
+      <div className="layer-list" ref={listRef} title="Layers run from the top down. Drag a layer to change the order">
         {layers.map((l, i) => (
           <div
             key={l.id}
-            className={`layer-row ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${picked.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
+            onPointerDown={(e) => rowDown(e, l.id)}
+            className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${picked.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
               !picked.length ? `Show “${l.name}” settings`
               : !picked.some((it) => fits(it, l)) ? (l.mode === "image" ? "Only pictures can go on an Image layer" : "Pictures can only go on an Image layer")
               : `Move the selected ${l.mode === "image" ? "pictures" : "objects"} to “${l.name}”`
             }
             onClick={() => {
+              if (swallowClick.current) return;
               if (picked.length) {
                 // with objects selected, clicking a layer puts the ones that suit it there; a layer that suits none does nothing
                 if (!picked.some((it) => fits(it, l))) return;
@@ -115,24 +153,25 @@ export function LayersPanel() {
             >
               {l.enabled ? "●" : "○"}
             </button>
-            <div className="layer-order">
-              <button disabled={i === 0} onClick={(e) => { e.stopPropagation(); move(l.id, -1); }} title="Run earlier">▲</button>
-              <button disabled={i === layers.length - 1} onClick={(e) => { e.stopPropagation(); move(l.id, 1); }} title="Run later">▼</button>
-            </div>
           </div>
         ))}
       </div>
 
       {layer && (
         <div className="layer-settings">
-          <div className="row">
-            <input className="name-input" value={layer.name} onChange={(e) => up({ name: e.target.value })} />
-            <input type="color" value={layer.color} onChange={(e) => up({ color: e.target.value })} title="Layer colour" />
-            <button className="icon-btn" disabled={!!counts.get(layer.id)} title={counts.get(layer.id) ? "Layer has objects" : "Delete layer"} onClick={() => removeLayer(layer.id)}>🗑</button>
+          <div className="field">
+            <span className="field-label">Layer</span>
+            <div className="row">
+              <input type="color" value={layer.color} onChange={(e) => up({ color: e.target.value })} title="Layer colour" />
+              <input className="name-input" value={layer.name} placeholder="Layer Name" onChange={(e) => up({ name: e.target.value })} />
+              <button className="icon-btn" disabled={!!counts.get(layer.id)} title={counts.get(layer.id) ? "Layer has objects" : "Delete layer"} onClick={() => removeLayer(layer.id)}>🗑</button>
+            </div>
           </div>
-          <Segmented<ModeChoice>
+          <Select<ModeChoice>
+            label="Mode"
             value={modeChoice(layer)}
-            options={MODE_CHOICES}
+            options={MODE_CHOICES.map(([v, label]) => [v, label] as [ModeChoice, string])}
+            hint={MODE_CHOICES.find(([v]) => v === modeChoice(layer))?.[2]}
             onChange={(c) => {
               // keep pictures on Image layers and everything else off them
               const next = { ...layer, ...modePatch(c) };

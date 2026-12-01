@@ -78,9 +78,9 @@ function NumField(props: NumProps & { precision?: number }) {
   );
 }
 
-export function Select<T extends string>(props: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+export function Select<T extends string>(props: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; hint?: string }) {
   return (
-    <label className="field">
+    <label className="field" title={props.hint}>
       <span className="field-label">{props.label}</span>
       <select value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
         {props.options.map(([v, l]) => (
@@ -100,13 +100,16 @@ export function Toggle(props: { label: string; value: boolean; onChange: (v: boo
   );
 }
 
-export function Section(props: { title: string; right?: ReactNode; children: ReactNode; className?: string }) {
+/** A titled block of a pane; with no title (and nothing on the right) it has no header line. */
+export function Section(props: { title?: string; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`panel-section ${props.className ?? ""}`}>
-      <header>
-        <h3>{props.title}</h3>
-        {props.right}
-      </header>
+      {(props.title || props.right) && (
+        <header>
+          {props.title && <h3>{props.title}</h3>}
+          {props.right}
+        </header>
+      )}
       {props.children}
     </section>
   );

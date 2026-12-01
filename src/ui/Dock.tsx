@@ -3,7 +3,7 @@
 // - Drag a tab to the other half, or out over the design to float it.
 // - Drag a floating pane's title bar onto either half to snap it back.
 // - "+" adds a hidden pane to that half; the splitter and left edge resize.
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
 import {
   PANES, PANE_IDS, activate, closePane, dockPane, floatPane, getLayout, moveFloat, openPanes, placeOf, raiseFloat, resetLayout, saveLayout,
@@ -106,13 +106,13 @@ async function addMenu(where: Where) {
   await menu.popup();
 }
 
-function DockGroup({ where, grow }: { where: Where; grow: number }) {
+function DockGroup({ where, grow, minHeight }: { where: Where; grow: number; minHeight?: number }) {
   const d = useDock();
   const drag = useDrag();
   const g = d[where];
   const dropping = drag?.over === where;
   return (
-    <section className={`dock-group ${dropping ? "drop" : ""} ${g.tabs.length ? "" : "empty"}`} data-dock={where} style={{ flexGrow: grow }}>
+    <section className={`dock-group ${dropping ? "drop" : ""} ${g.tabs.length ? "" : "empty"}`} data-dock={where} style={{ flexGrow: grow, minHeight }}>
       <div className="dock-tabs">
         {g.tabs.map((id, i) => (
           <Fragment key={id}>
@@ -144,7 +144,8 @@ function DockGroup({ where, grow }: { where: Where; grow: number }) {
       {g.tabs.length ? (
         g.tabs.map((id) => (
           // inactive tabs stay mounted (hidden) so they keep their state
-          <div key={id} className="dock-body" hidden={g.active !== id}>
+          // (in the bottom half they're laid out invisibly instead, so the half can be sized to the tallest)
+          <div key={id} className={`dock-body${where === "bottom" && g.active !== id ? " offstage" : ""}`} hidden={where !== "bottom" && g.active !== id} data-pane={id}>
             {CONTENT[id]()}
           </div>
         ))
@@ -155,6 +156,9 @@ function DockGroup({ where, grow }: { where: Where; grow: number }) {
   );
 }
 
+/** Panes whose content is a list that keeps growing: they scroll, and don't set the bottom half's size. */
+const GROWS = new Set<PaneId>(["console", "history", "layers", "props"]);
+
 /** The right-hand side of the window. */
 export function DockSidebar() {
   const d = useDock();
@@ -164,6 +168,34 @@ export function DockSidebar() {
   }, [d]);
   const ref = useRef<HTMLElement>(null);
   const topN = d.top.tabs.length, botN = d.bottom.tabs.length;
+  // the bottom half never gets shorter than its tallest tab (lists that grow, like the
+  // Console and History, scroll instead and don't count); a little of the top stays visible
+  const [botMin, setBotMin] = useState(0);
+  useLayoutEffect(() => {
+    const aside = ref.current;
+    const bottom = aside?.querySelector<HTMLElement>('[data-dock="bottom"]');
+    if (!aside || !bottom || !topN || !botN) return setBotMin(0);
+    const measure = () => {
+      const tabs = bottom.querySelector<HTMLElement>(".dock-tabs")?.offsetHeight ?? 0;
+      // a tab's content height: where its last element ends (not the body's own box, which for
+      // the showing tab fills the half — measuring that made the minimum the current height)
+      let tallest = 0;
+      bottom.querySelectorAll<HTMLElement>(".dock-body").forEach((b) => {
+        if (GROWS.has(b.dataset.pane as PaneId)) return;
+        const top = b.getBoundingClientRect().top - b.scrollTop;
+        let end = 0;
+        for (const c of Array.from(b.children)) end = Math.max(end, c.getBoundingClientRect().bottom - top);
+        const pad = parseFloat(getComputedStyle(b).paddingBottom) || 0;
+        tallest = Math.max(tallest, end + pad);
+      });
+      setBotMin(Math.min(tabs + tallest, Math.max(0, aside.clientHeight - 140)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(aside);
+    bottom.querySelectorAll(".dock-body > *").forEach((el) => ro.observe(el));
+    return () => ro.disconnect();
+  }, [d, topN, botN]);
   // an empty half shrinks to its tab strip; the other takes the room
   const [gt, gb] = topN && botN ? [d.split, 1 - d.split] : topN ? [1, 0] : botN ? [0, 1] : [0.5, 0.5];
   const splitDown = (e: React.MouseEvent) => {
@@ -179,7 +211,7 @@ export function DockSidebar() {
       <div className="dock-resize" title="Drag to resize" onMouseDown={widthDown} />
       <DockGroup where="top" grow={gt} />
       {topN > 0 && botN > 0 && <div className="dock-split" title="Drag to resize" onMouseDown={splitDown} />}
-      <DockGroup where="bottom" grow={gb} />
+      <DockGroup where="bottom" grow={gb} minHeight={botMin || undefined} />
     </aside>
   );
 }

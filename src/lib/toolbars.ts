@@ -16,15 +16,17 @@ export const TOOLBARS: Record<ToolbarId, string> = {
   pages: "Pages",
 };
 export const TOOLBAR_IDS = Object.keys(TOOLBARS) as ToolbarId[];
-/** off until turned on by right-clicking the toolbar area */
+/** not added by themselves to a saved layout that never had them (right-click the toolbar area to show
+ * them); a first start shows them, as in DEFAULT_TOOLBARS */
 const HIDDEN_BY_DEFAULT: ToolbarId[] = ["view", "settings"];
 
 /** `known`: toolbars the saved layout has heard of; newer ones get added to it */
 export type ToolbarLayout = { rows: ToolbarId[][]; known?: ToolbarId[] };
+/** The toolbars on a first start (and after a reset): the user's own arrangement, 2026-12-01. */
 export const DEFAULT_TOOLBARS: ToolbarLayout = {
   rows: [
-    ["file", "shape", "edit", "arrange"],
-    ["props", "modes", "text", "pages"],
+    ["file", "edit", "shape", "arrange"],
+    ["props", "modes", "text", "pages", "settings", "view"],
   ],
 };
 

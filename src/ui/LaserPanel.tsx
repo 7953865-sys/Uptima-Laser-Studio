@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { connectLaser, disconnectLaser, exportMachineFile, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
-import { Num, Section, Segmented, Toggle } from "./fields";
+import { Num, Section, Segmented, Select, Toggle } from "./fields";
 import { fmtSizeU, type Units } from "../lib/units";
 import { upY } from "../lib/coords";
 
@@ -57,11 +57,12 @@ function StartFromBox() {
   const units = useStore((s) => s.units);
   return (
     <div className="start-from">
-      <div className="mini-title">Start from</div>
-      <Segmented
+      <Select
+        label="Start from"
         value={sf.mode}
         onChange={(mode) => set({ mode })}
         options={[["absolute", "Absolute"], ["current", "Current position"], ["user", "User origin"]]}
+        hint="Where the job is placed: as on the design (Absolute), at the head, or at an origin you set"
       />
       {sf.mode !== "absolute" && (
         <div className="start-from-row">
@@ -198,7 +199,6 @@ function CutSelectedToggle() {
 export function LaserPane() {
   const machine = useStore((s) => s.machine);
   const machines = useStore((s) => s.machines);
-  const drivers = useStore((s) => s.drivers);
   const connected = useStore((s) => s.connected);
   const kind = useStore((s) => s.connKind);
   const address = useStore((s) => s.address);
@@ -207,10 +207,7 @@ export function LaserPane() {
   const simSpeed = useStore((s) => s.simSpeed);
   const units = useStore((s) => s.units);
   const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
-  const driver = drivers.find((d) => d.controller === machine?.controller);
   const xt = machine?.controller === "xtool" ? machine.family : "";
-  const v2 = xt === "xtool-v2";
-  const driverReady = !!driver?.ready && !v2;
   // connection types this machine supports
   const kinds = connKindsFor(machine);
   // each laser remembers how it connects: load that when switching lasers
@@ -262,14 +259,6 @@ export function LaserPane() {
             <span>{machine.motion === "galvo" ? "Galvo" : "Gantry"}</span>
             <span>{fmtSizeU(machine.bedW, machine.bedH, units)}</span>
             <span>{machine.watts} W</span>
-            <span className={driverReady ? "ok" : "warn"} title={driverReady ? "Output driver ready" : "Driver not written yet — jobs can be tested on the virtual laser"}>
-              {machine.controller === "xtool" ? "xTool" : driver?.name.split(" /")[0] ?? machine.controller} {driverReady ? "✓" : "· planned"}
-            </span>
-          </div>
-        )}
-        {v2 && (
-          <div className="warning">
-            This model's current firmware uses xTool's encrypted network protocol, which PiLight can't drive yet. You can design and test jobs on the virtual laser.
           </div>
         )}
         {xt === "xtool-d" && (
@@ -321,10 +310,7 @@ export function LaserPane() {
           </>
         )}
         {kind === "xtool-v2" && (
-          <>
-            <input className="wide" placeholder="Machine IP address, e.g. 192.168.3.60" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
-            <div className="muted-text">xTool's newer network protocol (X1, M2, F2, P2, M1 …). Connecting opens a live link and keeps it alive; sending jobs over it is still being built, so design and test on the virtual laser for now.</div>
-          </>
+          <input className="wide" placeholder="Machine IP address, e.g. 192.168.3.60" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
         )}
         {kind === "serial" && xt && <div className="muted-text">USB baud rate {machine!.baud.toLocaleString()} · lines are sent one at a time and the job stops if the machine stops answering.</div>}
         {kind === "tcp" && (
@@ -430,7 +416,6 @@ function MaterialHeightBox() {
   const canMeasure = useStore((s) => s.connected && s.connKind === "xtool-v2" && !s.progress?.running);
   return (
     <div className="material-height">
-      <div className="mini-title">Material height</div>
       <div className="material-height-row">
         <Num label="Height" unit="mm" value={height} min={0} max={80} step={0.5} digits={1} onChange={setMaterialHeight}
           hint="How thick the material is. The laser adjusts its focus for this thickness." />
@@ -461,7 +446,7 @@ export function JobPane() {
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc);
   const toFile = useStore((s) => s.connKind === "file" && !s.connected);
   return (
-      <Section title="Job">
+      <Section>
         <div className="job-estimate" title="How long the job should take on this machine, from its speeds and acceleration">
           <span>Estimated time</span>
           <b>{out ? fmtTime(out.stats.timeS) : "—"}</b>
