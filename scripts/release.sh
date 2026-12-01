@@ -1,0 +1,56 @@
+#!/bin/zsh
+# Publish a tagged PiLight build on GitHub Releases.
+#
+#   npm run release
+#
+# Uses the version in src-tauri/tauri.conf.json (keep package.json and Cargo.toml the same).
+# Builds a universal macOS app (Apple silicon + Intel), packs it into a DMG, tags the
+# current commit vX.Y.Z, and creates a GitHub release with the DMG attached.
+# The DMG is not signed or notarised; the release notes say how to open it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+tag="v$version"
+dmg="dist-mac/PiLight_${version}_universal.dmg"
+
+# ---- checks
+[[ $(node -p 'require("./package.json").version') == "$version" ]] || { echo "package.json version differs from tauri.conf.json ($version)"; exit 1; }
+grep -q "^version = \"$version\"" Cargo.toml || { echo "Cargo.toml version differs from tauri.conf.json ($version)"; exit 1; }
+[[ -z $(git status --porcelain) ]] || { echo "Commit or stash your changes first."; exit 1; }
+[[ $(git branch --show-current) == main ]] || { echo "Releases are made from main."; exit 1; }
+git fetch -q origin
+[[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || { echo "main isn't in step with GitHub: pull or push first."; exit 1; }
+if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || gh release view "$tag" >/dev/null 2>&1; then
+  echo "$tag already exists: raise the version in tauri.conf.json, package.json and Cargo.toml."; exit 1
+fi
+
+# ---- build (the app bundle only: tauri's own DMG step needs Finder automation rights)
+npx tauri build --target universal-apple-darwin --bundles app
+app="target/universal-apple-darwin/release/bundle/macos/PiLight.app"
+stage=$(mktemp -d)
+cp -R "$app" "$stage/"
+ln -s /Applications "$stage/Applications"
+mkdir -p dist-mac
+rm -f "$dmg"
+hdiutil create -volname "PiLight $version" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
+rm -rf "$stage"
+hdiutil verify "$dmg" >/dev/null
+echo "Built $dmg ($(du -h "$dmg" | cut -f1))"
+
+# ---- tag and publish
+git tag -a "$tag" -m "PiLight $version"
+git push -q origin "$tag"
+notes=$(mktemp)
+cat > "$notes" <<EOF
+## Installing on a Mac
+
+1. Download **PiLight_${version}_universal.dmg** below (works on Apple silicon and Intel Macs).
+2. Open it and drag **PiLight** to **Applications**.
+3. PiLight isn't signed by Apple yet, so the first time, **right-click PiLight → Open**, then choose **Open**.
+   (Or run \`xattr -dr com.apple.quarantine /Applications/PiLight.app\` in Terminal.)
+
+EOF
+gh release create "$tag" "$dmg" --title "PiLight $version" --notes-file "$notes" --generate-notes
+rm -f "$notes"
+echo "Released $tag: $(gh release view "$tag" --json url --jq .url)"

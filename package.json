@@ -12,7 +12,8 @@
     "virtual-laser": "cargo run --release -p grbl-sim --bin virtual-laser --",
     "test-cut": "cargo run --release -p pilight-core --example test_cut --",
     "virtual-xtool": "cargo run --release -p xtool --bin virtual-xtool --",
-    "xtool-capture": "cargo run --release -p xtool --bin xtool-capture --"
+    "xtool-capture": "cargo run --release -p xtool --bin xtool-capture --",
+    "release": "zsh scripts/release.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12.0",
