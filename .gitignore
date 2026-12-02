@@ -16,3 +16,7 @@ dist-mac/
 .wrangler/
 .dev.vars
 *.pem
+
+# USB recordings of lasers (Wireshark / USBPcap): keep out of git like the other raw recordings
+captures/*.pcap
+captures/*.pcapng

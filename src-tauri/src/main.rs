@@ -7,6 +7,8 @@ mod linktest;
 mod icons;
 mod probe;
 mod usbscan;
+mod bsl_link;
+mod bsl_session;
 mod menu;
 mod menu_images;
 mod session;
@@ -701,8 +703,14 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
         let _ = tx.send(Cmd::Disconnect);
     }
     if kind == "usb-galvo" {
-        let c = if machine.controller == pilight_core::machine::Controller::Bsl { "bsl" } else { "bjjcz" };
-        return usb_galvo_status(c).map(|_| ());
+        if machine.controller != pilight_core::machine::Controller::Bsl {
+            return usb_galvo_status("bjjcz").map(|_| ());
+        }
+        let link = bsl_link::BslLink::open()?;
+        let (tx, rx) = channel();
+        std::thread::spawn(move || bsl_session::run_bsl(app, link, rx));
+        *state.session.lock().unwrap() = Some(tx);
+        return Ok(());
     }
     if kind == "xtool-wifi" {
         if machine.family != "xtool-d" {

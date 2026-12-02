@@ -1271,8 +1271,9 @@ export async function startJob() {
   const uploads = !!s.connKind && UPLOADS.has(s.connKind);
   if (uploads) setState({ upload: { state: "preparing", since: Date.now() } });
   try {
-  if (s.machine && s.machine.controller === "xtool" && s.machine.family === "xtool-v2" && s.connKind === "xtool-v2") {
+  if (s.machine && ((s.machine.controller === "xtool" && s.machine.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo")) {
     // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
+    // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
     const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
     const jobDoc = only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc;
     await api.sendXtoolV2Job(jobDoc, placedMachine(s.machine), s.materialHeight);
@@ -1309,8 +1310,9 @@ export async function frameJob() {
     return toast("Nothing to frame — add a shape on an enabled cut layer (tool layers aren't framed).", "error");
   }
   const m = s.machine;
-  if (m.controller === "xtool" && m.family === "xtool-v2" && s.connKind === "xtool-v2") {
-    // xTool V2 (X1…): the machine traces the outline with its red dot, started on its button
+  if ((m.controller === "xtool" && m.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo") {
+    // xTool V2 (X1…): the machine traces the outline with its red dot, started on its button;
+    // galvo cards on USB (BSL): the session traces it laser-off until Stop
     const loop: [number, number][] =
       s.frameMode === "outline" && out.hull && out.hull.length >= 3
         ? out.hull.map(([x, y]) => [x, y] as [number, number])

@@ -1,0 +1,410 @@
+//! BSL galvo cards ("SEA-LASER", Cypress 04B4:1004; the ComMarker COX): packets and jobs, clean-room
+//! from our own USB recording of ComMarker Studio driving the user's COX (2026-12-02; notes in
+//! `captures/COX-PROTOCOL-NOTES.md`). The USB transport is in `src-tauri/src/bsl_link.rs`.
+//!
+//! Packets: `fe ff | length u16 BE | seq | dir (00 out, 01 reply) | body | 00 | check`, check = low
+//! byte of body's first two bytes + its last two (all 21,814 recorded packets fit). Commands and job
+//! data go out on endpoint 0x02 as records `class | command | length u16 LE | data`; the status
+//! channel (0x06) takes `aa <command> <data>` with seq 0x80. A move is `time µs | delay µs | X | Y`:
+//! the card moves the mirrors to X, Y (0…65535, centre 32768) in `time`, then waits `delay`, so
+//! speed is sent as time. Frequency and power are pulse period and on-time in 48 MHz ticks.
+
+use crate::machine::{GalvoSettings, Machine};
+use crate::plan::Job;
+
+/// The card's clock, ticks per µs (Cypress FX2, 48 MHz).
+pub const TICKS_PER_US: f64 = 48.0;
+/// Field units per mm on the COX's 140 mm lens A: its 20 mm square spanned ~8470 units.
+pub const UNITS_PER_MM_140: f64 = 423.5;
+/// Studio cuts marks into pieces of at most this many µs (2 mm at 1000 mm/s).
+pub const PIECE_US: f64 = 2000.0;
+/// The field centre.
+pub const CENTRE: u32 = 32768;
+
+/// A packet with the card's framing around `body`.
+pub fn packet(seq: u8, body: &[u8]) -> Vec<u8> {
+    let len = body.len() + 8;
+    let mut p = Vec::with_capacity(len);
+    p.extend_from_slice(&[0xfe, 0xff]);
+    p.extend_from_slice(&(len as u16).to_be_bytes());
+    p.push(seq);
+    p.push(0);
+    p.extend_from_slice(body);
+    p.push(0);
+    p.push(check(body));
+    p
+}
+
+/// The check byte: first two plus last two bytes of the body.
+pub fn check(body: &[u8]) -> u8 {
+    let n = body.len();
+    let pick = |i: usize| *body.get(i).unwrap_or(&0) as u32;
+    let s = if n >= 4 { pick(0) + pick(1) + pick(n - 2) + pick(n - 1) } else { body.iter().map(|&b| b as u32).sum() };
+    (s & 0xff) as u8
+}
+
+/// A status-channel packet: `aa <command> <data>`, padded to 12 bytes, seq 0x80.
+pub fn status_cmd(command: u8, data: &[u8]) -> Vec<u8> {
+    let mut body = vec![0xaa, command];
+    body.extend_from_slice(data);
+    if body.len() < 12 {
+        body.resize(12, 0);
+    }
+    packet(0x80, &body)
+}
+
+/// The status poll (sent ~10×/s idle, faster while working).
+pub fn status_poll() -> Vec<u8> {
+    status_cmd(0x05, &[])
+}
+
+/// What a status reply says. `state`: 1 idle, 3 ready, 4 running (recorded); `done`: the job's
+/// moves have all run (the flag goes back to 1 at the end); `free`: room left in the card's buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Status {
+    pub state: u8,
+    pub done: bool,
+    pub free: u16,
+}
+
+/// Read a reply to `status_poll` (`fe ff 00 14 80 01 aa 05 …`).
+pub fn parse_status(reply: &[u8]) -> Option<Status> {
+    let d = reply.get(6..22)?;
+    if reply[0..2] != [0xfe, 0xff] || d[0] != 0xaa || d[1] != 0x05 {
+        return None;
+    }
+    Some(Status { state: d[4], done: d[12] == 1, free: u16::from_be_bytes([d[14], d[15]]) })
+}
+
+/// A command record.
+pub fn record(class: u8, command: u8, data: &[u8]) -> Vec<u8> {
+    let mut r = vec![class, command];
+    r.extend_from_slice(&((data.len() + 4) as u16).to_le_bytes());
+    r.extend_from_slice(data);
+    r
+}
+
+fn u24(v: u32) -> [u8; 3] {
+    let b = v.min(0xff_ffff).to_be_bytes();
+    [b[1], b[2], b[3]]
+}
+
+/// A jump (laser off, 0x41) or mark (laser on, 0x45) to `x`, `y` taking `time_us`, then waiting `delay_us`.
+pub fn move_rec(mark: bool, time_us: u32, delay_us: u32, x: u32, y: u32) -> Vec<u8> {
+    let mut d = Vec::with_capacity(14);
+    d.extend_from_slice(&(time_us.clamp(1, 0xffff) as u16).to_be_bytes());
+    d.extend_from_slice(&(delay_us.min(0xffff) as u16).to_be_bytes());
+    d.extend_from_slice(&u24(x));
+    d.extend_from_slice(&u24(y));
+    d.extend_from_slice(&[0; 4]);
+    record(2, if mark { 0x45 } else { 0x41 }, &d)
+}
+
+/// The laser settings record (0x18): pulse period and on-time in 48 MHz ticks.
+pub fn laser_rec(period_ticks: u32, on_ticks: u32) -> Vec<u8> {
+    let mut d = vec![0u8; 26];
+    d[0] = 1;
+    d[4..6].copy_from_slice(&(period_ticks.min(0xffff) as u16).to_be_bytes());
+    d[12..14].copy_from_slice(&(on_ticks.min(0xffff) as u16).to_be_bytes());
+    record(2, 0x18, &d)
+}
+
+/// Period and on-time ticks for a frequency (kHz) and power (0…1). ComMarker Studio sent 10 % as 15 %
+/// of the period and 20 % as 20 % (2026-12-02): read as 10 % + power / 2, so 100 % = 60 % (the
+/// value its frame carries). Two points only: confirm with another recording.
+pub fn pulse(freq_khz: f64, power: f64) -> (u32, u32) {
+    let period = (TICKS_PER_US * 1000.0 / freq_khz.max(0.1)).round().max(1.0);
+    let duty = if power <= 0.0 { 0.0 } else { 0.10 + 0.5 * power.clamp(0.0, 1.0) };
+    (period as u32, (period * duty).round() as u32)
+}
+
+/// Turns design mm (0…bed, top-left) into field units for a galvo laser.
+pub struct Field {
+    w: f64,
+    h: f64,
+    k: f64,
+    g: GalvoSettings,
+}
+
+impl Field {
+    pub fn new(m: &Machine) -> Field {
+        // lens A is 140 mm; a bigger lens spreads the same units over more mm
+        let k = UNITS_PER_MM_140 * 140.0 / m.bed_w.max(1.0);
+        Field { w: m.bed_w, h: m.bed_h, k, g: m.galvo.clone() }
+    }
+
+    /// Field units (first, second) for design point x, y (mm).
+    pub fn units(&self, x: f64, y: f64) -> (u32, u32) {
+        let g = &self.g;
+        let (a, s) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
+        let (dx, dy) = (x - self.w / 2.0 + g.offset_x, self.h / 2.0 - y + g.offset_y);
+        let (u, v) = (dx * a - dy * s, dx * s + dy * a);
+        // galvo 1 drives X unless "galvo 2 is X"
+        let (g1, g2) = if g.galvo2_is_x { (v, u) } else { (u, v) };
+        let f = |val: f64, ax: &crate::machine::GalvoAxis| {
+            let val = if ax.reverse { -val } else { val };
+            (CENTRE as f64 + val * self.k * ax.scale / 100.0).round().clamp(0.0, 65535.0) as u32
+        };
+        (f(g1, &g.galvo1), f(g2, &g.galvo2))
+    }
+
+    pub fn units_per_mm(&self) -> f64 {
+        self.k
+    }
+}
+
+/// The record lists for one job, in the order Studio sent them: start, moves, end. The end
+/// records are sent once the card says the moves are done.
+pub struct JobRecords {
+    pub start: Vec<Vec<u8>>,
+    pub moves: Vec<Vec<u8>>,
+    /// total time of the moves, µs (for pacing and progress)
+    pub moves_us: Vec<u32>,
+    pub end: Vec<Vec<u8>>,
+}
+
+fn job_start(frame: bool) -> Vec<Vec<u8>> {
+    let mut v = vec![
+        record(2, 0x12, &[if frame { 1 } else { 0 }, 0]),
+        record(2, 0x21, &[0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0]),
+        record(2, 0x1b, &[0; 8]),
+    ];
+    if !frame {
+        v.push(record(2, 0x10, &[1, 0, 0, 0]));
+        v.push(move_rec(false, 1, 100, CENTRE, CENTRE));
+    }
+    v.push(record(2, 0x08, &[0; 4]));
+    v
+}
+
+/// Build a job: one laser setting per section (its layer's frequency and highest power), lines cut
+/// into ≤ 2 ms pieces, jumps at the galvo jump speed, the galvo delays at corners and line ends.
+/// Pictures with grey levels burn at one power per layer for now.
+pub fn encode_job(job: &Job, m: &Machine) -> JobRecords {
+    let f = Field::new(m);
+    let g = &m.galvo;
+    let mut moves = Vec::new();
+    let mut times = Vec::new();
+    let mut at = (job.start.x, job.start.y);
+    let mut first_settings = None;
+    let push = |mark: bool, t: f64, delay: f64, p: (f64, f64), moves: &mut Vec<Vec<u8>>, times: &mut Vec<u32>| {
+        let (x, y) = f.units(p.0, p.1);
+        let t = t.round().clamp(1.0, 65535.0) as u32;
+        moves.push(move_rec(mark, t, delay.round().max(0.0) as u32, x, y));
+        times.push(t + delay.round().max(0.0) as u32);
+    };
+    for s in &job.sections {
+        let power = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
+        if power <= 0.0 {
+            continue;
+        }
+        let freq = s.layer.frequency_khz.clamp(g.min_freq_khz.max(0.1), g.max_freq_khz.max(g.min_freq_khz).max(0.1));
+        let (period, on) = pulse(freq, power);
+        if first_settings.is_none() {
+            first_settings = Some(laser_rec(period, on));
+        } else {
+            moves.push(laser_rec(period, on));
+            times.push(0);
+        }
+        let n = s.moves.len();
+        for (i, mv) in s.moves.iter().enumerate() {
+            let to = (mv.x, mv.y);
+            let d = ((to.0 - at.0).powi(2) + (to.1 - at.1).powi(2)).sqrt();
+            if d < 1e-6 {
+                continue;
+            }
+            let burning = !mv.rapid && mv.power > 0.0;
+            if !burning {
+                let t = d / g.jump_speed.max(1.0) * 1e6;
+                let delay = if d > g.jump_distance_limit { g.max_jump_delay } else { g.min_jump_delay };
+                push(false, t, delay, to, &mut moves, &mut times);
+            } else {
+                let speed = (mv.feed / 60.0).max(0.1);
+                let total = d / speed * 1e6;
+                let pieces = (total / PIECE_US).ceil().max(1.0) as usize;
+                // the delay after this line: a corner if the next move burns on, else the line's end
+                let next_burns = s.moves.get(i + 1).map(|nx| !nx.rapid && nx.power > 0.0).unwrap_or(false);
+                let end_delay = if next_burns && i + 1 < n { g.polygon_delay } else { g.laser_off_delay };
+                for k in 1..=pieces {
+                    let r = k as f64 / pieces as f64;
+                    let p = (at.0 + (to.0 - at.0) * r, at.1 + (to.1 - at.1) * r);
+                    push(true, total / pieces as f64, if k == pieces { end_delay } else { 0.0 }, p, &mut moves, &mut times);
+                }
+            }
+            at = to;
+        }
+    }
+    let mut start = job_start(false);
+    start.push(first_settings.unwrap_or_else(|| laser_rec(pulse(20.0, 0.0).0, 0)));
+    start.push(record(2, 0x1a, &[0; 16]));
+    let end = vec![
+        record(0x0a, 0, &[0, 0, 0, 0x64]),
+        record(2, 0x05, &[]),
+        move_rec(false, 5000, 200, CENTRE, CENTRE),
+        record(2, 0x10, &[0; 4]),
+        record(0x0a, 0, &[0, 0, 0, 2]),
+    ];
+    JobRecords { start, moves, moves_us: times, end }
+}
+
+/// A frame: the closed path traced with jumps (laser off) at the frame speed, `loops` times.
+pub fn encode_frame(path: &[(f64, f64)], m: &Machine, loops: usize) -> JobRecords {
+    let f = Field::new(m);
+    let g = &m.galvo;
+    let mut moves = Vec::new();
+    let mut times = Vec::new();
+    if path.len() >= 2 {
+        for _ in 0..loops.max(1) {
+            for w in path.windows(2) {
+                let d = ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt();
+                let total = d / g.frame_speed.max(1.0) * 1e6;
+                let pieces = (total / 667.0).ceil().max(1.0) as usize;
+                for k in 1..=pieces {
+                    let r = k as f64 / pieces as f64;
+                    let (x, y) = f.units(w[0].0 + (w[1].0 - w[0].0) * r, w[0].1 + (w[1].1 - w[0].1) * r);
+                    let delay = if k == pieces { g.polygon_delay } else { 0.0 } as u32;
+                    let t = (total / pieces as f64).round().max(1.0) as u32;
+                    moves.push(move_rec(false, t, delay, x, y));
+                    times.push(t + delay);
+                }
+            }
+        }
+    }
+    let mut start = job_start(true);
+    // the frame's laser setting as Studio sent it (the laser stays off: jumps only)
+    start.push(laser_rec(4800, 2880));
+    start.push(record(2, 0x1a, &[0; 16]));
+    // to the start of the path before tracing
+    if let Some(&(x0, y0)) = path.first() {
+        let (x, y) = f.units(x0, y0);
+        start.push(move_rec(false, 1000, 100, x, y));
+    }
+    let end = vec![record(0x0a, 0, &[0, 0, 0, 0x64]), record(2, 0x05, &[]), move_rec(false, 5000, 200, CENTRE, CENTRE)];
+    JobRecords { start, moves, moves_us: times, end }
+}
+
+/// Pack records into packets of at most `max_body` bytes (Studio's were ≤ 506 bytes in all),
+/// numbering them from `seq` (1…127, wrapping).
+pub fn pack(records: &[Vec<u8>], seq: &mut u8, max_body: usize) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut body = Vec::new();
+    for r in records {
+        if !body.is_empty() && body.len() + r.len() > max_body {
+            out.push(packet(next_seq(seq), &body));
+            body.clear();
+        }
+        body.extend_from_slice(r);
+    }
+    if !body.is_empty() {
+        out.push(packet(next_seq(seq), &body));
+    }
+    out
+}
+
+fn next_seq(seq: &mut u8) -> u8 {
+    *seq = if *seq >= 0x7f { 1 } else { *seq + 1 };
+    *seq
+}
+
+/// The status-channel commands Studio sent around a job (before, then after it finished).
+/// `n` is Studio's running counter in its `aa c0` messages (the laser's screen, it seems).
+pub fn before_job(n: u8) -> Vec<Vec<u8>> {
+    vec![
+        status_cmd(0xc0, &[0x0c, n, 0xa5, 0x5a, 0x05, 0x82, 0x05, 0xc2, 0x00, 0x01]),
+        status_cmd(0xca, &[0, 0, 0, 0, 0, 0, 0x09, 0x60, 0, 0, 0x01, 0xe0, 0, 0, 0x01, 0xe0, 0, 0, 0x09, 0x60]),
+        status_cmd(0x10, &[0, 1]),
+        status_cmd(0x10, &[0, 3]),
+        status_cmd(0x24, &[0, 0, 0, 0, 0x03, 0xe8]),
+    ]
+}
+
+pub fn after_job(n: u8) -> Vec<Vec<u8>> {
+    vec![
+        status_cmd(0x2c, &[]),
+        status_cmd(0x10, &[0, 1]),
+        status_cmd(0xc0, &[0x0a, n, 0xa5, 0x5a, 0x03, 0x80, 0x02, 0x0a, 0x00, 0x00]),
+        status_cmd(0xc0, &[0x0c, n.wrapping_add(1), 0xa5, 0x5a, 0x05, 0x82, 0x05, 0xc2, 0x00, 0x00]),
+    ]
+}
+
+/// Studio's first messages after opening the card (status channel), then a jump to the centre.
+pub fn hello() -> Vec<Vec<u8>> {
+    vec![status_cmd(0x10, &[0, 1]), status_cmd(0x34, &[]), status_cmd(0x10, &[0, 3]), status_cmd(0x10, &[0, 1]), status_cmd(0x2e, &[1])]
+}
+
+pub fn hello_jump() -> Vec<u8> {
+    record(2, 0x41, &[0x27, 0x10, 0x00, 0x64, 0x00, 0x80, 0x00, 0x00, 0x80, 0x00, 0, 0, 0, 0])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex(s: &str) -> Vec<u8> {
+        s.split_whitespace().map(|b| u8::from_str_radix(b, 16).unwrap()).collect()
+    }
+
+    #[test]
+    fn packets_match_the_recording() {
+        // command packets from the COX recording (2026-12-02), rebuilt byte for byte
+        let jump = record(2, 0x41, &hex("27 10 00 64 00 80 00 00 80 00 00 00 00 00"));
+        assert_eq!(packet(1, &jump), hex("fe ff 00 1a 01 00 02 41 12 00 27 10 00 64 00 80 00 00 80 00 00 00 00 00 00 43"));
+        assert_eq!(jump, hello_jump());
+        let tail = [record(0x0a, 0, &[0, 0, 0, 2]), record(0, 0, &[])].concat();
+        assert_eq!(packet(4, &tail), hex("fe ff 00 14 04 00 0a 00 08 00 00 00 00 02 00 00 04 00 00 0e"));
+        let start = [record(2, 0x12, &[0, 0]), record(2, 0x21, &hex("ff ff ff ff 00 00 00 00")), record(2, 0x1b, &[0; 8])].concat();
+        assert_eq!(packet(0x0f, &start)[..], hex("fe ff 00 26 0f 00 02 12 06 00 00 00 02 21 0c 00 ff ff ff ff 00 00 00 00 02 1b 0c 00 00 00 00 00 00 00 00 00 00 14")[..]);
+        // status channel
+        assert_eq!(status_poll(), hex("fe ff 00 14 80 00 aa 05 00 00 00 00 00 00 00 00 00 00 00 af"));
+        assert_eq!(before_job(0x0d)[0], hex("fe ff 00 14 80 00 aa c0 0c 0d a5 5a 05 82 05 c2 00 01 00 6b"));
+        assert_eq!(before_job(0)[1], hex("fe ff 00 1e 80 00 aa ca 00 00 00 00 00 00 09 60 00 00 01 e0 00 00 01 e0 00 00 09 60 00 dd"));
+        assert_eq!(before_job(0)[4], hex("fe ff 00 14 80 00 aa 24 00 00 00 00 03 e8 00 00 00 00 00 ce"));
+    }
+
+    #[test]
+    fn moves_and_settings_match_the_recording() {
+        assert_eq!(move_rec(true, 2000, 0, 0xa988, 0x6492), hex("02 45 12 00 07 d0 00 00 00 a9 88 00 64 92 00 00 00 00"));
+        assert_eq!(move_rec(false, 5000, 200, CENTRE, CENTRE), hex("02 41 12 00 13 88 00 c8 00 80 00 00 80 00 00 00 00 00"));
+        // burn 1: 20 kHz, 10 % → 2400 / 360; burn 2: 30 kHz, 20 % → 1600 / 320
+        assert_eq!(pulse(20.0, 0.10), (2400, 360));
+        assert_eq!(pulse(30.0, 0.20), (1600, 320));
+        assert_eq!(laser_rec(2400, 360), hex("02 18 1e 00 01 00 00 00 09 60 00 00 00 00 00 00 01 68 00 00 00 00 00 00 00 00 00 00 00 00"));
+    }
+
+    #[test]
+    fn status_replies() {
+        let r = hex("fe ff 00 14 80 01 aa 05 00 00 04 00 00 00 00 00 00 00 00 00 7f b5");
+        assert_eq!(parse_status(&r), Some(Status { state: 4, done: false, free: 0x7fb5 }));
+        let r = hex("fe ff 00 14 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 7f ff");
+        assert_eq!(parse_status(&r).map(|s| s.done), Some(true));
+    }
+
+    #[test]
+    fn a_20mm_square_at_1000mm_s() {
+        use crate::plan::{Mv, Section};
+        let m = Machine { bed_w: 140.0, bed_h: 140.0, galvo: GalvoSettings::default(), ..Default::default() };
+        let pts = [(60.0, 60.0), (80.0, 60.0), (80.0, 80.0), (60.0, 80.0), (60.0, 60.0)];
+        let mut moves = vec![Mv { x: 60.0, y: 60.0, power: 0.0, feed: 0.0, rapid: true }];
+        moves.extend(pts[1..].iter().map(|&(x, y)| Mv { x, y, power: 0.1, feed: 60000.0, rapid: false }));
+        let layer = crate::model::Layer { frequency_khz: 20.0, ..Default::default() };
+        let job = Job { sections: vec![Section { layer, moves, depth: 0.0 }], start: crate::model::Pt::new(70.0, 70.0) };
+        let r = encode_job(&job, &m);
+        // 4 sides × 10 pieces of 2 mm (2000 µs) + the jump in
+        assert_eq!(r.moves.len(), 41);
+        assert_eq!(&r.moves[1][4..6], &2000u16.to_be_bytes());
+        // corners get the polygon delay (80), the last piece the laser-off delay (100)
+        assert_eq!(&r.moves[10][6..8], &80u16.to_be_bytes());
+        assert_eq!(&r.moves[40][6..8], &100u16.to_be_bytes());
+        // the side is 20 mm = ~8470 units
+        let x_of = |rec: &Vec<u8>| u32::from_be_bytes([0, rec[8], rec[9], rec[10]]);
+        assert!(((x_of(&r.moves[10]) as f64 - x_of(&r.moves[0]) as f64).abs() - 8470.0).abs() < 2.0);
+        // the laser setting for 20 kHz, 10 %
+        assert!(r.start.contains(&laser_rec(2400, 360)));
+        // packed like Studio: every packet ≤ 506 bytes and passes the check
+        let mut seq = 0;
+        for p in pack(&r.moves, &mut seq, 498) {
+            assert!(p.len() <= 506);
+            assert_eq!(p[p.len() - 1], check(&p[6..p.len() - 2]));
+        }
+    }
+}
