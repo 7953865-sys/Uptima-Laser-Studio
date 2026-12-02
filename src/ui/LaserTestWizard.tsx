@@ -1,0 +1,407 @@
+// Laser test: walks someone with a laser PiLight hasn't been tried on (or one that won't connect) through
+// connecting, framing, a tiny burn, Measure and the camera, the way new lasers are checked during
+// development. Every step and answer is written into one connection log (Rust connlog.rs) next to the
+// laser traffic it caused, and the answers plus what PiLight saw are collected into a report.
+// The test shapes live on a page of their own ("Laser test"), removed again when the test closes.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { downloadDir, join } from "@tauri-apps/api/path";
+import { api } from "../lib/api";
+import { LINK_LABEL, isIp, isUsbAddress, linkOf } from "../lib/connKinds";
+import { canMeasureHeight, connectLaser, disconnectLaser, frameJob, home, jog, pauseResume, startHeightPick, startJob, stopLaser } from "../lib/actions";
+import { refreshXtoolField, snapXtool } from "../lib/cameraRuntime";
+import { rectPath } from "../lib/geom";
+import { addPage, commit, getState, makeLayer, newId, removePage, setState, switchPage, useStore } from "../lib/store";
+import type { Doc, Layer, Machine, VectorItem } from "../lib/types";
+import { Num } from "./fields";
+
+type Answer = "worked" | "failed" | "unsure" | "skipped";
+const ANSWERS: [Answer, string][] = [["worked", "Worked"], ["failed", "Didn't work"], ["unsure", "Not sure"], ["skipped", "Skip"]];
+
+interface StepResult {
+  answer?: Answer;
+  comment: string;
+  /** what PiLight saw during the step: results, messages shown, readings */
+  seen: string[];
+}
+
+type StepId = "connect" | "status" | "move" | "frame" | "burn" | "measure" | "camera" | "send";
+
+interface StepDef {
+  id: StepId;
+  title: string;
+  /** in the step bar */
+  short: string;
+  question?: string;
+}
+
+/** The steps that apply to this laser. */
+function stepsFor(m: Machine): StepDef[] {
+  const v2 = m.controller === "xtool" && m.family === "xtool-v2";
+  const galvo = m.motion === "galvo";
+  const canMove = !galvo && (m.controller === "grbl" || (m.controller === "xtool" && (m.family === "xtool-d" || m.family === "xtool-s1")));
+  const s: StepDef[] = [
+    { id: "connect", title: "Connect", short: "Connect", question: "Did PiLight connect to the laser?" },
+    { id: "status", title: "Laser status", short: "Status", question: "Does that match the laser (switched on, not busy)?" },
+  ];
+  if (canMove) s.push({ id: "move", title: "Move the head", short: "Move", question: "Did the head move the way the buttons say?" });
+  s.push({ id: "frame", title: "Frame", short: "Frame", question: "Did the laser trace the square where it is on the screen?" });
+  s.push({ id: "burn", title: "Tiny test burn", short: "Burn", question: "Did each square burn a mark, in the right place?" });
+  if (canMeasureHeight({ ...getState(), machine: m })) s.push({ id: "measure", title: "Measure", short: "Measure", question: "Is the measured height close to the real thickness?" });
+  if (v2) s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
+  s.push({ id: "send", title: "Send the report", short: "Send" });
+  return s;
+}
+
+/** Two laser sources in one head (xTool F2 Ultra: MOPA + diode): one test square each. */
+const sourcesFor = (m: Machine): string[] =>
+  m.controller === "xtool" && m.family === "xtool-v2" && m.motion === "galvo" && m.kind === "mopa" ? ["mopa", "diode"] : [""];
+
+/** The test page's design: a 20 mm square to frame, or small squares (one per source) to burn, centred on the bed. */
+function testDoc(m: Machine, kind: "frame" | "burn", power: number, speed: number): Doc {
+  const cx = m.bedW / 2;
+  const cy = m.bedH / 2;
+  const sq = (layer: Layer, x: number, y: number, size: number, name: string): VectorItem =>
+    ({ kind: "vector", id: newId(), layerId: layer.id, name, paths: [rectPath(x - size / 2, y - size / 2, size, size)] });
+  if (kind === "frame") {
+    const l = makeLayer(0, { name: "Test square", powerMax: power, speed });
+    return { layers: [l], items: [sq(l, cx, cy, 20, "Test square")] };
+  }
+  const srcs = sourcesFor(m);
+  const layers = srcs.map((src, i) =>
+    makeLayer(i, { name: src ? `Test ${src === "mopa" ? "MOPA" : "diode"}` : "Test burn", powerMax: power, speed, laserSource: src || undefined, airAssist: false }));
+  const items = layers.map((l, i) => sq(l, cx + (i - (srcs.length - 1) / 2) * 10, cy, 5, l.name));
+  return { layers, items };
+}
+
+export function LaserTestWizard() {
+  const m0 = useStore((s) => s.laserTest);
+  if (!m0) return null;
+  return <Wizard key={m0.id} start={m0} />;
+}
+
+function Wizard({ start }: { start: Machine }) {
+  const machine = useStore((s) => s.machine) ?? start;
+  const connected = useStore((s) => s.connected);
+  const connKind = useStore((s) => s.connKind);
+  const address = useStore((s) => s.address);
+  const status = useStore((s) => s.status);
+  const progress = useStore((s) => s.progress);
+  const toastMsg = useStore((s) => s.toast);
+  const consoleMsgs = useStore((s) => s.console);
+  const height = useStore((s) => s.materialHeight);
+  const m: Machine = { ...machine, connKind, address };
+  const steps = useMemo(() => stepsFor(machine), [machine.id]);
+  const [at, setAt] = useState(0);
+  const [results, setResults] = useState<Record<string, StepResult>>({});
+  const [busy, setBusy] = useState("");
+  const [power, setPower] = useState(10);
+  const [speed, setSpeed] = useState(machine.motion === "galvo" ? 200 : 20);
+  const [thickness, setThickness] = useState<number | null>(null);
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState<{ ok: boolean; text: string } | null>(null);
+  const page = useRef<{ test: string; back: string } | null>(null);
+  const consoleSeen = useRef(0);
+  const step = steps[at];
+
+  const mark = (text: string) => api.connlogMark(text).catch(() => {});
+  const res = (id: string): StepResult => results[id] ?? { comment: "", seen: [] };
+  const patch = (id: string, p: Partial<StepResult>) => setResults((r) => ({ ...r, [id]: { ...res(id), ...r[id], ...p } }));
+  const see = (text: string) => {
+    mark(`seen: ${text}`);
+    setResults((r) => { const cur = r[step.id] ?? { comment: "", seen: [] }; return { ...r, [step.id]: { ...cur, seen: [...cur.seen, text] } }; });
+  };
+  /** run an action, noting that it was pressed and anything it threw */
+  const act = async (label: string, f: () => unknown) => {
+    mark(`pressed ${label}`);
+    setBusy(label);
+    try { await f(); } catch (e) { see(`${label} failed: ${e}`); }
+    setBusy("");
+  };
+
+  // one log for the whole test; the laser is the one being tested
+  useEffect(() => {
+    setState({ machine: start, connKind: start.connKind ?? "virtual", address: start.address ?? "" });
+    api.connlogBegin(start, start.connKind ?? "", start.address ?? "").then(() => mark(`=== Step 1: ${steps[0].title} ===`));
+    consoleSeen.current = getState().console.length;
+    return () => { api.connlogEnd().catch(() => {}); };
+  }, []);
+  // messages PiLight shows (pop-ups, Console errors) belong to the step they happened in
+  useEffect(() => { if (toastMsg) see(`${toastMsg.kind === "error" ? "error shown" : "message shown"}: ${toastMsg.text}`); }, [toastMsg]);
+  useEffect(() => {
+    const fresh = consoleMsgs.slice(consoleSeen.current);
+    consoleSeen.current = consoleMsgs.length;
+    for (const c of fresh) {
+      if (c.dir !== "error") continue;
+      see(`console error: ${c.text}`);
+      if (step.id === "connect" && /pair/i.test(c.text)) patch("connect", { answer: "failed" });
+    }
+  }, [consoleMsgs]);
+  // automatic answers where PiLight can tell
+  useEffect(() => { if (connected && step.id === "connect" && !res("connect").answer) patch("connect", { answer: "worked" }); }, [connected]);
+  // a laser reporting Idle is what's expected: Worked is picked in advance (it can still be changed)
+  useEffect(() => {
+    if (step.id === "status" && status && /idle/i.test(status.state) && !res("status").answer) {
+      patch("status", { answer: "worked" });
+      mark(`answer: worked (picked by PiLight: the laser reports ${status.state})`);
+    }
+  }, [step.id, status?.state]);
+  const ranJob = useRef(false);
+  useEffect(() => {
+    if (progress?.running) ranJob.current = true;
+    else if (ranJob.current && progress) { ranJob.current = false; see(`job ended: ${progress.acked}/${progress.total}${progress.byTime ? " (by time)" : ""}`); }
+  }, [progress?.running]);
+
+  // the test shapes, on a page of their own
+  const showTest = (kind: "frame" | "burn") => {
+    const doc = testDoc(machine, kind, power, speed);
+    if (!page.current) {
+      const back = getState().pageId;
+      addPage("Laser test", doc);
+      page.current = { test: getState().pageId, back };
+    } else {
+      if (getState().pageId !== page.current.test) switchPage(page.current.test);
+      commit(doc, { selection: [] });
+    }
+  };
+  useEffect(() => {
+    if (step.id === "frame") showTest("frame");
+    if (step.id === "burn") showTest("burn");
+  }, [step.id]);
+  // power / speed changes go to the test layers
+  useEffect(() => {
+    if (step.id !== "burn" || !page.current || getState().pageId !== page.current.test) return;
+    const d = getState().doc;
+    commit({ ...d, layers: d.layers.map((l) => ({ ...l, powerMax: power, speed })) });
+  }, [power, speed]);
+
+  const framed = useRef(false);
+  const go = (i: number) => {
+    // a frame still tracing (galvos loop until stopped) is stopped when moving on
+    if (step.id === "frame" && framed.current) {
+      framed.current = false;
+      mark("leaving Frame: stopping the frame");
+      stopLaser().catch(() => {});
+    }
+    const r = res(step.id);
+    if (step.question) mark(`answer for ${step.title}: ${r.answer ?? "(none)"}${r.comment ? ` — ${r.comment}` : ""}`);
+    setAt(i);
+    mark(`=== Step ${i + 1}: ${steps[i].title} ===`);
+  };
+  const close = async () => {
+    mark("test closed");
+    if (getState().progress?.running) await stopLaser().catch(() => {});
+    if (page.current) {
+      const p = page.current;
+      if (getState().pages.some((x) => x.id === p.back)) switchPage(p.back);
+      removePage(p.test);
+    }
+    setState({ laserTest: null });
+  };
+
+  const report = () => ({
+    kind: "laser-test",
+    laser: { name: machine.name, maker: machine.maker, model: machine.model, kind: machine.kind, motion: machine.motion, controller: machine.controller, family: machine.family, watts: machine.watts, bed: [machine.bedW, machine.bedH] },
+    connection: { kind: connKind, link: linkOf(m) },
+    steps: steps.filter((s) => s.question).map((s) => ({ id: s.id, title: s.title, question: s.question, ...res(s.id) })),
+    settings: { power, speed, thickness },
+    measured: height,
+    contact: email.trim() || undefined,
+    note: note.trim() || undefined,
+    made: new Date().toISOString(),
+  });
+  const saveReport = async () => {
+    const r = report();
+    mark(`report: ${JSON.stringify({ ...r, contact: r.contact ? "(given)" : undefined })}`);
+    const name = `PiLight laser test - ${machine.name}.zip`.replace(/[\\/:*?"<>|]/g, "-");
+    const dir = await downloadDir().catch(() => "");
+    const path = await save({ defaultPath: dir ? await join(dir, name) : name, filters: [{ name: "Zip", extensions: ["zip"] }] });
+    if (!path) return;
+    try {
+      await api.saveTestReport(path, r);
+      api.revealFile(path).catch(() => {});
+      setSent({ ok: true, text: `Saved ${path.split(/[\\/]/).pop()}. Thank you! Sending it straight from PiLight is coming; for now, please send this file to whoever gave you PiLight.` });
+    } catch (e) {
+      setSent({ ok: false, text: String(e) });
+    }
+  };
+
+  const r = res(step.id);
+  const link = linkOf(m);
+  const v2 = machine.controller === "xtool" && machine.family === "xtool-v2";
+  const galvo = machine.motion === "galvo";
+
+  const body = () => {
+    switch (step.id) {
+      case "connect":
+        return (
+          <>
+            <p>
+              PiLight connects to <b>{machine.name}</b> by {link ? LINK_LABEL[link] : connKind}
+              {address && !isUsbAddress(address) ? <> at <b>{address}</b></> : null}. Switch the laser on and quit the maker's app (it
+              can hold the connection).
+            </p>
+            {link !== "usb" && connKind !== "virtual" && (
+              <label className="field">
+                <span className="field-label">IP address</span>
+                <input className="wide" value={address} disabled={connected} placeholder="e.g. 192.168.1.50" onChange={(e) => setState({ address: e.target.value })} />
+              </label>
+            )}
+            {v2 && <p className="muted-text">The first time, the laser shows a prompt or asks for a button press: answer it straight away, it only waits a few seconds.</p>}
+            <div className="row">
+              <button className="btn" disabled={!!busy || connected || (link !== "usb" && connKind !== "serial" && !isIp(address))}
+                onClick={() => act("Test link", async () => see(`Test link: ${await api.testLink(connKind, address, m).catch((e) => `failed: ${e}`)}`))}>Test link</button>
+              {connected
+                ? <button className="btn" onClick={() => act("Disconnect", disconnectLaser)}>Disconnect</button>
+                : <button className="btn primary" disabled={!!busy} onClick={() => act("Connect", connectLaser)}>Connect</button>}
+              <span className={connected ? "ok" : "muted-text"}>{connected ? "Connected" : "Not connected"}</span>
+            </div>
+          </>
+        );
+      case "status":
+        return (
+          <>
+            <p>What the laser reports:</p>
+            <div className="lt-readout">
+              {status ? <>State: <b>{status.state}</b>{status.hasPos && <> · head at X {status.mx.toFixed(1)}, Y {status.my.toFixed(1)}</>}</> : "Nothing reported yet."}
+            </div>
+            <div className="row"><button className="btn small" onClick={() => see(`status: ${JSON.stringify(getState().status)}`)}>Note this</button></div>
+          </>
+        );
+      case "move":
+        return (
+          <>
+            <p>Make sure nothing is in the way of the head.</p>
+            <div className="row">
+              {machine.controller === "grbl" && <button className="btn" disabled={!connected} onClick={() => act("Home", home)}>Home</button>}
+              <button className="btn" disabled={!connected} onClick={() => act("Right 10 mm", () => jog(1, 0, 10, 1500))}>Right 10 mm</button>
+              <button className="btn" disabled={!connected} onClick={() => act("Back 10 mm", () => jog(0, -1, 10, 1500))}>Back 10 mm (away from you)</button>
+            </div>
+          </>
+        );
+      case "frame":
+        return (
+          <>
+            <p>A 20 mm square is on the work area, in the middle (the “Laser test” page). Frame traces its outline {v2 && !galvo ? "with the red dot" : "with a low-power or pointer beam"}; nothing is burned.</p>
+            {v2 && !galvo && <p className="muted-text">This laser waits for you to press its button to start the frame.</p>}
+            {galvo && <p className="muted-text">Galvo lasers keep tracing until you press Stop.</p>}
+            <div className="row">
+              <button className="btn primary" disabled={!connected || !!busy} onClick={() => { framed.current = true; act("Frame", frameJob); }}>Frame</button>
+              <button className="btn" disabled={!connected} onClick={() => act("Stop", stopLaser)}>Stop</button>
+            </div>
+          </>
+        );
+      case "burn":
+        return (
+          <>
+            <p>
+              Put a piece of scrap material in the middle of the bed{galvo || v2 ? " and focus on it (Measure, or the laser's own focus)" : " and focus the laser on it"}.
+              {sourcesFor(machine).length > 1 ? " Two 5 mm squares burn: the left one with the MOPA source, the right one with the diode." : " A 5 mm square burns in the middle."}
+            </p>
+            <div className="grid2">
+              <Num label="Power" unit="%" value={power} min={1} max={30} step={1} onChange={setPower} hint="Keep it low for a first try; raise it if nothing marks" />
+              <Num label="Speed" unit="mm/s" value={speed} min={1} max={galvo ? 2000 : 200} step={1} onChange={setSpeed} />
+            </div>
+            {v2 && !galvo && <p className="muted-text">This laser waits for you to press its button to start.</p>}
+            <div className="row">
+              <button className="btn primary" disabled={!connected || !!busy || !!progress?.running} onClick={() => act("Start", startJob)}>Start</button>
+              <button className="btn" disabled={!connected || !progress?.running} onClick={() => act("Pause / Resume", pauseResume)}>Pause / Resume</button>
+              <button className="btn" disabled={!connected} onClick={() => act("Stop", stopLaser)}>Stop</button>
+              {progress?.running && <span className="muted-text">Running…</span>}
+            </div>
+            <p className="muted-text">If you can, try Pause and then Resume while it burns. Never leave a running laser.</p>
+          </>
+        );
+      case "measure":
+        return (
+          <>
+            <p>Leave the scrap on the bed and measure its height.{galvo ? " The laser measures in the middle." : " Click on the scrap in the work area to pick where."}</p>
+            <div className="grid2">
+              <Num label="Real thickness" unit="mm" value={thickness ?? 0} min={0} max={100} step={0.1} onChange={(v) => setThickness(v)} hint="From a ruler or calipers" />
+              <div className="lt-readout">Measured: <b>{height.toFixed(1)} mm</b></div>
+            </div>
+            <div className="row">
+              <button className="btn primary" disabled={!connected || !!busy} onClick={() => act("Measure", startHeightPick)}>Measure</button>
+              <button className="btn small" onClick={() => see(`measured ${getState().materialHeight} mm; real ${thickness ?? "?"} mm`)}>Note this</button>
+            </div>
+          </>
+        );
+      case "camera":
+        return (
+          <>
+            <p>Leave the burned squares on the bed and take a photo. It appears on the work area.</p>
+            <div className="row">
+              <button className="btn primary" disabled={!connected || !!busy}
+                onClick={() => act("Take photo", async () => {
+                  if (galvo) see(`photo: ${await refreshXtoolField()}`);
+                  else { const img = await snapXtool(); see(`photo: ${img.naturalWidth}×${img.naturalHeight}`); }
+                })}>{busy === "Take photo" ? "Taking photo…" : "Take photo"}</button>
+            </div>
+          </>
+        );
+      case "send":
+        return (
+          <>
+            <p>Thanks! The report has your answers, what PiLight saw, and the log of what it said to the laser. Pairing codes, serial numbers and Wi-Fi details are left out.</p>
+            <div className="lt-summary">
+              {steps.filter((s) => s.question).map((s) => (
+                <div key={s.id}><span>{s.title}</span><b className={res(s.id).answer === "worked" ? "ok" : res(s.id).answer === "failed" ? "err" : ""}>{ANSWERS.find(([a]) => a === res(s.id).answer)?.[1] ?? "—"}</b></div>
+              ))}
+            </div>
+            <label className="field">
+              <span className="field-label">Your email (optional)</span>
+              <input className="wide" type="email" placeholder="So PiLight's developer can ask you questions" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">Anything else?</span>
+              <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you expected, what happened, anything odd" />
+            </label>
+            <div className="row">
+              <button className="btn primary" onClick={saveReport}>Send report</button>
+              {sent && <span className={sent.ok ? "ok" : "err"}>{sent.text}</span>}
+            </div>
+          </>
+        );
+    }
+  };
+
+  // looks and sits like the Add Laser wizard it's often opened from
+  return (
+    <div className="modal-back">
+      <div className="modal wizard laser-test" role="dialog" aria-label="Test my laser">
+        <header>
+          <h2>Test my laser</h2>
+          <ol className="wiz-steps">
+            {steps.map((s, i) => <li key={s.id} className={i === at ? "on" : i < at ? "done" : ""} title={s.title}>{s.short}</li>)}
+          </ol>
+          <button className="icon-btn" onClick={close} title="Close the test">✕</button>
+        </header>
+        <div className="wiz-body">
+          <div className="wiz-form lt-body">
+            <p className="wiz-lead">{step.title} <span className="muted-text lt-name">· {machine.name}</span></p>
+            {body()}
+            {step.question && (
+              <div className="lt-question">
+                <div className="field-label">{step.question}</div>
+                <div className="row">
+                  {ANSWERS.map(([a, label]) => (
+                    <button key={a} className={`btn small${r.answer === a ? " primary" : ""}`} onClick={() => { patch(step.id, { answer: a }); mark(`answer: ${a}`); }}>{label}</button>
+                  ))}
+                </div>
+                <input className="wide" placeholder="Comment (optional): what you saw" value={r.comment} onChange={(e) => patch(step.id, { comment: e.target.value })} />
+              </div>
+            )}
+          </div>
+        </div>
+        <footer>
+          {at > 0 && <button className="btn" onClick={() => go(at - 1)}>Back</button>}
+          <span className="muted-text lt-hint">{step.question && !r.answer ? "Answer, or Skip, to go on." : ""}</span>
+          <span className="spacer" />
+          <button className="btn" onClick={close}>{at < steps.length - 1 ? "Cancel" : "Close"}</button>
+          {at < steps.length - 1 && <button className="btn primary" disabled={!!step.question && !r.answer} onClick={() => go(at + 1)}>Next</button>}
+        </footer>
+      </div>
+    </div>
+  );
+}

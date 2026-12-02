@@ -1866,6 +1866,7 @@ export function handleMenu(id: string) {
     "help.shortcuts": () => setState({ helpOpen: "shortcuts" }),
     "help.start": () => setState({ helpOpen: "start" }),
     "help.report": () => reportIssue("bug"),
+    "help.connection": () => openLaserTest(),
     "help.suggest": () => reportIssue("feature"),
     "help.virtualLaser": () => toast("Choose “Virtual” in the Laser panel and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
     "sim.clear": () => clearBus.forEach((f) => f()),
@@ -1949,6 +1950,16 @@ const CONNECTION: Record<string, string> = {
 };
 
 /** Open a new report in the browser with PiLight's version, the computer and the laser filled in. */
+/** Laser test: walk through connecting, framing, a tiny burn, Measure and the camera, and send a report.
+ *  For the given laser (just added), or the one picked in the Laser pane. */
+export function openLaserTest(m?: Machine) {
+  const s = getState();
+  const machine = m ?? (s.machine ? { ...s.machine, connKind: s.connKind, address: s.address } : null);
+  if (!machine) return toast("Add a laser first (Laser pane ▸ Add laser…).", "error");
+  if (s.connected && m && s.machine?.id !== m.id) disconnectLaser();
+  setState({ laserTest: machine });
+}
+
 export async function reportIssue(kind: "bug" | "feature") {
   const q = new URLSearchParams({ template: `${kind}.yml` });
   const m = getState().machine;

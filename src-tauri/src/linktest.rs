@@ -23,12 +23,49 @@ pub fn test(kind: &str, address: &str, machine: &Machine) -> Result<String, Stri
             Ok(format!("{model} answered at {address}."))
         }
         "xtool-v2" => {
+            if is_usb(address) {
+                let host = find_xtool_usb()?;
+                return Ok(format!("Found an xTool on the USB cable ({host}). Connecting will check it fully."));
+            }
             let sock = reach(address, xtool::v2::PORT)?;
             drop(sock);
             Ok(format!("An xTool is listening at {address}. Connecting will check it fully."))
         }
         _ => Err("This connection has nothing to test.".into()),
     }
+}
+
+/// The address "usb": an xTool network model on its USB cable (it shows up as a network adapter).
+pub fn is_usb(address: &str) -> bool {
+    address.trim().eq_ignore_ascii_case("usb")
+}
+
+/// xTool's galvo lasers (F2 Ultra …) on USB appear as a network adapter: the computer gets an address
+/// 172.25.N.x from the laser, which is 172.25.N.1. N changes between plug-ins (3 one day, 4 the next),
+/// so look at this computer's adapters each time and ask .1 on each 172.25 network.
+pub fn find_xtool_usb() -> Result<String, String> {
+    let ifs = if_addrs::get_if_addrs().map_err(|e| format!("Couldn't list this computer's network adapters: {e}"))?;
+    let mut tried = Vec::new();
+    for i in ifs {
+        let std::net::IpAddr::V4(v4) = i.ip() else { continue };
+        let o = v4.octets();
+        if o[0] != 172 || o[1] != 25 || o[3] == 1 {
+            continue;
+        }
+        let host = format!("172.25.{}.1", o[2]);
+        if tried.contains(&host) {
+            continue;
+        }
+        if reach(&host, xtool::v2::PORT).is_ok() {
+            return Ok(host);
+        }
+        tried.push(host);
+    }
+    Err(if tried.is_empty() {
+        "No xTool found on USB. Plug the laser into this computer with its USB cable and switch it on; after a few seconds it shows up as a network adapter.".into()
+    } else {
+        format!("The laser's USB network is there ({}), but it didn't answer. Switch the laser off and on, and try again.", tried.join(", "))
+    })
 }
 
 fn serial(port: &str, machine: &Machine) -> Result<String, String> {

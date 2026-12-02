@@ -1,0 +1,274 @@
+//! Connection log: everything PiLight says to a laser and hears back, written to a file in the app data
+//! folder (`logs/`), so someone testing a laser can send it in (Help → Test My Laser…, `LaserTestWizard.tsx`).
+//! Pairing tokens, serial numbers and Wi-Fi details are blanked out before anything is written.
+//! A new log starts with each Connect or Test link (a laser test keeps one log throughout); the last `KEEP` are kept.
+
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Instant;
+
+use pilight_core::Machine;
+use serde_json::Value;
+use tauri::{AppHandle, Manager};
+
+const KEEP: usize = 10;
+/// A log stops growing here (a long job over USB would otherwise fill it with G-code).
+const MAX_BYTES: u64 = 8 * 1024 * 1024;
+
+struct Log {
+    file: File,
+    path: PathBuf,
+    /// a laser test session: Connect and Test link add to this log instead of starting new ones
+    session: bool,
+    started: Instant,
+    bytes: u64,
+    last: String,
+    repeats: u32,
+    full: bool,
+}
+
+static LOG: Mutex<Option<Log>> = Mutex::new(None);
+
+pub fn logs_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join("logs"))
+}
+
+/// Begin a new log (for a Connect or a Test link), headed with PiLight's version, the computer and the laser.
+/// During a laser test session it's a heading in the session's log instead.
+pub fn start(app: &AppHandle, what: &str, machine: &Machine, kind: &str, address: &str) {
+    if LOG.lock().unwrap().as_ref().is_some_and(|l| l.session) {
+        line("·", &format!("--- {what}: {kind} {address} ---"));
+        return;
+    }
+    open(app, what, machine, kind, address, false);
+}
+
+/// Laser test: one log for the whole session, until `end_session`.
+pub fn begin_session(app: &AppHandle, machine: &Machine, kind: &str, address: &str) {
+    open(app, "Laser test", machine, kind, address, true);
+}
+
+pub fn end_session() {
+    if let Some(l) = LOG.lock().unwrap().as_mut() {
+        l.session = false;
+    }
+}
+
+/// The current log file (the test session's, when one is running).
+pub fn current_path() -> Option<PathBuf> {
+    LOG.lock().unwrap().as_ref().map(|l| l.path.clone())
+}
+
+fn open(app: &AppHandle, what: &str, machine: &Machine, kind: &str, address: &str, session: bool) {
+    let Some(dir) = logs_dir(app) else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    prune(&dir);
+    let stamp = chrono_stamp();
+    let path = dir.join(format!("connection-{stamp}.log"));
+    let Ok(mut file) = File::create(&path) else { return };
+    let mut m = serde_json::to_value(machine).unwrap_or(Value::Null);
+    redact_json(&mut m);
+    let head = format!(
+        "PiLight {} connection log\nStarted: {stamp}\nWhat: {what}\nComputer: {}\nConnection: {kind} {}\nLaser: {}\nSettings: {}\n\n",
+        app.package_info().version,
+        crate::os_version(),
+        redact_text(address),
+        machine.name,
+        serde_json::to_string(&m).unwrap_or_default(),
+    );
+    let _ = file.write_all(head.as_bytes());
+    *LOG.lock().unwrap() = Some(Log { file, path, session, started: Instant::now(), bytes: head.len() as u64, last: String::new(), repeats: 0, full: false });
+}
+
+/// Add one line: `dir` is "→" (to the laser), "←" (from it), "·" (PiLight's own note) or a console level.
+pub fn line(dir: &str, text: &str) {
+    let mut g = LOG.lock().unwrap();
+    let Some(log) = g.as_mut() else { return };
+    if log.full {
+        return;
+    }
+    let text = redact_text(text);
+    let key = format!("{dir} {text}");
+    // the same line again (keep-alive pings, status polls) is counted, not repeated
+    if key == log.last {
+        log.repeats += 1;
+        return;
+    }
+    let mut out = String::new();
+    if log.repeats > 0 {
+        out.push_str(&format!("           (the line above {} more time{})\n", log.repeats, if log.repeats == 1 { "" } else { "s" }));
+    }
+    let t = log.started.elapsed().as_secs_f64();
+    out.push_str(&format!("{t:9.3}  {key}\n"));
+    log.last = key;
+    log.repeats = 0;
+    log.bytes += out.len() as u64;
+    if log.bytes > MAX_BYTES {
+        out.push_str("--- log full: later traffic isn't recorded ---\n");
+        log.full = true;
+    }
+    let _ = log.file.write_all(out.as_bytes());
+}
+
+/// Laser test report: `report.json` (steps, answers, contact; private details are the sender's own) plus
+/// the session's log. Returns the zip's bytes, for saving or sending.
+pub fn test_report(app: &AppHandle, report: &Value) -> Result<Vec<u8>, String> {
+    line("·", "report made");
+    let log = current_path().ok_or("There's no test log yet.")?;
+    let mut r = report.clone();
+    r["pilight"] = Value::String(app.package_info().version.to_string());
+    r["computer"] = Value::String(crate::os_version());
+    let body = std::fs::read(&log).map_err(|e| e.to_string())?;
+    let json = serde_json::to_vec_pretty(&r).unwrap_or_default();
+    let files: Vec<(&str, &[u8])> = vec![("report.json", &json), ("laser-test.log", &body)];
+    Ok(pilight_core::xtool_v2::zip_of(&files, true))
+}
+
+fn list_logs(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "log")).collect())
+        .unwrap_or_default();
+    v.sort();
+    v.reverse();
+    v
+}
+
+fn prune(dir: &Path) {
+    for old in list_logs(dir).into_iter().skip(KEEP - 1) {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
+/// Local date and time as `2026-12-02_14-05-09` (sorts by time; no extra crate).
+fn chrono_stamp() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    // UTC: good enough to order logs and match them to a report
+    let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let (y, mo, d) = civil(days);
+    format!("{y:04}-{mo:02}-{d:02}_{:02}-{:02}-{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// Days since 1970-01-01 → (year, month, day) (Howard Hinnant's algorithm).
+fn civil(z: i64) -> (i64, u32, u32) {
+    let z = z + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+// ------------------------------------------------------------------ redaction
+
+/// Field names whose values are private: pairing and session tokens, passwords, serial numbers, Wi-Fi.
+fn private_key(k: &str) -> bool {
+    let k = k.to_ascii_lowercase();
+    ["token", "secret", "password", "passwd", "pwd", "ssid", "serial", "signature", "cookie", "digest"].iter().any(|w| k.contains(w))
+        || ["sn", "mac", "macaddr", "deviceid", "device_id", "uuid", "key", "userkey", "wifiname", "bssid", "authorization"].contains(&k.as_str())
+}
+
+fn redact_json(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o.iter_mut() {
+                if private_key(k) && !x.is_null() && !x.is_object() && !x.is_array() {
+                    *x = Value::String("(hidden)".into());
+                } else {
+                    redact_json(x);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(redact_json),
+        _ => {}
+    }
+}
+
+/// Blank private values in a log line: in any JSON it holds, in `name=value` pairs, and any long
+/// letters-and-digits run (tokens look like that; G-code and laser replies don't).
+pub fn redact_text(s: &str) -> String {
+    let mut s = s.to_string();
+    // the JSON part, if any: the first { or [ from which the rest parses
+    let starts: Vec<usize> = s.match_indices(['{', '[']).map(|(i, _)| i).collect();
+    for i in starts {
+        if let Ok(mut v) = serde_json::from_str::<Value>(&s[i..]) {
+            redact_json(&mut v);
+            s = format!("{}{}", &s[..i], serde_json::to_string(&v).unwrap_or_default());
+            break;
+        }
+    }
+    // name=value in URLs
+    let mut out = String::with_capacity(s.len());
+    for (n, part) in s.split('&').enumerate() {
+        if n > 0 {
+            out.push('&');
+        }
+        match part.split_once('=') {
+            Some((name, _)) if private_key(name.rsplit(['?', ' ', '/']).next().unwrap_or(name)) => {
+                out.push_str(name);
+                out.push_str("=(hidden)");
+            }
+            _ => out.push_str(part),
+        }
+    }
+    hide_long_tokens(&out)
+}
+
+fn hide_long_tokens(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut run = String::new();
+    let flush = |run: &mut String, out: &mut String| {
+        let letters = run.chars().any(|c| c.is_ascii_alphabetic());
+        let digits = run.chars().any(|c| c.is_ascii_digit());
+        if run.len() >= 24 && letters && digits {
+            out.push_str("(hidden)");
+        } else {
+            out.push_str(run);
+        }
+        run.clear();
+    };
+    for c in s.chars() {
+        // not '/': paths like /v1/processing/upload/config are long but aren't secrets
+        if c.is_ascii_alphanumeric() || matches!(c, '+' | '=' | '_' | '-') {
+            run.push(c);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_and_serials_are_hidden() {
+        let t = redact_text(r#"[instruction] {"sessionToken":"abc","data":{"token":"x1","sn":"MXF2U123","mode":"P_IDLE"}}"#);
+        assert!(!t.contains("abc") && !t.contains("x1\"") && !t.contains("MXF2U123"), "{t}");
+        assert!(t.contains("P_IDLE"));
+        assert_eq!(redact_text("GET http://1.2.3.4/cmd?token=abc&cmd=M5"), "GET http://1.2.3.4/cmd?token=(hidden)&cmd=M5");
+        assert_eq!(redact_text("key 3f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c ok"), "key (hidden) ok");
+        let u = redact_text(r#"{"url":"/v1/processing/upload/config","authState":"TOKEN_AUTHORIZED"}"#);
+        assert!(u.contains("/v1/processing/upload/config") && u.contains("TOKEN_AUTHORIZED"), "{u}");
+    }
+
+    #[test]
+    fn gcode_and_grbl_replies_are_kept() {
+        for s in ["G1X90Y94S10F1200", "<Idle|MPos:0.000,0.000,0.000|FS:0,0>", "ok", "$$", "[VER:1.1h.20190825:]"] {
+            assert_eq!(redact_text(s), s);
+        }
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(civil(20788), (2026, 12, 1));
+    }
+}

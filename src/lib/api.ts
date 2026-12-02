@@ -35,6 +35,11 @@ export const api = {
   listPorts: () => invoke<{ name: string; desc: string }[]>("list_ports"),
   /** Find my Laser: USB ports with a laser controller on them, and what it said */
   testLink: (kind: string, address: string, machine: Machine) => invoke<string>("test_link", { kind, address, machine }),
+  revealFile: (path: string) => invoke<void>("reveal_file", { path }),
+  connlogBegin: (machine: Machine, kind: string, address: string) => invoke<void>("connlog_begin", { machine, kind, address }),
+  connlogMark: (text: string) => invoke<void>("connlog_mark", { text }),
+  connlogEnd: () => invoke<void>("connlog_end"),
+  saveTestReport: (path: string, report: unknown) => invoke<void>("save_test_report", { path, report }),
   imagePreview: (item: ImageItem, layer: Layer, maxDots: number, adjustedPx: number) =>
     invoke<{ dots: string; cols: number; rows: number; realCols: number; realRows: number; adjusted: string; aw: number; ah: number; histSource: number[]; histAdjusted: number[] }>(
       "image_preview", { item, layer, maxDots, adjustedPx }),

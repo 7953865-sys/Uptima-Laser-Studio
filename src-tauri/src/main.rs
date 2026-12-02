@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod connlog;
 mod link;
 mod linktest;
 mod icons;
@@ -17,7 +18,7 @@ use base64::Engine;
 use serde::Serialize;
 use pilight_core::model::{Doc, Path, Pt};
 use pilight_core::{machine, output, raster, trace, ImageStore, Machine};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Listener, Manager, State};
 
 use link::{Link, SerialLink, TcpLink, VirtualLink};
 use session::Cmd;
@@ -494,6 +495,19 @@ fn themes_reveal(app: AppHandle) -> R<()> {
     Ok(())
 }
 
+/// Show a file selected in Finder / Explorer (or its folder in the file manager).
+#[tauri::command]
+fn reveal_file(path: String) -> R<()> {
+    let p = std::path::Path::new(&path);
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg("-R").arg(p).spawn();
+    #[cfg(target_os = "windows")]
+    let r = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(p)).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn read_file_b64(path: String) -> R<String> {
     let b = std::fs::read(&path).map_err(|e| format!("Could not open {path}: {e}"))?;
@@ -542,15 +556,54 @@ async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
 
 /// Add Laser wizard: can PiLight reach the laser over this connection? (doesn't connect)
 #[tauri::command]
-async fn test_link(state: State<'_, AppState>, kind: String, address: String, machine: Machine) -> R<String> {
+async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, address: String, machine: Machine) -> R<String> {
     if state.session.lock().unwrap().is_some() {
         return Err("PiLight is connected to a laser: disconnect it first, then test.".into());
     }
-    tauri::async_runtime::spawn_blocking(move || linktest::test(&kind, &address, &machine)).await.map_err(|e| e.to_string())?
+    connlog::start(&app, "Test link", &machine, &kind, &address);
+    let r = tauri::async_runtime::spawn_blocking(move || linktest::test(&kind, &address, &machine)).await.map_err(|e| e.to_string())?;
+    match &r {
+        Ok(t) => connlog::line("·", &format!("Test link OK: {t}")),
+        Err(e) => connlog::line("·", &format!("Test link failed: {e}")),
+    }
+    r
+}
+
+/// Laser test: start one log for the whole session (Connect and Test link add to it).
+#[tauri::command]
+fn connlog_begin(app: AppHandle, machine: Machine, kind: String, address: String) {
+    connlog::begin_session(&app, &machine, &kind, &address);
+}
+
+/// Laser test: a step heading, an answer or a note in the session's log.
+#[tauri::command]
+fn connlog_mark(text: String) {
+    connlog::line("##", &text);
+}
+
+#[tauri::command]
+fn connlog_end() {
+    connlog::end_session();
+}
+
+/// Laser test: save the report (results + the session's log) as a zip.
+#[tauri::command]
+fn save_test_report(app: AppHandle, path: String, report: serde_json::Value) -> R<()> {
+    let zip = connlog::test_report(&app, &report)?;
+    std::fs::write(&path, zip).map_err(|e| format!("Couldn't save the report: {e}"))
 }
 
 #[tauri::command]
 fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
+    connlog::start(&app, "Connect", &machine, &kind, &address);
+    let r = connect_inner(app, state, kind, address, machine);
+    if let Err(e) = &r {
+        connlog::line("·", &format!("Connect failed: {e}"));
+    }
+    r
+}
+
+fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
     if let Some(tx) = state.session.lock().unwrap().take() {
         let _ = tx.send(Cmd::Disconnect);
     }
@@ -569,10 +622,11 @@ fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String
         if machine.family != "xtool-v2" {
             return Err("This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into());
         }
-        let host = address.trim().to_string();
+        let host = if linktest::is_usb(&address) { linktest::find_xtool_usb()? } else { address.trim().to_string() };
         let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
+        let key = if machine.id.is_empty() { host.clone() } else { machine.id.clone() };
         let (tx, rx) = channel();
-        std::thread::spawn(move || session::run_xtool_v2(app, client, host, rx));
+        std::thread::spawn(move || session::run_xtool_v2(app, client, host, key, rx));
         *state.session.lock().unwrap() = Some(tx);
         return Ok(());
     }
@@ -605,6 +659,8 @@ fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String
         "tcp" => Box::new(TcpLink::open(&address)?),
         other => return Err(format!("unknown connection type {other}")),
     };
+    // everything over USB and the network goes in the connection log (not the 3D Simulator)
+    let link: Box<dyn Link> = if kind == "virtual" { link } else { Box::new(link::Logged::new(link)) };
     let xtool_family = (machine.controller == machine::Controller::Xtool).then(|| machine.family.clone());
     if kind != "virtual" {
         match (machine.controller, xtool_family.as_deref()) {
@@ -723,6 +779,15 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             migrate_old_data(app.handle());
+            // the connection log sees the xTool clients' traffic and everything shown in the Console
+            xtool::trace::set(|dir, text| connlog::line(dir, text));
+            app.listen_any("laser-console", |e| {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(e.payload()) {
+                    let dir = v["dir"].as_str().unwrap_or("");
+                    connlog::line(&format!("console {dir}:"), v["text"].as_str().unwrap_or(""));
+                }
+            });
+            app.listen_any("laser-closed", |_| connlog::line("·", "connection closed"));
             // menu icons drawn to suit the system's light / dark appearance
             if let Some(w) = app.get_webview_window("main") {
                 if let Ok(t) = w.theme() {
@@ -799,6 +864,11 @@ fn main() {
             set_sim_speed,
             set_open_panels,
             send_xtool_v2_job,
+            connlog_begin,
+            connlog_mark,
+            connlog_end,
+            save_test_report,
+            reveal_file,
             measure_xtool_height,
             xtool_camera_snap,
             xtool_look_at,

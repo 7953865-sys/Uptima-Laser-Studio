@@ -55,6 +55,21 @@ pub fn url_decode(s: &str) -> String {
 
 /// Send one request (`Connection: close`) and read the whole response.
 pub fn request(addr: &str, method: &str, path: &str, content_type: Option<&str>, body: &[u8], timeout: Duration) -> io::Result<Response> {
+    if crate::trace::on() {
+        let sent = if body.is_empty() { String::new() } else { format!(" {}", crate::trace::body(body)) };
+        crate::trace::emit("→", &format!("{method} http://{addr}{path}{sent}"));
+    }
+    let r = request_inner(addr, method, path, content_type, body, timeout);
+    if crate::trace::on() {
+        match &r {
+            Ok(resp) => crate::trace::emit("←", &format!("HTTP {} {}", resp.status, crate::trace::body(resp.body.as_bytes()))),
+            Err(e) => crate::trace::emit("←", &format!("HTTP failed: {e}")),
+        }
+    }
+    r
+}
+
+fn request_inner(addr: &str, method: &str, path: &str, content_type: Option<&str>, body: &[u8], timeout: Duration) -> io::Result<Response> {
     let sa = addr
         .to_socket_addrs()?
         .next()

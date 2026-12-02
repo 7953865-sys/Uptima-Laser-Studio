@@ -16,6 +16,62 @@ pub trait Link: Send {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize>;
 }
 
+// ------------------------------------------------------------------ connection log
+
+/// Passes everything through and copies it, line by line, to the connection log. Status polls (`?`)
+/// aren't logged and an unchanged status report is counted rather than repeated.
+pub struct Logged {
+    inner: Box<dyn Link>,
+    partial: Vec<u8>,
+}
+
+impl Logged {
+    pub fn new(inner: Box<dyn Link>) -> Self {
+        crate::connlog::line("·", &format!("opened {}", inner.describe()));
+        Self { inner, partial: Vec::new() }
+    }
+}
+
+impl Link for Logged {
+    fn describe(&self) -> String {
+        self.inner.describe()
+    }
+    fn write_all(&mut self, b: &[u8]) -> io::Result<()> {
+        let r = self.inner.write_all(b);
+        match b {
+            b"?" => {}
+            [c] if !c.is_ascii_graphic() => crate::connlog::line("→", &format!("(real-time byte 0x{c:02X})")),
+            _ => {
+                for l in String::from_utf8_lossy(b).lines().filter(|l| !l.trim().is_empty()) {
+                    crate::connlog::line("→", l);
+                }
+            }
+        }
+        if let Err(e) = &r {
+            crate::connlog::line("·", &format!("write failed: {e}"));
+        }
+        r
+    }
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let r = self.inner.read(buf);
+        match &r {
+            Ok(n) if *n > 0 => {
+                self.partial.extend_from_slice(&buf[..*n]);
+                while let Some(i) = self.partial.iter().position(|&c| c == b'\n') {
+                    let l: Vec<u8> = self.partial.drain(..=i).collect();
+                    let l = String::from_utf8_lossy(&l).trim().to_string();
+                    if !l.is_empty() {
+                        crate::connlog::line("←", &l);
+                    }
+                }
+            }
+            Err(e) if !matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => crate::connlog::line("·", &format!("read failed: {e}")),
+            _ => {}
+        }
+        r
+    }
+}
+
 // ------------------------------------------------------------------ serial
 
 pub struct SerialLink {

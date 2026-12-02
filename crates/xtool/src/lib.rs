@@ -15,6 +15,7 @@
 pub mod analyze;
 pub mod capture;
 pub mod http;
+pub mod trace;
 pub mod v2;
 pub mod virtual_d1;
 

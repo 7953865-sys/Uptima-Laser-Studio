@@ -29,6 +29,7 @@ import { MachineDialog } from "./ui/MachineDialog";
 import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
 import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
+import { LaserTestWizard } from "./ui/LaserTestWizard";
 import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
@@ -271,6 +272,7 @@ export default function App() {
       <MaterialTestDialog />
       <ArtLibrary />
       <ImageAdjustDialog />
+      <LaserTestWizard />
       <ShortcutsDialog />
       <PreferencesDialog />
       <AboutDialog />

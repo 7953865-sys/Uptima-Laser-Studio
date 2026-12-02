@@ -88,11 +88,13 @@ fn is_response_to(v: &Value, tid: u32) -> bool {
 }
 
 /// The session token, if `v` reports the user as authorized.
+/// The session token when the laser has accepted the pairing. Over USB the F2 Ultra accepts straight away
+/// (`TOKEN_AUTHORIZED`, "user auth success") with no session token: that's paired too (an empty one).
 fn authorized(v: &Value) -> Option<String> {
     if v.pointer("/data/authState").and_then(|a| a.as_str()) != Some("TOKEN_AUTHORIZED") {
         return None;
     }
-    v.pointer("/data/sessionToken").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(str::to_string)
+    Some(v.pointer("/data/sessionToken").and_then(|t| t.as_str()).unwrap_or("").to_string())
 }
 
 // ------------------------------------------------------------------ TLS/WebSocket
@@ -147,12 +149,23 @@ fn now_ms() -> u64 {
 pub struct WsConn {
     tls: Tls,
     rx: Vec<u8>,
+    /// which socket ("instruction", "file_stream"), for the connection log
+    path: String,
 }
 
 impl WsConn {
     /// `id` ties sockets together: the file_stream socket must use the same id
     /// as the instruction socket, or the machine won't send it file requests.
     fn connect(host: &str, function: &str, id: u64) -> Result<Self, String> {
+        crate::trace::emit("·", &format!("opening the {function} socket to {host}:{PORT}"));
+        let r = Self::connect_inner(host, function, id);
+        if let Err(e) = &r {
+            crate::trace::emit("·", &format!("{function} socket failed: {e}"));
+        }
+        r
+    }
+
+    fn connect_inner(host: &str, function: &str, id: u64) -> Result<Self, String> {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -168,7 +181,7 @@ impl WsConn {
             .ok_or_else(|| format!("resolve {host}"))?;
         let sock = TcpStream::connect_timeout(&sa, Duration::from_secs(5)).map_err(|e| format!("connect {host}:{PORT}: {e}"))?;
         sock.set_read_timeout(Some(Duration::from_millis(400))).ok();
-        let mut ws = WsConn { tls: rustls::StreamOwned::new(conn, sock), rx: Vec::new() };
+        let mut ws = WsConn { tls: rustls::StreamOwned::new(conn, sock), rx: Vec::new(), path: function.to_string() };
         ws.handshake(host, function, id)?;
         Ok(ws)
     }
@@ -207,6 +220,9 @@ impl WsConn {
 
     /// Send one xTool frame as a masked binary WebSocket message.
     fn send(&mut self, type_byte: u8, body: &[u8]) -> Result<(), String> {
+        if crate::trace::on() {
+            crate::trace::emit("→", &format!("[{}] {}", self.path, crate::trace::body(body)));
+        }
         let payload = frame(type_byte, body);
         let n = payload.len();
         let mut msg = vec![0x82u8]; // FIN + binary
@@ -281,10 +297,16 @@ impl WsConn {
             }
             self.rx.drain(..off + mask_len + n);
             match op {
-                0x8 => return Err("machine sent WebSocket close".into()),
+                0x8 => {
+                    crate::trace::emit("←", &format!("[{}] WebSocket close", self.path));
+                    return Err("machine sent WebSocket close".into());
+                }
                 0x9 | 0xA => continue, // ping/pong: ignore
                 _ => {
                     if let Some((ty, body, _)) = parse_frame(&payload) {
+                        if crate::trace::on() {
+                            crate::trace::emit("←", &format!("[{}] {}", self.path, crate::trace::body(&body)));
+                        }
                         return Ok(Some((ty, body)));
                     }
                     // not an xTool frame; skip
@@ -303,6 +325,7 @@ pub struct XtoolV2 {
     conn_id: u64,
     ws: WsConn,
     session_token: String,
+    paired: bool,
     tid: u32,
 }
 
@@ -311,7 +334,7 @@ impl XtoolV2 {
     pub fn connect(host: &str) -> Result<Self, String> {
         let conn_id = now_ms();
         let ws = WsConn::connect(host, "instruction", conn_id)?;
-        Ok(Self { host: host.to_string(), conn_id, ws, session_token: String::new(), tid: 1 })
+        Ok(Self { host: host.to_string(), conn_id, ws, session_token: String::new(), paired: false, tid: 1 })
     }
 
     fn next_tid(&mut self) -> u32 {
@@ -631,6 +654,7 @@ impl XtoolV2 {
         let v = self.wait_response(tid, Duration::from_secs(8))?.ok_or("the laser did not answer the pairing request")?;
         if let Some(sess) = authorized(&v) {
             self.session_token = sess;
+            self.paired = true;
             let tok = v.pointer("/data/token").and_then(|t| t.as_str()).unwrap_or(saved_token);
             return Ok(tok.to_string());
         }
@@ -653,6 +677,8 @@ impl XtoolV2 {
                 if is_response_to(&v, wait_tid) {
                     if let Some(sess) = authorized(&v) {
                         self.session_token = sess;
+                        self.paired = true;
+            self.paired = true;
                         let tok = v.pointer("/data/token").and_then(|t| t.as_str()).unwrap_or("");
                         return Ok(tok.to_string());
                     }
@@ -671,7 +697,7 @@ impl XtoolV2 {
     }
 
     pub fn is_paired(&self) -> bool {
-        !self.session_token.is_empty()
+        self.paired
     }
 
     /// A request that must succeed (`code` 0).

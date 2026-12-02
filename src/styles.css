@@ -795,7 +795,6 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .wiz-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; background: var(--inset); }
 .wiz-lead { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
 .wiz-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.wiz-paths.off { opacity: 0.4; pointer-events: none; }
 .wiz-path {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 16px; cursor: pointer;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text);
@@ -804,6 +803,9 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .wiz-path b { font-size: 14px; }
 .wiz-path span { font-size: 12px; color: var(--muted); line-height: 1.4; }
 .wiz-path:hover { border-color: var(--accent); box-shadow: 0 4px 14px var(--shadow); }
+.wiz-path.stop svg { color: var(--danger); }
+.wiz-path.stop:hover { border-color: var(--danger); }
+.wiz-trouble { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .wiz-form { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
 .wiz-found {
   display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 10px 12px; cursor: pointer;
@@ -903,3 +905,19 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .grid-cut-ends { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px 8px; }
 .grid-cut-ends > .grid-toggle:only-child { grid-column: 1 / -1; }
 .toggle-pair { gap: 18px; }
+
+/* Laser test wizard (LaserTestWizard): the Add Laser wizard's frame, see .wizard / .wiz-* */
+.lt-body { gap: 10px; }
+.lt-body p { margin: 0; }
+.lt-body .wiz-lead { margin: 0; }
+.lt-name { font-weight: 400; font-size: 12px; }
+.lt-body .row { gap: 8px; align-items: center; flex-wrap: wrap; }
+.lt-body textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.lt-readout { padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; align-self: stretch; }
+.lt-question { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; display: flex; flex-direction: column; gap: 6px; }
+.lt-summary { display: grid; gap: 2px; }
+.lt-summary div { display: flex; justify-content: space-between; }
+.laser-test .ok { color: var(--go); }
+.laser-test .err { color: var(--danger); }
+.lt-hint { font-size: 11px; }
+.conn-trouble { align-self: center; margin-top: 4px; }

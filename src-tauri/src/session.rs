@@ -296,12 +296,14 @@ fn pairing_file(app: &AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("xtool-pairing.json"))
 }
 
-fn load_pairing(app: &AppHandle, host: &str) -> String {
-    pairing_file(app)
+/// Saved by laser (its id), so the same token serves Wi-Fi and USB; tokens saved before that
+/// were kept by IP address and are still found that way.
+fn load_pairing(app: &AppHandle, key: &str, host: &str) -> String {
+    let all = pairing_file(app)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.get(host).and_then(|t| t.as_str()).map(str::to_string))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    [key, host].iter().find_map(|k| all.get(*k).and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(str::to_string)).unwrap_or_default()
 }
 
 fn save_pairing(app: &AppHandle, host: &str, token: &str) {
@@ -447,11 +449,11 @@ enum Paired {
 }
 
 /// Pair with the machine: instant with a saved token, otherwise one button press.
-fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, rx: &Receiver<Cmd>) -> Paired {
+fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, key: &str, rx: &Receiver<Cmd>) -> Paired {
     let console = |dir: &'static str, text: String| {
         let _ = app.emit("laser-console", ConsoleMsg { dir, text });
     };
-    let saved = load_pairing(app, host);
+    let saved = load_pairing(app, key, host);
     let quit = std::cell::Cell::new(false);
     let result = client.pair(
         &saved,
@@ -470,8 +472,8 @@ fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, rx: &Re
     );
     match result {
         Ok(token) => {
-            if !token.is_empty() && token != saved {
-                save_pairing(app, host, &token);
+            if !token.is_empty() {
+                save_pairing(app, key, &token);
             }
             console("info", "Paired ✓".into());
             Paired::Yes
@@ -508,7 +510,7 @@ fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'static str,
 /// the network. Clean-room client in `crates/xtool/src/v2.rs`. Pairs on
 /// connect (one button press the first time), keeps the link alive, and
 /// uploads job files on Start; the machine runs them on its own button.
-pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, rx: Receiver<Cmd>) {
+pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, pair_key: String, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
         let _ = app.emit("laser-console", ConsoleMsg { dir, text });
     };
@@ -521,7 +523,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         }
     }
     let _ = app.emit("laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
-    if let Paired::Quit = v2_pair(&app, &mut client, &host, &rx) {
+    if let Paired::Quit = v2_pair(&app, &mut client, &host, &pair_key, &rx) {
         let _ = app.emit("laser-closed", ());
         console("info", "Disconnected.".into());
         return;
@@ -611,7 +613,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         continue;
                     }
                     let paired = client.is_paired()
-                        || match v2_pair(&app, &mut client, &host, &rx) {
+                        || match v2_pair(&app, &mut client, &host, &pair_key, &rx) {
                             Paired::Yes => true,
                             Paired::No => false,
                             Paired::Quit => break 'main,

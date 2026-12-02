@@ -429,7 +429,7 @@ pub fn frame_reach(path: &[(f64, f64)], m: &Machine, dot_offset: (f64, f64)) -> 
 }
 
 /// A zip of `members`, deflated or stored.
-fn zip_of(members: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
+pub fn zip_of(members: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
     for (name, data) in members {

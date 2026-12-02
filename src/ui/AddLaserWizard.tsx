@@ -12,12 +12,13 @@ import { LASER_CATALOG, catalogWith, fromCatalog } from "../lib/laserCatalog";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
-import { LINK_LABEL, isIp, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
+import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
 import type { Controller, LaserKind, Machine } from "../lib/types";
+import { openLaserTest } from "../lib/actions";
 import { Num, Segmented, Toggle } from "./fields";
 
 type Path = "find" | "model" | "lbdev" | "custom";
-type Step = "choose" | Path | "connect" | "name";
+type Step = "choose" | Path | "trouble" | "connect" | "name";
 type Found = Awaited<ReturnType<typeof api.findLasers>>[number];
 
 const KIND_BASE: Record<LaserKind, string> = { diode: "diode-10w", co2: "co2-60w", fiber: "fiber-30w", mopa: "mopa-60w", uv: "uv-5w" };
@@ -31,6 +32,10 @@ const PATHS: [Path, string, string, ReactNode][] = [
   ["custom", "Set it up myself", "Choose the controller and enter the work area and features.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
 ];
 
+// the two badges under the ways of adding a laser
+const VIRTUAL_ICON = ico("M3 4h18v12H3zM8 20h8M12 16v4M12 7l3 1.5v3L12 13l-3-1.5v-3zM12 10v3M9 8.5l3 1.5 3-1.5");
+const STOP_ICON = ico("M8.2 2h7.6L22 8.2v7.6L15.8 22H8.2L2 15.8V8.2zM12 7v6M12 16.5v.5");
+
 export function AddLaserWizard() {
   const open = useStore((s) => s.addLaserOpen);
   const hasLasers = useStore((s) => s.machines.length > 0);
@@ -38,9 +43,10 @@ export function AddLaserWizard() {
   const [path, setPath] = useState<Path | null>(null);
   const [draft, setDraft] = useState<Machine | null>(null);
   const [name, setName] = useState("");
-  const [noLaser, setNoLaser] = useState(false); // "Add a virtual laser" (runs in the 3D Simulator)
+  const [testAfter, setTestAfter] = useState(false);
+  const machines = useStore((s) => s.machines);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setNoLaser(false); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -66,6 +72,7 @@ export function AddLaserWizard() {
     saveMachine(m);
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
     toast(`Added “${m.name}”. It's now the selected laser.`);
+    if (testAfter && !m.simulator && !m.fileOnly) openLaserTest(m);
   };
   const steps = path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
   const at = step === "choose" ? 0 : step === "name" ? steps.length - 1 : step === "connect" ? 2 : 1;
@@ -84,16 +91,41 @@ export function AddLaserWizard() {
           {step === "choose" && (
             <>
               <p className="wiz-lead">{hasLasers ? "How would you like to add it?" : "Let's set up your first laser. How would you like to add it?"}</p>
-              <div className={`wiz-paths${noLaser ? " off" : ""}`}>
+              <div className="wiz-paths">
                 {PATHS.map(([p, title, text, icon]) => (
-                  <button key={p} className="wiz-path" disabled={noLaser} onClick={() => { setPath(p); go(p); }}>
+                  <button key={p} className="wiz-path" onClick={() => { setPath(p); go(p); }}>
                     {icon}
                     <b>{title}</b>
                     <span>{text}</span>
                   </button>
                 ))}
+                <button className="wiz-path" onClick={addSim} title="Nothing is burned. Handy before your laser arrives, or to try things out">
+                  {VIRTUAL_ICON}
+                  <b>Add a virtual laser</b>
+                  <span>A laser that runs your jobs in the 3D Simulator, so you can try PiLight without one.</span>
+                </button>
+                <button className="wiz-path stop" onClick={() => {
+                  // no lasers yet: add it first (by model), then test it
+                  if (!machines.some((x) => !x.simulator && !x.fileOnly)) { setTestAfter(true); setPath("model"); go("model"); }
+                  else go("trouble");
+                }}>
+                  {STOP_ICON}
+                  <b>My laser won't connect</b>
+                  <span>Test it step by step. If something doesn't work, PiLight sends a report so it can be fixed.</span>
+                </button>
               </div>
             </>
+          )}
+          {step === "trouble" && (
+            <div className="wiz-form">
+              <p className="wiz-lead">Which laser? PiLight walks you through connecting, framing and a tiny test burn.</p>
+              <div className="wiz-trouble">
+                {machines.filter((x) => !x.simulator && !x.fileOnly).map((x) => (
+                  <button key={x.id} className="btn" onClick={() => { setState({ addLaserOpen: false }); openLaserTest(x); }}>{x.name}</button>
+                ))}
+                <button className="btn" onClick={() => { setTestAfter(true); setPath("model"); go("model"); }}>It isn't added yet: add it first</button>
+              </div>
+            </div>
           )}
           {step === "find" && <FindStep onPick={(m) => ready(m, true)} base={base("diode-10w")} />}
           {step === "model" && <ModelStep onPick={(m) => ready(m)} />}
@@ -108,21 +140,20 @@ export function AddLaserWizard() {
                 <input autoFocus value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && finish()} placeholder="e.g. Workshop diode" />
               </label>
               <div className="muted-text">It's shown in the Laser panel. Change it any time in Device Settings.</div>
+              {!draft.simulator && !draft.fileOnly && (
+                <label className="toggle" title="Connect, frame and burn a tiny test, step by step. If something doesn't work, the report helps get it fixed">
+                  <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />
+                  <span>Test it step by step after adding (recommended if it's new to PiLight or won't connect)</span>
+                </label>
+              )}
               <Summary m={draft} />
             </div>
           )}
         </div>
         <footer>
           {trail.length > 1 && <button className="btn" onClick={back}>Back</button>}
-          {step === "choose" && (
-            <label className="toggle" title="A laser that runs jobs in the 3D Simulator: nothing is burned. Handy before your laser arrives, or to try things out">
-              <input type="checkbox" checked={noLaser} onChange={(e) => setNoLaser(e.target.checked)} />
-              <span>Add a virtual laser</span>
-            </label>
-          )}
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
-          {step === "choose" && noLaser && <button className="btn primary" onClick={addSim}>Add virtual laser</button>}
           {step === "connect" && draft && <button className="btn primary" disabled={!connReady(draft)} onClick={() => go("name")}>Next</button>}
           {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>Add laser</button>}
         </footer>
@@ -427,7 +458,10 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
   const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
   const [test, setTest] = useState<{ busy?: boolean; ok?: boolean; text: string } | null>(null);
   const scan = () => api.listPorts().then(setPorts).catch(() => setPorts([]));
-  useEffect(() => { if (link === "usb") scan(); }, [link]);
+  // USB as a serial port (GRBL, xTool D1…), or as a network adapter (xTool galvos: found by PiLight)
+  const usbPort = link === "usb" && m.connKind === "serial";
+  const usbNet = link === "usb" && m.connKind !== "serial";
+  useEffect(() => { if (usbPort) scan(); }, [usbPort]);
   // a changed connection makes the last test result stale
   useEffect(() => setTest(null), [link, m.address]);
   // lasers that don't connect get their fixed connection type
@@ -452,7 +486,8 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
   const choose = (l: LinkKind) => {
     const kind = links[l]!;
     // keep the address when it still fits (a port for USB, an IP address for the network)
-    const keep = (l === "usb") === (m.connKind === "serial") && kind === m.connKind;
+    if (l === "usb" && kind !== "serial") return up({ link: l, connKind: kind, address: USB_ADDRESS });
+    const keep = (l === "usb") === (m.connKind === "serial") && kind === m.connKind && !isUsbAddress(m.address);
     up({ link: l, connKind: kind, address: keep ? m.address : "" });
   };
   // GRBL over the network: IP address plus port (23 unless set)
@@ -460,9 +495,9 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
   const [ip] = (m.address ?? "").split(":");
   const setAddr = (ip: string, port = portText) => up({ address: port && port !== "23" ? `${ip.trim()}:${port}` : ip.trim() });
   const ipBad = !!ip && !isIp(ip);
-  const canTest = link === "usb" ? !!m.address : isIp(m.address ?? "");
+  const canTest = usbNet || (link === "usb" ? !!m.address : isIp(m.address ?? ""));
   const runTest = async () => {
-    setTest({ busy: true, text: link === "usb" ? "Asking the laser on " + m.address + "…" : "Looking for the laser at " + ip + "…" });
+    setTest({ busy: true, text: usbNet ? "Looking for the laser on USB…" : link === "usb" ? "Asking the laser on " + m.address + "…" : "Looking for the laser at " + ip + "…" });
     try {
       setTest({ ok: true, text: await api.testLink(m.connKind!, m.address ?? "", m) });
     } catch (e) {
@@ -482,7 +517,10 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
           ))}
         </select>
       </label>
-      {link === "usb" && (
+      {usbNet && (
+        <div className="muted-text">Plug the laser into this computer with its USB cable and switch it on. PiLight finds it by itself when connecting.</div>
+      )}
+      {usbPort && (
         <>
           <label className="field">
             <span className="field-label">USB port</span>

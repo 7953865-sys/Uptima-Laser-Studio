@@ -19,21 +19,29 @@ export const LINK_LABEL: Record<LinkKind, string> = { usb: "USB", wifi: "Wi-Fi",
 
 /** The physical connections (USB, Wi-Fi, Ethernet) this laser has, and the PiLight connection each one uses.
  *  Empty for lasers that don't connect (virtual, file only). */
-export function linksFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "simulator"> | null): Partial<Record<LinkKind, ConnKind>> {
+export function linksFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "simulator" | "motion"> | null): Partial<Record<LinkKind, ConnKind>> {
   if (m?.simulator || m?.fileOnly) return {};
   const xt = m?.controller === "xtool" ? m.family : "";
   if (xt === "xtool-d") return { usb: "serial", wifi: "xtool-wifi" };
   if (xt === "xtool-s1") return { usb: "serial" };
-  if (xt === "xtool-v2") return { wifi: "xtool-v2", ethernet: "xtool-v2" };
+  // xTool's galvo lasers (F2 Ultra …) on USB show up as a network adapter; PiLight finds them (address "usb")
+  if (xt === "xtool-v2") return m?.motion === "galvo" ? { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } : { wifi: "xtool-v2", ethernet: "xtool-v2" };
   return { usb: "serial", wifi: "tcp", ethernet: "tcp" };
 }
 
 /** The laser's physical connection: as chosen, or guessed from its connection type. */
-export function linkOf(m: Pick<Machine, "link" | "connKind">): LinkKind | undefined {
+export function linkOf(m: Pick<Machine, "link" | "connKind" | "address">): LinkKind | undefined {
   if (m.link) return m.link;
+  if (isUsbAddress(m.address)) return "usb";
   if (m.connKind === "serial") return "usb";
   if (m.connKind === "tcp" || m.connKind === "xtool-wifi" || m.connKind === "xtool-v2") return "wifi";
   return undefined;
+}
+
+/** An xTool network model on its USB cable: PiLight finds its address when connecting. */
+export const USB_ADDRESS = "usb";
+export function isUsbAddress(a?: string): boolean {
+  return (a ?? "").trim().toLowerCase() === USB_ADDRESS;
 }
 
 /** An IPv4 address (each part 0–255), optionally with :port. */

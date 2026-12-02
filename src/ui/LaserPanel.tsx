@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { connectLaser, disconnectLaser, exportMachineFile, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
+import { connectLaser, disconnectLaser, exportMachineFile, openLaserTest, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle } from "./fields";
 import { fmtSizeU, type Units } from "../lib/units";
 import { upY } from "../lib/coords";
@@ -11,7 +11,7 @@ const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).to
 import { CameraPanel } from "./CameraPanel";
 import { RotaryPanel } from "./RotaryPanel";
 import { patchMachine } from "../lib/machineSettings";
-import { connKindsFor } from "../lib/connKinds";
+import { USB_ADDRESS, connKindsFor, isUsbAddress, linksFor } from "../lib/connKinds";
 import type { StartFrom } from "../lib/types";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
@@ -207,6 +207,9 @@ export function LaserPane() {
   const simSpeed = useStore((s) => s.simSpeed);
   const units = useStore((s) => s.units);
   const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
+  // the IP address to go back to after trying USB (xTool galvos)
+  const [netIp, setNetIp] = useState("");
+  useEffect(() => setNetIp(isUsbAddress(machine?.address) ? "" : machine?.address ?? ""), [machine?.id]);
   const xt = machine?.controller === "xtool" ? machine.family : "";
   // connection types this machine supports
   const kinds = connKindsFor(machine);
@@ -312,9 +315,20 @@ export function LaserPane() {
             <div className="muted-text">Find it in xTool Creative Space's device info or your router. To test without hardware run <code>npm run virtual-xtool</code> and use 127.0.0.1:8080.</div>
           </>
         )}
-        {kind === "xtool-v2" && (
-          <input className="wide" placeholder="Machine IP address, e.g. 192.168.3.60" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
+        {kind === "xtool-v2" && linksFor(machine).usb && (
+          <Segmented<"net" | "usb">
+            value={isUsbAddress(address) ? "usb" : "net"}
+            onChange={(v) => {
+              if (connected) return;
+              if (v === "usb") { if (!isUsbAddress(address)) setNetIp(address); setConn({ address: USB_ADDRESS }); }
+              else setConn({ address: netIp });
+            }}
+            options={[["net", "Wi-Fi / Ethernet"], ["usb", "USB"]]}
+          />
         )}
+        {kind === "xtool-v2" && (isUsbAddress(address)
+          ? <div className="muted-text">PiLight finds the laser on its USB cable when connecting.</div>
+          : <input className="wide" placeholder="Machine IP address, e.g. 192.168.3.60" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />)}
         {kind === "serial" && xt && <div className="muted-text">USB baud rate {machine!.baud.toLocaleString()} · lines are sent one at a time and the job stops if the machine stops answering.</div>}
         {kind === "tcp" && (
           <input className="wide" placeholder="host:port (e.g. 192.168.1.50:23)" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
@@ -342,9 +356,14 @@ export function LaserPane() {
             <button className="btn wide primary" onClick={exportMachineFile}>Save G-code file…</button>
           </>
         ) : (
-          <button className={`btn wide ${connected ? "" : "primary"}`} onClick={connected ? disconnectLaser : connectLaser}>
-            {connected ? "Disconnect" : "Connect"}
-          </button>
+          <>
+            <button className={`btn wide ${connected ? "" : "primary"}`} onClick={connected ? disconnectLaser : connectLaser}>
+              {connected ? "Disconnect" : "Connect"}
+            </button>
+            {!connected && kind !== "virtual" && (
+              <button className="link-btn conn-trouble" onClick={() => openLaserTest()} title="Walk through connecting, framing and a tiny test burn, and send a report">Laser won't connect? Test it…</button>
+            )}
+          </>
         )}
         {connected && status && status.hasPos && (
           <div className="pos-readout">
