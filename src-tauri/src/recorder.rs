@@ -240,8 +240,8 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
     if host.parse::<std::net::Ipv4Addr>().is_err() {
         return Err("Recording needs the laser's IP address (it doesn't work over USB yet).".into());
     }
-    if way == Way::Redirect && !cfg!(target_os = "macos") {
-        return Err("Recording this way works on a Mac for now.".into());
+    if way == Way::Redirect && !cfg!(any(target_os = "macos", target_os = "linux")) {
+        return Err("Recording this way works on a Mac or Linux for now.".into());
     }
     let wanted: Vec<u16> = if ports.is_empty() { PORTS.to_vec() } else { ports.to_vec() };
     let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
@@ -486,6 +486,87 @@ fn ruida_decode(jsonl: &str) -> String {
     std::iter::once(head).chain(lines).map(|v| v.to_string() + "\n").collect()
 }
 
+// ------------------------------------------------------------------ the redirect
+
+/// Send this user's connections to the laser's ports into the recorder (a temporary system rule; asks for the
+/// password). Returns what's needed to undo it.
+fn redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> {
+    if cfg!(target_os = "linux") {
+        linux_redirect_on(host, ports).map(|_| None)
+    } else {
+        mac_redirect_on(host, ports)
+    }
+}
+
+fn redirect_off(token: Option<&str>) -> Result<(), String> {
+    if cfg!(target_os = "linux") {
+        linux_redirect_off()
+    } else {
+        mac_redirect_off(token)
+    }
+}
+
+// ------------------------------------------------------------------ the redirect (Linux nftables)
+
+/// PiLight's own nftables table: removing it removes the whole redirect.
+const NFT_TABLE: &str = "pilight_recorder";
+
+/// The nftables rules: this user's TCP connections to the laser's ports go to 127.0.0.1 (same port), except the
+/// recorder's own, which come from `OWN_PORTS` (inside Linux's usual ephemeral range 32768–60999, so excluded by
+/// name rather than by range).
+fn nft_rules(host: &str, ports: &[u16], uid: &str) -> String {
+    let list = ports.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
+    let (lo, hi) = OWN_PORTS;
+    format!(
+        "table ip {NFT_TABLE} {{\n\
+         \tchain out {{\n\
+         \t\ttype nat hook output priority -100; policy accept;\n\
+         \t\tip daddr {host} tcp dport {{ {list} }} meta skuid {uid} tcp sport != {lo}-{hi} redirect\n\
+         \t}}\n\
+         }}\n"
+    )
+}
+
+/// Run a shell script as root with the desktop's own password prompt (polkit's pkexec).
+fn linux_admin(script: &str) -> Result<(), String> {
+    let out = std::process::Command::new("pkexec").args(["sh", "-c", script]).output().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound { "This computer has no pkexec (polkit), so PiLight can't ask for your password.".to_string() } else { e.to_string() }
+    })?;
+    match out.status.code() {
+        Some(0) => Ok(()),
+        // 126: the password prompt was dismissed; 127: not allowed
+        Some(126) | Some(127) => Err("cancelled".into()),
+        _ => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+    }
+}
+
+fn linux_redirect_on(host: &str, ports: &[u16]) -> Result<(), String> {
+    if !["/usr/sbin/nft", "/sbin/nft", "/usr/bin/nft"].iter().any(|p| std::path::Path::new(p).exists()) {
+        return Err("Recording this way needs nftables (the nft command), which isn't installed here.".into());
+    }
+    let uid = std::process::Command::new("id").arg("-u").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    if uid.is_empty() || !uid.chars().all(|c| c.is_ascii_digit()) {
+        return Err("Couldn't find this user's id.".into());
+    }
+    let rules_path = std::env::temp_dir().join("pilight-recorder.nft");
+    std::fs::write(&rules_path, nft_rules(host, ports, &uid)).map_err(|e| e.to_string())?;
+    let r = rules_path.display();
+    // replace any old table, add the rules, and undo it all by itself after 20 minutes
+    let script = format!(
+        "nft delete table ip {NFT_TABLE} 2>/dev/null; nft -f '{r}' && \
+         (setsid sh -c 'sleep 1200; nft delete table ip {NFT_TABLE}' >/dev/null 2>&1 &)"
+    );
+    match linux_admin(&script) {
+        Ok(()) => Ok(()),
+        Err(e) if e == "cancelled" => Err("Recording needs your permission: PiLight asks for your password to send the maker's app through its recorder.".into()),
+        Err(e) => Err(format!("Couldn't set up the recording: {e}")),
+    }
+}
+
+fn linux_redirect_off() -> Result<(), String> {
+    linux_admin(&format!("nft delete table ip {NFT_TABLE}")).map_err(|_| "the redirect removes itself within 20 minutes, or at a restart".into())
+}
+
 // ------------------------------------------------------------------ the redirect (macOS pf)
 
 fn admin(script: &str, prompt: &str) -> Result<String, String> {
@@ -500,7 +581,7 @@ fn admin(script: &str, prompt: &str) -> Result<String, String> {
     }
 }
 
-fn redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> {
+fn mac_redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> {
     let route = std::process::Command::new("route").args(["-n", "get", host]).output().map_err(|e| e.to_string())?;
     let iface = String::from_utf8_lossy(&route.stdout)
         .lines()
@@ -530,7 +611,7 @@ fn redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> {
     }
 }
 
-fn redirect_off(token: Option<&str>) -> Result<(), String> {
+fn mac_redirect_off(token: Option<&str>) -> Result<(), String> {
     let release = token.map(|t| format!("; pfctl -X {t}")).unwrap_or_default();
     admin(&format!("pfctl -a {ANCHOR} -F all{release}"), "PiLight is putting the network back as it was after recording.")
         .map(|_| ())
@@ -926,5 +1007,14 @@ mod tests {
             let mut b = [0u8; 8];
             assert_eq!(ours.recv(&mut b).unwrap(), 2, "app first: {app_first}");
         }
+    }
+
+    #[test]
+    fn linux_rules_catch_the_app_but_not_the_recorder() {
+        let r = nft_rules("192.168.3.40", &[23], "1000");
+        assert!(r.contains("type nat hook output priority -100"), "{r}");
+        assert!(r.contains("ip daddr 192.168.3.40 tcp dport { 23 } meta skuid 1000 tcp sport != 40000-40999 redirect"), "{r}");
+        let r = nft_rules("10.0.0.5", &[28900, 8080], "501");
+        assert!(r.contains("tcp dport { 28900, 8080 }"), "{r}");
     }
 }

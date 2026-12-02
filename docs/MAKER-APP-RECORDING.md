@@ -2,7 +2,7 @@
 
 Today: xTool on the network, Mac only. `recorder.rs` + `xtool::capture::proxy_until`, a pf redirect (password
 prompt), recorder's own link from source ports 40000–40999, `blank()` unmasks WebSocket frames and X-es private
-values. Step 1 (network GRBL, both ways) step 2 (USB GRBL via a TCP bridge) and step 3 (Ruida over UDP) built 2026-12-02; see CLAUDE.md for what is verified.
+values. Step 1 (network GRBL, both ways) step 2 (USB GRBL via a TCP bridge) step 3 (Ruida over UDP) and step 4 (Linux redirect) built 2026-12-02; see CLAUDE.md for what is verified.
 
 ## Two ways to get the app's traffic into PiLight
 

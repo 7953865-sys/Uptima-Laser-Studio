@@ -28,6 +28,7 @@ interface StepResult {
 
 type StepId = "connect" | "status" | "move" | "frame" | "burn" | "measure" | "camera" | "studio" | "send";
 const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+const IS_LINUX = typeof navigator !== "undefined" && /Linux/.test(navigator.platform);
 
 interface StepDef {
   id: StepId;
@@ -60,12 +61,12 @@ function stepsFor(m: Machine): StepDef[] {
 }
 
 /** How the maker's app can be recorded for this laser, if it can: xTool on the network through the Mac's redirect;
- *  GRBL on the network through the redirect on a Mac, elsewhere by pointing the app at PiLight (127.0.0.1);
+ *  GRBL on the network through the redirect on a Mac or Linux, elsewhere by pointing the app at PiLight (127.0.0.1);
  *  GRBL on USB by adding it in the app as a network laser at 127.0.0.1 (PiLight passes it on to the USB port);
  *  a Ruida on the network by setting its address in the app to 127.0.0.1. */
 function recordWay(m: Machine): "redirect" | "point" | "serial" | "ruida" | null {
   if (m.controller === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address)) return "redirect";
-  if (m.controller === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC ? "redirect" : "point";
+  if (m.controller === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC || IS_LINUX ? "redirect" : "point";
   if (m.controller === "grbl" && m.connKind === "serial" && m.address) return "serial";
   if (m.controller === "ruida" && isIp(m.address ?? "")) return "ruida";
   return null;
@@ -136,6 +137,8 @@ function Wizard({ start }: { start: Machine }) {
   const [recBusy, setRecBusy] = useState(false);
   /** the local port the maker's app was pointed at (to remind the tester to change it back) */
   const [pointedAt, setPointedAt] = useState<number | null>(null);
+  /** the recording way used instead of the usual one (Linux, when the redirect couldn't be set up) */
+  const [wayOverride, setWayOverride] = useState<"point" | null>(null);
   useEffect(() => {
     if (!rec?.recording) return;
     const t = setInterval(() => api.recorderStatus().then(setRec).catch(() => {}), 1000);
@@ -401,7 +404,8 @@ function Wizard({ start }: { start: Machine }) {
         );
       case "studio": {
         const app = makerAppFor(machine);
-        const way = recordWay(machine);
+        // on Linux, if the redirect can't be set up (no password, no nftables), the app is pointed at PiLight instead
+        const way = wayOverride ?? recordWay(machine);
         const host = (machine.address ?? "").split(":")[0];
         const port = recordPorts(machine)[0];
         const recStart = () => act("Start recording", async () => {
@@ -409,7 +413,14 @@ function Wizard({ start }: { start: Machine }) {
           try {
             // PiLight lets go of the laser so the maker's app can connect to it
             if (getState().connected) { await disconnectLaser(); see(`PiLight disconnected so ${app} can connect`); }
-            see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect", machine.baud));
+            try {
+              see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect", machine.baud));
+            } catch (e) {
+              if (!(way === "redirect" && IS_LINUX && machine.controller === "grbl")) throw e;
+              see(`${e} PiLight will record it another way: you change the laser's address in ${app} instead. Press Start recording again.`);
+              setWayOverride("point");
+              return;
+            }
             const r = await api.recorderStatus();
             setRec(r);
             if (r.listen) setPointedAt(r.listen);
@@ -420,14 +431,15 @@ function Wizard({ start }: { start: Machine }) {
           try { see(await api.recorderStop()); setRec(await api.recorderStatus()); } finally { setRecBusy(false); }
         });
         const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-        if (way === "redirect" && !IS_MAC) return <p>Recording {app} works on a Mac for now. Press Skip to go on.</p>;
+        if (way === "redirect" && !IS_MAC && !(IS_LINUX && machine.controller === "grbl"))
+          return <p>Recording {app} works on a Mac for now. Press Skip to go on.</p>;
         const listen = rec?.listen ?? pointedAt;
         return (
           <>
             <p>If something didn't work here, PiLight can learn it from {app}: it records what {app} says to the laser while you use it. Pairing codes, serial numbers and Wi-Fi details are blanked before it's sent.</p>
             {way === "redirect" ? (
               <ol className="lt-list">
-                <li>Press <b>Start recording</b>. Your Mac asks for your password: PiLight needs it to pass {app}'s connection through its recorder. It's all put back when you stop.</li>
+                <li>Press <b>Start recording</b>. {IS_MAC ? "Your Mac" : "Your computer"} asks for your password: PiLight needs it to pass {app}'s connection through its recorder. It's all put back when you stop.</li>
                 <li>Quit {app} if it's open, then open it and connect to the laser.</li>
                 <li>In {app}, do what didn't work here: {app === "xTool Studio" ? "take a camera photo, frame a small shape, or run a tiny job" : "frame a small shape or run a tiny job"} at low power on scrap.</li>
                 <li>Press <b>Stop recording</b>.</li>
