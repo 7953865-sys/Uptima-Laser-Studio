@@ -1849,7 +1849,20 @@ export function handleMenu(id: string) {
     "edit.copy": copySelection,
     "edit.paste": pasteClipboard,
     "edit.delete": deleteSelection,
-    "edit.selectAll": () => (inTextField() ? (document.activeElement as HTMLInputElement).select?.() : setState({ selection: getState().doc.items.filter((i) => pickable(i)).map((i) => i.id) })),
+    "edit.selectAll": () => {
+      if (inTextField()) return (document.activeElement as HTMLInputElement).select?.();
+      // clicked into the console or the G-code view: select its text, as any app would
+      const pane = (document.activeElement as HTMLElement | null)?.closest?.(".console, .gcode-text");
+      if (pane) {
+        const r = document.createRange();
+        r.selectNodeContents(pane);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+        return;
+      }
+      setState({ selection: getState().doc.items.filter((i) => pickable(i)).map((i) => i.id) });
+    },
     "arrange.flipH": () => flip(true),
     "arrange.flipV": () => flip(false),
     "arrange.rotate90": () => rotateSelection(90),

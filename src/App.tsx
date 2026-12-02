@@ -84,6 +84,12 @@ function inField() {
   return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
 }
 
+/** Text highlighted on the page (the console, the G-code view…): Copy copies that, not the design. */
+function textSelected() {
+  const sel = window.getSelection();
+  return !!sel && !sel.isCollapsed && sel.toString().length > 0;
+}
+
 export default function App() {
   const view = useStore((s) => s.view);
   const tool = useStore((s) => s.tool);
@@ -171,7 +177,7 @@ export default function App() {
       handleMenu(id);
     };
     window.addEventListener("keydown", laserKeys);
-    const copy = (e: ClipboardEvent) => { if (!inField()) { copySelection(); e.preventDefault(); } };
+    const copy = (e: ClipboardEvent) => { if (!inField() && !textSelected()) { copySelection(); e.preventDefault(); } };
     const cut = (e: ClipboardEvent) => { if (!inField()) { cutSelection(); e.preventDefault(); } };
     const paste = (e: ClipboardEvent) => { if (!inField()) { pasteClipboard(); e.preventDefault(); } };
     document.addEventListener("copy", copy);

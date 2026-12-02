@@ -16,6 +16,7 @@ import type { StartFrom } from "../lib/types";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { MenuIcon } from "./MenuIcon";
+import { showConsoleMenu } from "./contextMenu";
 import { loadMacros, macroLines, newMacroId, saveMacros, type Macro } from "../lib/macros";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
@@ -686,7 +687,15 @@ function ConsoleBox() {
   return (
     <Section title="Console" className="console-section">
       <MacroBar />
-      <div className="console" ref={box}>
+      <div
+        className="console"
+        ref={box}
+        tabIndex={-1}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (box.current) showConsoleMenu(box.current, clearConsole).catch(() => {});
+        }}
+      >
         {lines.map((l, i) => (
           <div key={i} className={`c-${l.dir}`}>{l.dir === "tx" ? "› " : ""}{l.text}</div>
         ))}

@@ -939,3 +939,6 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
   background: var(--panel); color: var(--text); border: 1.5px solid var(--accent); border-radius: 4px;
   box-shadow: 0 4px 16px var(--shadow); outline: none;
 }
+
+/* the console and G-code view take focus on click (so Select All picks their text), without a ring */
+.console:focus, .gcode-text:focus { outline: none; }

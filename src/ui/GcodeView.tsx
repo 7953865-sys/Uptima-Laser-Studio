@@ -41,7 +41,7 @@ export function GcodeView() {
         </div>
         {out?.warnings.map((w, i) => <div key={i} className="warning">⚠ {w}</div>)}
         <button className="btn primary" onClick={exportMachineFile}>Export machine file…</button>
-        <pre className="gcode-text">
+        <pre className="gcode-text" tabIndex={-1}>
           {lines.slice(0, MAX_LINES).join("\n")}
           {lines.length > MAX_LINES && `\n… ${(lines.length - MAX_LINES).toLocaleString()} more lines (export to see all)`}
         </pre>

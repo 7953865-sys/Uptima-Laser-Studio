@@ -189,3 +189,27 @@ export async function showNodeMenu() {
   const menu = await Menu.new({ items });
   await menu.popup();
 }
+
+/** Right-click in the console: copy what's highlighted, select it all, or clear it. */
+export async function showConsoleMenu(box: HTMLElement, clear: () => void) {
+  const sel = window.getSelection();
+  const hasText = !!sel && !sel.isCollapsed && box.contains(sel.anchorNode) && sel.toString().length > 0;
+  const items: Entry[] = [
+    // the OS's own Copy: it copies the highlighted text
+    hasText ? { item: "Copy" } : { text: "Copy", enabled: false },
+    {
+      text: "Select All",
+      enabled: box.childElementCount > 0,
+      action: () => {
+        const r = document.createRange();
+        r.selectNodeContents(box);
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+      },
+    },
+    SEP,
+    { text: "Clear Console", enabled: box.childElementCount > 0, action: clear },
+  ];
+  const menu = await Menu.new({ items });
+  await menu.popup();
+}
