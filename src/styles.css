@@ -83,6 +83,9 @@ textarea { width: 100%; resize: vertical; }
   width: 36px; height: 36px; border-radius: 8px; border: 1px solid transparent; background: none;
   font-size: 17px; cursor: pointer; color: var(--muted);
 }
+/* tool icons: drawn larger inside the same 36 px button */
+.toolrail button:has(> svg) { padding: 0; display: flex; align-items: center; justify-content: center; }
+.toolrail button > svg { width: 27px; height: 27px; flex: none; }
 .toolrail button:hover { color: var(--text); background: var(--panel-2); }
 .toolrail button.on { background: var(--sel); color: var(--sel-text); border-color: var(--sel-line); }
 .toolrail .sides { width: 40px; text-align: center; padding: 4px 2px; margin-top: 4px; }
@@ -630,6 +633,8 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .tb-btn:disabled { opacity: 0.3; cursor: default; }
 .tb-btn.on { background: var(--sel); border-color: var(--sel-line); color: var(--sel-text); }
 .tb-btn.tb-txt { width: 26px; height: 24px; font-size: 13px; }
+/* toolbar icons: drawn larger inside the same 30 px button */
+.tb-btn > svg { width: 23px; height: 23px; flex: none; }
 .tb-fields { display: flex; align-items: center; gap: 8px; }
 .tb-fields.off { opacity: 0.45; pointer-events: none; }
 .tb-col { display: flex; flex-direction: column; gap: 2px; }
