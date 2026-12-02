@@ -5,7 +5,7 @@
 //   Custom             driver, size, focus, camera, homing    → connection → name
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { api, type NetLaser } from "../lib/api";
+import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addSimulator, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, type CatalogModel } from "../lib/laserCatalog";
@@ -201,19 +201,37 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
   const [usbNote, setUsbNote] = useState("");
   const [kind, setKind] = useState<LaserKind>("diode");
   const [which, setWhich] = useState<NetLaser | null>(null);
+  const [galvos, setGalvos] = useState<UsbLaser[] | null>(null);
+  const [whichGalvo, setWhichGalvo] = useState<UsbLaser | null>(null);
   const scan = async () => {
     setBusy(true);
     setFound(null);
     setNet(null);
+    setGalvos(null);
     setWhich(null);
+    setWhichGalvo(null);
     setUsbNote("");
-    // USB ports can't be looked at while a laser holds one; the network can
+    // USB ports can't be looked at while a laser holds one; the network and raw USB cards can
     const usb = api.findLasers().catch((e) => { setUsbNote(String(e)); return [] as Found[]; });
     const lan = api.findNetworkLasers().catch(() => [] as NetLaser[]);
-    const [u, n] = await Promise.all([usb, lan]);
+    const cards = api.findUsbLasers().catch(() => [] as UsbLaser[]);
+    const [u, n, g] = await Promise.all([usb, lan, cards]);
     setFound(u);
     setNet(n);
+    setGalvos(g);
     setBusy(false);
+  };
+  // catalogue lasers that use this galvo card (ComMarker COX for BSL…)
+  const galvoModels = (c: UsbLaser) =>
+    LASER_CATALOG.flatMap((mk) => mk.models.filter((x) => catalogue().find((p) => p.id === x.base)?.controller === c.controller).map((x) => ({ maker: mk.maker, model: x })));
+  const useGalvo = (c: UsbLaser, pick?: { maker: string; model: CatalogModel }) => {
+    if (!pick) {
+      const ms = galvoModels(c);
+      if (ms.length !== 1) return setWhichGalvo(c);
+      pick = ms[0];
+    }
+    const m = fromCatalog(catalogue(), pick.maker, pick.model, pick.model.powers[0]);
+    if (m) onPick({ ...m, connKind: "usb-galvo", link: "usb", address: USB_ADDRESS });
   };
   useEffect(() => { scan(); }, []);
   const use = (f: Found) => {
@@ -248,6 +266,19 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
   const describe = (n: NetLaser) =>
     n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "Unknown xTool laser";
 
+  if (whichGalvo) {
+    const ms = galvoModels(whichGalvo);
+    return (
+      <div className="wiz-form">
+        <p className="wiz-lead">Which laser has this {whichGalvo.name}?</p>
+        <div className="muted-text">The card says who made it ({[whichGalvo.maker, whichGalvo.product].filter(Boolean).join(" ")}), not which laser it's in. Pick it once and PiLight remembers.</div>
+        <div className="wiz-trouble">
+          {ms.map((x) => <button key={`${x.maker} ${x.model.model}`} className="btn" onClick={() => useGalvo(whichGalvo, x)}>{x.maker} {x.model.model}</button>)}
+          <button className="btn" onClick={() => onCustom({ controller: whichGalvo.controller, motion: "galvo", origin: "center", connKind: "usb-galvo", link: "usb", address: USB_ADDRESS })}>It's not in the list</button>
+        </div>
+      </div>
+    );
+  }
   if (which) {
     const models = xtoolModels(which.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d");
     return (
@@ -261,7 +292,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
       </div>
     );
   }
-  const none = found && net && !found.length && !net.length;
+  const none = found && net && galvos && !found.length && !net.length && !galvos.length;
   return (
     <div className="wiz-form">
       <p className="wiz-lead">Switch the laser on. PiLight looks on the USB ports and on this computer's network.</p>
@@ -291,6 +322,13 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
           })}
         </>
       )}
+      {galvos && galvos.map((c) => (
+        <button key={`${c.vid}:${c.pid}`} className="wiz-found" onClick={() => useGalvo(c)}>
+          <b>{c.name}</b>
+          <span>On USB · {[c.maker, c.product].filter(Boolean).join(" ")}</span>
+          <span className="muted-text">Galvo laser: its driver is still being built, so it can't run jobs yet</span>
+        </button>
+      ))}
       {net && net.map((n) => {
         const k = known(n.address);
         return (
@@ -482,6 +520,7 @@ function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; ba
           <option value="xtool">xTool</option>
           <option value="ruida">Ruida (CO2; driver planned)</option>
           <option value="bjjcz">EZCAD / BJJCZ galvo (driver planned)</option>
+          <option value="bsl">BSL galvo, “BSLFiber” in LightBurn (driver planned)</option>
         </select>
       </div>
       <div className="field">
@@ -544,9 +583,15 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
     setNear(await api.findNetworkLasers().catch(() => []));
     setLooking(false);
   };
-  // lasers that don't connect get their fixed connection type
+  // lasers that don't connect get their fixed connection type; a laser with only one way to connect gets that one
   useEffect(() => {
-    if (!Object.keys(links).length) up({ connKind: m.fileOnly ? "file" : "virtual", link: undefined, address: "" });
+    const ls = Object.keys(links) as LinkKind[];
+    if (!ls.length) up({ connKind: m.fileOnly ? "file" : "virtual", link: undefined, address: "" });
+    else if (ls.length === 1 && !link) {
+      // nothing to ask: take the only connection (a port is still picked below for USB serial)
+      const l = ls[0], kind = links[l]!;
+      up({ link: l, connKind: kind, address: l === "usb" && kind !== "serial" ? USB_ADDRESS : kind === m.connKind ? m.address : "" });
+    }
   }, []);
   // the port box keeps what's typed (even empty) while the address drops a default :23
   const [portText, setPortText] = useState((m.address ?? "").split(":")[1] ?? "23");
@@ -602,7 +647,8 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
       }
     }
   };
-  autoRun.current = link && link !== "usb" && canTest ? runTest : null;
+  // a galvo card on USB is found by PiLight: test straight away, as for a typed IP address
+  autoRun.current = (link && link !== "usb" && canTest) || (link === "usb" && m.connKind === "usb-galvo") ? runTest : null;
   const pickNear = (n: NetLaser) => {
     if (m.controller === "xtool" && n.connKind !== "tcp") up({ family: n.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: n.connKind, address: n.address });
     else if (n.connKind === "tcp") up({ connKind: "tcp", address: n.address });
@@ -618,18 +664,25 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
 
   return (
     <div className="wiz-form">
-      <p className="wiz-lead">How is the laser connected?</p>
-      <label className="field">
-        <span className="field-label">Connection</span>
-        <select value={link ?? ""} onChange={(e) => choose(e.target.value as LinkKind)}>
-          {!link && <option value="">Choose…</option>}
-          {(Object.keys(LINK_LABEL) as LinkKind[]).map((l) => (
-            <option key={l} value={l} disabled={!links[l]}>{LINK_LABEL[l]}{links[l] ? "" : " (not on this laser)"}</option>
-          ))}
-        </select>
-      </label>
+      {Object.keys(links).length > 1 ? (
+        <>
+          <p className="wiz-lead">How is the laser connected?</p>
+          <label className="field">
+            <span className="field-label">Connection</span>
+            <select value={link ?? ""} onChange={(e) => choose(e.target.value as LinkKind)}>
+              {!link && <option value="">Choose…</option>}
+              {(Object.keys(LINK_LABEL) as LinkKind[]).map((l) => (
+                <option key={l} value={l} disabled={!links[l]}>{LINK_LABEL[l]}{links[l] ? "" : " (not on this laser)"}</option>
+              ))}
+            </select>
+          </label>
+        </>
+      ) : (
+        // only one way to connect (BSL galvos: USB): nothing to ask
+        <p className="wiz-lead">{link ? `This laser connects by ${LINK_LABEL[link]}.` : "Connecting…"}</p>
+      )}
       {usbNet && (
-        <div className="muted-text">Plug the laser into this computer with its USB cable and switch it on. PiLight finds it by itself when connecting.</div>
+        <div className="muted-text">Plug the laser into this computer with its USB cable and switch it on. PiLight finds it by itself{m.connKind === "usb-galvo" ? ": there's no port to pick." : " when connecting."}</div>
       )}
       {usbPort && (
         <>

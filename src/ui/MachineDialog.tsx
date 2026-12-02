@@ -1,12 +1,12 @@
 // Machine Settings: add, duplicate, edit and delete machines; fill the GRBL
 // numbers straight from the controller's `$$` settings.
 import { useEffect, useState } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { deleteMachine, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
-import type { GcodeBlocks, Controller, LaserKind, Machine } from "../lib/types";
+import type { GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
 
 /** Ask the connected GRBL controller for `$$` and collect the replies for a moment. */
@@ -24,7 +24,7 @@ export function MachineDialog() {
   const [m, setM] = useState<Machine | null>(draft);
   const [reading, setReading] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
-  const [tab, setTab] = useState<"machine" | "motion">("machine");
+  const [tab, setTab] = useState<"machine" | "motion" | "galvo">("machine");
   useEffect(() => {
     setM(draft);
     setNotes([]);
@@ -63,12 +63,14 @@ export function MachineDialog() {
         </header>
         <div className="prefs-panel">
           <nav className="prefs-tabs">
-            {([["machine", "Machine & Work Area"], ["motion", "Motion & Power"]] as const).map(([t, label]) => (
+            {([["machine", "Machine & Work Area"], ["motion", "Motion & Power"], ...(m.motion === "galvo" ? [["galvo", "Galvo"]] as const : [])] as const).map(([t, label]) => (
               <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{label}</button>
             ))}
           </nav>
           <div className="prefs-body">
-            {tab === "machine" ? (
+            {tab === "galvo" && m.motion === "galvo" ? (
+              <GalvoTab m={m} up={up} />
+            ) : tab === "machine" || tab === "galvo" ? (
               <>
                 <div className="prefs-col">
                   <section>
@@ -80,7 +82,7 @@ export function MachineDialog() {
           <div className="grid2">
             <Select<LaserKind> label="Laser" value={m.kind} onChange={(kind) => up({ kind })} options={[["diode", "Diode"], ["co2", "CO2"], ["fiber", "Fiber"], ["mopa", "MOPA fiber"], ["uv", "UV"]]} />
             <Select<Machine["motion"]> label="Motion" value={m.motion} onChange={(motion) => up({ motion })} options={[["gantry", "Gantry (XY)"], ["galvo", "Galvo (scan head)"]]} />
-            <Select<Controller> label="Controller" value={m.controller} onChange={(controller) => up({ controller })} options={[["grbl", "GRBL / grblHAL"], ["xtool", "xTool"], ["ruida", "Ruida (planned)"], ["bjjcz", "BJJCZ / EZCAD (planned)"]]} />
+            <Select<Controller> label="Controller" value={m.controller} onChange={(controller) => up({ controller })} options={[["grbl", "GRBL / grblHAL"], ["xtool", "xTool"], ["ruida", "Ruida (planned)"], ["bjjcz", "BJJCZ / EZCAD (planned)"], ["bsl", "BSL galvo (planned)"]]} />
             <Num label="Laser power" unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint="Optical output — used by the simulator and for reference" />
           </div>
 
@@ -253,5 +255,141 @@ function GcodeSection({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void
         hint="For lasers that take a G-code file sent with the maker's app or a card, rather than a live connection"
       />
     </section>
+  );
+}
+
+const AXIS: GalvoAxis = { reverse: false, scale: 100, bulge: 1, skew: 1, trapezoid: 1 };
+
+/** LightBurn's defaults for a new galvo device (same as `GalvoSettings::default` in machine.rs). */
+export const DEFAULT_GALVO: GalvoSettings = {
+  offsetX: 0, offsetY: 0, angle: 0, galvo2IsX: false, galvo1: AXIS, galvo2: AXIS, corFile: "",
+  frameSpeed: 4000, maxSpeed: 7000, jumpSpeed: 4000, minJumpDelay: 200, maxJumpDelay: 400, jumpDistanceLimit: 10,
+  laserOnDelay: 0, laserOffDelay: 100, endDelay: 50, polygonDelay: 80,
+  pwm: false, minFreqKhz: 5, maxFreqKhz: 30, fiberType: "", qPulse: false, tickle: false, ticklePulseUs: 1, tickleKhz: 5,
+  fpk: false, fpkStartPower: 10, fpkIncrement: 10, redDotOffsetX: 0, redDotOffsetY: 0, redDotScaleX: 1, redDotScaleY: 1,
+};
+
+/** Galvo lasers: the scan head and the laser source, as LightBurn's "Galvo and Basic Settings" and
+ * "Ports and Laser Settings" pages. A catalogue entry or a LightBurn device file fills them in. */
+function GalvoTab({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void }) {
+  const g: GalvoSettings = { ...DEFAULT_GALVO, ...m.galvo };
+  const set = (p: Partial<GalvoSettings>) => up({ galvo: { ...g, ...p } });
+  const fiber = m.kind === "fiber" || m.kind === "mopa";
+  const axis = (k: "galvo1" | "galvo2", label: string) => {
+    const a = { ...AXIS, ...g[k] };
+    const setA = (p: Partial<GalvoAxis>) => set({ [k]: { ...a, ...p } });
+    const isX = (k === "galvo2") === g.galvo2IsX;
+    return (
+      <section>
+        <h3>{label} · moves {isX ? "X" : "Y"}</h3>
+        <Toggle label="Reverse direction" value={a.reverse} onChange={(reverse) => setA({ reverse })} />
+        <div className="grid2">
+          <Num label="Scale" unit="%" value={a.scale} min={1} step={0.1} digits={3} onChange={(scale) => setA({ scale })} />
+          <Num label="Bulge" value={a.bulge} min={0.5} max={1.5} step={0.001} digits={4} onChange={(bulge) => setA({ bulge })} hint="Barrel / pincushion correction (1 = none)" />
+          <Num label="Skew" value={a.skew} min={0.5} max={1.5} step={0.001} digits={4} onChange={(skew) => setA({ skew })} hint="1 = none" />
+          <Num label="Trapezoid" value={a.trapezoid} min={0.5} max={1.5} step={0.001} digits={4} onChange={(trapezoid) => setA({ trapezoid })} hint="1 = none" />
+        </div>
+      </section>
+    );
+  };
+  const pickCor = async () => {
+    const f = await openFile({ multiple: false, filters: [{ name: "Lens correction", extensions: ["cor"] }] });
+    if (typeof f === "string") set({ corFile: f });
+  };
+  return (
+    <>
+      <div className="prefs-col">
+        <div className="muted-text">
+          The scan head and laser source. They're filled in when you add a known laser or import a LightBurn device file,
+          so most people never need to change them.
+        </div>
+        <section>
+          <h3>Field</h3>
+          <div className="grid2">
+            <Num label="Offset X" unit="mm" value={g.offsetX} step={0.1} onChange={(offsetX) => set({ offsetX })} />
+            <Num label="Offset Y" unit="mm" value={g.offsetY} step={0.1} onChange={(offsetY) => set({ offsetY })} />
+            <Num label="Rotation" unit="°" value={g.angle} step={0.1} onChange={(angle) => set({ angle })} />
+          </div>
+          <div className="field">
+            <span className="field-label">Mirror that moves X</span>
+            <Segmented<"1" | "2"> value={g.galvo2IsX ? "2" : "1"} onChange={(v) => set({ galvo2IsX: v === "2" })} options={[["1", "Galvo 1"], ["2", "Galvo 2"]]} />
+          </div>
+          <div className="field">
+            <span className="field-label">Lens correction file</span>
+            <div className="row">
+              <span className="muted-text" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{g.corFile ? g.corFile.split(/[\\/]/).pop() : "None"}</span>
+              <button className="btn small" onClick={pickCor}>Choose…</button>
+              {g.corFile && <button className="btn small" onClick={() => set({ corFile: "" })}>Clear</button>}
+            </div>
+          </div>
+        </section>
+        {axis("galvo1", "Galvo 1")}
+        {axis("galvo2", "Galvo 2")}
+      </div>
+      <div className="prefs-col">
+        <section>
+          <h3>Speeds and jumps</h3>
+          <div className="grid2">
+            <Num label="Frame speed" unit="mm/s" value={g.frameSpeed} min={1} step={100} onChange={(frameSpeed) => set({ frameSpeed })} />
+            <Num label="Max speed" unit="mm/s" value={g.maxSpeed} min={1} step={100} onChange={(maxSpeed) => set({ maxSpeed })} />
+            <Num label="Jump speed" unit="mm/s" value={g.jumpSpeed} min={1} step={100} onChange={(jumpSpeed) => set({ jumpSpeed })} hint="Laser-off moves between shapes" />
+            <Num label="Jump distance limit" unit="mm" value={g.jumpDistanceLimit} min={0} step={1} onChange={(jumpDistanceLimit) => set({ jumpDistanceLimit })} hint="Jumps shorter than this get the short delay, longer ones the long delay" />
+            <Num label="Short jump delay" unit="µs" value={g.minJumpDelay} min={0} step={10} onChange={(minJumpDelay) => set({ minJumpDelay })} />
+            <Num label="Long jump delay" unit="µs" value={g.maxJumpDelay} min={0} step={10} onChange={(maxJumpDelay) => set({ maxJumpDelay })} />
+          </div>
+        </section>
+        <section>
+          <h3>Laser timing</h3>
+          <div className="grid2">
+            <Num label="Laser on delay" unit="µs" value={g.laserOnDelay} step={10} onChange={(laserOnDelay) => set({ laserOnDelay })} hint="Waits for the mirrors before firing" />
+            <Num label="Laser off delay" unit="µs" value={g.laserOffDelay} step={10} onChange={(laserOffDelay) => set({ laserOffDelay })} />
+            <Num label="End delay" unit="µs" value={g.endDelay} min={0} step={10} onChange={(endDelay) => set({ endDelay })} />
+            <Num label="Corner delay" unit="µs" value={g.polygonDelay} min={0} step={10} onChange={(polygonDelay) => set({ polygonDelay })} hint="LightBurn's “Polygon TC”: a pause at sharp corners" />
+          </div>
+        </section>
+        <section>
+          <h3>Laser source</h3>
+          <Toggle label="PWM frequency control" value={g.pwm} onChange={(pwm) => set({ pwm })} hint="CO2 RF tubes: layers set a frequency within this range" />
+          {g.pwm && (
+            <div className="grid2">
+              <Num label="Lowest frequency" unit="kHz" value={g.minFreqKhz} min={0.1} step={1} onChange={(minFreqKhz) => set({ minFreqKhz })} />
+              <Num label="Highest frequency" unit="kHz" value={g.maxFreqKhz} min={0.1} step={1} onChange={(maxFreqKhz) => set({ maxFreqKhz })} />
+            </div>
+          )}
+          {fiber && (
+            <>
+              <label className="field">
+                <span className="field-label">Fiber source make</span>
+                <input value={g.fiberType} placeholder="e.g. Raycus, JPT, Max" onChange={(e) => set({ fiberType: e.target.value })} />
+              </label>
+              <Toggle label="Q-pulse width per layer" value={g.qPulse} onChange={(qPulse) => set({ qPulse })} hint="MOPA sources: layers set a pulse width" />
+              <Toggle label="Tickle (standby pulses)" value={g.tickle} onChange={(tickle) => set({ tickle })} />
+              {g.tickle && (
+                <div className="grid2">
+                  <Num label="Tickle pulse" unit="µs" value={g.ticklePulseUs} min={0} step={0.1} onChange={(ticklePulseUs) => set({ ticklePulseUs })} />
+                  <Num label="Tickle frequency" unit="kHz" value={g.tickleKhz} min={0.1} step={1} onChange={(tickleKhz) => set({ tickleKhz })} />
+                </div>
+              )}
+              <Toggle label="First pulse killer" value={g.fpk} onChange={(fpk) => set({ fpk })} hint="Softens the first, strongest pulse after the laser has been off" />
+              {g.fpk && (
+                <div className="grid2">
+                  <Num label="Start power" unit="%" value={g.fpkStartPower} min={0} max={100} step={1} onChange={(fpkStartPower) => set({ fpkStartPower })} />
+                  <Num label="Increase" unit="%" value={g.fpkIncrement} min={0} step={1} onChange={(fpkIncrement) => set({ fpkIncrement })} />
+                </div>
+              )}
+            </>
+          )}
+        </section>
+        <section>
+          <h3>Red dot</h3>
+          <div className="grid2">
+            <Num label="Offset X" unit="mm" value={g.redDotOffsetX} step={0.1} onChange={(redDotOffsetX) => set({ redDotOffsetX })} />
+            <Num label="Offset Y" unit="mm" value={g.redDotOffsetY} step={0.1} onChange={(redDotOffsetY) => set({ redDotOffsetY })} />
+            <Num label="Scale X" value={g.redDotScaleX} min={0.5} max={1.5} step={0.001} digits={4} onChange={(redDotScaleX) => set({ redDotScaleX })} />
+            <Num label="Scale Y" value={g.redDotScaleY} min={0.5} max={1.5} step={0.001} digits={4} onChange={(redDotScaleY) => set({ redDotScaleY })} />
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

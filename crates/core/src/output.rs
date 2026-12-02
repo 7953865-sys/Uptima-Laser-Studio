@@ -138,6 +138,7 @@ pub fn driver_for(c: Controller) -> Box<dyn OutputDriver> {
         Controller::Xtool => Box::new(XtoolDriver),
         Controller::Ruida => Box::new(PlannedDriver { controller: c, name: "Ruida DSP", ext: "rd" }),
         Controller::Bjjcz => Box::new(PlannedDriver { controller: c, name: "BJJCZ / EZCAD galvo", ext: "bjj" }),
+        Controller::Bsl => Box::new(PlannedDriver { controller: c, name: "BSL galvo", ext: "bsl" }),
     }
 }
 
@@ -151,7 +152,7 @@ pub struct DriverInfo {
 }
 
 pub fn drivers() -> Vec<DriverInfo> {
-    [Controller::Grbl, Controller::Xtool, Controller::Ruida, Controller::Bjjcz]
+    [Controller::Grbl, Controller::Xtool, Controller::Ruida, Controller::Bjjcz, Controller::Bsl]
         .into_iter()
         .map(|c| {
             let d = driver_for(c);

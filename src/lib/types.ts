@@ -197,7 +197,53 @@ export interface Doc {
 }
 
 export type LaserKind = "diode" | "co2" | "fiber" | "mopa" | "uv";
-export type Controller = "grbl" | "bjjcz" | "ruida" | "xtool";
+export type Controller = "grbl" | "bjjcz" | "bsl" | "ruida" | "xtool";
+
+/** One galvo mirror: direction, scale (%) and distortion corrections (1 = none). */
+export interface GalvoAxis {
+  reverse: boolean;
+  scale: number;
+  bulge: number;
+  skew: number;
+  trapezoid: number;
+}
+
+/** A galvo laser's scan head and laser source (LightBurn's galvo device pages). Speeds mm/s, delays µs. */
+export interface GalvoSettings {
+  offsetX: number;
+  offsetY: number;
+  angle: number;
+  /** which mirror moves X: galvo 2 when true */
+  galvo2IsX: boolean;
+  galvo1: GalvoAxis;
+  galvo2: GalvoAxis;
+  corFile: string;
+  frameSpeed: number;
+  maxSpeed: number;
+  jumpSpeed: number;
+  minJumpDelay: number;
+  maxJumpDelay: number;
+  jumpDistanceLimit: number;
+  laserOnDelay: number;
+  laserOffDelay: number;
+  endDelay: number;
+  polygonDelay: number;
+  pwm: boolean;
+  minFreqKhz: number;
+  maxFreqKhz: number;
+  fiberType: string;
+  qPulse: boolean;
+  tickle: boolean;
+  ticklePulseUs: number;
+  tickleKhz: number;
+  fpk: boolean;
+  fpkStartPower: number;
+  fpkIncrement: number;
+  redDotOffsetX: number;
+  redDotOffsetY: number;
+  redDotScaleX: number;
+  redDotScaleY: number;
+}
 
 export interface Machine {
   id: string;
@@ -228,6 +274,8 @@ export interface Machine {
   zReverse: boolean;
   /** the maker's own G-code around each job (LightBurn "Custom GCode" devices) */
   gcode?: GcodeBlocks;
+  /** galvo lasers: scan head and laser source settings */
+  galvo?: GalvoSettings;
   // ---- set up by the Add Laser wizard (the planner doesn't use these)
   /** maker and model, when it came from the catalogue */
   maker?: string;
@@ -241,7 +289,7 @@ export interface Machine {
   /** a virtual laser ("Add a virtual laser"): it runs jobs in the 3D Simulator, nothing else */
   simulator?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */
-  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "file";
+  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "usb-galvo" | "file";
   /** jobs go to it as a saved G-code file (sent with the maker's app or a card), not a live connection */
   fileOnly?: boolean;
   /** how it is physically connected (Add Laser wizard): USB, Wi-Fi or Ethernet */

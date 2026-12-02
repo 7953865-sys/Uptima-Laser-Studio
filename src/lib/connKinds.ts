@@ -11,6 +11,8 @@ export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnl
   if (xt === "xtool-d") return [["serial", "USB"], ["xtool-wifi", "Wi-Fi"]];
   if (xt === "xtool-s1") return [["serial", "USB"]];
   if (xt === "xtool-v2") return [["xtool-v2", "Wi-Fi"]];
+  // galvo cards on raw USB: PiLight finds the card itself, no port to pick (as LightBurn)
+  if (m?.controller === "bsl" || m?.controller === "bjjcz") return [["usb-galvo", "USB"]];
   return [["serial", "USB / Serial"], ["tcp", "Network"]];
 }
 
@@ -26,6 +28,7 @@ export function linksFor(m: Pick<Machine, "controller" | "family" | "fileOnly" |
   if (xt === "xtool-s1") return { usb: "serial" };
   // xTool's galvo lasers (F2 Ultra …) on USB show up as a network adapter; PiLight finds them (address "usb")
   if (xt === "xtool-v2") return m?.motion === "galvo" ? { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } : { wifi: "xtool-v2", ethernet: "xtool-v2" };
+  if (m?.controller === "bsl" || m?.controller === "bjjcz") return { usb: "usb-galvo" };
   return { usb: "serial", wifi: "tcp", ethernet: "tcp" };
 }
 

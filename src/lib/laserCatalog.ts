@@ -31,7 +31,18 @@ export interface CatalogMaker {
 const v2 = "Uses xTool's encrypted protocol: design and test on the virtual laser for now.";
 const p3kin = "Connects over Wi-Fi or USB. Jobs, framing and its camera are still being added.";
 
+const coxNote = "RF CO2 galvo on a BSL card. PiLight's BSL driver isn't written yet: design and preview here; burning comes once its USB connection has been recorded.";
+
 const CATALOG: CatalogMaker[] = [
+  {
+    maker: "ComMarker",
+    app: "ComMarker Studio",
+    models: [
+      // set up as its manual sets LightBurn (2026-12-02): lens A 140 × 140 mm, lens B 200 × 200 mm
+      { model: "COX (140 mm lens A)", base: "commarker-cox", powers: [40], patch: { autoFocus: true }, note: coxNote },
+      { model: "COX (200 mm lens B)", base: "commarker-cox", powers: [40], patch: { bedW: 200, bedH: 200, autoFocus: true }, note: coxNote },
+    ],
+  },
   {
     maker: "xTool",
     app: "xTool Studio",

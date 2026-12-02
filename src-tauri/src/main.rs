@@ -6,6 +6,7 @@ mod link;
 mod linktest;
 mod icons;
 mod probe;
+mod usbscan;
 mod menu;
 mod menu_images;
 mod session;
@@ -561,6 +562,24 @@ fn list_ports() -> Vec<PortInfo> {
         .collect()
 }
 
+/// Galvo cards plugged in on raw USB (BSL, EZCAD): found by their USB numbers, nothing opened.
+#[tauri::command]
+async fn find_usb_lasers() -> R<Vec<usbscan::UsbLaser>> {
+    tauri::async_runtime::spawn_blocking(usbscan::find).await.map_err(|e| e.to_string())
+}
+
+/// What PiLight says about a galvo card on USB whose driver isn't written yet.
+fn usb_galvo_status(controller: &str) -> R<String> {
+    let what = if controller == "bsl" { "BSL galvo card" } else { "EZCAD galvo card" };
+    match usbscan::find_for(controller) {
+        Some(u) => Err(format!(
+            "Found the {what} on USB ✓ ({}). PiLight can't run jobs on it yet: its driver is still being built. You can design and preview, and save the project for later.",
+            [u.maker.as_str(), u.product.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ")
+        )),
+        None => Err(format!("PiLight can't see the {what} on USB. Is the laser switched on and plugged in to this computer?")),
+    }
+}
+
 /// Find my Laser: which USB ports have a laser controller on them (and its settings).
 #[tauri::command]
 async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
@@ -576,6 +595,14 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
     // a network test of another laser is harmless while one is connected; a USB port (or USB xTool) is in use
     if state.session.lock().unwrap().is_some() && (kind == "serial" || linktest::is_usb(&address)) {
         return Err("PiLight is connected to a laser over USB: disconnect it first, then test.".into());
+    }
+    if kind == "usb-galvo" {
+        // found or not; the driver isn't written yet, so "found" is the best answer there is
+        let c = if machine.controller == pilight_core::machine::Controller::Bsl { "bsl" } else { "bjjcz" };
+        return match usbscan::find_for(c) {
+            Some(u) => Ok(format!("Found it on USB ✓ ({} {}). Its driver is still being built, so it can't run jobs yet.", u.maker, u.product).replace("  ", " ")),
+            None => usb_galvo_status(c),
+        };
     }
     connlog::start(&app, "Test link", &machine, &kind, &address);
     let r = tauri::async_runtime::spawn_blocking(move || linktest::test(&kind, &address, &machine)).await.map_err(|e| e.to_string())?;
@@ -672,6 +699,10 @@ fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String
 fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
     if let Some(tx) = state.session.lock().unwrap().take() {
         let _ = tx.send(Cmd::Disconnect);
+    }
+    if kind == "usb-galvo" {
+        let c = if machine.controller == pilight_core::machine::Controller::Bsl { "bsl" } else { "bjjcz" };
+        return usb_galvo_status(c).map(|_| ());
     }
     if kind == "xtool-wifi" {
         if machine.family != "xtool-d" {
@@ -884,6 +915,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             min_overscan,
+            find_usb_lasers,
             machine_presets,
             output_drivers,
             import_image,

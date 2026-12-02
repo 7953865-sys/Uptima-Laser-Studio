@@ -4,6 +4,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Progress } from "./types";
 
+/** A galvo card found on raw USB (`usbscan.rs`). */
+export interface UsbLaser { controller: "bsl" | "bjjcz"; name: string; maker: string; product: string; vid: number; pid: number }
+
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export const api = {
@@ -39,6 +42,8 @@ export const api = {
   testLink: (kind: string, address: string, machine: Machine) => invoke<string>("test_link", { kind, address, machine }),
   /** Find my Laser on the network (read-only scan of this computer's networks; a few seconds) */
   findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
+  /** galvo cards on raw USB (BSL, EZCAD), by their USB numbers; nothing is opened */
+  findUsbLasers: () => invoke<UsbLaser[]>("find_usb_lasers"),
   /** laser test: record the maker's app talking to the laser (Mac; the system asks for the password) */
   /** `host`: the laser's IP, or its USB port for way "serial". `ports`: the laser's ports (xTool's when left out).
    *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1), "serial" (the same, passed on to USB)

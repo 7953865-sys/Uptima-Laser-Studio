@@ -36,6 +36,8 @@ pub enum Controller {
     Grbl,
     /// BJJCZ / EZCAD2-class galvo boards over USB (driver planned)
     Bjjcz,
+    /// BSL galvo boards ("BSLFiber" in LightBurn; ComMarker COX…): a Cypress USB card (driver planned)
+    Bsl,
     /// xTool machines (proprietary protocol over USB / Wi-Fi; driver planned)
     Xtool,
     /// Ruida DSP (driver planned)
@@ -89,6 +91,114 @@ pub struct Machine {
     pub z_reverse: bool,
     /// the maker's own G-code around the job (e.g. from a LightBurn "Custom GCode" device)
     pub gcode: GcodeBlocks,
+    /// galvo scan-head settings (galvo lasers; as LightBurn's galvo device settings)
+    pub galvo: GalvoSettings,
+}
+
+/// A galvo laser's scan head and laser source, as LightBurn's "Galvo and Basic Settings" and
+/// "Ports and Laser Settings" pages describe them. Drivers for galvo cards (BSL, EZCAD) use them;
+/// a catalogue entry fills them in so people needn't. Speeds mm/s, delays µs, distances mm.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GalvoSettings {
+    /// field offset and rotation (degrees)
+    pub offset_x: f64,
+    pub offset_y: f64,
+    pub angle: f64,
+    /// which mirror moves X: false = galvo 1, true = galvo 2 ("Galvo 2 is X axis")
+    pub galvo2_is_x: bool,
+    pub galvo1: GalvoAxis,
+    pub galvo2: GalvoAxis,
+    /// lens correction file (.cor), if any
+    pub cor_file: String,
+    /// framing and fastest marking speed
+    pub frame_speed: f64,
+    pub max_speed: f64,
+    /// jumps (laser-off moves) and their settle delays
+    pub jump_speed: f64,
+    pub min_jump_delay: f64,
+    pub max_jump_delay: f64,
+    pub jump_distance_limit: f64,
+    /// laser timing ("TC") delays
+    pub laser_on_delay: f64,
+    pub laser_off_delay: f64,
+    pub end_delay: f64,
+    pub polygon_delay: f64,
+    /// PWM frequency range, kHz (CO2 RF tubes; fiber sources use the layer frequency)
+    pub pwm: bool,
+    pub min_freq_khz: f64,
+    pub max_freq_khz: f64,
+    /// fiber sources: the source's make, Q-pulse width per layer, standby tickle, first pulse killer
+    pub fiber_type: String,
+    pub q_pulse: bool,
+    pub tickle: bool,
+    pub tickle_pulse_us: f64,
+    pub tickle_khz: f64,
+    pub fpk: bool,
+    pub fpk_start_power: f64,
+    pub fpk_increment: f64,
+    /// red dot pointer: offset and scale against the beam
+    pub red_dot_offset_x: f64,
+    pub red_dot_offset_y: f64,
+    pub red_dot_scale_x: f64,
+    pub red_dot_scale_y: f64,
+}
+
+/// One mirror's direction, scale (%) and distortion corrections (1 = none).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GalvoAxis {
+    pub reverse: bool,
+    pub scale: f64,
+    pub bulge: f64,
+    pub skew: f64,
+    pub trapezoid: f64,
+}
+
+impl Default for GalvoAxis {
+    fn default() -> Self {
+        GalvoAxis { reverse: false, scale: 100.0, bulge: 1.0, skew: 1.0, trapezoid: 1.0 }
+    }
+}
+
+/// LightBurn's defaults for a new galvo device.
+impl Default for GalvoSettings {
+    fn default() -> Self {
+        GalvoSettings {
+            offset_x: 0.0,
+            offset_y: 0.0,
+            angle: 0.0,
+            galvo2_is_x: false,
+            galvo1: GalvoAxis::default(),
+            galvo2: GalvoAxis::default(),
+            cor_file: String::new(),
+            frame_speed: 4000.0,
+            max_speed: 7000.0,
+            jump_speed: 4000.0,
+            min_jump_delay: 200.0,
+            max_jump_delay: 400.0,
+            jump_distance_limit: 10.0,
+            laser_on_delay: 0.0,
+            laser_off_delay: 100.0,
+            end_delay: 50.0,
+            polygon_delay: 80.0,
+            pwm: false,
+            min_freq_khz: 5.0,
+            max_freq_khz: 30.0,
+            fiber_type: String::new(),
+            q_pulse: false,
+            tickle: false,
+            tickle_pulse_us: 1.0,
+            tickle_khz: 5.0,
+            fpk: false,
+            fpk_start_power: 10.0,
+            fpk_increment: 10.0,
+            red_dot_offset_x: 0.0,
+            red_dot_offset_y: 0.0,
+            red_dot_scale_x: 1.0,
+            red_dot_scale_y: 1.0,
+        }
+    }
 }
 
 /// G-code a laser needs around every job, as LightBurn's Custom GCode devices
@@ -278,6 +388,7 @@ pub fn presets() -> Vec<Machine> {
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
+            galvo: GalvoSettings::default(),
         },
         Machine {
             id: "co2-60w".into(),
@@ -305,6 +416,7 @@ pub fn presets() -> Vec<Machine> {
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
+            galvo: GalvoSettings::default(),
         },
         xtool("xtool-d1pro", "xTool D1 Pro / D1 Pro 2.0 · 430×400", "xtool-d", LaserKind::Diode, Motion::Gantry, 430.0, 400.0, 20.0, 230400),
         xtool("xtool-s1", "xTool S1 · 498×319 (USB)", "xtool-s1", LaserKind::Diode, Motion::Gantry, 498.0, 319.0, 20.0, 115200),
@@ -342,6 +454,7 @@ pub fn presets() -> Vec<Machine> {
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
+            galvo: GalvoSettings::default(),
         },
         Machine {
             id: "mopa-60w".into(),
@@ -369,6 +482,7 @@ pub fn presets() -> Vec<Machine> {
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
+            galvo: GalvoSettings::default(),
         },
         Machine {
             id: "uv-5w".into(),
@@ -396,6 +510,38 @@ pub fn presets() -> Vec<Machine> {
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
+            galvo: GalvoSettings::default(),
+        },
+        // ComMarker COX: RF CO2 galvo on a BSL card, set up as its manual sets LightBurn (2026-12-02):
+        // galvo 2 is X, delays on/off/end/polygon 0/100/50/80 µs, PWM 5–30 kHz; 140 mm lens A
+        // (200 mm lens B in the catalogue), auto focus with a motorised head
+        Machine {
+            id: "commarker-cox".into(),
+            name: "ComMarker COX · CO2 galvo 140×140 lens".into(),
+            kind: LaserKind::Co2,
+            motion: Motion::Galvo,
+            controller: Controller::Bsl,
+            bed_w: 140.0,
+            bed_h: 140.0,
+            origin: Origin::Center,
+            s_max: 1000.0,
+            max_rate: 420000.0,
+            accel: 100000.0,
+            spot: 0.1,
+            watts: 40.0,
+            dynamic_power: false,
+            baud: 115200,
+            arc_fitting: true,
+            family: String::new(),
+            maker: String::new(),
+            model: String::new(),
+            home_first: false,
+            rotary: Rotary::default(),
+            start_from: StartFrom::default(),
+            z_axis: false,
+            z_reverse: false,
+            gcode: GcodeBlocks::default(),
+            galvo: GalvoSettings { galvo2_is_x: true, pwm: true, min_freq_khz: 5.0, max_freq_khz: 30.0, ..GalvoSettings::default() },
         },
     ]
 }
@@ -430,6 +576,7 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
+            galvo: GalvoSettings::default(),
     }
 }
 
