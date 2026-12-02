@@ -150,14 +150,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.join", "Auto-join Shapes", None)?)
         .item(&item(app, "tools.dedupe", "Delete Duplicates", None)?)
         .item(&item(app, "tools.array", "Grid / Circular Array…", None)?)
-        .item(&item(app, "tools.boxMaker", "Box Maker (finger joints)…", Some("CmdOrCtrl+Shift+B"))?)
-        .item(&item(app, "tools.barcode", "QR Code / Barcode…", None)?)
-        .item(&item(app, "tools.artLibrary", "Art Library…", Some("CmdOrCtrl+Shift+A"))?)
         .separator()
         .item(&item(app, "tools.trace", "Trace Image to Vectors", Some("CmdOrCtrl+T"))?)
         .item(&item(app, "tools.mask", "Mask Image to Shape", None)?)
         .item(&item(app, "tools.materialTest", "Material Test…", None)?)
         .item(&item(app, "tools.library", "Material Library…", Some("CmdOrCtrl+Shift+L"))?)
+        .separator()
+        .item(&item(app, "tools.boxMaker", "Box Maker (finger joints)…", Some("CmdOrCtrl+Shift+B"))?)
+        .item(&item(app, "tools.barcode", "QR Code / Barcode…", None)?)
+        .item(&item(app, "tools.artLibrary", "Art Library…", Some("CmdOrCtrl+Shift+A"))?)
         .build()?;
 
     // One toggle per dock pane (show if hidden, close if shown).
