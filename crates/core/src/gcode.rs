@@ -345,13 +345,17 @@ pub fn move_time(d: f64, feed: f64, accel: f64) -> f64 {
 /// move was timed from rest, which made a 30 mm dithered picture on the P3 (accel 3000) 7 min
 /// 54 s instead of xTool Studio's 1 min 20 s.
 pub fn move_times(job: &Job, m: &Machine) -> Vec<f64> {
-    let a = m.accel.max(1.0);
+    // a laser that runs layers at their own acceleration (xTool P-series: lines vs pictures)
+    let accel_of = |sec: &crate::plan::Section| -> f64 {
+        if crate::xtool_p3::is_p_series(m) { crate::xtool_p3::accel_for(&sec.layer) } else { m.accel }.max(1.0)
+    };
+    let mut a = job.sections.first().map(accel_of).unwrap_or(m.accel.max(1.0));
     let mut out = Vec::new();
     let mut pos = job.start;
     // the straight run being built: direction, feed, total length, first move's index
     let mut run: Option<((f64, f64), f64, f64, usize)> = None;
     let mut lens = Vec::new();
-    let close = |out: &mut Vec<f64>, lens: &[f64], r: Option<((f64, f64), f64, f64, usize)>| {
+    let close = |out: &mut Vec<f64>, lens: &[f64], r: Option<((f64, f64), f64, f64, usize)>, a: f64| {
         if let Some((_, f, len, from)) = r {
             let t = move_time(len, f, a);
             for i in from..out.len() {
@@ -360,6 +364,12 @@ pub fn move_times(job: &Job, m: &Machine) -> Vec<f64> {
         }
     };
     for sec in &job.sections {
+        // a new section with another acceleration: finish the run so far at the old one
+        let sa = accel_of(sec);
+        if (sa - a).abs() > 1e-9 {
+            close(&mut out, &lens, run.take(), a);
+            a = sa;
+        }
         for mv in &sec.moves {
             let p = Pt::new(mv.x, mv.y);
             let d = p.dist(pos);
@@ -375,7 +385,7 @@ pub fn move_times(job: &Job, m: &Machine) -> Vec<f64> {
                     r => {
                         // the run ended before this move: time it (moves up to i - 1)
                         let o = out.pop();
-                        close(&mut out, &lens, r);
+                        close(&mut out, &lens, r, a);
                         out.push(o.unwrap_or(0.0));
                         run = Some((dir, mv.feed, d, i));
                     }
@@ -384,7 +394,7 @@ pub fn move_times(job: &Job, m: &Machine) -> Vec<f64> {
             pos = p;
         }
     }
-    close(&mut out, &lens, run);
+    close(&mut out, &lens, run, a);
     out
 }
 

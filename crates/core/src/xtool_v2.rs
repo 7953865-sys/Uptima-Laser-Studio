@@ -362,7 +362,12 @@ pub const X1_JOB_OVERHEAD_S: f64 = 15.0;
 /// travel at `X1_TRAVEL_FEED`) plus the machine's fixed start and end. The X1 reports no
 /// progress while it runs, so PiLight's progress bar times the job against this.
 pub fn estimate_seconds(job: &Job, m: &Machine) -> f64 {
-    crate::gcode::estimate(job, m).time_s + X1_JOB_OVERHEAD_S
+    crate::gcode::estimate(job, m).time_s + job_overhead_s(m)
+}
+
+/// A gantry xTool's fixed start and end of a job, seconds: the X1's 15, or the P-series' 30.
+pub fn job_overhead_s(m: &Machine) -> f64 {
+    if crate::xtool_p3::is_p_series(m) { crate::xtool_p3::JOB_OVERHEAD_S } else { X1_JOB_OVERHEAD_S }
 }
 
 /// Build the complete `PROCESSING.zip` for a gantry V2 job.

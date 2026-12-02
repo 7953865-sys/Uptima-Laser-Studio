@@ -73,7 +73,7 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     let mut stats = gcode::estimate(&job, machine);
     if machine.family == "xtool-v2" && machine.motion == machine::Motion::Gantry {
         // the X1 also checks its air nozzle, moves its focus and homes: ~15 s a job
-        stats.time_s += xtool_v2::X1_JOB_OVERHEAD_S;
+        stats.time_s += xtool_v2::job_overhead_s(machine);
     }
     let mut warnings = Vec::new();
     // Every job goes through the controller's output driver. Drivers that are

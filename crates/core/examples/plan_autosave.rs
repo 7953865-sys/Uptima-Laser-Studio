@@ -29,7 +29,17 @@ fn main() {
             .collect();
         store.insert(id.clone(), GrayImage { w: img.width() as usize, h: img.height() as usize, data });
     }
+    let mut doc = doc;
+    // optional: plan at another layer speed (PILIGHT_SPEED), and time the moves at other
+    // accelerations (PILIGHT_ACCELS=2000,3000,…) to fit a laser's real timing
+    if let Some(v) = std::env::var("PILIGHT_SPEED").ok().and_then(|v| v.parse::<f64>().ok()) {
+        doc.layers.iter_mut().for_each(|l| l.speed = v);
+    }
     let job = pilight_core::plan::plan(&doc, &m, &store).unwrap();
+    for a in std::env::var("PILIGHT_ACCELS").unwrap_or_default().split(',').filter_map(|v| v.parse::<f64>().ok()) {
+        let plain = Machine { model: String::new(), accel: a, ..m.clone() };
+        println!("  motion at {a} mm/s²: {:.1} s", pilight_core::gcode::move_times(&job, &plain).iter().sum::<f64>());
+    }
     println!("model {:?}, estimate {:.0} s", m.model, pilight_core::gcode::estimate(&job, &m).time_s);
     for s in &job.sections {
         println!("layer {} {:?} speed {} overscan {:.2}, {} moves", s.layer.name, s.layer.mode, s.layer.speed, s.layer.overscan, s.moves.len());

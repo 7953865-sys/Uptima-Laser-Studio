@@ -48,6 +48,21 @@ pub fn focus_lift(v_now: f64, distance: f64) -> f64 {
     v_now + distance - FOCUS_DISTANCE
 }
 
+/// The P3's fixed start and end of a job, seconds (bed to focus, setup moves, going home): two
+/// runs of one picture (2026-12-02) took 28 s and 31 s longer than their motion estimates.
+pub const JOB_OVERHEAD_S: f64 = 30.0;
+/// The P3's accelerations for the estimate, mm/s²: lines (420, `vectorAccel` in Studio's P3 job
+/// header; not yet checked against a real job) and fill / picture rows. Studio's header says 3200
+/// for rows, but one picture timed on the P3 (2026-12-02, `plan_autosave` with PILIGHT_SPEED /
+/// PILIGHT_ACCELS) fits 2700: 300 mm/s took 1:44 (estimate 1:46), 500 mm/s 2:14 (estimate 2:10).
+pub const VECTOR_ACCEL: f64 = 420.0;
+pub const BITMAP_ACCEL: f64 = 2700.0;
+
+/// The acceleration the P3 runs a layer at.
+pub fn accel_for(layer: &crate::model::Layer) -> f64 {
+    if crate::xtool_v2::raster_kind(layer).is_some() { BITMAP_ACCEL } else { VECTOR_ACCEL }
+}
+
 /// xTool's P-series CO2 lasers (P2, P2S, P3), by the model the laser reports.
 pub fn is_p_series(m: &Machine) -> bool {
     matches!(m.model.to_ascii_uppercase().as_str(), "P2" | "P2S" | "P3")
