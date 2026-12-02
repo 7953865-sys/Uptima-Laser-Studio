@@ -63,7 +63,7 @@ export function MachineDialog() {
         </header>
         <div className="prefs-panel">
           <nav className="prefs-tabs">
-            {([["machine", "Machine & Work Area"], ["motion", "Motion & Power"], ...(m.motion === "galvo" ? [["galvo", "Galvo"]] as const : [])] as const).map(([t, label]) => (
+            {([["machine", "Machine & Work Area"], ["motion", "Motion & Power"], ...(m.motion === "galvo" ? [["galvo", "Advanced"]] as const : [])] as const).map(([t, label]) => (
               <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{label}</button>
             ))}
           </nav>
@@ -300,8 +300,8 @@ function GalvoTab({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void }) 
     <>
       <div className="prefs-col">
         <div className="muted-text">
-          The scan head and laser source. They're filled in when you add a known laser or import a LightBurn device file,
-          so most people never need to change them.
+          Advanced settings for the scan head and laser source. PiLight fills them in when you add a known laser or import
+          a LightBurn device file: most people never need to look here.
         </div>
         <section>
           <h3>Field</h3>
