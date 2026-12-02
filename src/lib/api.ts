@@ -38,9 +38,10 @@ export const api = {
   /** Find my Laser on the network (read-only scan of this computer's networks; a few seconds) */
   findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
   /** laser test: record the maker's app talking to the laser (Mac; the system asks for the password) */
-  recorderStart: (host: string) => invoke<string>("recorder_start", { host }),
+  /** `ports`: the laser's ports (xTool's when left out); way "redirect" (Mac, password) or "point" (the app connects to 127.0.0.1) */
+  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point") => invoke<string>("recorder_start", { host, ports, way }),
   recorderStop: () => invoke<string>("recorder_stop"),
-  recorderStatus: () => invoke<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean }>("recorder_status"),
+  recorderStatus: () => invoke<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean; listen: number | null }>("recorder_status"),
   recorderClear: () => invoke<void>("recorder_clear"),
   /** after a failed Test link: which connection PiLight knows answers at this address (read-only) */
   findLink: (address: string, tried: string) => invoke<{ connKind?: string | null; text: string }>("find_link", { address, tried }),

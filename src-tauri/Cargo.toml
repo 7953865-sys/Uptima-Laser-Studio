@@ -26,3 +26,6 @@ ureq = { version = "2", features = ["json"] }
 # macOS 27 hides menu item pictures unless the app asks for them (menu_images.rs)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+
+[dev-dependencies]
+miniz_oxide = "0.8"

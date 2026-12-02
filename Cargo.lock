@@ -3051,6 +3051,7 @@ dependencies = [
  "fontdb",
  "grbl-sim",
  "if-addrs",
+ "miniz_oxide 0.8.9",
  "objc2",
  "pilight-core",
  "resvg",

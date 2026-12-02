@@ -588,8 +588,9 @@ async fn find_link(address: String, tried: String) -> R<linktest::Found> {
 
 /// Laser test: record the maker's app talking to the laser (Mac; asks for the system password).
 #[tauri::command]
-async fn recorder_start(app: AppHandle, host: String) -> R<String> {
-    tauri::async_runtime::spawn_blocking(move || recorder::start(&app, &host)).await.map_err(|e| e.to_string())?
+async fn recorder_start(app: AppHandle, host: String, ports: Option<Vec<u16>>, way: Option<recorder::Way>) -> R<String> {
+    let (ports, way) = (ports.unwrap_or_default(), way.unwrap_or(recorder::Way::Redirect));
+    tauri::async_runtime::spawn_blocking(move || recorder::start(&app, &host, &ports, way)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -35,6 +35,8 @@ struct Running {
     host: String,
     started: Instant,
     pf_token: Option<String>,
+    /// the local port the app was pointed at (`Way::Point`)
+    listen: Option<u16>,
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 
@@ -51,6 +53,8 @@ pub struct Status {
     pub seconds: u64,
     /// a finished recording is ready to go with the report
     pub ready: bool,
+    /// the local port the maker's app should connect to (`Way::Point`)
+    pub listen: Option<u16>,
 }
 
 pub fn status() -> Status {
@@ -62,13 +66,30 @@ pub fn status() -> Status {
             bytes: r.log.bytes.load(Ordering::Relaxed),
             seconds: r.started.elapsed().as_secs(),
             ready,
+            listen: r.listen,
         },
-        None => Status { recording: false, connections: 0, bytes: 0, seconds: 0, ready },
+        None => Status { recording: false, connections: 0, bytes: 0, seconds: 0, ready, listen: None },
     }
 }
 
-/// Start recording what apps on this computer send to the laser at `host`.
-pub fn start(app: &AppHandle, host: &str) -> Result<String, String> {
+/// How the maker's app's traffic reaches the recorder.
+#[derive(serde::Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum Way {
+    /// The app is unchanged; a temporary system rule sends its connections to the laser into PiLight (Mac, password).
+    Redirect,
+    /// The tester points the app at 127.0.0.1 and the port PiLight shows; no password, any system.
+    Point,
+}
+
+/// Start recording what apps on this computer send to the laser at `host`. `ports`: the laser's ports (xTool's
+/// when empty). With `Way::Point`, PiLight listens on one local port and passes it on to the laser's first port.
+pub fn start(app: &AppHandle, host: &str, ports: &[u16], way: Way) -> Result<String, String> {
+    let dir = connlog::logs_dir(app).ok_or("No folder for logs.")?;
+    start_in(&dir, host, ports, way)
+}
+
+fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Result<String, String> {
     if NOW.lock().unwrap().is_some() {
         return Err("A recording is already running.".into());
     }
@@ -76,47 +97,82 @@ pub fn start(app: &AppHandle, host: &str) -> Result<String, String> {
     if host.parse::<std::net::Ipv4Addr>().is_err() {
         return Err("Recording needs the laser's IP address (it doesn't work over USB yet).".into());
     }
-    if !cfg!(target_os = "macos") {
-        return Err("Recording the maker's app works on a Mac for now.".into());
+    if way == Way::Redirect && !cfg!(target_os = "macos") {
+        return Err("Recording this way works on a Mac for now.".into());
     }
-    let dir = connlog::logs_dir(app).ok_or("No folder for logs.")?;
+    let wanted: Vec<u16> = if ports.is_empty() { PORTS.to_vec() } else { ports.to_vec() };
     let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
     let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| format!("Couldn't start the recording: {e}"))?;
     let tls = Arc::new(xtool::capture::Tls::new()?);
     let stop = Arc::new(AtomicBool::new(false));
-    // listen on each port that's free here (another program may hold 8080, say)
     let mut threads = Vec::new();
     let mut ports = Vec::new();
-    for p in PORTS {
-        let Ok(l) = std::net::TcpListener::bind(("127.0.0.1", p)) else { continue };
-        ports.push(p);
-        let (m, t, lg, st) = (host.clone(), tls.clone(), log.clone(), stop.clone());
-        threads.push(std::thread::spawn(move || {
-            let _ = xtool::capture::proxy_until(l, p, m, p, t, lg, st, Some(OWN_PORTS));
-        }));
+    let mut listen = None;
+    match way {
+        Way::Redirect => {
+            // listen on each port that's free here (another program may hold 8080, say)
+            for p in wanted.iter().copied() {
+                let Ok(l) = std::net::TcpListener::bind(("127.0.0.1", p)) else { continue };
+                ports.push(p);
+                let (m, t, lg, st) = (host.clone(), tls.clone(), log.clone(), stop.clone());
+                threads.push(std::thread::spawn(move || {
+                    let _ = xtool::capture::proxy_until(l, p, m, p, t, lg, st, Some(OWN_PORTS));
+                }));
+            }
+        }
+        Way::Point => {
+            // one local port for the app; the laser's own port number first if it's free, then 4023…
+            let up = wanted[0];
+            let l = [up, 4023, 4024, 4025, 4026, 0]
+                .iter()
+                .find_map(|&p| std::net::TcpListener::bind(("127.0.0.1", p)).ok())
+                .ok_or("Couldn't open a port for the maker's app.")?;
+            let lp = l.local_addr().map(|a| a.port()).unwrap_or(0);
+            listen = Some(lp);
+            ports.push(up);
+            let (m, t, lg, st) = (host.clone(), tls.clone(), log.clone(), stop.clone());
+            threads.push(std::thread::spawn(move || {
+                let _ = xtool::capture::proxy_until(l, up, m, up, t, lg, st, None);
+            }));
+        }
     }
-    if !ports.contains(&28900) && !ports.contains(&8080) {
+    // xTool's apps need their main port (28900 or 8080); other lasers need at least one of theirs
+    let xtool_main_missing = ports_default(&wanted) && !ports.contains(&28900) && !ports.contains(&8080);
+    if ports.is_empty() || xtool_main_missing {
         stop.store(true, Ordering::Relaxed);
         let _ = std::fs::remove_file(&raw);
         return Err("Another program on this computer is using the laser's ports. Quit it and try again.".into());
     }
-    let pf_token = match redirect_on(&host, &ports) {
-        Ok(t) => t,
-        Err(e) => {
-            stop.store(true, Ordering::Relaxed);
-            let _ = std::fs::remove_file(&raw);
-            return Err(e);
+    let pf_token = if way == Way::Redirect {
+        match redirect_on(&host, &ports) {
+            Ok(t) => t,
+            Err(e) => {
+                stop.store(true, Ordering::Relaxed);
+                let _ = std::fs::remove_file(&raw);
+                return Err(e);
+            }
+        }
+    } else {
+        None
+    };
+    let msg = match listen {
+        Some(lp) => {
+            connlog::line("·", &format!("recording the maker's app: 127.0.0.1:{lp} goes to {host}:{} through PiLight's recorder", ports[0]));
+            format!("Recording. In the maker's app, connect to 127.0.0.1, port {lp}.")
+        }
+        None => {
+            connlog::line("·", &format!("recording the maker's app: connections to {host} (ports {ports:?}) go through PiLight's recorder"));
+            format!("Recording. Open the maker's app and use the laser at {host}.")
         }
     };
-    connlog::line("·", &format!("recording the maker's app: connections to {host} (ports {ports:?}) go through PiLight's recorder"));
-    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads });
-    Ok(format!("Recording. Open the maker's app and use the laser at {host}."))
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen });
+    Ok(msg)
 }
 
 /// Stop recording: remove the redirect, blank the private values and keep the zip for the report.
 pub fn stop() -> Result<String, String> {
     let Some(r) = NOW.lock().unwrap().take() else { return Err("Nothing is being recorded.".into()) };
-    let undo = redirect_off(r.pf_token.as_deref());
+    let undo = if r.listen.is_none() { redirect_off(r.pf_token.as_deref()) } else { Ok(()) };
     r.stop.store(true, Ordering::Relaxed);
     for t in r.threads {
         let _ = t.join();
@@ -143,6 +199,10 @@ pub fn stop() -> Result<String, String> {
         msg.push_str(&format!(" ({e})"));
     }
     Ok(msg)
+}
+
+fn ports_default(p: &[u16]) -> bool {
+    p == PORTS
 }
 
 /// The finished recording's zip, if there is one (for the report).
@@ -325,6 +385,24 @@ fn private_values(t: &str) -> Vec<String> {
         i = ke + 1;
         if i >= t.len() { break; }
     }
+    // `Name: value` in text lines (HTTP headers, GRBL/FluidNC messages such as `[MSG:INFO: SSID:My Wi-Fi]`)
+    for l in t.split(['\n', '\r']) {
+        let mut at = 0;
+        while let Some(c) = l[at..].find(':').map(|c| at + c) {
+            at = c + 1;
+            let key = l[..c].rsplit([' ', '[', '{', ',', '"', '\t']).next().unwrap_or("");
+            let rest = &l[c + 1..];
+            // JSON pairs are handled above; "http://…" isn't a value
+            if key.is_empty() || rest.starts_with('"') || rest.starts_with('/') || !connlog::private_key(key) {
+                continue;
+            }
+            let v: String = rest.trim_start().chars().take_while(|c| !matches!(c, ']' | ',' | ';' | '"' | '}')).collect();
+            let v = v.trim_end();
+            if !v.is_empty() {
+                out.push(v.to_string());
+            }
+        }
+    }
     // name=value in URLs and forms
     for part in t.split(['?', '&', ' ', '\n', '\r']) {
         if let Some((k, v)) = part.split_once('=') {
@@ -372,5 +450,85 @@ mod tests {
         assert!(text.contains("/v1/user/parity"), "the request itself is kept: {text}");
         // lengths unchanged
         assert_eq!(clean.lines().count(), 4);
+    }
+
+    #[test]
+    fn grbl_text_keeps_gcode_and_hides_wifi() {
+        // FluidNC on the network: Wi-Fi settings asked for and answered, then a little G-code
+        let c2m = b"$I\n$Sta/SSID\n$Sta/Password=hunter22\nG0 X10 Y10\nM4 S300\nG1 X20 F1200\n";
+        let m2c = b"[VER:3.7.8 FluidNC v3.7.8:]\n[MSG:INFO: Connected to SSID:Home Wi-Fi 5G]\n$Sta/SSID=Home Wi-Fi 5G\nok\nok\nok\n";
+        let log = [line(1, "c2m", c2m), line(1, "m2c", m2c)].join("\n");
+        let (clean, _) = blank(&log);
+        let all: Vec<u8> = clean
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .flat_map(|v| base64::engine::general_purpose::STANDARD.decode(v["b64"].as_str().unwrap_or("")).unwrap_or_default())
+            .collect();
+        let text = String::from_utf8_lossy(&all);
+        assert!(!text.contains("hunter22") && !text.contains("Home Wi-Fi"), "{text}");
+        assert!(text.contains("G1 X20 F1200") && text.contains("FluidNC v3.7.8") && text.contains("M4 S300"), "{text}");
+        assert_eq!(all.len(), c2m.len() + m2c.len(), "lengths unchanged");
+    }
+
+    #[test]
+    fn http_header_values_are_hidden() {
+        let req = b"GET /status HTTP/1.1\r\nHost: 192.168.1.5\r\nAuthorization: Bearer abc.def.ghi\r\n\r\n";
+        let vals = private_values(&String::from_utf8_lossy(req));
+        assert!(vals.iter().any(|v| v == "Bearer abc.def.ghi"), "{vals:?}");
+        assert!(!vals.iter().any(|v| v.contains("192.168")), "{vals:?}");
+    }
+
+    /// The maker's app pointed at PiLight (127.0.0.1): everything reaches the laser and back, and is recorded.
+    #[test]
+    fn point_mode_records_a_tcp_laser() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        // a stand-in GRBL laser on the network
+        let laser = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let lport = laser.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (s, _) = laser.accept().unwrap();
+            let mut w = s.try_clone().unwrap();
+            for l in BufReader::new(s).lines() {
+                let l = l.unwrap();
+                let a = if l == "$I" { "[VER:1.1h.20190825:]\nok\n".to_string() } else { "ok\n".to_string() };
+                w.write_all(a.as_bytes()).unwrap();
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("pilight-rec-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let msg = start_in(&dir, "127.0.0.1", &[lport], Way::Point).unwrap();
+        let listen = status().listen.expect("a port for the app");
+        assert!(msg.contains(&listen.to_string()), "{msg}");
+        // the app
+        let mut app = std::net::TcpStream::connect(("127.0.0.1", listen)).unwrap();
+        app.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+        app.write_all(b"$I\nG0 X5\n").unwrap();
+        let mut got = Vec::new();
+        let mut buf = [0u8; 256];
+        while !String::from_utf8_lossy(&got).matches("ok").count().ge(&2) {
+            let n = app.read(&mut buf).unwrap();
+            assert!(n > 0, "laser closed");
+            got.extend_from_slice(&buf[..n]);
+        }
+        assert!(String::from_utf8_lossy(&got).contains("VER:1.1h"));
+        drop(app);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let msg = stop().unwrap();
+        assert!(msg.starts_with("Recorded 1 connection"), "{msg}");
+        // read the zip back: one deflated member
+        let zip = last().unwrap();
+        let (nlen, xlen) = (u16::from_le_bytes([zip[26], zip[27]]) as usize, u16::from_le_bytes([zip[28], zip[29]]) as usize);
+        let csize = u32::from_le_bytes(zip[18..22].try_into().unwrap()) as usize;
+        let body = &zip[30 + nlen + xlen..30 + nlen + xlen + csize];
+        let text = String::from_utf8(miniz_oxide::inflate::decompress_to_vec(body).unwrap()).unwrap();
+        let all: Vec<u8> = text
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .flat_map(|v| base64::engine::general_purpose::STANDARD.decode(v["b64"].as_str().unwrap_or("")).unwrap_or_default())
+            .collect();
+        let all = String::from_utf8_lossy(&all);
+        assert!(all.contains("G0 X5") && all.contains("VER:1.1h"), "{all}");
+        clear();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

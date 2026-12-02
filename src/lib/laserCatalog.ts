@@ -23,6 +23,8 @@ export interface CatalogModel {
 
 export interface CatalogMaker {
   maker: string;
+  /** the app this maker's lasers are normally used with, named in the laser test's recording step (LightBurn if not set) */
+  app?: string;
   models: CatalogModel[];
 }
 
@@ -32,6 +34,7 @@ const p3kin = "Connects over Wi-Fi or USB. Jobs, framing and its camera are stil
 const CATALOG: CatalogMaker[] = [
   {
     maker: "xTool",
+    app: "xTool Studio",
     models: [
       { model: "D1 Pro / D1 Pro 2.0", base: "xtool-d1pro", powers: [10, 20, 40] },
       { model: "S1", base: "xtool-s1", powers: [10, 20, 40], note: "USB support is experimental: try a low-power test first." },
@@ -102,4 +105,11 @@ export function fromCatalog(profiles: Machine[], maker: string, model: CatalogMo
 export function xtoolProfileFor(m: { maker?: string; model?: string } | null | undefined): XtoolProfile | null {
   if (!m?.maker || !m.model) return null;
   return LASER_CATALOG.find((c) => c.maker === m.maker)?.models.find((x) => x.model === m.model)?.xtool ?? null;
+}
+
+/** The app a laser is normally used with (for the laser test's "Show PiLight how … does it" step). */
+export function makerAppFor(m: { maker?: string; controller?: string } | null | undefined): string {
+  if (m?.controller === "xtool") return "xTool Studio";
+  const c = m?.maker ? LASER_CATALOG.find((x) => x.maker.toLowerCase() === m.maker!.toLowerCase()) : undefined;
+  return c?.app ?? "LightBurn";
 }

@@ -13,6 +13,7 @@ import { refreshXtoolField, snapXtool } from "../lib/cameraRuntime";
 import { rectPath } from "../lib/geom";
 import { addPage, commit, getState, makeLayer, newId, removePage, setState, switchPage, useStore } from "../lib/store";
 import type { Doc, Layer, Machine, VectorItem } from "../lib/types";
+import { makerAppFor } from "../lib/laserCatalog";
 import { Num } from "./fields";
 
 type Answer = "worked" | "failed" | "unsure" | "skipped";
@@ -50,11 +51,27 @@ function stepsFor(m: Machine): StepDef[] {
   s.push({ id: "burn", title: "Tiny test burn", short: "Burn", question: "Did each square burn a mark, in the right place?" });
   if (canMeasureHeight({ ...getState(), machine: m })) s.push({ id: "measure", title: "Measure", short: "Measure", question: "Is the measured height close to the real thickness?" });
   if (v2) s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
-  // xTool on the network: PiLight can learn what it couldn't do by recording xTool Studio doing it
-  if (m.controller === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address))
-    s.push({ id: "studio", title: "Show PiLight how xTool Studio does it", short: "Studio", question: "Did xTool Studio do what PiLight couldn't?" });
+  // on the network, PiLight can learn what it couldn't do by recording the maker's app (xTool Studio, LightBurn…) doing it
+  const app = makerAppFor(m);
+  if (recordWay(m))
+    s.push({ id: "studio", title: `Show PiLight how ${app} does it`, short: app === "xTool Studio" ? "Studio" : "App", question: `Did ${app} do what PiLight couldn't?` });
   s.push({ id: "send", title: "Send the report", short: "Send" });
   return s;
+}
+
+/** How the maker's app can be recorded for this laser, if it can: xTool on the network through the Mac's redirect;
+ *  GRBL on the network through the redirect on a Mac, elsewhere by pointing the app at PiLight (127.0.0.1). */
+function recordWay(m: Machine): "redirect" | "point" | null {
+  if (m.controller === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address)) return "redirect";
+  if (m.controller === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC ? "redirect" : "point";
+  return null;
+}
+
+/** The laser's own ports for the recorder (empty = xTool's). */
+function recordPorts(m: Machine): number[] {
+  if (m.controller !== "grbl") return [];
+  const port = Number((m.address ?? "").split(":")[1]);
+  return [port > 0 ? port : 23];
 }
 
 /** Two laser sources in one head (xTool F2 Ultra: MOPA + diode): one test square each. */
@@ -111,8 +128,10 @@ function Wizard({ start }: { start: Machine }) {
   useEffect(() => { api.canSendReports().then(setCanSend).catch(() => setCanSend(false)); }, []);
   const page = useRef<{ test: string; back: string } | null>(null);
   // the maker's app recording (studio step)
-  const [rec, setRec] = useState<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean } | null>(null);
+  const [rec, setRec] = useState<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean; listen?: number | null } | null>(null);
   const [recBusy, setRecBusy] = useState(false);
+  /** the local port the maker's app was pointed at (to remind the tester to change it back) */
+  const [pointedAt, setPointedAt] = useState<number | null>(null);
   useEffect(() => {
     if (!rec?.recording) return;
     const t = setInterval(() => api.recorderStatus().then(setRec).catch(() => {}), 1000);
@@ -377,13 +396,19 @@ function Wizard({ start }: { start: Machine }) {
           </>
         );
       case "studio": {
+        const app = makerAppFor(machine);
+        const way = recordWay(machine);
+        const host = (machine.address ?? "").split(":")[0];
+        const port = recordPorts(machine)[0];
         const recStart = () => act("Start recording", async () => {
           setRecBusy(true);
           try {
-            // PiLight lets go of the laser so xTool Studio can connect to it
-            if (getState().connected) { await disconnectLaser(); see("PiLight disconnected so xTool Studio can connect"); }
-            see(await api.recorderStart(machine.address ?? ""));
-            setRec(await api.recorderStatus());
+            // PiLight lets go of the laser so the maker's app can connect to it
+            if (getState().connected) { await disconnectLaser(); see(`PiLight disconnected so ${app} can connect`); }
+            see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect"));
+            const r = await api.recorderStatus();
+            setRec(r);
+            if (r.listen) setPointedAt(r.listen);
           } finally { setRecBusy(false); }
         });
         const recStop = () => act("Stop recording", async () => {
@@ -391,29 +416,44 @@ function Wizard({ start }: { start: Machine }) {
           try { see(await api.recorderStop()); setRec(await api.recorderStatus()); } finally { setRecBusy(false); }
         });
         const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-        if (!IS_MAC) return <p>Recording xTool Studio works on a Mac for now. Press Skip to go on.</p>;
+        if (way === "redirect" && !IS_MAC) return <p>Recording {app} works on a Mac for now. Press Skip to go on.</p>;
+        const listen = rec?.listen ?? pointedAt;
         return (
           <>
-            <p>If something didn't work here, PiLight can learn it from xTool Studio: it records what Studio says to the laser while you use it. Pairing codes, serial numbers and Wi-Fi details are blanked before it's sent.</p>
-            <ol className="lt-list">
-              <li>Press <b>Start recording</b>. Your Mac asks for your password: PiLight needs it to pass Studio's connection through its recorder. It's all put back when you stop.</li>
-              <li>Quit xTool Studio if it's open, then open it and connect to the laser.</li>
-              <li>In Studio, do what didn't work here: take a camera photo, frame a small shape, or run a tiny job at low power on scrap.</li>
-              <li>Press <b>Stop recording</b>.</li>
-            </ol>
+            <p>If something didn't work here, PiLight can learn it from {app}: it records what {app} says to the laser while you use it. Pairing codes, serial numbers and Wi-Fi details are blanked before it's sent.</p>
+            {way === "redirect" ? (
+              <ol className="lt-list">
+                <li>Press <b>Start recording</b>. Your Mac asks for your password: PiLight needs it to pass {app}'s connection through its recorder. It's all put back when you stop.</li>
+                <li>Quit {app} if it's open, then open it and connect to the laser.</li>
+                <li>In {app}, do what didn't work here: {app === "xTool Studio" ? "take a camera photo, frame a small shape, or run a tiny job" : "frame a small shape or run a tiny job"} at low power on scrap.</li>
+                <li>Press <b>Stop recording</b>.</li>
+              </ol>
+            ) : (
+              <ol className="lt-list">
+                <li>Press <b>Start recording</b>.</li>
+                <li>In {app}, open your laser's device settings and change its address to <b>127.0.0.1</b>{listen ? <>, port <b>{listen}</b></> : " (PiLight shows the port here)"}. Note the address it had: <b>{machine.address}</b>.</li>
+                <li>Connect in {app} and do what didn't work here: frame a small shape or run a tiny job at low power on scrap.</li>
+                <li>Press <b>Stop recording</b>, then set the address in {app} back to <b>{host}</b>{port !== 23 ? <>, port <b>{port}</b></> : null}.</li>
+              </ol>
+            )}
             <div className="row">
               {!rec?.recording
                 ? <button className="btn primary" disabled={recBusy || !!busy} onClick={recStart}>{rec?.ready ? "Record again" : "Start recording"}</button>
                 : <button className="btn primary" disabled={recBusy} onClick={recStop}>Stop recording</button>}
               {rec?.recording && (
                 <span className="muted-text">
-                  ● Recording {mmss(rec.seconds)} · {rec.connections ? `${rec.connections} connection${rec.connections > 1 ? "s" : ""}, ${Math.max(1, Math.round(rec.bytes / 1024))} KB` : "waiting for xTool Studio…"}
+                  ● Recording {mmss(rec.seconds)} · {rec.connections ? `${rec.connections} connection${rec.connections > 1 ? "s" : ""}, ${Math.max(1, Math.round(rec.bytes / 1024))} KB` : `waiting for ${app}…`}
                 </span>
               )}
               {!rec?.recording && rec?.ready && <span className="ok">Recorded. It goes with your report.</span>}
             </div>
             {rec?.recording && !rec.connections && rec.seconds > 30 && (
-              <div className="muted-text">Nothing yet. If Studio was already open, quit it completely and open it again: it may still be using its old connection.</div>
+              <div className="muted-text">{way === "redirect"
+                ? `Nothing yet. If ${app} was already open, quit it completely and open it again: it may still be using its old connection.`
+                : `Nothing yet. Check that ${app} is set to 127.0.0.1, port ${listen}, and press Connect in ${app}.`}</div>
+            )}
+            {way === "point" && !rec?.recording && pointedAt != null && (
+              <div className="muted-text">Remember to set the laser's address in {app} back to <b>{host}</b>{port !== 23 ? `, port ${port}` : ""}.</div>
             )}
           </>
         );
