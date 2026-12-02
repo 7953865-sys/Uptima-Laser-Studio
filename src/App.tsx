@@ -28,6 +28,7 @@ import { systemFonts } from "./ui/FontPicker";
 import { MachineDialog } from "./ui/MachineDialog";
 import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
+import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
 import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
@@ -269,6 +270,7 @@ export default function App() {
       <MachineDialog />
       <MaterialTestDialog />
       <ArtLibrary />
+      <ImageAdjustDialog />
       <ShortcutsDialog />
       <PreferencesDialog />
       <AboutDialog />

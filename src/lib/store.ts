@@ -87,6 +87,8 @@ export interface AppState {
   seriesCfg: import("./series").SeriesSettings;
   series: import("./series").SeriesState;
   artLibraryOpen: boolean;
+  /** image open in the Adjust Image dialog (null = closed) */
+  imageAdjustId: string | null;
   materialTestOpen: boolean;
   /** the machine being edited in Machine Settings (null = closed) */
   machineDraft: Machine | null;
@@ -233,6 +235,7 @@ let state: AppState = {
   seriesCfg: { count: 1, waitForUser: true, delayS: 5 },
   series: { kind: "idle" },
   artLibraryOpen: false,
+  imageAdjustId: null,
   materialTestOpen: false,
   machineDraft: null,
   library: { version: 1, entries: [] },

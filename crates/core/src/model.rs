@@ -332,6 +332,11 @@ pub struct ImageItem {
     pub gamma: f64,
     #[serde(default)]
     pub invert: bool,
+    /// levels: gray at or below `black_point` turns black, at or above `white_point` white (0..1)
+    #[serde(default)]
+    pub black_point: f64,
+    #[serde(default = "one")]
+    pub white_point: f64,
     /// unsharp-mask strength (0 = off, 1 = moderate, 3 = strong)
     #[serde(default)]
     pub sharpen: f64,

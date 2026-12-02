@@ -9,6 +9,7 @@ pub mod fit;
 pub mod gcode;
 pub mod geom;
 pub mod import;
+pub mod imgpreview;
 pub mod machine;
 pub mod model;
 pub mod nest;

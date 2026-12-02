@@ -935,7 +935,7 @@ fn raster_grid(im: &ImageItem, img: &crate::raster::GrayImage, iv: f64, adj: &Ad
 fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore) -> Result<(), String> {
     let img = images.get(&im.image_id).ok_or_else(|| format!("image '{}' is not loaded", im.name))?;
     let iv = layer.interval.max(0.01);
-    let adj = Adjust { brightness: im.brightness, contrast: im.contrast, gamma: im.gamma, invert: im.invert };
+    let adj = Adjust::of(im);
     let (gray, cols, rows, x0, y0, px_w, px_h) = raster_grid(im, img, iv, &adj)?;
     // sharpen on the grid the laser will actually scan
     let gray = if im.sharpen > 0.0 { crate::raster::unsharp(&gray, cols, rows, im.sharpen_radius.max(0.01) / iv, im.sharpen) } else { gray };

@@ -167,6 +167,9 @@ export interface ImageItem {
   contrast: number;
   gamma: number;
   invert: boolean;
+  /** levels, 0..1: gray at or below blackPoint turns black, at or above whitePoint white */
+  blackPoint?: number;
+  whitePoint?: number;
   /** unsharp-mask strength (0 = off) and radius, mm */
   sharpen?: number;
   sharpenRadius?: number;
@@ -239,6 +242,8 @@ export interface Machine {
   connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "file";
   /** jobs go to it as a saved G-code file (sent with the maker's app or a card), not a live connection */
   fileOnly?: boolean;
+  /** how it is physically connected (Add Laser wizard): USB, Wi-Fi or Ethernet */
+  link?: "usb" | "wifi" | "ethernet";
   /** serial port, host:port or IP address for connKind */
   address?: string;
 }

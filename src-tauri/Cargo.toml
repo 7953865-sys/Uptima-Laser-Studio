@@ -20,3 +20,7 @@ grbl-sim = { path = "../crates/grbl-sim" }
 xtool = { path = "../crates/xtool" }
 fontdb = { version = "0.24", default-features = false, features = ["fs", "fontconfig"] }
 resvg = { version = "0.50.0", default-features = false }
+
+# macOS 27 hides menu item pictures unless the app asks for them (menu_images.rs)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"

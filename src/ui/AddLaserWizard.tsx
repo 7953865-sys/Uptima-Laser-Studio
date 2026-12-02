@@ -12,7 +12,7 @@ import { LASER_CATALOG, catalogWith, fromCatalog } from "../lib/laserCatalog";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
-import { connKindsFor } from "../lib/connKinds";
+import { LINK_LABEL, isIp, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
 import type { Controller, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Toggle } from "./fields";
 
@@ -123,7 +123,7 @@ export function AddLaserWizard() {
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
           {step === "choose" && noLaser && <button className="btn primary" onClick={addSim}>Add virtual laser</button>}
-          {step === "connect" && <button className="btn primary" onClick={() => go("name")}>Next</button>}
+          {step === "connect" && draft && <button className="btn primary" disabled={!connReady(draft)} onClick={() => go("name")}>Next</button>}
           {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>Add laser</button>}
         </footer>
       </div>
@@ -134,7 +134,11 @@ export function AddLaserWizard() {
 /** What the laser will be set up as. */
 function Summary({ m }: { m: Machine }) {
   const kind = { diode: "Diode", co2: "CO2", fiber: "Fiber", mopa: "MOPA", uv: "UV" }[m.kind];
-  const conn = { serial: `USB ${m.address || "(port chosen when connecting)"}`, tcp: `Network ${m.address}`, "xtool-wifi": `Wi-Fi ${m.address}`, "xtool-v2": `Wi-Fi ${m.address}`, virtual: "3D Simulator", file: "Saves a G-code file" }[m.connKind ?? "virtual"];
+  const link = linkOf(m);
+  const conn = m.connKind === "virtual" || !m.connKind ? "3D Simulator"
+    : m.connKind === "file" ? "Saves a G-code file"
+    : m.connKind === "serial" ? `USB ${m.address || "(port chosen when connecting)"}`
+    : `${link ? LINK_LABEL[link] : "Network"} ${m.address || "(no IP address yet)"}`;
   const extras = [m.autoFocus && "auto focus", m.camera && "camera", m.homeOnConnect && "homes when connected", m.zAxis && "motorised Z"].filter(Boolean);
   return (
     <div className="wiz-summary">
@@ -409,46 +413,124 @@ function CustomStep({ onPick, base }: { onPick: (m: Machine) => void; base: (id:
 
 // ---------------------------------------------------------------- connection
 
+/** The connection step is filled in enough to go on: a connection is chosen, and a network one has its IP address. */
+function connReady(m: Machine): boolean {
+  const links = linksFor(m);
+  if (!Object.keys(links).length) return true; // virtual or file-only: nothing to choose
+  if (!m.link || !links[m.link]) return false;
+  return m.link === "usb" || isIp(m.address ?? "");
+}
+
 function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void }) {
-  const kinds = connKindsFor(m);
-  const kind = kinds.some(([k]) => k === m.connKind) ? m.connKind! : kinds[0][0];
+  const links = linksFor(m);
+  const link = m.link && links[m.link] ? m.link : undefined;
   const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
-  // nothing is chosen until the user picks how it connects; only then do its details (port, address) show
-  const [picked, setPicked] = useState(false);
+  const [test, setTest] = useState<{ busy?: boolean; ok?: boolean; text: string } | null>(null);
   const scan = () => api.listPorts().then(setPorts).catch(() => setPorts([]));
-  useEffect(() => { if (kind !== m.connKind) up({ connKind: kind }); }, []);
-  useEffect(() => { if (picked && kind === "serial") scan(); }, [kind, picked]);
-  const show = (k: ConnKind) => picked && kind === k;
+  useEffect(() => { if (link === "usb") scan(); }, [link]);
+  // a changed connection makes the last test result stale
+  useEffect(() => setTest(null), [link, m.address]);
+  // lasers that don't connect get their fixed connection type
+  useEffect(() => {
+    if (!Object.keys(links).length) up({ connKind: m.fileOnly ? "file" : "virtual", link: undefined, address: "" });
+  }, []);
+  // the port box keeps what's typed (even empty) while the address drops a default :23
+  const [portText, setPortText] = useState((m.address ?? "").split(":")[1] ?? "23");
+
+  // virtual and file-only lasers don't connect: just say what happens
+  if (!Object.keys(links).length) {
+    return (
+      <div className="wiz-form">
+        {m.connKind === "file"
+          ? <p className="wiz-lead">PiLight saves each job as a G-code file, with the laser's own start and end code, for you to send with {m.maker ? `${m.maker}'s` : "the maker's"} app or copy to the laser.</p>
+          : <p className="wiz-lead">This laser runs its jobs in the 3D Simulator.</p>}
+        <Summary m={m} />
+      </div>
+    );
+  }
+
+  const choose = (l: LinkKind) => {
+    const kind = links[l]!;
+    // keep the address when it still fits (a port for USB, an IP address for the network)
+    const keep = (l === "usb") === (m.connKind === "serial") && kind === m.connKind;
+    up({ link: l, connKind: kind, address: keep ? m.address : "" });
+  };
+  // GRBL over the network: IP address plus port (23 unless set)
+  const tcp = m.connKind === "tcp" && link !== "usb";
+  const [ip] = (m.address ?? "").split(":");
+  const setAddr = (ip: string, port = portText) => up({ address: port && port !== "23" ? `${ip.trim()}:${port}` : ip.trim() });
+  const ipBad = !!ip && !isIp(ip);
+  const canTest = link === "usb" ? !!m.address : isIp(m.address ?? "");
+  const runTest = async () => {
+    setTest({ busy: true, text: link === "usb" ? "Asking the laser on " + m.address + "…" : "Looking for the laser at " + ip + "…" });
+    try {
+      setTest({ ok: true, text: await api.testLink(m.connKind!, m.address ?? "", m) });
+    } catch (e) {
+      setTest({ ok: false, text: String(e) });
+    }
+  };
+
   return (
     <div className="wiz-form">
-      <p className="wiz-lead">How does PiLight usually connect to it?</p>
-      <Segmented<ConnKind> value={picked ? kind : ("" as ConnKind)} onChange={(k) => { setPicked(true); up({ connKind: k, address: k === m.connKind ? m.address : "" }); }} options={kinds} />
-      {!picked && <div className="muted-text">Pick one to set it up.</div>}
-      {show("serial") && (
+      <p className="wiz-lead">How is the laser connected?</p>
+      <label className="field">
+        <span className="field-label">Connection</span>
+        <select value={link ?? ""} onChange={(e) => choose(e.target.value as LinkKind)}>
+          {!link && <option value="">Choose…</option>}
+          {(Object.keys(LINK_LABEL) as LinkKind[]).map((l) => (
+            <option key={l} value={l} disabled={!links[l]}>{LINK_LABEL[l]}{links[l] ? "" : " (not on this laser)"}</option>
+          ))}
+        </select>
+      </label>
+      {link === "usb" && (
         <>
-          <div className="row">
-            <select className="grow" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })}>
-              <option value="">Choose when connecting</option>
-              {ports.map((p) => <option key={p.name} value={p.name}>{p.name}{p.desc ? ` — ${p.desc}` : ""}</option>)}
-              {m.address && !ports.some((p) => p.name === m.address) && <option value={m.address}>{m.address}</option>}
-            </select>
-            <button className="icon-btn" title="Look for ports again" onClick={scan}>↻</button>
+          <label className="field">
+            <span className="field-label">USB port</span>
+            <div className="row">
+              <select className="grow" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })}>
+                <option value="">Choose when connecting</option>
+                {ports.map((p) => <option key={p.name} value={p.name}>{p.name}{p.desc ? ` — ${p.desc}` : ""}</option>)}
+                {m.address && !ports.some((p) => p.name === m.address) && <option value={m.address}>{m.address}</option>}
+              </select>
+              <button className="icon-btn" title="Look for ports again" onClick={scan}>↻</button>
+            </div>
+          </label>
+          <div className="muted-text">Plug the laser in and switch it on to see its port. Baud rate {m.baud.toLocaleString()} (change it in Device Settings if needed).</div>
+        </>
+      )}
+      {link && link !== "usb" && (
+        <>
+          <div className={tcp ? "grid-ip" : ""}>
+            <label className="field">
+              <span className="field-label">IP address</span>
+              <input autoFocus className="wide" placeholder="e.g. 192.168.1.50" value={ip ?? ""} onChange={(e) => setAddr(e.target.value)} />
+            </label>
+            {tcp && (
+              <label className="field">
+                <span className="field-label">Port</span>
+                <input inputMode="numeric" value={portText} onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 5); setPortText(v); setAddr(ip ?? "", v); }} />
+              </label>
+            )}
           </div>
-          <div className="muted-text">Baud rate {m.baud.toLocaleString()} (change it in Device Settings if needed).</div>
+          {ipBad
+            ? <div className="err muted-text">That isn't an IP address: four numbers 0–255 with dots, like 192.168.1.50.</div>
+            : <div className="muted-text">
+                {m.controller === "xtool" ? "Find it in xTool's app (device info) or your router's list of devices." : "Find it on the laser's screen or in your router's list of devices."}
+                {link === "ethernet" ? " Plug the laser into your router or network switch." : " The laser has to be on the same Wi-Fi network as this computer."}
+              </div>}
         </>
       )}
-      {show("tcp") && <input className="wide" placeholder="host:port, e.g. 192.168.1.50:23" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />}
-      {show("xtool-wifi") && <input className="wide" placeholder="The laser's IP address, e.g. 192.168.1.42" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />}
-      {show("xtool-v2") && (
-        <>
-          <input className="wide" placeholder="The laser's IP address, e.g. 192.168.3.60" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })} />
-          <div className="muted-text">Find it in xTool's app (device info) or your router's list of devices.</div>
-        </>
+      {link && (
+        <div className="row link-test">
+          <button className="btn" disabled={!canTest || test?.busy} onClick={runTest} title="Check PiLight can reach the laser. Nothing moves or fires">
+            {test?.busy ? "Testing…" : "Test link"}
+          </button>
+          {test && <span className={test.busy ? "muted-text" : test.ok ? "ok" : "err"}>{test.text}</span>}
+          {!test && !canTest && <span className="muted-text">{link === "usb" ? "Choose the port to test it." : "Enter the IP address to test it."}</span>}
+        </div>
       )}
-      {show("file") && <div className="muted-text">PiLight saves each job as a G-code file, with the laser's own start and end code, for you to send with {m.maker ? `${m.maker}'s` : "the maker's"} app or copy to the laser.</div>}
       <div className="muted-text">You can change this later in the Laser panel if the connection changes.</div>
-      <Summary m={{ ...m, connKind: kind }} />
+      <Summary m={m} />
     </div>
   );
 }
-

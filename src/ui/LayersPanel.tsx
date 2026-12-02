@@ -194,7 +194,10 @@ export function LayersPanel() {
             <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && (
               <>
-                <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint={`${Math.round(25.4 / layer.interval)} lines per inch`} />
+                <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
+                {/* the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */}
+                <Num label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
+                  onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint="Lines (and dots) per inch: the same setting as the line interval" />
                 {!(layer.mode === "fill" && layer.offsetFill) && (
                   layer.overscanAuto ? (
                     <div className="field">

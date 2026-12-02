@@ -160,7 +160,10 @@ function ImageAdjust({ item }: { item: ImageItem }) {
   const up = (p: Partial<ImageItem>) => updateItems([item.id], (it) => ({ ...(it as ImageItem), ...p }));
   return (
     <div className="sub-box">
-      <div className="mini-title">Image adjustments</div>
+      <div className="row">
+        <div className="mini-title grow">Image adjustments</div>
+        <button className="btn small" onClick={() => setState({ imageAdjustId: item.id })} title="Adjust the picture with a live preview of the engraved dots">Adjust Image…</button>
+      </div>
       <div className="grid2">
         <Num label="Brightness" value={item.brightness} min={-1} max={1} step={0.05} onChange={(brightness) => up({ brightness })} />
         <Num label="Contrast" value={item.contrast} min={-1} max={3} step={0.05} onChange={(contrast) => up({ contrast })} />

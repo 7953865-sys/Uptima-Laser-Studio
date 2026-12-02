@@ -3040,6 +3040,7 @@ dependencies = [
  "base64 0.22.1",
  "fontdb",
  "grbl-sim",
+ "objc2",
  "pilight-core",
  "resvg",
  "serde",

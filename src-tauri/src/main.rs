@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod link;
+mod linktest;
 mod icons;
 mod probe;
 mod menu;
+mod menu_images;
 mod session;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -66,6 +68,61 @@ fn trace_into_rect(img: &raster::GrayImage, x: f64, y: f64, w: f64, h: f64, thre
     let (sx, sy) = (w / img.w as f64, h / img.h as f64);
     let simplify = 0.6_f64.max(0.02 / sx.min(sy)); // ~0.02 mm or 0.6 px, whichever is larger
     trace::trace(&img.data, img.w, img.h, threshold, simplify, |px, py| Pt::new(x + px * sx, y + py * sy))
+}
+
+/// Adjust Image dialog: the engraved dots and the adjusted picture (gray bytes as base64).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImagePreview {
+    dots: String,
+    cols: usize,
+    rows: usize,
+    real_cols: usize,
+    real_rows: usize,
+    adjusted: String,
+    aw: usize,
+    ah: usize,
+    hist_source: Vec<u32>,
+    hist_adjusted: Vec<u32>,
+}
+
+#[tauri::command]
+async fn image_preview(
+    state: State<'_, AppState>,
+    item: pilight_core::model::ImageItem,
+    layer: pilight_core::model::Layer,
+    max_dots: usize,
+    adjusted_px: usize,
+) -> R<ImagePreview> {
+    let images = state.images.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = images.lock().unwrap();
+        let img = store.get(&item.image_id).ok_or_else(|| format!("image '{}' is not loaded", item.name))?;
+        let p = pilight_core::imgpreview::preview(img, &item, &layer, max_dots, adjusted_px);
+        let e = base64::engine::general_purpose::STANDARD;
+        Ok(ImagePreview {
+            dots: e.encode(&p.dots),
+            cols: p.cols,
+            rows: p.rows,
+            real_cols: p.real_cols,
+            real_rows: p.real_rows,
+            adjusted: e.encode(&p.adjusted),
+            aw: p.aw,
+            ah: p.ah,
+            hist_source: p.hist_source,
+            hist_adjusted: p.hist_adjusted,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Adjust Image dialog: black and white points that stretch the picture's tones.
+#[tauri::command]
+fn image_auto_levels(state: State<AppState>, image_id: String) -> R<(f64, f64)> {
+    let store = state.images.lock().unwrap();
+    let img = store.get(&image_id).ok_or("image is not loaded")?;
+    Ok(pilight_core::imgpreview::auto_levels(img))
 }
 
 #[tauri::command]
@@ -170,6 +227,7 @@ fn set_menu_theme<R: tauri::Runtime>(app: &tauri::AppHandle<R>, dark: bool) {
     }
     if let Ok(m) = menu::build(app) {
         let _ = app.set_menu(m);
+        let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
     }
 }
 
@@ -482,6 +540,15 @@ async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
     tauri::async_runtime::spawn_blocking(probe::find).await.map_err(|e| e.to_string())
 }
 
+/// Add Laser wizard: can PiLight reach the laser over this connection? (doesn't connect)
+#[tauri::command]
+async fn test_link(state: State<'_, AppState>, kind: String, address: String, machine: Machine) -> R<String> {
+    if state.session.lock().unwrap().is_some() {
+        return Err("PiLight is connected to a laser: disconnect it first, then test.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || linktest::test(&kind, &address, &machine)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
     if let Some(tx) = state.session.lock().unwrap().take() {
@@ -650,6 +717,8 @@ fn migrate_old_data(app: &AppHandle) {
 }
 
 fn main() {
+    // macOS 27+: keep the menu icons (it hides them otherwise)
+    menu_images::force_visible();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -660,6 +729,7 @@ fn main() {
                     set_menu_theme(app.handle(), t == tauri::Theme::Dark);
                 }
             }
+            let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
             // read the installed fonts in the background straight away
             std::thread::spawn(|| {
                 font_names();
@@ -715,6 +785,9 @@ fn main() {
             os_version,
             list_ports,
             find_lasers,
+            image_preview,
+            image_auto_levels,
+            test_link,
             connect,
             disconnect,
             send_line,

@@ -16,7 +16,7 @@ fn burn(img: GrayImage, x: f64, y: f64, w: f64, h: f64, rotation: f64, flip_x: b
         name: "img".into(),
         image_id: "i".into(),
         x, y, w, h,
-        brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![],
+        brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![],
         rotation, flip_x, flip_y: false,
     }));
     let m = machine::presets().remove(0);

@@ -16,6 +16,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
 import { addItems, commit, getState, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { canMeasureHeight, measureMaterial } from "../lib/actions";
+import { imageLook, pruneLooks } from "../lib/imageLook";
 import { addText, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
 import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
 import { libInfo } from "../lib/shapeLibrary";
@@ -239,6 +240,7 @@ export function DesignCanvas() {
 
     // items
     const layers = new Map(doc.layers.map((l) => [l.id, l]));
+    pruneLooks(new Set(doc.items.map((i) => i.id)));
     for (const it of doc.items) {
       const l = layers.get(it.layerId);
       if (l?.hidden) continue;
@@ -263,7 +265,15 @@ export function DesignCanvas() {
         ctx.translate(c.x, c.y);
         ctx.rotate(((it.rotation ?? 0) * Math.PI) / 180);
         ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
-        if (img?.complete) {
+        // as it will engrave; the plain picture until that's ready
+        const look = imageLook(it, l);
+        if (look) {
+          // dots stay crisp once each covers more than a screen pixel
+          const dpr = window.devicePixelRatio || 1;
+          ctx.imageSmoothingEnabled = w * dpr < look.canvas.width || h * dpr < look.canvas.height;
+          ctx.drawImage(look.canvas, -w / 2, -h / 2, w, h);
+          ctx.imageSmoothingEnabled = true;
+        } else if (img?.complete) {
           ctx.filter = it.invert ? "invert(1) grayscale(1)" : "grayscale(1)";
           ctx.drawImage(img, -w / 2, -h / 2, w, h);
           ctx.filter = "none";

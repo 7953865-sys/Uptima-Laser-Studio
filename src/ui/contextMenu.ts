@@ -76,6 +76,7 @@ export async function showCanvasMenu(hit: Item | null) {
     if (sel.length === 1 && vectors.length === 1) items.push({ text: "Edit Nodes", action: () => setState({ tool: "node" }) });
     if (textAndGuide(sel)) items.push({ text: "Put Text on Path", action: () => putTextOnPath(), ...ic("tools.textOnPath") });
     if (maskPair(sel)) items.push({ text: "Mask Image to Shape", action: () => maskImage(), ...ic("tools.mask") });
+    if (images.length === 1) items.push({ text: "Adjust Image…", action: () => setState({ imageAdjustId: images[0].id }) });
     if (images.length) {
       items.push(
         { text: "Trace Image to Vectors", action: () => traceSelection(true) },

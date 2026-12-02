@@ -2,7 +2,7 @@ import type { Blob, DotSeen } from "./xcamAlign";
 // Thin bridge to the Rust backend (Tauri commands + events).
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, LaserStatus, Machine, Output, Path, Progress } from "./types";
+import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Progress } from "./types";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -34,6 +34,11 @@ export const api = {
   readB64: (path: string) => invoke<string>("read_file_b64", { path }),
   listPorts: () => invoke<{ name: string; desc: string }[]>("list_ports"),
   /** Find my Laser: USB ports with a laser controller on them, and what it said */
+  testLink: (kind: string, address: string, machine: Machine) => invoke<string>("test_link", { kind, address, machine }),
+  imagePreview: (item: ImageItem, layer: Layer, maxDots: number, adjustedPx: number) =>
+    invoke<{ dots: string; cols: number; rows: number; realCols: number; realRows: number; adjusted: string; aw: number; ah: number; histSource: number[]; histAdjusted: number[] }>(
+      "image_preview", { item, layer, maxDots, adjustedPx }),
+  imageAutoLevels: (imageId: string) => invoke<[number, number]>("image_auto_levels", { imageId }),
   findLasers: () => invoke<{ port: string; desc: string; baud: number; firmware: string; lines: string[] }[]>("find_lasers"),
   connect: (kind: string, address: string, machine: Machine) => invoke<void>("connect", { kind, address, machine }),
   disconnect: () => invoke<void>("disconnect"),

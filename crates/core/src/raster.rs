@@ -33,10 +33,30 @@ pub struct Adjust {
     pub contrast: f64,
     pub gamma: f64,
     pub invert: bool,
+    /// levels (0..1): stretch black_point..white_point to black..white first
+    pub black_point: f64,
+    pub white_point: f64,
+}
+
+impl Adjust {
+    pub fn of(im: &crate::model::ImageItem) -> Self {
+        Adjust {
+            brightness: im.brightness,
+            contrast: im.contrast,
+            gamma: im.gamma,
+            invert: im.invert,
+            black_point: im.black_point,
+            white_point: im.white_point,
+        }
+    }
 }
 
 pub fn adjust(g: f32, a: &Adjust) -> f32 {
     let mut v = g as f64;
+    let (b, w) = (a.black_point.clamp(0.0, 1.0), a.white_point.clamp(0.0, 1.0));
+    if (b > 0.0 || w < 1.0) && w > b + 1e-3 {
+        v = ((v - b) / (w - b)).clamp(0.0, 1.0);
+    }
     v = (v - 0.5) * (1.0 + a.contrast) + 0.5 + a.brightness;
     v = v.clamp(0.0, 1.0);
     if a.gamma > 0.0 && (a.gamma - 1.0).abs() > 1e-6 {

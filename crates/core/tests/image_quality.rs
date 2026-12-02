@@ -84,7 +84,7 @@ fn masked_photo_burns_only_inside_the_shape() {
     let img = |mask: Vec<Path>| ImageItem {
         id: "1".into(), layer_id: "a".into(), name: "img".into(), image_id: "i".into(),
         x: 50.0, y: 50.0, w: 20.0, h: 20.0,
-        brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, sharpen: 0.0, sharpen_radius: 0.3,
+        brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3,
         mask, rotation: 0.0, flip_x: false, flip_y: false,
     };
     let m = machine::presets().remove(0);

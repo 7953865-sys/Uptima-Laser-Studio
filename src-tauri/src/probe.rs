@@ -41,7 +41,7 @@ fn usb_ports() -> Vec<(String, String)> {
 }
 
 /// Talk to one port at one speed; Some(lines) if a laser controller answered.
-fn ask(port: &str, baud: u32) -> Option<Vec<String>> {
+pub(crate) fn ask(port: &str, baud: u32) -> Option<Vec<String>> {
     let mut sp = serialport::new(port, baud).timeout(Duration::from_millis(20)).open().ok()?;
     // many boards reset when the port opens; give them a moment to boot
     std::thread::sleep(Duration::from_millis(600));
