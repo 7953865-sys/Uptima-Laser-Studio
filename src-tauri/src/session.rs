@@ -28,8 +28,10 @@ pub enum Cmd {
     /// position (machine mm)
     /// (`bed_below_focus` comes from the model's catalogue profile)
     Measure { x: f64, y: f64, bed_w: f64, bed_h: f64, bed_below_focus: f64 },
-    /// xTool V2: take a photo with a machine camera ("far" = workspace)
-    CameraSnap(String),
+    /// xTool V2: take a photo with a machine camera ("far" = workspace), material height (mm)
+    CameraSnap(String, f64),
+    /// the user answered PiLight's prompt on the laser ("the lid is open")
+    PromptOk,
     /// xTool V2: move the head (laser off) so the beam is over this point (machine mm,
     /// bed size for limits), then take a close-up with the head camera
     LookAt { x: f64, y: f64, bed_w: f64, bed_h: f64 },
@@ -125,7 +127,7 @@ pub fn run_grbl(app: AppHandle, mut link: Box<dyn Link>, machine: Machine, rx: R
         loop {
             match rx.try_recv() {
                 Ok(Cmd::Line(l)) => manual.push_back(l),
-                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(_)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) => {} // xTool-V2 only
+                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(..)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) | Ok(Cmd::PromptOk) => {} // xTool-V2 only
                 Ok(Cmd::Realtime(b)) => {
                     let _ = link.write_all(&[b]);
                 }
@@ -546,6 +548,13 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     if gs {
         console("info", "Connected ✓".into());
     }
+    // the model, as the laser names it: the P3's camera is in its lid and needs the lid open
+    let model_type = if gs { client.gs_machine_type().unwrap_or_default() } else { String::new() };
+    let lid_camera = model_type.eq_ignore_ascii_case("P3");
+    // xTool's P-series CO2 gantries (P2, P2S, P3) take a packed G-code job, not the F2 Ultra's .xf
+    let p_series = matches!(model_type.to_ascii_uppercase().as_str(), "P2" | "P2S" | "P3");
+    // the lid camera's position, from the laser's motion-sensor events (None until it says)
+    let mut cam_lid: Option<bool> = None;
     let mut gs_prev = String::new();
     // the F2 Ultra's factory camera grid, fetched with the first photo
     let mut gs_grid: Option<(usize, Vec<(f64, f64)>)> = None;
@@ -598,10 +607,19 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         // F2 Ultra: a `.xf` job, armed for the machine's button
                         est_s = pilight_core::xtool_v2::estimate_seconds(&job, &machine);
                         framing = false;
-                        let sent = pilight_core::xtool_gs::build_xf(&job, &machine).and_then(|xf| {
-                            console("info", format!("Uploading job ({:.1} KB)…", xf.len() as f64 / 1024.0));
-                            client.gs_send_job(&xf, &task_id[..task_id.len().min(36)])
-                        });
+                        let tid36 = &task_id[..task_id.len().min(36)];
+                        let sent = if p_series {
+                            // P3 (and P2 / P2S): one packed G-code file, not the F2 Ultra's .xf
+                            pilight_core::xtool_p3::build_bgcode(&job, &machine).and_then(|b| {
+                                console("info", format!("Uploading job ({:.1} KB)…", b.len() as f64 / 1024.0));
+                                client.p3_send_job(&b, tid36, est_s.round() as i64)
+                            })
+                        } else {
+                            pilight_core::xtool_gs::build_xf(&job, &machine).and_then(|xf| {
+                                console("info", format!("Uploading job ({:.1} KB)…", xf.len() as f64 / 1024.0));
+                                client.gs_send_job(&xf, tid36)
+                            })
+                        };
                         match sent {
                             Ok(()) => {
                                 // the F2 Ultra reports "armed" just before it answers the upload, so the
@@ -742,7 +760,96 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_heard = Instant::now();
                     last_ping = Instant::now();
                 }
-                Ok(Cmd::CameraSnap(_)) if gs => {
+                Ok(Cmd::CameraSnap(_, thickness)) if gs && lid_camera => {
+                    // xTool P3: the camera is in the lid and only sees the bed with the lid open
+                    let busy = mode == "WorkPause" || mode == "WorkPlay";
+                    let res: Result<String, String> = if busy { Err("The laser is busy; take the photo when it's idle.".into()) } else { Ok(String::new()) };
+                    // The P3 only says when the lid moves, so at first PiLight doesn't know: it just tries,
+                    // and asks for the lid only if it saw it closed, or the camera refuses.
+                    let mut tries = 0;
+                    let res = loop {
+                        tries += 1;
+                        let mut res = res.clone();
+                        if res.is_ok() && (cam_lid == Some(false) || (tries > 1 && cam_lid != Some(true))) {
+                            let prompt = |state: &str| {
+                                let _ = app.emit("laser-prompt", serde_json::json!({ "id": "lid", "state": state,
+                                    "title": "Open the laser's lid",
+                                    "text": "The camera is in the lid: it only sees the bed with the lid open. PiLight takes the photo as soon as it's open." }));
+                            };
+                            prompt("waiting");
+                            let until = Instant::now() + Duration::from_secs(120);
+                            let mut pinged = Instant::now();
+                            let mut settle: Option<Instant> = None;
+                            res = loop {
+                                // keep pinging while the user walks to the laser: it hangs up after ~18 s of silence
+                                if pinged.elapsed() > Duration::from_secs(3) {
+                                    pinged = Instant::now();
+                                    if client.keepalive().is_err() {
+                                        break Err("Lost contact with the laser while waiting for the lid.".into());
+                                    }
+                                }
+                                if settle.is_some_and(|t| Instant::now() >= t) {
+                                    break Ok(String::new());
+                                }
+                                if Instant::now() > until {
+                                    break Err("The lid wasn't opened, so no photo was taken.".into());
+                                }
+                                match rx.try_recv() {
+                                    Ok(Cmd::PromptOk) => break Ok(String::new()),
+                                    Ok(Cmd::Stop) => break Err("Photo cancelled.".into()),
+                                    Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => {
+                                        prompt("done");
+                                        let _ = app.emit("laser-closed", ());
+                                        console("info", "Disconnected.".into());
+                                        return;
+                                    }
+                                    _ => {}
+                                }
+                                if let Ok(Some(raw)) = client.next_event(Duration::from_millis(200)) {
+                                    match raw.get("url").and_then(|u| u.as_str()) {
+                                        Some("/camera/imu_limit_status") => {
+                                            cam_lid = Some(true);
+                                            // the lid reports "open" while it's still swinging up: let it settle
+                                            settle = Some(Instant::now() + Duration::from_secs(2));
+                                        }
+                                        Some("/camera/imu_check_no_limit_trigger") => cam_lid = Some(false),
+                                        _ => {}
+                                    }
+                                }
+                            };
+                            prompt("done");
+                        }
+                        let r = res.and_then(|_| {
+                            console("info", "Taking a photo with the laser's camera…".into());
+                            let jpg = client.p3_photo(thickness)?;
+                            let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("xtool-camera-field.jpg");
+                            std::fs::write(&path, &jpg).map_err(|e| format!("Could not save the photo: {e}"))?;
+                            Ok(path.to_string_lossy().into_owned())
+                        });
+                        match r {
+                            // the camera refused with the lid in an unknown state: ask for the lid, then try once more
+                            Err(e) if tries == 1 && cam_lid != Some(true) && e.starts_with("the camera") => {
+                                console("info", format!("The laser's camera said: {e}. Checking the lid…"));
+                                cam_lid = None;
+                            }
+                            r => break r,
+                        }
+                    };
+                    let msg = match res {
+                        Ok(path) => {
+                            console("info", "Photo taken ✓ You can close the lid.".into());
+                            PhotoMsg { camera: "field".into(), path: Some(path), error: None, blobs: vec![] }
+                        }
+                        Err(e) => {
+                            console("error", format!("Photo failed: {e}"));
+                            PhotoMsg { camera: "field".into(), path: None, error: Some(e), blobs: vec![] }
+                        }
+                    };
+                    let _ = app.emit("xtool-photo", msg);
+                    last_heard = Instant::now();
+                    last_ping = Instant::now();
+                }
+                Ok(Cmd::CameraSnap(..)) if gs => {
                     // F2 Ultra: its camera, straightened onto the field with its factory grid
                     let msg = if mode == "WorkPause" || mode == "WorkPlay" {
                         PhotoMsg { camera: "field".into(), path: None, error: Some("The laser is busy; take the photo when it's idle.".into()), blobs: vec![] }
@@ -775,7 +882,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_heard = Instant::now();
                     last_ping = Instant::now();
                 }
-                Ok(Cmd::CameraSnap(camera)) => {
+                Ok(Cmd::CameraSnap(camera, _)) => {
                     let busy = mode == "WorkPause" || mode == "WorkPlay";
                     let msg = if busy {
                         PhotoMsg { camera: camera.clone(), path: None, error: Some("The laser is busy with a job; take the photo when it's idle.".into()), blobs: vec![] }
@@ -796,6 +903,8 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_heard = Instant::now();
                     last_ping = Instant::now();
                 }
+                // an answer to a prompt that has already closed: nothing to do
+                Ok(Cmd::PromptOk) => {}
                 Ok(Cmd::LearnCamera(machine, points)) => {
                     if bed_focus_v.is_none() && client.is_paired() {
                         bed_focus_v = v2_bed_focus(&mut client, &console);
@@ -933,6 +1042,11 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         match client.next_event(Duration::from_millis(100)) {
             Ok(Some(raw)) => {
                 last_heard = Instant::now();
+                match raw.get("url").and_then(|u| u.as_str()) {
+                    Some("/camera/imu_limit_status") => cam_lid = Some(true),
+                    Some("/camera/imu_check_no_limit_trigger") => cam_lid = Some(false),
+                    _ => {}
+                }
                 let evs = if gs { gs_translate(&raw, &mut gs_prev, &mut gs_stop_sent) } else { vec![raw] };
                 for v in evs {
                 if let Some(m) = v.pointer("/data/~1v1~1platform~1device~1state/mode").and_then(|m| m.as_str()) {
@@ -1167,7 +1281,7 @@ pub fn run_xtool_http(app: AppHandle, client: xtool::XtoolD, rx: Receiver<Cmd>) 
     'main: loop {
         loop {
             match rx.try_recv() {
-                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(_)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) => {} // xTool-V2 only
+                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(..)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) | Ok(Cmd::PromptOk) => {} // xTool-V2 only
                 Ok(Cmd::Line(l)) => {
                     console("tx", l.clone());
                     match client.cmd(&l) {

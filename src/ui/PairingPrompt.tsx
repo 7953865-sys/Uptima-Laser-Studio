@@ -1,13 +1,42 @@
 // "Allow PiLight on your laser": shown while an xTool waits for the user to accept the connection (a button on
 // the laser, or a prompt on its screen). People don't watch the Console, and the laser only waits 2 minutes.
 import { useEffect, useState } from "react";
-import { events } from "../lib/api";
-import { connectLaser, disconnectLaser } from "../lib/actions";
+import { api, events } from "../lib/api";
+import { connectLaser, disconnectLaser, stopLaser } from "../lib/actions";
 import { useStore } from "../lib/store";
 
 type Pairing = { state: "waiting" | "done" | "failed"; text: string; seconds: number };
 
+type Ask = { id: string; title: string; text: string };
+
+/** "Open the laser's lid" and the like: the laser waits for the user; closes by itself when the laser sees it done. */
+function LaserAsk() {
+  const [a, setA] = useState<Ask | null>(null);
+  useEffect(() => {
+    const un = events.prompt((e) => setA(e.state === "waiting" ? { id: e.id, title: e.title ?? "The laser needs you", text: e.text ?? "" } : null));
+    return () => { un.then((f) => f()); };
+  }, []);
+  if (!a) return null;
+  return (
+    <div className="modal-back">
+      <div className="modal pairing-dialog" role="dialog" aria-label={a.title}>
+        <h2>{a.title}</h2>
+        <p>{a.text}</p>
+        <div className="row">
+          <span className="spacer" />
+          <button className="btn" onClick={() => { setA(null); stopLaser(); }}>Cancel</button>
+          {a.id === "lid" && <button className="btn primary" onClick={() => { setA(null); api.laserPromptOk(); }}>It's already open</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PairingPrompt() {
+  return <><PairingAsk /><LaserAsk /></>;
+}
+
+function PairingAsk() {
   const machine = useStore((s) => s.machine);
   const [p, setP] = useState<Pairing | null>(null);
   const [left, setLeft] = useState(0);

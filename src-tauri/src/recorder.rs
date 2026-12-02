@@ -713,27 +713,35 @@ fn unmask(b: &mut [u8]) {
 }
 
 /// Private values in text: `"key": "value"` for connlog's private keys, and `key=value` in addresses.
+/// Each `":` is looked at on its own (not by pairing quotes from the start), so stray quote marks in binary data
+/// (photos, job files) can't throw the search out of step.
 fn private_values(t: &str) -> Vec<String> {
     let mut out = Vec::new();
-    let bytes = t.as_bytes();
-    let mut i = 0;
-    while let Some(q) = t[i..].find('"') {
-        let ks = i + q + 1;
-        let Some(ke) = t[ks..].find('"').map(|e| ks + e) else { break };
-        let key = &t[ks..ke];
-        let mut j = ke + 1;
-        while j < bytes.len() && bytes[j] == b' ' { j += 1; }
-        if j < bytes.len() && bytes[j] == b':' && key.len() < 40 && connlog::private_key(key) {
-            j += 1;
-            while j < bytes.len() && bytes[j] == b' ' { j += 1; }
-            if j < bytes.len() && bytes[j] == b'"' {
-                if let Some(e) = t[j + 1..].find('"') {
-                    out.push(t[j + 1..j + 1 + e].to_string());
+    let b = t.as_bytes();
+    for p in 0..b.len() {
+        if b[p] != b'"' {
+            continue;
+        }
+        // a key's closing quote: followed by optional spaces and ':'
+        let mut j = p + 1;
+        while j < b.len() && b[j] == b' ' { j += 1; }
+        if j >= b.len() || b[j] != b':' {
+            continue;
+        }
+        let Some(ks) = b[p.saturating_sub(48)..p].iter().rposition(|&c| c == b'"').map(|k| p.saturating_sub(48) + k + 1) else { continue };
+        let Ok(key) = std::str::from_utf8(&b[ks..p]) else { continue };
+        if key.is_empty() || !connlog::private_key(key) {
+            continue;
+        }
+        j += 1;
+        while j < b.len() && b[j] == b' ' { j += 1; }
+        if j < b.len() && b[j] == b'"' {
+            if let Some(e) = b[j + 1..].iter().position(|&c| c == b'"') {
+                if let Ok(v) = std::str::from_utf8(&b[j + 1..j + 1 + e]) {
+                    out.push(v.to_string());
                 }
             }
         }
-        i = ke + 1;
-        if i >= t.len() { break; }
     }
     // `Name: value` in text lines (HTTP headers, GRBL/FluidNC messages such as `[MSG:INFO: SSID:My Wi-Fi]`)
     for l in t.split(['\n', '\r']) {
@@ -1016,5 +1024,12 @@ mod tests {
         assert!(r.contains("ip daddr 192.168.3.40 tcp dport { 23 } meta skuid 1000 tcp sport != 40000-40999 redirect"), "{r}");
         let r = nft_rules("10.0.0.5", &[28900, 8080], "501");
         assert!(r.contains("tcp dport { 28900, 8080 }"), "{r}");
+    }
+
+    #[test]
+    fn stray_quotes_in_binary_dont_hide_secrets() {
+        let t = "\u{1}\"x\"\"q\":6,\"digestdata\":\"abcd1234\",\"sessionToken\":\"TOKEN987zz\"}";
+        let v = private_values(t);
+        assert!(v.contains(&"abcd1234".to_string()) && v.contains(&"TOKEN987zz".to_string()), "{v:?}");
     }
 }

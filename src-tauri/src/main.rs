@@ -321,8 +321,14 @@ fn measure_xtool_height(state: State<'_, AppState>, x: f64, y: f64, machine: Mac
 /// xTool V2: take a photo with a machine camera; the result arrives as an
 /// `xtool-photo` event.
 #[tauri::command]
-fn xtool_camera_snap(state: State<'_, AppState>, camera: String) -> R<()> {
-    send(&state, Cmd::CameraSnap(camera))
+fn xtool_camera_snap(state: State<'_, AppState>, camera: String, thickness: Option<f64>) -> R<()> {
+    send(&state, Cmd::CameraSnap(camera, thickness.unwrap_or(0.0)))
+}
+
+/// The user answered a prompt about the laser (e.g. "the lid is open").
+#[tauri::command]
+fn laser_prompt_ok(state: State<'_, AppState>) -> R<()> {
+    send(&state, Cmd::PromptOk)
 }
 
 /// xTool V2: move the head over a design point (laser off) and take a close-up with the
@@ -905,6 +911,7 @@ fn main() {
             image_auto_levels,
             test_link,
             find_link,
+            laser_prompt_ok,
             find_network_lasers,
             recorder_start,
             recorder_stop,

@@ -66,7 +66,9 @@ export const api = {
   realtime: (byte: number) => invoke<void>("realtime", { byte }),
   startJob: (gcode: string) => invoke<void>("start_job", { gcode }),
   sendXtoolV2Job: (doc: Doc, machine: Machine, thickness: number) => invoke<void>("send_xtool_v2_job", { doc, machine, thickness }),
-  xtoolCameraSnap: (camera: string) => invoke<void>("xtool_camera_snap", { camera }),
+  xtoolCameraSnap: (camera: string, thickness?: number) => invoke<void>("xtool_camera_snap", { camera, thickness }),
+  /** the user answered PiLight's prompt about the laser (e.g. "the lid is open") */
+  laserPromptOk: () => invoke<void>("laser_prompt_ok"),
   xtoolLookAt: (at: { x: number; y: number }, machine: Machine) => invoke<void>("xtool_look_at", { x: at.x, y: at.y, machine }),
   xtoolCameraLearn: (machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { machine, points }),
   measureXtoolHeight: (at: { x: number; y: number }, machine: Machine, bedBelowFocus: number) => invoke<void>("measure_xtool_height", { x: at.x, y: at.y, machine, bedBelowFocus }),
@@ -83,6 +85,9 @@ export const events = {
   progress: (f: (p: Progress) => void) => listen<Progress>("laser-progress", (e) => f(e.payload)),
   burns: (f: (b: number[][]) => void) => listen<number[][]>("laser-burns", (e) => f(e.payload)),
   closed: (f: () => void) => listen("laser-closed", () => f()),
+  /** the laser needs the user to do something (e.g. open the P3's lid for a photo) */
+  prompt: (f: (p: { id: string; state: "waiting" | "done"; title?: string; text?: string }) => void) =>
+    listen<{ id: string; state: "waiting" | "done"; title?: string; text?: string }>("laser-prompt", (e) => f(e.payload)),
   /** an xTool asks the user to allow PiLight (button or on-screen prompt) */
   pairing: (f: (p: { state: "waiting" | "done" | "failed"; text: string; seconds: number }) => void) =>
     listen<{ state: "waiting" | "done" | "failed"; text: string; seconds: number }>("laser-pairing", (e) => f(e.payload)),

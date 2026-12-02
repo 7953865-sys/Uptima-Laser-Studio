@@ -16,10 +16,10 @@ export function CameraPanel() {
   const [busy, setBusy] = useState(false);
   // lasers with a camera on the head (xTool X1 over the network)
   const headCamOk = useStore((s) => s.connKind === "xtool-v2" && s.machine?.family === "xtool-v2" && s.machine?.motion === "gantry" && !!xtoolProfileFor(s.machine));
-  // a newer xTool gantry PiLight hasn't learnt yet (e.g. the P3): its camera speaks differently from the X1's
-  const unknownCam = useStore((s) => s.machine?.controller === "xtool" && s.machine?.family === "xtool-v2" && s.machine?.motion === "gantry" && !xtoolProfileFor(s.machine));
   // the F2 Ultra and kin: a factory-calibrated camera, nothing to align
-  const fieldCam = useStore((s) => s.machine?.controller === "xtool" && s.machine?.family === "xtool-v2" && s.machine?.motion === "galvo");
+  // …and the P3 (camera in the lid): the laser straightens the photo over the whole bed itself
+  // (the laser says which it is when it connects; Rust picks the way to ask for the photo)
+  const fieldCam = useStore((s) => s.machine?.controller === "xtool" && s.machine?.family === "xtool-v2" && (s.machine?.motion === "galvo" || !xtoolProfileFor(s.machine)));
   const materialHeight = useStore((s) => s.materialHeight);
   // an X1 camera's overlay follows the material height
   useEffect(() => {
@@ -67,8 +67,6 @@ export function CameraPanel() {
             <button className="btn small" disabled={busy} onClick={refresh}>{busy ? <><span className="spinner" />Taking photo…</> : "Take photo"}</button>
           </div>
         </>
-      ) : !calib && unknownCam ? (
-        <div className="muted-text">PiLight can't use this laser's own camera yet. Until it can, Align… works with a camera mounted above the laser, or a photo of the bed.</div>
       ) : !calib ? (
         <div className="muted-text">Show the material on the bed under your design. Align a camera mounted above the laser (or use a photo of the bed) to get started.</div>
       ) : (

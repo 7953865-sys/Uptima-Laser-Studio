@@ -101,8 +101,10 @@ export async function snapXtool(): Promise<HTMLImageElement> {
 export async function refreshXtoolField(): Promise<string> {
   needXtool();
   const m = getState().machine!;
-  const result = once<XtoolPhoto>((f) => events.photo((p) => { if (p.camera === "field") f(p); }), 120_000, { camera: "field", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
-  await api.xtoolCameraSnap("main");
+  // up to 2 minutes for the lid to be opened (P3), then the photo itself
+  const result = once<XtoolPhoto>((f) => events.photo((p) => { if (p.camera === "field") f(p); }), 200_000, { camera: "field", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
+  // the P3 straightens its photo for the material's thickness
+  await api.xtoolCameraSnap("main", getState().materialHeight || 0);
   const r = await result;
   if (!r.path) throw new Error(r.error ?? "No photo.");
   const img = await loadPhoto(r.path);

@@ -377,7 +377,13 @@ impl XtoolV2 {
     /// Wait for the response to `tid`; other messages are dropped.
     fn wait_response(&mut self, tid: u32, wait: Duration) -> Result<Option<Value>, String> {
         let deadline = Instant::now() + wait;
+        // long waits (a P3 moving its head, making a photo) keep pinging: the laser hangs up on a silent app
+        let mut last_ping = Instant::now();
         while Instant::now() < deadline {
+            if last_ping.elapsed() > Duration::from_secs(3) && tid != 65510 {
+                let _ = self.keepalive();
+                last_ping = Instant::now();
+            }
             if let Some((_, b)) = self.ws.recv(Duration::from_millis(300))? {
                 let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
                 if is_response_to(&v, tid) {
@@ -475,6 +481,24 @@ impl XtoolV2 {
         self.gs_reply(tid, "the laser didn't take the job")
     }
 
+    /// xTool P-series (P3; P2 / P2S the same, per the user): upload `tmp.bgcode` and arm it, as
+    /// xTool Studio does (2026-12-02 recording): fileType "bin", mode LIFTING_PLATFORM_PROCESS,
+    /// then the estimated time. The machine's button starts it.
+    pub fn p3_send_job(&mut self, bgcode: &[u8], task_id: &str, estimate_s: i64) -> Result<(), String> {
+        self.upload_file(bgcode, "tmp.bgcode")?;
+        let tid = self.next_tid();
+        self.send_request_params(
+            "PUT",
+            "/v1/processing/upload/config",
+            json!({"taskId": task_id, "optCheck": 0, "mode": "LIFTING_PLATFORM_PROCESS", "fileName": "tmp.bgcode"}),
+            json!({"fileType": "bin", "autoStart": 0, "taskId": task_id, "mode": "LIFTING_PLATFORM_PROCESS", "optCheck": 0}),
+            tid,
+        )?;
+        self.gs_reply(tid, "the laser didn't take the job")?;
+        let _ = self.request("POST", "/v1/processing/time", json!({"action": "set", "taskId": task_id, "estimatedTime": estimate_s.max(1)}));
+        Ok(())
+    }
+
     /// Upload a frame trace (`tmpFrame.gcode`): it starts at once and repeats until stopped.
     pub fn gs_send_frame(&mut self, gcode: &str) -> Result<(), String> {
         self.upload_file(gcode.as_bytes(), "tmpFrame.gcode")?;
@@ -550,6 +574,32 @@ impl XtoolV2 {
         let _ = set(self, "/v1/peripheral/param", json!({"type": "ir_led"}), json!({"action": "on", "index": 0}));
         let _ = set(self, "/v1/laser-head/parameter", json!({}), json!({"action": "power", "ctrl": "set", "value": 21}));
         shot
+    }
+
+    /// What the laser says it is (`machineInfo.machineType`, e.g. "P3", "F2 Ultra"); for lasers on the F2 Ultra's
+    /// request set, once paired.
+    pub fn gs_machine_type(&mut self) -> Option<String> {
+        let v = self.request("GET", "/v1/device/machineInfo", json!({})).ok()?;
+        v.pointer("/data/machineType").and_then(|t| t.as_str()).map(str::to_string)
+    }
+
+    /// A photo from an xTool P3's lid camera, as xTool Studio takes it (recorded 2026-12-02): park the head at 0,0,
+    /// ask the laser for its straightened photo for this material thickness (`camera/algorithm farAdjust`; the reply
+    /// comes once it's made), then download it. The picture covers the whole work area at 3 px/mm. The lid must be
+    /// open (the caller checks). Moves the head; fires nothing.
+    pub fn p3_photo(&mut self, thickness_mm: f64) -> Result<Vec<u8>, String> {
+        let tid = self.next_tid();
+        self.send_request_params("PUT", "/v1/peripheral/param", json!({"type": "laser_head"}), json!({"action": "go_to", "x": 0, "y": 0, "f": 30000, "waitTime": 30000}), tid)?;
+        let _ = self.wait_response(tid, Duration::from_secs(35))?;
+        let tid = self.next_tid();
+        let t = (thickness_mm.max(0.0) * 10.0).round() / 10.0;
+        self.send_request_params("GET", "/v1/camera/algorithm", json!({"function": "farAdjust", "thickness": t}), json!({}), tid)?;
+        let v = self.wait_response(tid, Duration::from_secs(40))?.ok_or("the camera didn't answer")?;
+        if v.get("code").and_then(|c| c.as_i64()).unwrap_or(0) != 0 || v.pointer("/data/error_code").and_then(|c| c.as_i64()).unwrap_or(0) != 0 {
+            return Err(format!("the camera couldn't make the photo: {}", v.get("message").and_then(|m| m.as_str()).unwrap_or("")));
+        }
+        let file = v.pointer("/data/filename").and_then(|f| f.as_str()).unwrap_or("farAdjust.jpg").to_string();
+        self.download_file(&file, 3)
     }
 
     /// Start the head's auto-focus, as xTool Studio's Measure does (2026-12-01): mode

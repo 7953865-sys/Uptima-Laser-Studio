@@ -45,7 +45,7 @@ const CATALOG: CatalogMaker[] = [
       // P2, P2S and P3 work the same way (the user, 2026-12-02): the F2 Ultra's request set over the V2 connection,
       // their own camera; whatever is learnt from the P3 applies to all three
       { model: "P2 / P2S", base: "xtool-p2", powers: [55], note: p3kin },
-      { model: "P3", base: "xtool-p2", powers: [80], patch: { bedW: 935, bedH: 418, camera: true, autoFocus: true }, note: p3kin },
+      { model: "P3", base: "xtool-p2", powers: [80], patch: { bedW: 915, bedH: 458, camera: true, autoFocus: true }, note: p3kin },
       { model: "M1 / M1 Ultra", base: "xtool-m1", powers: [5, 10, 20], note: v2 },
       { model: "M2", base: "xtool-m2", powers: [10, 20], note: `Set up here with its blue diode (it also takes a 3 W infrared module). ${v2}` },
       { model: "X1", base: "xtool-x1", powers: [55], note: "Set up here with its CO2 module. Connects over Wi-Fi; its camera lines itself up from the bed targets.", xtool: X1_PROFILE },

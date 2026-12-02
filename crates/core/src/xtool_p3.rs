@@ -1,0 +1,140 @@
+//! xTool P-series (P3, and the P2 / P2S, which the user says work the same way) job files,
+//! clean-room from our own recording of xTool Studio burning a square on the user's P3
+//! (2026-12-02, report 2026-12-02-d1320662 in PiLight-reports).
+//!
+//! The connection, pairing and upload are the F2 Ultra's (`xtool::v2` `gs_*`); the job is a
+//! single `tmp.bgcode`: G-code packed like the F2 Ultra's `motion.bgcode` (`encode_bgcode`),
+//! with `# P100` markers, the P3's setup codes, and `WorkingInfo` comments. It's uploaded as
+//! fileType "bin" with mode `LIFTING_PLATFORM_PROCESS`; the laser's button starts it.
+//! Coordinates are the canvas's own: mm from the top-left of the 915 × 458 bed (checked
+//! 2026-12-02: Studio's square, centred at 500.7, 209.6 in its job, shows at 501, 207 in the
+//! P3's own 3 px/mm camera photo). S is power in tenths of a percent, F is mm/min.
+//!
+//! Not copied from Studio's job: its `G00 V<lift>` move (the lift height for focus, which
+//! Studio worked out from its own measuring; PiLight doesn't know the P3's formula yet), so the
+//! lift stays where it is.
+
+use crate::machine::Machine;
+use crate::plan::Job;
+use crate::xtool_gs::encode_bgcode;
+
+fn num(v: f64) -> String {
+    crate::gcode::num(v)
+}
+
+/// Studio's per-block setup lines after `# motion_start` (opaque xTool codes, verbatim).
+const BLOCK_SETUP: &[&str] = &["M2519S1T0", "M2627 S1"];
+
+/// The job as text, laid out like xTool Studio's.
+pub fn p3_gcode(job: &Job, m: &Machine) -> String {
+    let burning: Vec<&crate::plan::Section> = job
+        .sections
+        .iter()
+        .filter(|s| s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0))
+        .collect();
+    let first = burning.first();
+    let speed = first.map(|s| s.layer.speed).unwrap_or(100.0);
+    let power = first
+        .map(|s| s.moves.iter().filter(|mv| !mv.rapid).map(|mv| mv.power).fold(0.0_f64, f64::max) * 100.0)
+        .unwrap_or(0.0);
+
+    let mut g = String::new();
+    g.push_str("# date=\n# version=1.10.15\n# algorithmVersion=\n");
+    g.push_str(&format!("# gc={{\"size\":{{\"w\":{},\"h\":{}}}}}\n", num(m.bed_w), num(m.bed_h)));
+    g.push_str("# gc={\"offset\":{\"x\":0,\"y\":0}}\n# gc={\"start\":{\"x\":0,\"y\":0.0000}}\n");
+    g.push_str("# gc={\"keys\":[\"x\",\"y\"],\"rm\":1,\"is3DMode\":false}\n");
+    g.push_str("# timeConfig={\"vectorAccel\":420,\"bitmapAccel\":3200,\"thresholdAngle\":174}\n");
+    g.push_str("G90\nG0 F3000\n# P100 HEAD\n#co2 laser\nM2518S2\n");
+    g.push_str("# WorkingInfo={\"mode\":\"LIFTING_PLATFORM_PROCESS\"}\n# WorkingInfo={\"material\":0}\n");
+    g.push_str("# WorkingInfo={\"focalLen\":40}\n");
+    g.push_str(&format!("# WorkingInfo={{\"speed\":{}}}\n# WorkingInfo={{\"power\":{}}}\n", num(speed.round()), num(power.round())));
+    for line in [
+        "M9064 B4", "G198 P70 \"M9064 B4\"", "G198 P78 \"M9064 B4\"", "M9039 C2", "G198 P69 \"M9039 C2\"",
+        "G198 P76 \"M9039 V50\"", "G198 P76 \"M9043 H5 I5 J5 K194 L5 M5\"", "M32X1960Y500",
+        "G4 P1", "G0 F30000", "G0 X0 Y0", "G0 U0", "M4 S0", "G1 F1000", "M19 S1", "M18 S0", "M541 S1",
+    ] {
+        g.push_str(line);
+        g.push('\n');
+    }
+    for s in &burning {
+        let layer_max = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
+        let air = if s.layer.air_assist { (s.layer.air_level.clamp(0.0, 100.0) * 10.0).round() as i64 } else { 0 };
+        g.push_str("# P100 VECTOR HEAD\nG4 P0.1\nG90\nM32X1960Y500\nM540X350000Y200000\n# motion_start\n");
+        g.push_str(&format!(
+            "# blockConfig={{\"powerFactor\":{},\"isVector\":true,\"useOffset\":true,\"offset\":{{}}}}\n",
+            num((layer_max * 1000.0).round() / 1000.0)
+        ));
+        for l in BLOCK_SETUP {
+            g.push_str(l);
+            g.push('\n');
+        }
+        g.push_str(&format!("G0 F30000\nM32X1960Y1000\nM540X200000Y200000\nM15 S{air}\nM2509 B1\n"));
+        let mut z_set = false;
+        let mut sf: Option<(i64, f64)> = None;
+        for mv in &s.moves {
+            if mv.rapid || mv.power <= 0.0 {
+                g.push_str(&format!("G0X{}Y{}\n", num(mv.x), num(mv.y)));
+                if !z_set {
+                    // Studio's focus-lens move after the first travel, then the travel again
+                    g.push_str(&format!("G0Z40\nG0X{}Y{}\n", num(mv.x), num(mv.y)));
+                    z_set = true;
+                }
+            } else {
+                let sv = (mv.power * m.s_max).round().max(1.0) as i64;
+                let mut line = format!("G1X{}Y{}", num(mv.x), num(mv.y));
+                if sf != Some((sv, mv.feed)) {
+                    line.push_str(&format!("S{}F{}", sv, num(mv.feed)));
+                    sf = Some((sv, mv.feed));
+                }
+                g.push_str(&line);
+                g.push('\n');
+            }
+        }
+        g.push_str("# P100 VECTOR TAIL\n# motion_end\n");
+    }
+    g.push_str("# END\n# P100 TAIL\nG4 P0.1\nG90\nG0 S0\nM3 S0\nG0 Z0\nG0 X0 Y0 F30000\nG0 U0 F12000\nG0 F10000\nG1 F10000\nM109 S0\nM6 P1");
+    g
+}
+
+/// The complete `tmp.bgcode` for a job.
+pub fn build_bgcode(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
+    if !job.sections.iter().any(|s| s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0)) {
+        return Err("Nothing to burn.".into());
+    }
+    Ok(encode_bgcode(&p3_gcode(job, m)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::xtool_gs::decode_bgcode;
+
+    #[test]
+    fn packs_like_studio() {
+        // lines from Studio's own P3 job, packed and unpacked (the unpacker shows padded digits)
+        let b = encode_bgcode("G198 P70 \"M9064 B4\"\nG1X506.383Y204.95S100F6000\n# P100 HEAD");
+        assert_eq!(&b[..3], &[0xE7, 0x01, 0x98]);
+        assert_eq!(decode_bgcode(&b), "G0198 P70 \"M9064 B04\"\nG01X0506.3830Y0204.95S0100F6000\n# P100 HEAD");
+    }
+
+    #[test]
+    fn a_square_job() {
+        let layer = crate::model::Layer { speed: 100.0, ..Default::default() };
+        let mv = |x: f64, y: f64, rapid: bool| crate::plan::Mv { x, y, rapid, power: if rapid { 0.0 } else { 0.1 }, feed: 6000.0 };
+        let job = Job {
+            sections: vec![crate::plan::Section {
+                layer,
+                moves: vec![mv(494.92, 204.95, true), mv(506.383, 204.95, false), mv(506.383, 214.236, false), mv(494.92, 214.236, false), mv(494.92, 204.95, false)],
+                depth: 0.0,
+            }],
+            ..Default::default()
+        };
+        let m = Machine { bed_w: 915.0, bed_h: 458.0, s_max: 1000.0, ..Default::default() };
+        let g = p3_gcode(&job, &m);
+        assert!(g.contains("# gc={\"size\":{\"w\":915,\"h\":458}}"), "{g}");
+        assert!(g.contains("G0X494.92Y204.95\nG0Z40\nG0X494.92Y204.95\nG1X506.383Y204.95S100F6000\nG1X506.383Y214.236\n"), "{g}");
+        assert!(g.contains("# WorkingInfo={\"power\":10}"), "{g}");
+        assert!(!g.contains("G0 V") && !g.contains("G0V"), "no lift move: {g}");
+        assert!(build_bgcode(&job, &m).is_ok());
+    }
+}
