@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { connectLaser, disconnectLaser, exportMachineFile, openLaserTest, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
+import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle } from "./fields";
 import { fmtSizeU, type Units } from "../lib/units";
 import { upY } from "../lib/coords";
@@ -472,6 +472,8 @@ export function JobPane() {
   // xTool network lasers pause from PiLight but only go on from their own button
   const buttonResumes = useStore((s) => s.connKind === "xtool-v2");
   const uploading = useStore((s) => !!s.upload);
+  const autoFocus = useStore((s) => canAutoFocus(s));
+  const focusing = useStore((s) => s.measuring);
   const held = useStore((s) => s.status?.state === "Hold");
   const out = useStore((s) => s.output);
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc);
@@ -494,6 +496,11 @@ export function JobPane() {
           </div>
         )}
         {!toFile && <div className="job-buttons">
+          {autoFocus && (
+            <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title="Set the head to the best height for the material under the left red dot (laser off)">
+              {focusing ? <><span className="spinner" />Focusing…</> : "Focus"}
+            </button>
+          )}
           <span className="frame-split">
             <button className="btn" disabled={!connected || running} onClick={frameJob} title={frameMode === "outline" ? "Trace the outline round everything that burns, laser off" : "Trace the job's bounding box, laser off"}>
               Frame

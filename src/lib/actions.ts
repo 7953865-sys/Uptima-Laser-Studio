@@ -1386,6 +1386,23 @@ export async function pauseResume() {
   await api.realtime(paused ? 0x21 : 0x7e);
 }
 
+/** Galvo lasers on USB with auto focus (ComMarker COX): the head finds the best height with its sensor. */
+export function canAutoFocus(s = getState()) {
+  return s.connKind === "usb-galvo" && s.machine?.controller === "bsl" && !!s.machine.autoFocus;
+}
+
+export async function focusLaser() {
+  const s = getState();
+  if (!s.connected || !s.machine) return toast("Connect to the laser first.", "error");
+  setState({ measuring: true });
+  try {
+    await api.measureXtoolHeight({ x: 0, y: 0 }, placedMachine(s.machine), 0);
+  } catch (e) {
+    setState({ measuring: false });
+    toast(String(e), "error");
+  }
+}
+
 export async function stopLaser() {
   paused = false;
   jobStopping();

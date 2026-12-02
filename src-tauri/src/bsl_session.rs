@@ -14,7 +14,7 @@ use pilight_core::bsl;
 use tauri::{AppHandle, Emitter};
 
 use crate::bsl_link::BslLink;
-use crate::session::{Cmd, ConsoleMsg, Progress, Status};
+use crate::session::{Cmd, ConsoleMsg, HeightMsg, Progress, Status};
 
 /// How far ahead of the laser PiLight sends, µs of moves.
 const LEAD_US: u64 = 2_000_000;
@@ -143,6 +143,22 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
                         }
                     }
                 }
+                Ok(Cmd::Measure { .. }) => {
+                    // Focus: the head's distance sensor, as ComMarker Studio does (see bsl.rs)
+                    if run.is_some() {
+                        console("error", "The laser is busy; focus when it's idle.".into());
+                        let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                        continue;
+                    }
+                    console("info", "Focusing… (the head moves; the laser stays off)".into());
+                    let r = focus(&mut link, &mut screen, &mut seq, &console);
+                    match &r {
+                        Ok(d) => console("info", format!("Focused ✓ (the sensor reads {d:.1} mm)")),
+                        Err(e) => console("error", e.clone()),
+                    }
+                    let _ = app.emit("xtool-height", HeightMsg { height: None, ok: r.is_ok() });
+                    last_poll = Instant::now();
+                }
                 Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => break 'main,
                 Ok(Cmd::Line(l)) => console("error", format!("This laser doesn't take G-code lines ({l}).")),
                 Ok(_) => {}
@@ -229,6 +245,86 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
     }
     let _ = app.emit("laser-closed", ());
     console("info", "Disconnected.".into());
+}
+
+/// Read the head's distance sensor: relay the request, wait for the sensor, fetch the answer.
+fn read_distance(link: &mut BslLink, n: &mut u8) -> Result<f64, String> {
+    *n = n.wrapping_add(1);
+    link.status(&bsl::sensor_request(*n))?;
+    // Studio fetched the answer 0.2 s later
+    std::thread::sleep(Duration::from_millis(200));
+    for _ in 0..10 {
+        *n = n.wrapping_add(1);
+        let r = link.status(&bsl::sensor_fetch(*n))?;
+        if let Some(d) = bsl::parse_distance(&r) {
+            return Ok(d);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err("The height sensor didn't answer. Is the material under the left red dot?".into())
+}
+
+/// Wait until the card has finished a head move (its flag goes back to 1), at most `max`.
+fn wait_idle(link: &mut BslLink, max: Duration) -> Result<(), String> {
+    let end = Instant::now() + max;
+    // the flag drops to 0 while moving; give it a moment to start
+    std::thread::sleep(Duration::from_millis(100));
+    while Instant::now() < end {
+        if let Some(st) = link.poll()? {
+            if st.done {
+                return Ok(());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err("The head didn't finish moving in time.".into())
+}
+
+/// Auto focus: move the head closer until the sensor reads Studio's 210.0 mm. Only moves closer
+/// (a move away was never recorded); checks each move went the expected way before the next.
+fn focus(link: &mut BslLink, n: &mut u8, seq: &mut u8, console: &dyn Fn(&'static str, String)) -> Result<f64, String> {
+    let mut d = read_distance(link, n)?;
+    console("info", format!("The sensor reads {d:.1} mm."));
+    if !(50.0..=400.0).contains(&d) {
+        return Err(format!("The sensor read {d:.1} mm, which can't be right. Is the material under the left red dot? (Clear material: lay paper on it.)"));
+    }
+    for _ in 0..3 {
+        let off = d - bsl::FOCUS_TARGET_MM;
+        if off.abs() <= bsl::FOCUS_TOLERANCE_MM {
+            return Ok(d);
+        }
+        if off < 0.0 {
+            return Err(format!(
+                "The material is {:.1} mm too close to the head. Raise the head with the laser's up button (about {:.0} mm), then press Focus again.",
+                -off,
+                -off + 1.0
+            ));
+        }
+        if off > bsl::FOCUS_MAX_MOVE_MM {
+            return Err(format!("The material is {off:.0} mm too far away for one move. Lower the head with the laser's down button, then press Focus again."));
+        }
+        link.status(&bsl::status_cmd(0x10, &[0, 1]))?;
+        link.status(&bsl::status_cmd(0x10, &[0, 3]))?;
+        let p = bsl::packet(bump(seq), &bsl::z_closer(off));
+        link.command(&p)?;
+        // ~2 s for the recorded 15.6 mm move
+        wait_idle(link, Duration::from_secs(5 + off as u64 / 3))?;
+        let before = d;
+        d = read_distance(link, n)?;
+        let moved = before - d;
+        // it must have come closer by about the amount asked
+        if moved < off * 0.5 || moved > off * 1.5 + 1.0 {
+            return Err(format!(
+                "The head moved {moved:.1} mm, not the {off:.1} mm expected, so PiLight stopped. Use the laser's up and down buttons, then try again."
+            ));
+        }
+    }
+    let off = d - bsl::FOCUS_TARGET_MM;
+    if off.abs() <= bsl::FOCUS_TOLERANCE_MM * 2.0 {
+        Ok(d)
+    } else {
+        Err(format!("Focus ended {off:.1} mm away from the best height. Press Focus again."))
+    }
 }
 
 /// The records Studio sent after a job's moves (end of moves, back to the centre).

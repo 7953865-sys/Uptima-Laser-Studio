@@ -336,6 +336,71 @@ pub fn hello_jump() -> Vec<u8> {
     record(2, 0x41, &[0x27, 0x10, 0x00, 0x64, 0x00, 0x80, 0x00, 0x00, 0x80, 0x00, 0, 0, 0, 0])
 }
 
+// ------------------------------------------------------------------ auto focus (the COX)
+//
+// From the recording (2026-12-02, one Focus press): the head's distance sensor is a Modbus device the
+// card relays to over the status channel (`aa c1 0c <n> <request>`, then `aa c1 04 <n>` fetches the
+// answer). It read 225.600 mm; Studio sent one head move of 12,480 steps (15.6 mm: 800 steps/mm) and a
+// 2000 wait, then read 210.000 mm and stopped. So the target is 210.0 mm and a positive move brings
+// the head closer. A move away was never recorded, so PiLight only moves closer.
+
+/// The distance Studio focused at (sensor reading, mm) on the 140 mm lens.
+pub const FOCUS_TARGET_MM: f64 = 210.0;
+/// Head motor steps per mm.
+pub const Z_STEPS_PER_MM: f64 = 800.0;
+/// Close enough, mm.
+pub const FOCUS_TOLERANCE_MM: f64 = 0.2;
+/// The longest move PiLight makes in one go, mm (the recorded one was 15.6).
+pub const FOCUS_MAX_MOVE_MM: f64 = 60.0;
+
+/// The sensor request Studio relayed: Modbus RTU, unit 1, read 2 input registers from 0.
+const SENSOR_READ: [u8; 8] = [0x01, 0x04, 0x00, 0x00, 0x00, 0x02, 0x71, 0xcb];
+
+/// Ask the distance sensor for a reading (`n`: Studio's running counter).
+pub fn sensor_request(n: u8) -> Vec<u8> {
+    let mut d = vec![0x0c, n];
+    d.extend_from_slice(&SENSOR_READ);
+    status_cmd(0xc1, &d)
+}
+
+/// Fetch the sensor's answer.
+pub fn sensor_fetch(n: u8) -> Vec<u8> {
+    status_cmd(0xc1, &[0x04, n])
+}
+
+/// Modbus CRC-16 (poly 0xA001, init 0xFFFF), sent low byte first.
+pub fn modbus_crc(data: &[u8]) -> u16 {
+    let mut crc: u16 = 0xffff;
+    for &b in data {
+        crc ^= b as u16;
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xa001 } else { crc >> 1 };
+        }
+    }
+    crc
+}
+
+/// The distance in a fetched answer (`… aa c1 09 00 01 04 04 <value u32 BE µm> <crc> …`), mm.
+pub fn parse_distance(reply: &[u8]) -> Option<f64> {
+    let i = reply.windows(3).position(|w| w == [0x01, 0x04, 0x04])?;
+    let frame = reply.get(i..i + 9)?;
+    let crc = modbus_crc(&frame[..7]);
+    if frame[7..9] != crc.to_le_bytes() {
+        return None;
+    }
+    Some(u32::from_be_bytes([frame[3], frame[4], frame[5], frame[6]]) as f64 / 1000.0)
+}
+
+/// Move the head `mm` closer to the material (positive only: see above), then the 2000 wait Studio sent.
+pub fn z_closer(mm: f64) -> Vec<u8> {
+    let steps = (mm.clamp(0.0, FOCUS_MAX_MOVE_MM) * Z_STEPS_PER_MM).round() as u32;
+    let mut d = vec![0u8; 24];
+    d[8..10].copy_from_slice(&(steps.min(0xffff) as u16).to_be_bytes());
+    // the rest as recorded: 07 d0, 27 10, ff 00 00 19 00 ff, 12 c0, 14 00
+    d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x00, 0x00, 0x19, 0x00, 0xff, 0x12, 0xc0, 0x14, 0x00]);
+    [record(3, 0xa0, &d), record(0x0a, 0, &[0, 0, 0x07, 0xd0])].concat()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,6 +434,20 @@ mod tests {
         assert_eq!(pulse(20.0, 0.10), (2400, 360));
         assert_eq!(pulse(30.0, 0.20), (1600, 320));
         assert_eq!(laser_rec(2400, 360), hex("02 18 1e 00 01 00 00 00 09 60 00 00 00 00 00 00 01 68 00 00 00 00 00 00 00 00 00 00 00 00"));
+    }
+
+    #[test]
+    fn focus_messages_match_the_recording() {
+        assert_eq!(sensor_request(0x0a), hex("fe ff 00 14 80 00 aa c1 0c 0a 01 04 00 00 00 02 71 cb 00 a7"));
+        assert_eq!(sensor_fetch(0x0b), hex("fe ff 00 14 80 00 aa c1 04 0b 00 00 00 00 00 00 00 00 00 6b"));
+        assert_eq!(modbus_crc(&SENSOR_READ[..6]).to_le_bytes(), [0x71, 0xcb]);
+        let r = hex("fe ff 00 16 80 01 aa c1 09 00 01 04 04 00 03 71 40 2e 24 00 00 8f");
+        assert_eq!(parse_distance(&r), Some(225.6));
+        let r = hex("fe ff 00 16 80 01 aa c1 09 00 01 04 04 00 03 34 50 1d 78 00 00 e3");
+        assert_eq!(parse_distance(&r), Some(210.0));
+        assert_eq!(parse_distance(&hex("fe ff 00 14 80 01 aa c1 00 00 00 00 00 00 00 00 00 00 00 6b")), None);
+        // the recorded move: 15.6 mm closer = 12,480 steps, then wait 2000
+        assert_eq!(packet(0x0a, &z_closer(15.6)), hex("fe ff 00 2c 0a 00 03 a0 1c 00 00 00 00 00 00 00 00 00 30 c0 07 d0 27 10 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
     }
 
     #[test]
