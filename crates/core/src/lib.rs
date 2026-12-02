@@ -16,6 +16,7 @@ pub mod nest;
 pub mod output;
 pub mod plan;
 pub mod raster;
+pub mod ruida;
 pub mod shapes;
 pub mod trace;
 pub mod xcam;

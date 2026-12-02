@@ -61,11 +61,13 @@ function stepsFor(m: Machine): StepDef[] {
 
 /** How the maker's app can be recorded for this laser, if it can: xTool on the network through the Mac's redirect;
  *  GRBL on the network through the redirect on a Mac, elsewhere by pointing the app at PiLight (127.0.0.1);
- *  GRBL on USB by adding it in the app as a network laser at 127.0.0.1 (PiLight passes it on to the USB port). */
-function recordWay(m: Machine): "redirect" | "point" | "serial" | null {
+ *  GRBL on USB by adding it in the app as a network laser at 127.0.0.1 (PiLight passes it on to the USB port);
+ *  a Ruida on the network by setting its address in the app to 127.0.0.1. */
+function recordWay(m: Machine): "redirect" | "point" | "serial" | "ruida" | null {
   if (m.controller === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address)) return "redirect";
   if (m.controller === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC ? "redirect" : "point";
   if (m.controller === "grbl" && m.connKind === "serial" && m.address) return "serial";
+  if (m.controller === "ruida" && isIp(m.address ?? "")) return "ruida";
   return null;
 }
 
@@ -430,6 +432,13 @@ function Wizard({ start }: { start: Machine }) {
                 <li>In {app}, do what didn't work here: {app === "xTool Studio" ? "take a camera photo, frame a small shape, or run a tiny job" : "frame a small shape or run a tiny job"} at low power on scrap.</li>
                 <li>Press <b>Stop recording</b>.</li>
               </ol>
+            ) : way === "ruida" ? (
+              <ol className="lt-list">
+                <li>Press <b>Start recording</b>.</li>
+                <li>In {app}, open your laser's device settings and change its IP address to <b>127.0.0.1</b>. Note the address it had: <b>{host}</b>.</li>
+                <li>Connect in {app} and do what didn't work here: frame a small shape or run a tiny job at low power on scrap.</li>
+                <li>Press <b>Stop recording</b>, then set the address in {app} back to <b>{host}</b>.</li>
+              </ol>
             ) : way === "serial" ? (
               <ol className="lt-list">
                 <li>If {app} is connected to the laser, disconnect it there (PiLight needs the USB port), then press <b>Start recording</b>.</li>
@@ -459,13 +468,15 @@ function Wizard({ start }: { start: Machine }) {
             {rec?.recording && !rec.connections && rec.seconds > 30 && (
               <div className="muted-text">{way === "redirect"
                 ? `Nothing yet. If ${app} was already open, quit it completely and open it again: it may still be using its old connection.`
-                : `Nothing yet. Check that ${app} is set to 127.0.0.1, port ${listen}, and press Connect in ${app}.`}</div>
+                : way === "ruida"
+                  ? `Nothing yet. Check that ${app}'s laser address is 127.0.0.1, and connect in ${app}.`
+                  : `Nothing yet. Check that ${app} is set to 127.0.0.1, port ${listen}, and press Connect in ${app}.`}</div>
             )}
             {way === "serial" && !rec?.recording && pointedAt != null && (
               <div className="muted-text">Remember to pick your usual laser in {app} again.</div>
             )}
-            {way === "point" && !rec?.recording && pointedAt != null && (
-              <div className="muted-text">Remember to set the laser's address in {app} back to <b>{host}</b>{port !== 23 ? `, port ${port}` : ""}.</div>
+            {(way === "point" || way === "ruida") && !rec?.recording && pointedAt != null && (
+              <div className="muted-text">Remember to set the laser's address in {app} back to <b>{host}</b>{way === "point" && port !== 23 ? `, port ${port}` : ""}.</div>
             )}
           </>
         );

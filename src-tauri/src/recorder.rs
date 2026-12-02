@@ -37,6 +37,8 @@ struct Running {
     pf_token: Option<String>,
     /// the local port the app was pointed at (`Way::Point`)
     listen: Option<u16>,
+    /// a Ruida recording: unscrambled before blanking
+    ruida: bool,
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 
@@ -83,6 +85,8 @@ pub enum Way {
     /// A laser on USB serial: the tester adds it in the app as a network laser at 127.0.0.1 and the port PiLight
     /// shows; PiLight opens the USB port when the app connects and passes everything through.
     Serial,
+    /// A Ruida on the network (UDP): the tester sets the laser's address in the app to 127.0.0.1.
+    Ruida,
 }
 
 /// Start recording what apps on this computer send to the laser at `host`. `ports`: the laser's ports (xTool's
@@ -91,6 +95,10 @@ pub fn start(app: &AppHandle, host: &str, ports: &[u16], way: Way, baud: u32) ->
     let dir = connlog::logs_dir(app).ok_or("No folder for logs.")?;
     if way == Way::Serial {
         return start_serial(&dir, host, baud);
+    }
+    if way == Way::Ruida {
+        use pilight_core::ruida::{UDP_FROM_LASER, UDP_TO_LASER};
+        return start_ruida(&dir, host, UDP_TO_LASER, UDP_TO_LASER, UDP_FROM_LASER);
     }
     start_in(&dir, host, ports, way)
 }
@@ -133,7 +141,7 @@ fn start_bridge(dir: &std::path::Path, label: &str, open: Opener) -> Result<Stri
     let (lb, lg, st) = (label.to_string(), log.clone(), stop.clone());
     let threads = vec![std::thread::spawn(move || serial_bridge(l, lp, &lb, open, &lg, &st))];
     connlog::line("·", &format!("recording the maker's app: 127.0.0.1:{lp} goes to {label} through PiLight's recorder"));
-    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp) });
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp), ruida: false });
     Ok(format!("Recording. In the maker's app, connect to 127.0.0.1, port {lp}."))
 }
 
@@ -255,7 +263,7 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
                 }));
             }
         }
-        Way::Serial => return Err("USB lasers are recorded with start_serial.".into()),
+        Way::Serial | Way::Ruida => return Err("USB and Ruida lasers are recorded with their own start.".into()),
         Way::Point => {
             // one local port for the app; the laser's own port number first if it's free, then 4023…
             let up = wanted[0];
@@ -298,7 +306,7 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
             format!("Recording. Open the maker's app and use the laser at {host}.")
         }
     };
-    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen });
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen, ruida: false });
     Ok(msg)
 }
 
@@ -312,7 +320,10 @@ pub fn stop() -> Result<String, String> {
     }
     let (conns, bytes, secs) = (r.log.conns.load(Ordering::Relaxed), r.log.bytes.load(Ordering::Relaxed), r.started.elapsed().as_secs());
     drop(r.log);
-    let text = std::fs::read_to_string(&r.raw).unwrap_or_default();
+    let mut text = std::fs::read_to_string(&r.raw).unwrap_or_default();
+    if r.ruida {
+        text = ruida_decode(&text);
+    }
     let _ = std::fs::remove_file(&r.raw); // it holds the laser's tokens: never kept
     let (clean, hidden) = blank(&text);
     let zip = r.raw.with_extension("zip");
@@ -348,6 +359,131 @@ pub fn clear() {
     if let Some(p) = LAST.lock().unwrap().take() {
         let _ = std::fs::remove_file(p);
     }
+}
+
+// ------------------------------------------------------------------ Ruida (UDP)
+
+/// Record the maker's app with a Ruida on the network. The app (its laser address set to 127.0.0.1) sends to
+/// 127.0.0.1:`listen`; PiLight passes each packet to `host`:`to_laser` from this computer's network address, port
+/// `from_laser` (where a Ruida answers), and passes the answers back. The app keeps its own `from_laser` port on
+/// every address (*:40200); PiLight's is bound to the one network address, which the system prefers for the
+/// laser's answers.
+fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, from_laser: u16) -> Result<String, String> {
+    use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+    if NOW.lock().unwrap().is_some() {
+        return Err("A recording is already running.".into());
+    }
+    let host = host.trim().split(':').next().unwrap_or("").to_string();
+    let ip: Ipv4Addr = host.parse().map_err(|_| "Recording needs the laser's IP address.".to_string())?;
+    let laser = SocketAddr::from((ip, to_laser));
+    // this computer's address towards the laser (nothing is sent)
+    let here = UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| s.connect(laser).and_then(|_| s.local_addr()))
+        .map_err(|_| "This computer has no route to the laser. Is it on the same network?".to_string())?
+        .ip();
+    let app_side = UdpSocket::bind(("127.0.0.1", listen))
+        .map_err(|e| format!("Couldn't open port {listen} for the maker's app ({e}). Is another program using it?"))?;
+    let laser_side = {
+        let s = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, Some(socket2::Protocol::UDP)).map_err(|e| e.to_string())?;
+        s.set_reuse_address(true).ok();
+        s.bind(&SocketAddr::new(here, from_laser).into())
+            .map_err(|e| format!("Couldn't open port {from_laser} for the laser's answers ({e})."))?;
+        UdpSocket::from(s)
+    };
+    for s in [&app_side, &laser_side] {
+        s.set_read_timeout(Some(Duration::from_millis(50))).ok();
+    }
+    let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
+    let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| format!("Couldn't start the recording: {e}"))?;
+    log.info(0, to_laser, &format!("Ruida UDP: 127.0.0.1:{listen} → {laser} from {here}:{from_laser}"));
+    let stop = Arc::new(AtomicBool::new(false));
+    let app_addr: Arc<Mutex<Option<SocketAddr>>> = Arc::default();
+    let (app_tx, laser_tx) = (app_side.try_clone().map_err(|e| e.to_string())?, laser_side.try_clone().map_err(|e| e.to_string())?);
+    let mut threads = Vec::new();
+    {
+        // app → laser
+        let (lg, st, aa) = (log.clone(), stop.clone(), app_addr.clone());
+        threads.push(std::thread::spawn(move || {
+            let mut buf = [0u8; 65536];
+            let mut conn = 0u64;
+            while !st.load(Ordering::Relaxed) {
+                let Ok((n, from)) = app_side.recv_from(&mut buf) else { continue };
+                let mut a = aa.lock().unwrap();
+                if *a != Some(from) {
+                    // a new app (or the app restarted): counted as a connection
+                    *a = Some(from);
+                    conn += 1;
+                    lg.conns.fetch_add(1, Ordering::Relaxed);
+                    lg.info(conn, to_laser, &format!("app at {from}"));
+                }
+                drop(a);
+                lg.record(conn, to_laser, "c2m", &buf[..n]);
+                let _ = laser_tx.send_to(&buf[..n], laser);
+            }
+        }));
+    }
+    {
+        // laser → app
+        let (lg, st, aa) = (log.clone(), stop.clone(), app_addr.clone());
+        threads.push(std::thread::spawn(move || {
+            let mut buf = [0u8; 65536];
+            while !st.load(Ordering::Relaxed) {
+                let Ok((n, from)) = laser_side.recv_from(&mut buf) else { continue };
+                if from.ip() != laser.ip() {
+                    continue;
+                }
+                let conn = lg.conns.load(Ordering::Relaxed);
+                lg.record(conn, to_laser, "m2c", &buf[..n]);
+                if let Some(a) = *aa.lock().unwrap() {
+                    let _ = app_tx.send_to(&buf[..n], a);
+                }
+            }
+        }));
+    }
+    connlog::line("·", &format!("recording the maker's app: Ruida at {host} through PiLight's recorder (127.0.0.1)"));
+    *NOW.lock().unwrap() = Some(Running {
+        stop,
+        log,
+        raw,
+        host: host.clone(),
+        started: Instant::now(),
+        pf_token: None,
+        threads,
+        listen: Some(listen),
+        ruida: true,
+    });
+    Ok("Recording. In the maker's app, set the laser's address to 127.0.0.1.".into())
+}
+
+/// Unscramble a Ruida recording so it can be read and blanked: the app's packets keep their 2 checksum bytes, the
+/// rest is unscrambled with the magic guessed from them; the laser's answers longer than one byte are unscrambled
+/// too (single-byte ACK/NAK are plain). Each changed line says so ("decoded"). Scrambling is one-to-one, so
+/// nothing is lost.
+fn ruida_decode(jsonl: &str) -> String {
+    use pilight_core::ruida;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let mut lines: Vec<Value> = jsonl.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let data = |v: &Value| v["b64"].as_str().and_then(|d| b64.decode(d).ok());
+    let bodies: Vec<Vec<u8>> = lines
+        .iter()
+        .filter(|v| v["dir"] == "c2m")
+        .filter_map(|v| data(v))
+        .filter(|p| ruida::udp_checksum_ok(p))
+        .map(|p| p[2..].to_vec())
+        .collect();
+    let magic = ruida::guess_magic(bodies.iter().map(|b| b.as_slice()));
+    for v in lines.iter_mut() {
+        let Some(d) = data(v) else { continue };
+        let out = match v["dir"].as_str() {
+            Some("c2m") if d.len() > 2 => [&d[..2], &ruida::unscramble_all(&d[2..], magic)[..]].concat(),
+            Some("m2c") if d.len() > 1 => ruida::unscramble_all(&d, magic),
+            _ => continue,
+        };
+        v["b64"] = Value::String(b64.encode(out));
+        v["decoded"] = Value::String(format!("ruida, magic {magic:#04x}"));
+    }
+    let head = serde_json::json!({ "t": 0.0, "conn": 0, "dir": "info", "msg": format!("Ruida recording, unscrambled with magic {magic:#04x}; the app's packets keep their 2 checksum bytes") });
+    std::iter::once(head).chain(lines).map(|v| v.to_string() + "\n").collect()
 }
 
 // ------------------------------------------------------------------ the redirect (macOS pf)
@@ -708,5 +844,87 @@ mod tests {
         assert!(last().is_some());
         clear();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Ruida over UDP: the app's packets reach the laser, its answers come back, and the recording is unscrambled.
+    #[test]
+    fn ruida_udp_relay_records_and_unscrambles() {
+        use pilight_core::ruida;
+        use std::net::UdpSocket;
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // a stand-in Ruida on 127.0.0.1: answers ACK, and a scrambled reply to "read setting"
+        let laser = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let to_laser = laser.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let mut b = [0u8; 2048];
+            loop {
+                let Ok((n, from)) = laser.recv_from(&mut b) else { return };
+                let cmd = ruida::unscramble_all(&b[2..n], 0x88);
+                laser.send_to(&[ruida::ACK], from).unwrap();
+                if cmd.starts_with(&[0xDA, 0x00]) {
+                    let reply: Vec<u8> = [0xDA, 0x01, 0x05, 0x7E, 0x00, 0x00, 0x00, 0x12, 0x34].iter().map(|&x| ruida::scramble(x, 0x88)).collect();
+                    laser.send_to(&reply, from).unwrap();
+                }
+            }
+        });
+        let free = |_: ()| UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (listen, from_laser) = (free(()), free(()));
+        let dir = std::env::temp_dir().join(format!("pilight-rec-ruida-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        start_ruida(&dir, "127.0.0.1", listen, to_laser, from_laser).unwrap();
+        // the app
+        let app = UdpSocket::bind("127.0.0.1:0").unwrap();
+        app.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        app.send_to(&ruida::udp_packet(&[0xDA, 0x00, 0x05, 0x7E], 0x88), ("127.0.0.1", listen)).unwrap();
+        let mut b = [0u8; 2048];
+        let (n, _) = app.recv_from(&mut b).unwrap();
+        assert_eq!(&b[..n], &[ruida::ACK]);
+        let (n, _) = app.recv_from(&mut b).unwrap();
+        assert_eq!(ruida::unscramble_all(&b[..n], 0x88)[..2], [0xDA, 0x01]);
+        app.send_to(&ruida::udp_packet(&[0xCC], 0x88), ("127.0.0.1", listen)).unwrap();
+        let _ = app.recv_from(&mut b);
+        std::thread::sleep(Duration::from_millis(100));
+        let raw_path = NOW.lock().unwrap().as_ref().unwrap().raw.clone();
+        let raw = std::fs::read_to_string(&raw_path).unwrap();
+        let decoded = ruida_decode(&raw);
+        let msg = stop().unwrap();
+        assert!(msg.starts_with("Recorded 1 connection"), "{msg}");
+        assert!(decoded.contains("magic 0x88"), "{decoded}");
+        let c2m: Vec<Vec<u8>> = decoded
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter(|v| v["dir"] == "c2m")
+            .map(|v| base64::engine::general_purpose::STANDARD.decode(v["b64"].as_str().unwrap()).unwrap())
+            .collect();
+        assert_eq!(c2m[0][2..], [0xDA, 0x00, 0x05, 0x7E]);
+        assert_eq!(c2m[1][2..], [0xCC]);
+        clear();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The system gives the laser's answers to PiLight's socket on one address even though the app holds the
+    /// same port on every address (as LightBurn does with 40200), whichever of the two opened its port first.
+    #[test]
+    fn specific_address_wins_over_the_apps_wildcard_port() {
+        use std::net::{SocketAddr, UdpSocket};
+        let sock = |a: [u8; 4], p: u16| {
+            let s = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, None).unwrap();
+            s.set_reuse_address(true).unwrap(); // as Qt binds by default on Mac and Linux, and as PiLight does
+            s.bind(&SocketAddr::from((a, p)).into()).map(|_| UdpSocket::from(s))
+        };
+        for app_first in [true, false] {
+            let port = UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+            let (_app, ours) = if app_first {
+                let a = sock([0, 0, 0, 0], port).unwrap();
+                (a, sock([127, 0, 0, 1], port).expect("bind next to the app's port"))
+            } else {
+                let o = sock([127, 0, 0, 1], port).unwrap();
+                (sock([0, 0, 0, 0], port).expect("app binds after PiLight"), o)
+            };
+            ours.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            UdpSocket::bind("127.0.0.1:0").unwrap().send_to(b"hi", ("127.0.0.1", port)).unwrap();
+            let mut b = [0u8; 8];
+            assert_eq!(ours.recv(&mut b).unwrap(), 2, "app first: {app_first}");
+        }
     }
 }

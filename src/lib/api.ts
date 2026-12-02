@@ -39,8 +39,9 @@ export const api = {
   findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
   /** laser test: record the maker's app talking to the laser (Mac; the system asks for the password) */
   /** `host`: the laser's IP, or its USB port for way "serial". `ports`: the laser's ports (xTool's when left out).
-   *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1) or "serial" (the same, passed on to USB) */
-  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point" | "serial", baud?: number) =>
+   *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1), "serial" (the same, passed on to USB)
+   *  or "ruida" (a Ruida on the network: the app's laser address set to 127.0.0.1) */
+  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point" | "serial" | "ruida", baud?: number) =>
     invoke<string>("recorder_start", { host, ports, way, baud }),
   recorderStop: () => invoke<string>("recorder_stop"),
   recorderStatus: () => invoke<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean; listen: number | null }>("recorder_status"),
