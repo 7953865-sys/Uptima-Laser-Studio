@@ -414,7 +414,7 @@ function TextBar() {
     <div className={`tb-fields ${spec ? "" : "off"}`} title={spec ? undefined : "Select one piece of text to change it here"}>
       <div className="tb-font"><FontPicker value={spec ? s.font : "Font"} disabled={!spec} onChange={(font) => apply({ font })} /></div>
       <div className="tb-col">
-        <Num label="Size" unit="mm" value={s.size} min={1} step={1} onChange={(size) => apply({ size })} hint="Height of the text" />
+        <Num label="Size" unit="mm" value={s.size} min={1} step={1} spin onChange={(size) => apply({ size })} hint="Height of the text" />
         <div className="row tb-toggles">
           <button className={`tb-btn tb-txt ${s.bold ? "on" : ""}`} title="Bold" onClick={() => apply({ bold: !s.bold })}><b>B</b></button>
           <button className={`tb-btn tb-txt ${s.italic ? "on" : ""}`} title="Italic" onClick={() => apply({ italic: !s.italic })}><i>I</i></button>

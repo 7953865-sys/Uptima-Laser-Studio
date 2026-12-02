@@ -137,7 +137,6 @@ export function LayersPanel() {
 
   return (
     <Section
-      title="Layers & cut settings"
       right={<button className="icon-btn" title="Add layer" onClick={addLayer}>＋</button>}
     >
       <div className="layer-list" ref={listRef} title="Layers run from the top down. Drag a layer to change the order">

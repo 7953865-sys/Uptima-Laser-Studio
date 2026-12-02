@@ -207,7 +207,6 @@ export function LaserPane() {
   const progress = useStore((s) => s.progress);
   const simSpeed = useStore((s) => s.simSpeed);
   const units = useStore((s) => s.units);
-  const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
   // the IP address to go back to after trying USB (xTool galvos)
   const [netIp, setNetIp] = useState("");
   useEffect(() => setNetIp(isUsbAddress(machine?.address) ? "" : machine?.address ?? ""), [machine?.id]);
@@ -226,11 +225,6 @@ export function LaserPane() {
     if (machine) patchMachine({ connKind: p.connKind ?? kind, address: p.address ?? address });
   };
 
-  const refreshPorts = () => api.listPorts().then((p) => {
-    setPorts(p);
-    if (!address && p[0] && kind === "serial") setConn({ address: p[0].name });
-  }).catch(() => {});
-  useEffect(() => { if (kind === "serial") refreshPorts(); }, [kind]);
 
 
   return (
@@ -264,6 +258,7 @@ export function LaserPane() {
             <span>{machine.motion === "galvo" ? "Galvo" : "Gantry"}</span>
             <span>{fmtSizeU(machine.bedW, machine.bedH, units)}</span>
             <span>{machine.watts} W</span>
+            <span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? "Connected" : "Offline"}</span>
           </div>
         )}
         {xt === "xtool-d" && (
@@ -293,22 +288,13 @@ export function LaserPane() {
         )}
       </Section>
 
-      <Section title="Connection" right={<span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? "Connected" : "Offline"}</span>}>
-        {kinds.length > 1 && (
+      <Section>
+        {kinds.length > 1 && !kinds.some(([k]) => k === "tcp") && (
           <Segmented<ConnKind>
             value={kind}
             onChange={(k) => !connected && setConn({ connKind: k, address: k === machine?.connKind ? machine?.address ?? "" : "" })}
             options={kinds}
           />
-        )}
-        {kind === "serial" && (
-          <div className="row">
-            <select className="grow" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })}>
-              {!ports.length && <option value="">No serial ports found</option>}
-              {ports.map((p) => <option key={p.name} value={p.name}>{p.name}{p.desc ? ` — ${p.desc}` : ""}</option>)}
-            </select>
-            <button className="icon-btn" title="Rescan ports" onClick={refreshPorts}>↻</button>
-          </div>
         )}
         {kind === "xtool-wifi" && (
           <>
@@ -397,7 +383,8 @@ export function MovePane() {
     <div className={galvo ? "pane-off" : undefined}>
       {galvo && <div className="pane-note muted-text">Galvo lasers have no moving head to jog or home. Use Frame to see where a job will go.</div>}
       <fieldset disabled={galvo} className="pane-fieldset">
-      <Section title="Move">
+      <Section>
+        <span className="field-label">Laser Position</span>
         <div className="pos-current">
           <div className="pos-xy">
             <span title="The head's current position on the bed"><em>X</em>{hasPos ? fmtPos(status!.x) : "—"}</span>
@@ -568,7 +555,6 @@ function JobHistory() {
   const shown = open ? jobs.slice(0, 50) : jobs.slice(0, 3);
   return (
     <Section
-      title="History"
       right={jobs.length ? <button className="link-btn" onClick={() => setOpen(!open)}>{open ? "Less" : `All ${jobs.length}`}</button> : undefined}
     >
       {!jobs.length ? (
@@ -685,7 +671,7 @@ function ConsoleBox() {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.scrollTo(0, box.current.scrollHeight); }, [lines]);
   return (
-    <Section title="Console" className="console-section">
+    <Section className="console-section">
       <MacroBar />
       <div
         className="console"

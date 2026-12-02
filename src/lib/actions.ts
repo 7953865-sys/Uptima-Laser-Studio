@@ -1,4 +1,5 @@
 import { xtoolProfileFor } from "./laserCatalog";
+import { patchMachine } from "./machineSettings";
 import { invoke } from "@tauri-apps/api/core";
 import { getPrefs } from "./prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -1211,13 +1212,32 @@ export async function materialTestGrid(spec: TestSpec) {
 
 // ---------------------------------------------------------------- laser
 
+/** The USB port a serial laser is on: the one it used last if it's still there, otherwise the first
+ *  USB serial adapter plugged in (no port list to pick from; LightBurn-style "it just finds it"). */
+async function findSerialPort(saved: string): Promise<string> {
+  const ports = await api.listPorts().catch(() => []);
+  if (saved && ports.some((p) => p.name === saved)) return saved;
+  const port = ports.find((p) => p.desc) ?? ports[0];
+  if (!port) throw new Error("No laser found on USB. Check the cable and that the laser is switched on.");
+  log({ dir: "info", text: `Using USB port ${port.name}${port.desc ? ` (${port.desc})` : ""}.` });
+  return port.name;
+}
+
 export async function connectLaser() {
   const s = getState();
   if (!s.machine) return;
   if (s.connKind === "file") return exportMachineFile();
   try {
+    let address = s.address;
+    if (s.connKind === "serial") {
+      address = await findSerialPort(s.address);
+      if (address !== s.address) {
+        setState({ address });
+        patchMachine({ connKind: "serial", address });
+      }
+    }
     await api.setSimSpeed(s.simSpeed);
-    await api.connect(s.connKind, s.address, s.machine);
+    await api.connect(s.connKind, address, s.machine);
     setState({ connected: true, status: null, progress: null });
     // lasers set to home when connected (not the virtual one, unless asked)
     if (s.machine.homeOnConnect && s.connKind !== "virtual") home();
@@ -1234,11 +1254,13 @@ export async function autoConnect() {
   if (!m || s.connected || !getPrefs().connectOnStart) return;
   const k = m.connKind;
   if (!k || k === "file" || m.fileOnly) return;
-  if (k !== "virtual" && !m.address) return; // never connected anywhere yet
+  if (k !== "virtual" && k !== "serial" && !m.address) return; // never connected anywhere yet
   setState({ connKind: k, address: m.address ?? "" });
   try {
+    const address = k === "serial" ? await findSerialPort(m.address ?? "") : m.address ?? "";
+    if (address !== (m.address ?? "")) { setState({ address }); patchMachine({ address }); }
     await api.setSimSpeed(s.simSpeed);
-    await api.connect(k, m.address ?? "", m);
+    await api.connect(k, address, m);
     setState({ connected: true, status: null, progress: null });
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
     if (m.homeOnConnect && k !== "virtual") home();

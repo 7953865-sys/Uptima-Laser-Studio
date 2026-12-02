@@ -95,6 +95,8 @@ textarea { width: 100%; resize: vertical; }
 /* ---------- panels */
 .panel-section { padding: 12px 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .panel-section > header { display: flex; align-items: center; justify-content: space-between; }
+/* a header with only its button (no title): keep the button on the right */
+.panel-section > header > :only-child:not(h3) { margin-left: auto; }
 .panel-section h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px; color: var(--muted); font-weight: 700; }
 .mini-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); font-weight: 700; }
 .row { display: flex; align-items: center; gap: 6px; }
@@ -150,6 +152,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .machine-facts { display: flex; flex-wrap: wrap; gap: 5px 9px; font-size: 11px; color: var(--muted); }
 .machine-facts .ok { color: var(--go); }
 .machine-facts .warn { color: var(--accent-2); }
+.machine-facts .conn-dot { margin-left: auto; }
 .badge { border-radius: 4px; padding: 0 6px; font-weight: 700; color: #fff; }
 .k-diode { background: #5b4fd6; } .k-co2 { background: #c2451d; } .k-fiber { background: #6b7280; } .k-mopa { background: #0e7490; } .k-uv { background: #7e22ce; }
 .conn-dot { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
@@ -942,3 +945,15 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 
 /* the console and G-code view take focus on click (so Select All picks their text), without a ring */
 .console:focus, .gcode-text:focus { outline: none; }
+
+/* ▲ / ▼ buttons inside a number field (Num spin) */
+.num-spin { display: flex; flex-direction: column; align-self: stretch; border-left: 1px solid var(--line); flex: none; }
+.num-spin button {
+  flex: 1; display: flex; align-items: center; justify-content: center; width: 16px; padding: 0; border: 0;
+  background: none; color: var(--muted); font-size: 7px; line-height: 1; cursor: default;
+}
+.num-spin button + button { border-top: 1px solid var(--line); }
+.num-spin button:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.num-spin button:active { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.num-spin button:first-child { border-top-right-radius: 5px; }
+.num-spin button:last-child { border-bottom-right-radius: 5px; }

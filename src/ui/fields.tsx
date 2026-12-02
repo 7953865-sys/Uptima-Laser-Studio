@@ -13,6 +13,8 @@ interface NumProps {
   max?: number;
   hint?: string;
   digits?: number;
+  /** show ▲ / ▼ buttons to step the value (typing still works) */
+  spin?: boolean;
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
@@ -50,6 +52,15 @@ function NumField(props: NumProps & { precision?: number }) {
     if (v !== props.value) props.onChange(v);
     else setText(fmt(v));
   };
+  /** step up (+1) or down (-1) from what's typed; Shift steps ten times as far */
+  const nudge = (dir: 1 | -1, big: boolean) => {
+    let v = (parseFloat(text) || 0) + (props.step ?? 1) * (big ? 10 : 1) * dir;
+    if (props.min != null) v = Math.max(props.min, v);
+    if (props.max != null) v = Math.min(props.max, v);
+    v = Math.round(v * p) / p;
+    setText(fmt(v));
+    props.onChange(v);
+  };
   return (
     <label className="field" title={props.hint}>
       <span className="field-label">{props.label}</span>
@@ -64,15 +75,28 @@ function NumField(props: NumProps & { precision?: number }) {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "ArrowUp" || e.key === "ArrowDown") {
               e.preventDefault();
-              const st = (props.step ?? 1) * (e.shiftKey ? 10 : 1) * (e.key === "ArrowUp" ? 1 : -1);
-              let v = (parseFloat(text) || 0) + st;
-              if (props.min != null) v = Math.max(props.min, v);
-              if (props.max != null) v = Math.min(props.max, v);
-              props.onChange(Math.round(v * p) / p);
+              nudge(e.key === "ArrowUp" ? 1 : -1, e.shiftKey);
             }
           }}
         />
         {props.unit && <em>{props.unit}</em>}
+        {props.spin && (
+          <span className="num-spin">
+            {([[1, "▲", "Larger"], [-1, "▼", "Smaller"]] as const).map(([dir, glyph, tip]) => (
+              <button
+                key={dir}
+                type="button"
+                tabIndex={-1}
+                title={tip}
+                // keep the caret where it is, and don't let the label focus the field
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => { e.preventDefault(); nudge(dir, e.shiftKey); }}
+              >
+                {glyph}
+              </button>
+            ))}
+          </span>
+        )}
       </span>
     </label>
   );
