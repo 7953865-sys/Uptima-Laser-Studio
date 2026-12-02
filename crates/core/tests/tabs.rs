@@ -373,21 +373,27 @@ fn cut_direction_is_honoured() {
 }
 
 #[test]
-fn auto_overscan_follows_speed_and_acceleration() {
-    use pilight_core::plan::auto_overscan;
-    // 100 mm/s at 1000 mm/s²: 5 mm to get up to speed → 6.75 mm with margin
-    assert!((auto_overscan(100.0, 1000.0) - 6.75).abs() < 1e-9);
-    assert!(auto_overscan(400.0, 1000.0) > auto_overscan(100.0, 1000.0));
-    assert!(auto_overscan(400.0, 4000.0) < auto_overscan(400.0, 1000.0));
-    assert_eq!(auto_overscan(2000.0, 100.0), 50.0);
-    // in a job: the laser-off run-out past the burn matches
+fn overscan_is_the_layers_unless_the_laser_sets_a_minimum() {
+    // no Auto since 2026-12-02: a GRBL laser uses the layer's value (old files' overscan_auto is ignored)
     let mut m = machine::presets().remove(0);
     m.accel = 1000.0;
-    let layer = Layer { mode: LayerMode::Fill, speed: 100.0, interval: 1.0, overscan: 0.0, overscan_auto: true, bidir: false, ..Default::default() };
-    let d = doc_with(layer, vec![square("o", 50.0, 50.0, 20.0)]);
-    let out = generate(&d, &m, &ImageStore::new()).unwrap();
-    let min_x = out.preview.iter().filter(|s| s[4] >= 0.0).map(|s| s[0].min(s[2]) as f64).fold(f64::INFINITY, f64::min);
-    assert!((min_x - (50.0 - 6.75)).abs() < 1e-3, "run-out starts at {min_x}");
+    let layer = Layer { mode: LayerMode::Fill, speed: 100.0, interval: 1.0, overscan: 3.0, overscan_auto: true, bidir: false, ..Default::default() };
+    let run_out_start = |m: &machine::Machine, layer: Layer| {
+        let d = doc_with(layer, vec![square("o", 50.0, 50.0, 20.0)]);
+        let out = generate(&d, m, &ImageStore::new()).unwrap();
+        out.preview.iter().filter(|s| s[4] >= 0.0).map(|s| s[0].min(s[2]) as f64).fold(f64::INFINITY, f64::min)
+    };
+    assert!((run_out_start(&m, layer.clone()) - 47.0).abs() < 1e-3);
+    // an xTool P3 raises it to the maker's run-up (8.798 mm at 300 mm/s), never lowers it
+    let mut p3 = m.clone();
+    p3.controller = serde_json::from_value(serde_json::json!("xtool")).unwrap();
+    p3.family = "xtool-v2".into();
+    p3.model = "P3".into();
+    let fast = Layer { speed: 300.0, ..layer.clone() };
+    assert!((run_out_start(&p3, fast.clone()) - (50.0 - 8.798)).abs() < 1e-2);
+    let long = Layer { overscan: 12.0, ..fast };
+    assert!((run_out_start(&p3, long) - 38.0).abs() < 1e-3);
+    assert_eq!(pilight_core::plan::min_overscan(&m, 300.0), None);
 }
 
 #[test]

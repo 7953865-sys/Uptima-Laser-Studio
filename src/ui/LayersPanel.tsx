@@ -6,6 +6,40 @@ import { differences, isFavorite, summary, thicknessLabel } from "../lib/library
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
 import { fitsLayer } from "../lib/actions";
+import { api } from "../lib/api";
+
+/** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100). Some lasers' drivers set
+ * a shortest run-up for a speed (the maker's own: xTool Studio's on the X1 and P3,
+ * `plan::min_overscan`); the field then shows and uses at least that. Otherwise the user's value
+ * rules. Old layers in mm show as the % they come to at their speed until edited. */
+function OverscanField({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) => void }) {
+  const machine = useStore((s) => s.machine);
+  const [min, setMin] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!machine) return setMin(null);
+    api.minOverscan(machine, layer.speed).then((m) => live && setMin(m ?? null)).catch(() => live && setMin(null));
+    return () => { live = false; };
+  }, [machine, layer.speed]);
+  const speed = Math.max(0.1, layer.speed);
+  const pct = layer.overscanPct ?? (layer.overscan / speed) * 100;
+  const minPct = min != null ? Math.ceil((min / speed) * 100 * 10) / 10 : 0;
+  const shown = Math.max(Math.round(pct * 10) / 10, minPct);
+  const mm = (speed * shown) / 100;
+  return (
+    <Num
+      label="Overscan"
+      unit="%"
+      value={shown}
+      min={minPct}
+      step={0.5}
+      onChange={(overscanPct) => up({ overscanPct, overscanAuto: false })}
+      hint={min != null
+        ? `${mm.toFixed(1)} mm at ${Math.round(speed)} mm/s · this laser needs at least ${min.toFixed(1)} mm`
+        : `${mm.toFixed(1)} mm at ${Math.round(speed)} mm/s: laser-off run-out so the head is at speed`}
+    />
+  );
+}
 
 export function LayersPanel() {
   const layers = useStore((s) => s.doc.layers);
@@ -195,22 +229,7 @@ export function LayersPanel() {
               </div>
             )}
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
-              layer.overscanAuto ? (
-                <div className="field">
-                  <span className="field-label">Overscan</span>
-                  <div className="overscan-auto">
-                    <span className="muted-text" title="Distance to reach this speed at the machine's acceleration, plus a margin">
-                      Auto · {machine ? `${(Math.min(50, ((layer.speed * layer.speed) / (2 * Math.max(1, machine.accel))) * 1.25 + 0.5)).toFixed(1)} mm` : "—"}
-                    </span>
-                    <button className="link-btn" onClick={() => up({ overscanAuto: false })} title="Type the overscan in yourself">edit</button>
-                  </div>
-                </div>
-              ) : (
-                <div className="inline-link">
-                  <Num label="Overscan" unit="mm" value={layer.overscan} min={0} step={0.5} onChange={(overscan) => up({ overscan })} hint="Laser-off run-out so the head is at speed when it starts burning" />
-                  <button className="link-btn" onClick={() => up({ overscanAuto: true })} title="Work it out from the layer speed and the machine's acceleration">auto</button>
-                </div>
-              )
+              <OverscanField layer={layer} up={up} />
             )}
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */

@@ -22,7 +22,9 @@ export interface Layer {
   scanAngle: number; // deg
   dither: Dither;
   bidir: boolean;
-  overscan: number; // mm
+  overscan: number; // mm (layers from before 2026-12-02, or when overscanPct is unset)
+  /** overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100); wins over `overscan` */
+  overscanPct?: number;
   /** work the overscan out from speed and the machine's acceleration */
   overscanAuto?: boolean;
   airAssist: boolean;

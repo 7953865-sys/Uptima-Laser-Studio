@@ -79,6 +79,15 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     let mut sections = Vec::new();
 
     for layer in doc.layers.iter().filter(|l| l.burns()) {
+        // Overscan in % of the speed (LightBurn's way; new layers) → mm
+        let pct;
+        let layer = match layer.overscan_pct {
+            Some(p) => {
+                pct = Layer { overscan: layer.speed.max(0.0) * p.max(0.0) / 100.0, ..layer.clone() };
+                &pct
+            }
+            None => layer,
+        };
         // xTool network lasers (X1 …) scan no faster than they can, with xTool's run-ups, so the
         // preview, estimate and frame match the job that is sent
         let x1;
@@ -92,14 +101,10 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         } else {
             layer
         };
-        // automatic overscan: room to reach the layer's speed at the machine's acceleration
-        let auto;
-        let layer = if layer.overscan_auto {
-            auto = Layer { overscan: auto_overscan(layer.speed, machine.accel), ..layer.clone() };
-            &auto
-        } else {
-            layer
-        };
+        // Overscan is the layer's own value, raised to the laser maker's minimum where the driver
+        // has one (`min_overscan`, applied above for xTools). "Auto" was dropped 2026-12-02 (the
+        // user: if the manufacturer doesn't specify, the user rules); `overscan_auto` in old files
+        // is ignored.
         // anything lying wholly outside the work area is "no output": not burned, framed or timed
         let items: Vec<&Item> = doc.items.iter().filter(|i| i.layer_id() == layer.id && in_work_area(i, machine)).collect();
         if items.is_empty() {
@@ -392,6 +397,20 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer) {
 /// Overscan (mm) that lets the head reach `speed_mm_s` before the burn starts:
 /// the acceleration distance v²/2a, plus a quarter for the controller's
 /// look-ahead and half a millimetre, capped at 50 mm.
+/// The shortest overscan a laser's driver allows for fill and picture rows at `speed_mm_s`, if it
+/// has one: the run-up its maker's own software uses (xTool Studio: X1 and P2 / P2S / P3). The
+/// layer's Overscan can be longer, never shorter. `None`: no minimum, the layer's value rules.
+pub fn min_overscan(machine: &Machine, speed_mm_s: f64) -> Option<f64> {
+    if machine.family != "xtool-v2" || machine.motion != crate::machine::Motion::Gantry {
+        return None;
+    }
+    Some(if crate::xtool_p3::is_p_series(machine) {
+        crate::xtool_p3::raster_overscan(speed_mm_s)
+    } else {
+        crate::xtool_v2::x1_raster_overscan(speed_mm_s)
+    })
+}
+
 pub fn auto_overscan(speed_mm_s: f64, accel_mm_s2: f64) -> f64 {
     let v = speed_mm_s.max(0.0);
     let a = accel_mm_s2.max(1.0);

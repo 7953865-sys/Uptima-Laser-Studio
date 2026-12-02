@@ -40,6 +40,12 @@ fn b64(s: &str) -> R<Vec<u8>> {
 
 // ------------------------------------------------------------------ design
 
+/// The shortest overscan this laser allows at a layer speed (mm), or none (`plan::min_overscan`).
+#[tauri::command]
+fn min_overscan(machine: Machine, speed: f64) -> Option<f64> {
+    pilight_core::plan::min_overscan(&machine, speed)
+}
+
 #[tauri::command]
 fn machine_presets() -> Vec<Machine> {
     machine::presets()
@@ -280,7 +286,9 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
 async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
     let images = state.images.clone();
     // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
-    let capped = machine.motion == pilight_core::machine::Motion::Gantry && doc.layers.iter().any(|l| {
+    // P-series xTools (P3) have their own raster rules, applied by the planner (`xtool_p3`)
+    let p_series = pilight_core::xtool_p3::is_p_series(&machine);
+    let capped = !p_series && machine.motion == pilight_core::machine::Motion::Gantry && doc.layers.iter().any(|l| {
         l.burns() && pilight_core::xtool_v2::x1_layer_for_job(l).speed < l.speed
     });
     if capped {
@@ -295,9 +303,10 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, do
     }
     let (job, machine) = tauri::async_runtime::spawn_blocking(move || -> R<_> {
         let store = images.lock().unwrap();
-        // fill and image layers need the X1's long raster run-up
+        // fill and image layers need the X1's long raster run-up (not the P3's: before 2026-12-02 this
+        // gave P3 pictures the X1's 40 mm run-ups at 300 mm/s instead of Studio's 8.8)
         let mut doc = doc;
-        if machine.motion == pilight_core::machine::Motion::Gantry {
+        if machine.motion == pilight_core::machine::Motion::Gantry && !p_series {
             doc.layers = doc.layers.iter().map(pilight_core::xtool_v2::x1_layer_for_job).collect();
         }
         let job = pilight_core::plan::plan(&doc, &machine, &store)?;
@@ -874,6 +883,7 @@ fn main() {
             let _ = app.emit("menu", event.id().0.clone());
         })
         .invoke_handler(tauri::generate_handler![
+            min_overscan,
             machine_presets,
             output_drivers,
             import_image,

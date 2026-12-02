@@ -10,7 +10,7 @@ export interface MaterialPreset {
 export const MATERIALS: MaterialPreset[] = [
   // diode
   { name: "Plywood 3 mm — cut", kinds: ["diode"], settings: { mode: "line", speed: 4, powerMax: 100, passes: 2, airAssist: true } },
-  { name: "Wood — engrave fill", kinds: ["diode"], settings: { mode: "fill", speed: 120, powerMax: 45, interval: 0.1, overscan: 2.5 } },
+  { name: "Wood — engrave fill", kinds: ["diode"], settings: { mode: "fill", speed: 120, powerMax: 45, interval: 0.1, overscanPct: 2.5 } },
   { name: "Wood — photo", kinds: ["diode"], settings: { mode: "image", speed: 150, powerMax: 55, powerMin: 0, interval: 0.1, dither: "jarvis" } },
   { name: "Slate — photo", kinds: ["diode", "co2"], settings: { mode: "image", speed: 200, powerMax: 40, interval: 0.08, dither: "jarvis" } },
   { name: "Leather — engrave", kinds: ["diode", "co2"], settings: { mode: "fill", speed: 150, powerMax: 25, interval: 0.1 } },

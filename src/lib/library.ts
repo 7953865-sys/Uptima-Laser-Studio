@@ -9,7 +9,7 @@ import type { Units } from "./units";
 export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled">;
 
 export const SETTING_KEYS: (keyof CutSettings)[] = [
-  "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanAuto",
+  "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanPct", "overscanAuto",
   "airAssist", "airLevel", "frequencyKhz", "pulseNs", "laserSource", "wobble", "wobbleSize", "wobbleStep",
   "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "offsetFill", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
 ];
@@ -126,7 +126,7 @@ export function starters(m: Machine | null): MaterialEntry[] {
 
 export const DEFAULT_SETTINGS: CutSettings = {
   mode: "line", speed: 10, powerMax: 50, powerMin: 0, passes: 1, interval: 0.1, scanAngle: 0, dither: "jarvis",
-  bidir: true, overscan: 2.5, airAssist: true, airLevel: 100, frequencyKhz: 30, pulseNs: 200, laserSource: "", wobble: false, wobbleSize: 0.3, wobbleStep: 0.1,
+  bidir: true, overscan: 2.5, overscanPct: 2.5, airAssist: true, airLevel: 100, frequencyKhz: 30, pulseNs: 200, laserSource: "", wobble: false, wobbleSize: 0.3, wobbleStep: 0.1,
   tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
 };
 
@@ -195,7 +195,10 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         scanAngle: num("angle", 0),
         dither: ditherMap[(v["dithermode"] || "").toLowerCase()] ?? "jarvis",
         bidir: bool("bidir", true),
-        overscan: num("overscandist", num("overscanning", 2.5)),
+        // LightBurn: "overscanning" is a % of the speed; "overscandist" a distance in mm
+        ...(v["overscandist"] != null
+          ? { overscan: num("overscandist", 2.5), overscanPct: undefined }
+          : { overscan: 2.5, overscanPct: num("overscanning", 2.5) }),
         airAssist: bool("airassist", true),
         frequencyKhz: v["frequency"] ? num("frequency", 30000) / 1000 : 30,
         pulseNs: num("qpulsewidth", 200),

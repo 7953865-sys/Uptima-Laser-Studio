@@ -143,6 +143,7 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
     dither: "jarvis",
     bidir: true,
     overscan: 2.5,
+    overscanPct: 2.5,
     overscanAuto: false,
     airAssist: true,
     airLevel: 100,

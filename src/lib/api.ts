@@ -29,6 +29,8 @@ export const api = {
     invoke<{ groups: [string, Path[]][]; widthMm: number; heightMm: number; warnings: string[] }>("import_vector", { path, page }),
   fitCurves: (paths: Path[], tolerance: number, cornerAngle = 50) => invoke<Path[]>("fit_curves", { paths, tolerance, cornerAngle }),
   generate: (doc: Doc, machine: Machine) => invoke<Output>("generate", { doc, machine }),
+  /** the shortest overscan the laser's driver allows at this speed (mm), or null: none */
+  minOverscan: (machine: Machine, speed: number) => invoke<number | null>("min_overscan", { machine, speed }),
   writeText: (path: string, contents: string) => invoke<void>("write_text_file", { path, contents }),
   readText: (path: string) => invoke<string>("read_text_file", { path }),
   readB64: (path: string) => invoke<string>("read_file_b64", { path }),

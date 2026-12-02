@@ -158,9 +158,13 @@ pub struct Layer {
     pub scan_angle: f64,
     pub dither: Dither,
     pub bidir: bool,
-    /// mm of laser-off run-out at each end of a scan line
+    /// mm of laser-off run-out at each end of a scan line (layers from before 2026-12-02, or when
+    /// `overscan_pct` is unset)
     pub overscan: f64,
-    /// work the overscan out from the speed and the machine's acceleration
+    /// Overscan as a percentage of the speed, as LightBurn: run-out mm = speed (mm/s) × % / 100
+    /// (2.5 % at 300 mm/s = 7.5 mm). New layers use it (default 2.5); when set it wins over `overscan`.
+    pub overscan_pct: Option<f64>,
+    /// old "Auto" overscan (dropped 2026-12-02): read from old files, ignored
     pub overscan_auto: bool,
     pub air_assist: bool,
     /// air assist strength, percent (lasers that set it per layer, e.g. the xTool X1; others are on/off)
@@ -259,6 +263,7 @@ impl Default for Layer {
             dither: Dither::Jarvis,
             bidir: true,
             overscan: 2.5,
+            overscan_pct: None,
             overscan_auto: false,
             air_assist: true,
             air_level: 100.0,

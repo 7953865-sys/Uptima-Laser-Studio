@@ -54,20 +54,24 @@ pub fn is_p_series(m: &Machine) -> bool {
 }
 
 /// Studio's run-up past each end of a picture row was 8.798 mm at 300 mm/s (P3, 2026-12-02
-/// recording, every one of 287 rows) = v² / (2 · 5115). Only one speed recorded so far: the
-/// v² rule (as for any steady acceleration) is the guess for other speeds.
+/// recording, every one of 287 rows). That fits both v² / (2 · 5115) (a steady acceleration) and
+/// 2.93 % of the speed (LightBurn-style, the user's suggestion). Only one speed is recorded, so the
+/// minimum is the longer of the two until a second recording settles it.
 pub const RASTER_RUNUP_ACCEL: f64 = 5115.0;
+/// 8.798 mm at 300 mm/s as a share of the speed, %.
+pub const RASTER_RUNUP_PCT: f64 = 8.798 / 300.0 * 100.0;
 
 /// Run-up at each end of a scan line, mm (at least 1).
 pub fn raster_overscan(speed: f64) -> f64 {
     let v = speed.max(0.0);
-    (v * v / (2.0 * RASTER_RUNUP_ACCEL)).max(1.0)
+    (v * v / (2.0 * RASTER_RUNUP_ACCEL)).max(v * RASTER_RUNUP_PCT / 100.0).max(1.0)
 }
 
 /// A layer as the P3 burns it: fills and pictures get the P3's own run-ups.
 pub fn p3_layer_for_job(l: &crate::model::Layer) -> crate::model::Layer {
     let mut l = l.clone();
     if crate::xtool_v2::raster_kind(&l).is_some() {
+        // Studio's run-up is the minimum; the layer's value can be longer
         l.overscan = l.overscan.max(raster_overscan(l.speed));
         l.overscan_auto = false;
     }
@@ -241,6 +245,8 @@ mod tests {
     #[test]
     fn shorter_run_ups_than_the_x1() {
         assert!((raster_overscan(300.0) - 8.798).abs() < 0.001, "Studio's run-up at 300 mm/s");
+        assert!((raster_overscan(100.0) - 2.933).abs() < 0.001, "the % rule is longer when slow");
+        assert!((raster_overscan(500.0) - 24.438).abs() < 0.01, "the v² rule is longer when fast");
         assert!(raster_overscan(300.0) < crate::xtool_v2::x1_raster_overscan(300.0) / 2.0);
         let m = Machine { model: "P3".into(), ..Default::default() };
         assert!(is_p_series(&m) && !is_p_series(&Machine { model: "X1".into(), ..Default::default() }));
