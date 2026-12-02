@@ -883,3 +883,23 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .imgadj-viewbar .segmented { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; flex-shrink: 0; }
 .imgadj-viewbar .segmented button { white-space: nowrap; padding: 5px 12px; }
 .imgadj-note { font-size: 12px; color: var(--accent); }
+.grid-row { grid-column: 1 / -1; }
+/* a field with a small link to its right, on the same line (layer Overscan's "auto") */
+.inline-link { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
+.inline-link > .field { flex: 1; min-width: 0; }
+.inline-link > .link-btn { padding-bottom: 5px; }
+.overscan-auto { display: flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 24px; }
+.overscan-auto .muted-text { overflow: hidden; text-overflow: ellipsis; }
+.grid2 > .field select { min-width: 0; width: 100%; }
+/* macOS draws a pulldown as a native button that ignores padding, so it came out shorter than the
+   number boxes beside it. Give both the same height (13px text + 5px padding + borders = 28px). */
+.field-input { min-height: 28px; }
+.field select { height: 28px; }
+.tb .field-input { min-height: 0; }
+.tb .field select { height: auto; }
+/* a checkbox in a two-column grid, lined up with the number box beside it */
+.grid-toggle { display: flex; align-items: center; align-self: end; min-height: 28px; }
+/* cut layers: Overcut | Lead-in | Start at corners */
+.grid-cut-ends { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px 8px; }
+.grid-cut-ends > .grid-toggle:only-child { grid-column: 1 / -1; }
+.toggle-pair { gap: 18px; }

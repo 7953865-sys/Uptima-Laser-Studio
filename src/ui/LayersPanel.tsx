@@ -188,51 +188,74 @@ export function LayersPanel() {
           <div className="grid2">
             <Num label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} hint={`${Math.round(layer.speed * 60)} mm/min`} />
             <Num label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />
-            {layer.mode === "image" && layer.dither === "grayscale" && (
-              <Num label="Min power" unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint="Power used for the lightest gray" />
-            )}
             <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
+            {layer.mode === "line" && (
+              <div className="grid-toggle">
+                <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />
+              </div>
+            )}
+            {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
+              layer.overscanAuto ? (
+                <div className="field">
+                  <span className="field-label">Overscan</span>
+                  <div className="overscan-auto">
+                    <span className="muted-text" title="Distance to reach this speed at the machine's acceleration, plus a margin">
+                      Auto · {machine ? `${(Math.min(50, ((layer.speed * layer.speed) / (2 * Math.max(1, machine.accel))) * 1.25 + 0.5)).toFixed(1)} mm` : "—"}
+                    </span>
+                    <button className="link-btn" onClick={() => up({ overscanAuto: false })} title="Type the overscan in yourself">edit</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="inline-link">
+                  <Num label="Overscan" unit="mm" value={layer.overscan} min={0} step={0.5} onChange={(overscan) => up({ overscan })} hint="Laser-off run-out so the head is at speed when it starts burning" />
+                  <button className="link-btn" onClick={() => up({ overscanAuto: true })} title="Work it out from the layer speed and the machine's acceleration">auto</button>
+                </div>
+              )
+            )}
             {layer.mode !== "line" && (
-              <>
-                <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
-                {/* the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */}
+              /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
+              <div className="grid2 grid-row">
                 <Num label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
                   onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint="Lines (and dots) per inch: the same setting as the line interval" />
-                {!(layer.mode === "fill" && layer.offsetFill) && (
-                  layer.overscanAuto ? (
-                    <div className="field">
-                      <span className="field-label">Overscan</span>
-                      <div className="row">
-                        <span className="muted-text" title="Distance to reach this speed at the machine's acceleration, plus a margin">
-                          Auto · {machine ? `${(Math.min(50, ((layer.speed * layer.speed) / (2 * Math.max(1, machine.accel))) * 1.25 + 0.5)).toFixed(1)} mm` : "—"}
-                        </span>
-                        <button className="link-btn" onClick={() => up({ overscanAuto: false })}>set by hand</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <Num label="Overscan" unit="mm" value={layer.overscan} min={0} step={0.5} onChange={(overscan) => up({ overscan })} hint="Laser-off run-out so the head is at speed when it starts burning" />
-                      <button className="link-btn" onClick={() => up({ overscanAuto: true })} title="Work it out from the layer speed and the machine's acceleration">auto</button>
-                    </div>
-                  )
-                )}
-              </>
+                <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
+              </div>
             )}
             {layer.mode === "fill" && !layer.offsetFill && <Num label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
+            {layer.mode === "fill" && !layer.offsetFill && (
+              <div className="grid-toggle">
+                <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />
+              </div>
+            )}
             {layer.mode === "fill" && !layer.offsetFill && layer.passes > 1 && (
               <Num label="Angle per pass" unit="°" value={layer.angleStep} step={15} onChange={(angleStep) => up({ angleStep })} hint="Turn the scan lines this much on each further pass, so deep engravings come out smooth instead of ridged (e.g. 45° or 90°). 0 = every pass the same" />
             )}
           </div>
           {layer.mode === "image" && (
-            <Select
-              label="Image mode"
-              value={layer.dither}
-              onChange={(dither) => up({ dither })}
-              options={[
-                ["jarvis", "Jarvis dither (photos)"], ["stucki", "Stucki dither"], ["floyd", "Floyd–Steinberg"], ["atkinson", "Atkinson (high contrast)"],
-                ["ordered", "Ordered / Bayer"], ["halftone", "Halftone (newsprint dots)"], ["threshold", "Threshold (black & white)"], ["grayscale", "Grayscale (variable power)"],
-              ]}
-            />
+            /* Image mode beside Dot width correction; grayscale has no dot width, so Min power takes that spot */
+            <div className="grid2">
+              <Select
+                label="Image mode"
+                value={layer.dither}
+                onChange={(dither) => up({ dither })}
+                options={[
+                  ["jarvis", "Jarvis (photos)"], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", "Atkinson (contrast)"],
+                  ["ordered", "Ordered / Bayer"], ["halftone", "Halftone"], ["threshold", "Threshold (B&W)"], ["grayscale", "Grayscale (variable power)"],
+                ]}
+              />
+              {layer.dither === "grayscale" ? (
+                <Num label="Min power" unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint="Power used for the lightest gray" />
+              ) : (
+                <Num
+                  label="Dot width correction"
+                  unit="mm"
+                  value={layer.dotWidth}
+                  min={0}
+                  step={0.01}
+                  onChange={(dotWidth) => up({ dotWidth })}
+                  hint="If photos come out too dark or muddy, your beam burns wider than the line interval. Each burned run is fired this much shorter. Start around half your spot size; 0 = off"
+                />
+              )}
+            </div>
           )}
           {layer.mode === "fill" && (
             <>
@@ -256,17 +279,6 @@ export function LayersPanel() {
               )}
             </>
           )}
-          {layer.mode === "image" && layer.dither !== "grayscale" && (
-            <Num
-              label="Dot width correction"
-              unit="mm"
-              value={layer.dotWidth}
-              min={0}
-              step={0.01}
-              onChange={(dotWidth) => up({ dotWidth })}
-              hint="If photos come out too dark or muddy, your beam burns wider than the line interval. Each burned run is fired this much shorter. Start around half your spot size; 0 = off"
-            />
-          )}
           {layer.mode === "image" && layer.dither === "halftone" && (
             <div className="grid2">
               <Num
@@ -283,32 +295,37 @@ export function LayersPanel() {
           )}
           {layer.mode === "line" && (
             <>
-              <Toggle label="Perforate" value={layer.perforate} onChange={(perforate) => up({ perforate })} hint="Dashed cut — for fold lines and tear-off edges" />
-              {layer.perforate && (
-                <div className="grid2">
-                  <Num label="Cut" unit="mm" value={layer.perfCut} min={0.05} step={0.5} onChange={(perfCut) => up({ perfCut })} hint="Length of each burned dash" />
-                  <Num label="Skip" unit="mm" value={layer.perfSkip} min={0.05} step={0.5} onChange={(perfSkip) => up({ perfSkip })} hint="Uncut gap between dashes" />
+              {/* how each closed cut starts and ends, on one row */}
+              <div className="grid-cut-ends">
+                {!layer.perforate && !layer.tabs && (
+                  <>
+                    <Num label="Overcut" unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint="Carry closed cuts past where they started, so the last bit is sure to be through" />
+                    <Num label="Lead-in" unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint="Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off" />
+                  </>
+                )}
+                <div className="grid-toggle">
+                  <Toggle label="Start at corners" value={layer.startAtCorners} onChange={(startAtCorners) => up({ startAtCorners })} hint="Begin each closed cut at a sharp corner, where the small start / stop mark hides, instead of the nearest point" />
                 </div>
-              )}
-              {!layer.perforate && !layer.tabs && (
-                <div className="grid2">
-                  <Num label="Overcut" unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint="Carry closed cuts past where they started, so the last bit is sure to be through" />
-                  <Num label="Lead-in" unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint="Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off" />
-                </div>
-              )}
+              </div>
               {!layer.perforate && !layer.tabs && layer.leadIn > 0 && (
                 <Toggle label="Lead-out too" value={layer.leadOut} onChange={(leadOut) => up({ leadOut })} hint="Leave the cut the same way, into the scrap" />
               )}
-              <div className="row">
-                <Toggle label="Start at corners" value={layer.startAtCorners} onChange={(startAtCorners) => up({ startAtCorners })} hint="Begin each closed cut at a sharp corner, where the small start / stop mark hides, instead of the nearest point" />
-              </div>
               <Select<"any" | "clockwise" | "anticlockwise">
                 label="Cut direction"
                 value={layer.cutDirection}
                 onChange={(cutDirection) => up({ cutDirection })}
                 options={[["any", "As drawn"], ["clockwise", "Clockwise ↻"], ["anticlockwise", "Anticlockwise ↺"]]}
               />
-              {!layer.perforate && <Toggle label="Holding tabs" value={layer.tabs} onChange={(tabs) => up({ tabs })} hint="Leave small uncut bridges so parts stay in the sheet" />}
+              <div className="row toggle-pair">
+                <Toggle label="Perforate" value={layer.perforate} onChange={(perforate) => up({ perforate })} hint="Dashed cut — for fold lines and tear-off edges" />
+                {!layer.perforate && <Toggle label="Holding tabs" value={layer.tabs} onChange={(tabs) => up({ tabs })} hint="Leave small uncut bridges so parts stay in the sheet" />}
+              </div>
+              {layer.perforate && (
+                <div className="grid2">
+                  <Num label="Cut" unit="mm" value={layer.perfCut} min={0.05} step={0.5} onChange={(perfCut) => up({ perfCut })} hint="Length of each burned dash" />
+                  <Num label="Skip" unit="mm" value={layer.perfSkip} min={0.05} step={0.5} onChange={(perfSkip) => up({ perfSkip })} hint="Uncut gap between dashes" />
+                </div>
+              )}
               {layer.tabs && !layer.perforate && (
                 <>
                   <div className="grid2">
@@ -332,7 +349,8 @@ export function LayersPanel() {
             {layer.mode === "fill" && <Toggle label="Fill shapes individually" value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint="Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out" />}
             {layer.mode === "fill" && !layer.offsetFill && <Toggle label="Crosshatch" value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && <Toggle label="Bi-directional" value={layer.bidir} onChange={(bidir) => up({ bidir })} />}
-            <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />
+            {/* cut layers show Air assist beside Passes, line-scanned engrave layers beside Scan angle */}
+            {layer.mode !== "line" && !(layer.mode === "fill" && !layer.offsetFill) && <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />}
           </div>
           {airLevels && layer.airAssist && (
             <Num label="Air strength" unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint="How hard the air assist blows for this layer. Lower it if light pieces get blown around" />
