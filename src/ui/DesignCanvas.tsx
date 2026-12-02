@@ -5,6 +5,7 @@ import { upY } from "../lib/coords";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
+import { TextInPlace } from "./TextInPlace";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are anticlockwise from →, as on paper. */
 export function measureText(a: Pt, b: Pt, u: Units) {
@@ -703,8 +704,9 @@ export function DesignCanvas() {
       return;
     }
     if (tool === "text") {
-      addText(p.x, p.y);
+      // place it, then type straight into it
       setState({ tool: "select" });
+      addText(p.x, p.y).then((id) => id && setState({ selection: [id], textEditId: id }));
       return;
     }
     if (tool !== "select") {
@@ -993,11 +995,14 @@ export function DesignCanvas() {
           }
           if (tool === "select") {
             const hit = pickAt(p, (it) => it.kind === "vector");
-            if (hit) setState({ tool: "node", selection: [hit.id] });
+            // text: type into it where it is; other shapes: edit their nodes
+            if (hit?.kind === "vector" && hit.text) setState({ selection: [hit.id], textEditId: hit.id });
+            else if (hit) setState({ tool: "node", selection: [hit.id] });
           }
         }}
         onWheel={onWheel}
       />
+      <TextInPlace view={view} />
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 

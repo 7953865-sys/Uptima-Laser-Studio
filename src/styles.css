@@ -933,3 +933,9 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 /* the Edit… dialog (text, shape or barcode settings, from the right-click menu) */
 .edit-item-dialog { width: 420px; }
 .edit-item-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+/* typing into a text on the design */
+.text-in-place {
+  position: absolute; z-index: 5; margin: 0; padding: 1px 6px; resize: none; overflow: hidden; white-space: pre;
+  background: var(--panel); color: var(--text); border: 1.5px solid var(--accent); border-radius: 4px;
+  box-shadow: 0 4px 16px var(--shadow); outline: none;
+}
