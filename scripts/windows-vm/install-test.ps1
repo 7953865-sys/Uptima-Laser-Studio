@@ -2,7 +2,10 @@
 Stop-ScheduledTask -TaskName PiLightTest -EA SilentlyContinue
 Get-Process pilight -EA SilentlyContinue | Stop-Process -Force
 Start-Sleep 2
-$p = Start-Process "$env:USERPROFILE\PiLight_0.1.0_x64-setup.exe" -ArgumentList '/S' -Wait -PassThru
+# the newest PiLight_X.Y.Z_x64-setup.exe copied to the home folder
+$setup = Get-ChildItem "$env:USERPROFILE\PiLight_*_x64-setup.exe" | Sort-Object { [version]($_.Name -replace '^PiLight_|_x64-setup\.exe$') } | Select-Object -Last 1
+"installing: $($setup.Name)"
+$p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
 "installer exit code: $($p.ExitCode)"
 $exe = Get-ChildItem "$env:LOCALAPPDATA\PiLight", "$env:ProgramFiles\PiLight" -Filter pilight.exe -EA SilentlyContinue | Select-Object -First 1
 if (-not $exe) { "installed pilight.exe NOT found"; exit 1 }
