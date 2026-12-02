@@ -38,8 +38,10 @@ export const api = {
   /** Find my Laser on the network (read-only scan of this computer's networks; a few seconds) */
   findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
   /** laser test: record the maker's app talking to the laser (Mac; the system asks for the password) */
-  /** `ports`: the laser's ports (xTool's when left out); way "redirect" (Mac, password) or "point" (the app connects to 127.0.0.1) */
-  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point") => invoke<string>("recorder_start", { host, ports, way }),
+  /** `host`: the laser's IP, or its USB port for way "serial". `ports`: the laser's ports (xTool's when left out).
+   *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1) or "serial" (the same, passed on to USB) */
+  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point" | "serial", baud?: number) =>
+    invoke<string>("recorder_start", { host, ports, way, baud }),
   recorderStop: () => invoke<string>("recorder_stop"),
   recorderStatus: () => invoke<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean; listen: number | null }>("recorder_status"),
   recorderClear: () => invoke<void>("recorder_clear"),

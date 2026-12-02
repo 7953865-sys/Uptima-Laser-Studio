@@ -60,10 +60,12 @@ function stepsFor(m: Machine): StepDef[] {
 }
 
 /** How the maker's app can be recorded for this laser, if it can: xTool on the network through the Mac's redirect;
- *  GRBL on the network through the redirect on a Mac, elsewhere by pointing the app at PiLight (127.0.0.1). */
-function recordWay(m: Machine): "redirect" | "point" | null {
+ *  GRBL on the network through the redirect on a Mac, elsewhere by pointing the app at PiLight (127.0.0.1);
+ *  GRBL on USB by adding it in the app as a network laser at 127.0.0.1 (PiLight passes it on to the USB port). */
+function recordWay(m: Machine): "redirect" | "point" | "serial" | null {
   if (m.controller === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address)) return "redirect";
   if (m.controller === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC ? "redirect" : "point";
+  if (m.controller === "grbl" && m.connKind === "serial" && m.address) return "serial";
   return null;
 }
 
@@ -405,7 +407,7 @@ function Wizard({ start }: { start: Machine }) {
           try {
             // PiLight lets go of the laser so the maker's app can connect to it
             if (getState().connected) { await disconnectLaser(); see(`PiLight disconnected so ${app} can connect`); }
-            see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect"));
+            see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect", machine.baud));
             const r = await api.recorderStatus();
             setRec(r);
             if (r.listen) setPointedAt(r.listen);
@@ -427,6 +429,13 @@ function Wizard({ start }: { start: Machine }) {
                 <li>Quit {app} if it's open, then open it and connect to the laser.</li>
                 <li>In {app}, do what didn't work here: {app === "xTool Studio" ? "take a camera photo, frame a small shape, or run a tiny job" : "frame a small shape or run a tiny job"} at low power on scrap.</li>
                 <li>Press <b>Stop recording</b>.</li>
+              </ol>
+            ) : way === "serial" ? (
+              <ol className="lt-list">
+                <li>If {app} is connected to the laser, disconnect it there (PiLight needs the USB port), then press <b>Start recording</b>.</li>
+                <li>In {app}, add your laser once more as a network laser: <b>Devices</b> ▸ <b>Create Manually</b> ▸ <b>GRBL</b> ▸ <b>Ethernet/TCP</b>, address <b>127.0.0.1</b>{listen ? <>, port <b>{listen}</b></> : " (PiLight shows the port here)"}, with the same work area. Pick that one and connect.</li>
+                <li>Do what didn't work here: frame a small shape or run a tiny job at low power on scrap.</li>
+                <li>Press <b>Stop recording</b>. In {app}, go back to your usual laser (you can delete the 127.0.0.1 one).</li>
               </ol>
             ) : (
               <ol className="lt-list">
@@ -451,6 +460,9 @@ function Wizard({ start }: { start: Machine }) {
               <div className="muted-text">{way === "redirect"
                 ? `Nothing yet. If ${app} was already open, quit it completely and open it again: it may still be using its old connection.`
                 : `Nothing yet. Check that ${app} is set to 127.0.0.1, port ${listen}, and press Connect in ${app}.`}</div>
+            )}
+            {way === "serial" && !rec?.recording && pointedAt != null && (
+              <div className="muted-text">Remember to pick your usual laser in {app} again.</div>
             )}
             {way === "point" && !rec?.recording && pointedAt != null && (
               <div className="muted-text">Remember to set the laser's address in {app} back to <b>{host}</b>{port !== 23 ? `, port ${port}` : ""}.</div>

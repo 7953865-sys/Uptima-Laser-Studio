@@ -14,7 +14,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use serde_json::Value;
@@ -80,13 +80,148 @@ pub enum Way {
     Redirect,
     /// The tester points the app at 127.0.0.1 and the port PiLight shows; no password, any system.
     Point,
+    /// A laser on USB serial: the tester adds it in the app as a network laser at 127.0.0.1 and the port PiLight
+    /// shows; PiLight opens the USB port when the app connects and passes everything through.
+    Serial,
 }
 
 /// Start recording what apps on this computer send to the laser at `host`. `ports`: the laser's ports (xTool's
 /// when empty). With `Way::Point`, PiLight listens on one local port and passes it on to the laser's first port.
-pub fn start(app: &AppHandle, host: &str, ports: &[u16], way: Way) -> Result<String, String> {
+pub fn start(app: &AppHandle, host: &str, ports: &[u16], way: Way, baud: u32) -> Result<String, String> {
     let dir = connlog::logs_dir(app).ok_or("No folder for logs.")?;
+    if way == Way::Serial {
+        return start_serial(&dir, host, baud);
+    }
     start_in(&dir, host, ports, way)
+}
+
+/// The local port the maker's app connects to: `first` if it's free, then 4023…, then any.
+fn local_listener(first: u16) -> Result<std::net::TcpListener, String> {
+    [first, 4023, 4024, 4025, 4026, 0]
+        .iter()
+        .find_map(|&p| std::net::TcpListener::bind(("127.0.0.1", p)).ok())
+        .ok_or_else(|| "Couldn't open a port for the maker's app.".to_string())
+}
+
+/// Opens the laser's USB port (once per app connection).
+type Opener = Box<dyn Fn() -> Result<Box<dyn serialport::SerialPort>, String> + Send>;
+
+/// Record the maker's app with a laser on USB serial (`port`, e.g. /dev/cu.usbserial-110 or COM3).
+fn start_serial(dir: &std::path::Path, port: &str, baud: u32) -> Result<String, String> {
+    let port = port.trim().to_string();
+    if port.is_empty() {
+        return Err("Recording needs the laser's USB port. Pick it in the Laser panel first.".into());
+    }
+    let p2 = port.clone();
+    let open: Opener = Box::new(move || {
+        serialport::new(&p2, baud).timeout(Duration::from_millis(20)).open().map_err(|e| format!("Couldn't open {p2}: {e}"))
+    });
+    start_bridge(dir, &format!("{port} ({baud} baud)"), open)
+}
+
+fn start_bridge(dir: &std::path::Path, label: &str, open: Opener) -> Result<String, String> {
+    if NOW.lock().unwrap().is_some() {
+        return Err("A recording is already running.".into());
+    }
+    // the port must be free and work now, so a problem shows here rather than when the app connects
+    drop(open().map_err(|e| format!("{e}. Is another app (or PiLight) connected to the laser? Disconnect it and try again."))?);
+    let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
+    let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| format!("Couldn't start the recording: {e}"))?;
+    let l = local_listener(23)?;
+    let lp = l.local_addr().map(|a| a.port()).unwrap_or(0);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (lb, lg, st) = (label.to_string(), log.clone(), stop.clone());
+    let threads = vec![std::thread::spawn(move || serial_bridge(l, lp, &lb, open, &lg, &st))];
+    connlog::line("·", &format!("recording the maker's app: 127.0.0.1:{lp} goes to {label} through PiLight's recorder"));
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp) });
+    Ok(format!("Recording. In the maker's app, connect to 127.0.0.1, port {lp}."))
+}
+
+/// Accept the app's connections one at a time; for each, open the USB port and pass bytes both ways, recording
+/// them (logged as port `lp`). The USB port is closed between connections, as when the app opens it itself.
+fn serial_bridge(l: std::net::TcpListener, lp: u16, port: &str, open: Opener, log: &xtool::capture::Log, stop: &AtomicBool) {
+    use std::io::{Read, Write};
+    log.info(0, lp, &format!("listening on 127.0.0.1:{lp} → serial {port}"));
+    let _ = l.set_nonblocking(true);
+    let mut id = 0u64;
+    while !stop.load(Ordering::Relaxed) {
+        let mut app = match l.accept() {
+            Ok((c, _)) => c,
+            Err(_) => {
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+        };
+        id += 1;
+        log.conns.fetch_add(1, Ordering::Relaxed);
+        let _ = app.set_nonblocking(false);
+        let _ = app.set_nodelay(true);
+        let _ = app.set_read_timeout(Some(Duration::from_millis(50)));
+        let mut usb = match open() {
+            Ok(p) => p,
+            Err(e) => {
+                log.info(id, lp, &e);
+                continue;
+            }
+        };
+        log.info(id, lp, &format!("app connected; {port} opened"));
+        let mut to_usb = match usb.try_clone() {
+            Ok(p) => p,
+            Err(e) => {
+                log.info(id, lp, &format!("serial clone failed: {e}"));
+                continue;
+            }
+        };
+        let mut to_app = match app.try_clone() {
+            Ok(a) => a,
+            Err(_) => continue,
+        };
+        let done = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            // laser → app
+            s.spawn(|| {
+                let mut buf = [0u8; 4096];
+                while !done.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
+                    match usb.read(&mut buf) {
+                        Ok(n) if n > 0 => {
+                            log.record(id, lp, "m2c", &buf[..n]);
+                            if to_app.write_all(&buf[..n]).is_err() {
+                                break;
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {}
+                        Err(e) => {
+                            log.info(id, lp, &format!("laser side ended: {e}"));
+                            break;
+                        }
+                    }
+                }
+                done.store(true, Ordering::Relaxed);
+            });
+            // app → laser
+            let mut buf = [0u8; 4096];
+            while !done.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
+                match app.read(&mut buf) {
+                    Ok(0) => {
+                        log.info(id, lp, "app closed the connection");
+                        break;
+                    }
+                    Ok(n) => {
+                        log.record(id, lp, "c2m", &buf[..n]);
+                        if to_usb.write_all(&buf[..n]).is_err() {
+                            log.info(id, lp, "couldn't write to the laser");
+                            break;
+                        }
+                    }
+                    Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                    Err(_) => break,
+                }
+            }
+            done.store(true, Ordering::Relaxed);
+        });
+        let _ = app.shutdown(std::net::Shutdown::Both);
+    }
 }
 
 fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Result<String, String> {
@@ -120,13 +255,11 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
                 }));
             }
         }
+        Way::Serial => return Err("USB lasers are recorded with start_serial.".into()),
         Way::Point => {
             // one local port for the app; the laser's own port number first if it's free, then 4023…
             let up = wanted[0];
-            let l = [up, 4023, 4024, 4025, 4026, 0]
-                .iter()
-                .find_map(|&p| std::net::TcpListener::bind(("127.0.0.1", p)).ok())
-                .ok_or("Couldn't open a port for the maker's app.")?;
+            let l = local_listener(up)?;
             let lp = l.local_addr().map(|a| a.port()).unwrap_or(0);
             listen = Some(lp);
             ports.push(up);
@@ -479,8 +612,11 @@ mod tests {
     }
 
     /// The maker's app pointed at PiLight (127.0.0.1): everything reaches the laser and back, and is recorded.
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn point_mode_records_a_tcp_laser() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use std::io::{BufRead, BufReader, Read, Write};
         // a stand-in GRBL laser on the network
         let laser = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -528,6 +664,48 @@ mod tests {
             .collect();
         let all = String::from_utf8_lossy(&all);
         assert!(all.contains("G0 X5") && all.contains("VER:1.1h"), "{all}");
+        clear();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A laser on USB serial (a pseudo-terminal stands in for it): the app's bytes reach it and its answers come back.
+    #[cfg(unix)]
+    #[test]
+    fn serial_bridge_records_a_usb_laser() {
+        use serialport::SerialPort;
+        use std::io::{Read, Write};
+        let (mut laser, slave) = serialport::TTYPort::pair().unwrap();
+        let name = slave.name().unwrap();
+        laser.set_timeout(Duration::from_secs(5)).unwrap();
+        let dir = std::env::temp_dir().join(format!("pilight-rec-serial-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // macOS can't set a baud rate on a pseudo-terminal, so the test hands the bridge the port itself
+        let open: Opener = Box::new(move || Ok(Box::new(slave.try_clone_native().map_err(|e| e.to_string())?) as Box<dyn serialport::SerialPort>));
+        start_bridge(&dir, &name, open).unwrap();
+        let listen = status().listen.expect("a port for the app");
+        let mut app = std::net::TcpStream::connect(("127.0.0.1", listen)).unwrap();
+        app.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        app.write_all(b"$I\n").unwrap();
+        let mut got = Vec::new();
+        let mut b = [0u8; 64];
+        while !got.ends_with(b"$I\n") {
+            let n = laser.read(&mut b).unwrap();
+            got.extend_from_slice(&b[..n]);
+        }
+        laser.write_all(b"[VER:1.1f.20170801:]\nok\n").unwrap();
+        let mut back = Vec::new();
+        while !String::from_utf8_lossy(&back).contains("ok") {
+            let n = app.read(&mut b).unwrap();
+            assert!(n > 0);
+            back.extend_from_slice(&b[..n]);
+        }
+        assert!(String::from_utf8_lossy(&back).contains("VER:1.1f"));
+        drop(app);
+        std::thread::sleep(Duration::from_millis(200));
+        let msg = stop().unwrap();
+        assert!(msg.starts_with("Recorded 1 connection"), "{msg}");
+        assert!(last().is_some());
         clear();
         let _ = std::fs::remove_dir_all(&dir);
     }

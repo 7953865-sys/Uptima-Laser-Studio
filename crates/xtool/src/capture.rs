@@ -45,6 +45,10 @@ impl Log {
         );
         let _ = self.file.lock().unwrap().write_all(line.as_bytes());
     }
+    /// Record bytes from a link that isn't one of this module's proxies (PiLight's USB serial bridge).
+    pub fn record(&self, conn: u64, port: u16, dir: &str, data: &[u8]) {
+        self.write(conn, port, false, dir, data);
+    }
     pub fn info(&self, conn: u64, port: u16, msg: &str) {
         let line = format!(
             "{{\"t\":{:.4},\"conn\":{conn},\"port\":{port},\"dir\":\"info\",\"msg\":{}}}\n",
