@@ -89,6 +89,8 @@ export interface AppState {
   artLibraryOpen: boolean;
   /** image open in the Adjust Image dialog (null = closed) */
   imageAdjustId: string | null;
+  /** text, shape or barcode open in the Edit… dialog (null = closed) */
+  editItemId: string | null;
   /** the laser being tested in the Laser test wizard (null = closed) */
   laserTest: Machine | null;
   materialTestOpen: boolean;
@@ -238,6 +240,7 @@ let state: AppState = {
   series: { kind: "idle" },
   artLibraryOpen: false,
   imageAdjustId: null,
+  editItemId: null,
   laserTest: null,
   materialTestOpen: false,
   machineDraft: null,

@@ -3,12 +3,11 @@
 // The layout is remembered between runs.
 import { useSyncExternalStore } from "react";
 
-export type PaneId = "layers" | "props" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "camera" | "rotary";
+export type PaneId = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "camera" | "rotary";
 export type Where = "top" | "bottom";
 
 export const PANES: Record<PaneId, { title: string; hint: string }> = {
   layers: { title: "Layers", hint: "Layers and their cut / engrave settings" },
-  props: { title: "Properties", hint: "Size, position and settings of the selected objects, or their nodes" },
   laser: { title: "Laser", hint: "Machine and connection" },
   console: { title: "Console", hint: "Machine messages, commands and macros" },
   move: { title: "Move", hint: "Jog and home the head" },

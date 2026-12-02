@@ -930,3 +930,6 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .lt-hint { font-size: 11px; }
 .conn-trouble { align-self: center; margin-top: 4px; }
 .lt-issue { font-size: 13px; align-self: flex-start; }
+/* the Edit… dialog (text, shape or barcode settings, from the right-click menu) */
+.edit-item-dialog { width: 420px; }
+.edit-item-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }

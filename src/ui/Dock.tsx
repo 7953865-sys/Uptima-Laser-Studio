@@ -12,19 +12,10 @@ import {
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import { LayersPanel } from "./LayersPanel";
-import { ObjectPanel } from "./ObjectPanel";
 import { CameraPane, ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, PrintCutPane, RotaryPane } from "./LaserPanel";
-
-function PropsPane() {
-  const sel = useStore((s) => s.selection.length);
-  const tool = useStore((s) => s.tool);
-  if (!sel && tool !== "node") return <div className="muted-text pane-note">Select something on the design to see its size, position and settings here.</div>;
-  return <ObjectPanel />;
-}
 
 const CONTENT: Record<PaneId, () => ReactNode> = {
   layers: () => <LayersPanel />,
-  props: () => <PropsPane />,
   laser: () => <LaserPane />,
   console: () => <ConsolePane />,
   move: () => <MovePane />,
@@ -157,7 +148,7 @@ function DockGroup({ where, grow, minHeight }: { where: Where; grow: number; min
 }
 
 /** Panes whose content is a list that keeps growing: they scroll, and don't set the bottom half's size. */
-const GROWS = new Set<PaneId>(["console", "history", "layers", "props"]);
+const GROWS = new Set<PaneId>(["console", "history", "layers"]);
 
 /** The right-hand side of the window. */
 export function DockSidebar() {

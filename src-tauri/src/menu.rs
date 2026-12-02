@@ -168,7 +168,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "view.gcode", "Preview & Machine Code", Some("CmdOrCtrl+3"))?)
         .separator()
         .item(&panel_item(app, "view.panel.layers", "Layers")?)
-        .item(&panel_item(app, "view.panel.props", "Properties")?)
         .item(&panel_item(app, "view.panel.laser", "Laser")?)
         .item(&panel_item(app, "view.panel.job", "Job")?)
         .item(&panel_item(app, "view.panel.console", "Console")?)

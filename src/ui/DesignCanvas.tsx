@@ -4,7 +4,7 @@ import { TOOL_KEYS } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { useThemeSeq } from "../lib/themes";
-import { showCanvasMenu } from "./contextMenu";
+import { showCanvasMenu, showNodeMenu } from "./contextMenu";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are anticlockwise from →, as on paper. */
 export function measureText(a: Pt, b: Pt, u: Units) {
@@ -968,6 +968,13 @@ export function DesignCanvas() {
           // while drawing (shapes, line, pen, text) a right-click does nothing
           if (tool !== "select" && tool !== "node" && tool !== "measure") return;
           const p = toMm(e);
+          if (tool === "node" && getState().selection.length) {
+            // right-click a node: select it (unless it's already part of the selection), then its menu
+            const k = nodeAt(p);
+            if (k && !getState().nodeSel.includes(k)) setState({ nodeSel: [k] });
+            showNodeMenu().catch(() => {});
+            return;
+          }
           const hit = pickAt(p);
           showCanvasMenu(hit).catch(() => {});
         }}

@@ -7,9 +7,12 @@ import { invoke } from "@tauri-apps/api/core";
 import ICONS from "../lib/icons.json";
 import { getState, selectedItems, setState } from "../lib/store";
 import {
-  fitsLayer, handleMenu, maskImage, maskPair, moveSelectionToLayer, pasteHasContent, putTextOnPath, textAndGuide, traceSelection, withGroups,
+  breakAtNode, deleteNodes, joinEnds, parseKey, setNodeKind, simplifyNodes, smoothSelection, toggleClosed,
+  fitsLayer, handleMenu, removeMask, maskImage, maskPair, moveSelectionToLayer, pasteHasContent, putTextOnPath, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
+import { nodesOf } from "../lib/bezier";
 import type { Item } from "../lib/types";
+import { editKind } from "./EditItemDialog";
 
 type Entry = MenuItemOptions | IconMenuItemOptions | PredefinedMenuItemOptions | SubmenuOptions;
 const SEP: PredefinedMenuItemOptions = { item: "Separator" };
@@ -73,6 +76,12 @@ export async function showCanvasMenu(hit: Item | null) {
       SEP,
     );
     // what this particular selection can do
+    const ek = sel.length === 1 ? editKind(sel[0]) : null;
+    if (ek) {
+      const one = sel[0];
+      const label = ek === "barcode" ? "Edit Barcode…" : ek === "shape" ? "Shape Settings…" : one.kind === "vector" && one.text?.onPath ? "Edit Text on Path…" : "Edit Text…";
+      items.push({ text: label, action: () => setState({ editItemId: one.id }) });
+    }
     if (sel.length === 1 && vectors.length === 1) items.push({ text: "Edit Nodes", action: () => setState({ tool: "node" }) });
     if (textAndGuide(sel)) items.push({ text: "Put Text on Path", action: () => putTextOnPath(), ...ic("tools.textOnPath") });
     if (maskPair(sel)) items.push({ text: "Mask Image to Shape", action: () => maskImage(), ...ic("tools.mask") });
@@ -81,7 +90,12 @@ export async function showCanvasMenu(hit: Item | null) {
       items.push(
         { text: "Trace Image to Vectors", action: () => traceSelection(true) },
         { text: "Trace Centrelines", action: () => traceSelection(true, true) },
+        { text: "Trace Pixel-Exact", action: () => traceSelection(false) },
       );
+    }
+    if (images.length === 1 && images[0].kind === "image" && images[0].mask?.length) {
+      const im = images[0];
+      items.push({ text: "Remove Mask", action: () => removeMask(im.id) });
     }
     if (vectors.length >= 2) {
       items.push({
@@ -136,6 +150,42 @@ export async function showCanvasMenu(hit: Item | null) {
     });
     items.push(SEP, { text: "Save to Art Library…", action: () => setState({ artLibraryOpen: true }) });
   }
+  const menu = await Menu.new({ items });
+  await menu.popup();
+}
+
+/** Right-click while editing nodes: what can be done to the selected nodes (or the whole path when none are). */
+export async function showNodeMenu() {
+  const st = getState();
+  const it = st.doc.items.find((i) => i.id === st.selection[0]);
+  if (!it || it.kind !== "vector") return;
+  const keys = st.nodeSel.map(parseKey);
+  const some = keys.length > 0;
+  const nodesIn = (pi: number) => { const p = it.paths[pi]; return p ? nodesOf(p).length : 0; };
+  // how many of the selected nodes are the first or last node of an open path
+  const ends = keys.filter(([pi, ki]) => { const p = it.paths[pi]; return p && !p.closed && (ki === 0 || ki === nodesIn(pi) - 1); }).length;
+  const all = some ? "" : " (All)";
+  const items: Entry[] = [
+    { text: `Smooth${all}`, action: () => setNodeKind("smooth") },
+    { text: `Corner${all}`, action: () => setNodeKind("corner") },
+    SEP,
+    { text: keys.length > 1 ? "Delete Nodes" : "Delete Node", enabled: some, action: () => deleteNodes() },
+    { text: "Break Path Here", enabled: some, action: () => breakAtNode() },
+    { text: "Join Ends", enabled: keys.length === 2 && ends === 2, action: () => joinEnds() },
+    { text: "Open / Close Path", action: () => toggleClosed() },
+    SEP,
+    {
+      text: "Simplify",
+      items: [
+        { text: "Light (0.02 mm)", action: () => simplifyNodes(0.02) },
+        { text: "Medium (0.05 mm)", action: () => simplifyNodes(0.05) },
+        { text: "Strong (0.2 mm)", action: () => simplifyNodes(0.2) },
+      ],
+    },
+    { text: "Fit Curves", action: () => { smoothSelection(0.05).catch(() => {}); } },
+    SEP,
+    { text: "Done Editing Nodes", action: () => setState({ tool: "select", nodeSel: [] }) },
+  ];
   const menu = await Menu.new({ items });
   await menu.popup();
 }
