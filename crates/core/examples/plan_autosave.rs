@@ -1,0 +1,71 @@
+//! Plan PiLight's autosave (the current page's items) for a saved laser and print each picture
+//! row's span and run-ups, plus the estimate. For checking what a job really does.
+//! Usage: cargo run -p pilight-core --example plan_autosave -- <autosave.pilight> <machines.json> <machine id> [rows]
+use pilight_core::machine::Machine;
+use pilight_core::model::Doc;
+use pilight_core::raster::{GrayImage, ImageStore};
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let save: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&a[1]).unwrap()).unwrap();
+    let machines: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&a[2]).unwrap()).unwrap();
+    let rows: usize = a.get(4).and_then(|s| s.parse().ok()).unwrap_or(6);
+    let mj = machines["custom"].as_array().unwrap().iter().find(|m| m["id"] == a[3].as_str()).expect("machine id").clone();
+    let m: Machine = serde_json::from_value(mj).unwrap();
+    let doc: Doc = serde_json::from_value(save["doc"].clone()).unwrap();
+    let mut store = ImageStore::new();
+    for (id, url) in save["images"].as_object().unwrap() {
+        let b64 = url.as_str().unwrap().split(',').nth(1).unwrap();
+        let bytes = base64_decode(b64);
+        let img = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        // transparent → white, then grey (0 black … 1 white)
+        let data = img
+            .pixels()
+            .map(|p| {
+                let al = p[3] as f32 / 255.0;
+                let g = (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32) / 255.0;
+                g * al + (1.0 - al)
+            })
+            .collect();
+        store.insert(id.clone(), GrayImage { w: img.width() as usize, h: img.height() as usize, data });
+    }
+    let job = pilight_core::plan::plan(&doc, &m, &store).unwrap();
+    println!("model {:?}, estimate {:.0} s", m.model, pilight_core::gcode::estimate(&job, &m).time_s);
+    for s in &job.sections {
+        println!("layer {} {:?} speed {} overscan {:.2}, {} moves", s.layer.name, s.layer.mode, s.layer.speed, s.layer.overscan, s.moves.len());
+        // rows: runs of moves at one y
+        let mut shown = 0;
+        let mut i = 0;
+        while i < s.moves.len() && shown < rows {
+            let y = s.moves[i].y;
+            let mut j = i;
+            while j < s.moves.len() && (s.moves[j].y - y).abs() < 1e-9 {
+                j += 1;
+            }
+            let row = &s.moves[i..j];
+            let burn: Vec<f64> = row.iter().filter(|mv| mv.power > 0.0).map(|mv| mv.x).collect();
+            let xs: Vec<f64> = row.iter().map(|mv| mv.x).collect();
+            let lo = xs.iter().cloned().fold(f64::MAX, f64::min);
+            let hi = xs.iter().cloned().fold(f64::MIN, f64::max);
+            if !burn.is_empty() {
+                println!("  y {y:.2}: head {lo:.2}..{hi:.2}, {} moves", row.len());
+                shown += 1;
+            }
+            i = j.max(i + 1);
+        }
+    }
+}
+
+fn base64_decode(s: &str) -> Vec<u8> {
+    let t = |c: u8| match c { b'A'..=b'Z' => c - b'A', b'a'..=b'z' => c - b'a' + 26, b'0'..=b'9' => c - b'0' + 52, b'+' => 62, _ => 63 } as u32;
+    let b: Vec<u8> = s.bytes().filter(|c| *c != b'=' && !c.is_ascii_whitespace()).collect();
+    let mut out = Vec::with_capacity(b.len() * 3 / 4);
+    for ch in b.chunks(4) {
+        let mut n = 0u32;
+        for (i, &c) in ch.iter().enumerate() { n |= t(c) << (18 - 6 * i); }
+        out.push((n >> 16) as u8);
+        if ch.len() > 2 { out.push((n >> 8) as u8); }
+        if ch.len() > 3 { out.push(n as u8); }
+    }
+    out
+}

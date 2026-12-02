@@ -339,15 +339,66 @@ pub fn move_time(d: f64, feed: f64, accel: f64) -> f64 {
     if d > v * v / a { d / v + v / a } else { 2.0 * (d / a).sqrt() }
 }
 
-pub fn estimate(job: &Job, m: &Machine) -> Stats {
-    let mut st = Stats { bbox: BBox::empty(), ..Default::default() };
-    let mut pos = job.start;
+/// Seconds for each move of the job, in order. Moves that carry straight on at the same feed
+/// don't stop in between (a picture row is many short on/off moves in one line): each straight
+/// run is timed as one move from rest to rest and shared out by length. Before 2026-12-02 each
+/// move was timed from rest, which made a 30 mm dithered picture on the P3 (accel 3000) 7 min
+/// 54 s instead of xTool Studio's 1 min 20 s.
+pub fn move_times(job: &Job, m: &Machine) -> Vec<f64> {
     let a = m.accel.max(1.0);
+    let mut out = Vec::new();
+    let mut pos = job.start;
+    // the straight run being built: direction, feed, total length, first move's index
+    let mut run: Option<((f64, f64), f64, f64, usize)> = None;
+    let mut lens = Vec::new();
+    let close = |out: &mut Vec<f64>, lens: &[f64], r: Option<((f64, f64), f64, f64, usize)>| {
+        if let Some((_, f, len, from)) = r {
+            let t = move_time(len, f, a);
+            for i in from..out.len() {
+                out[i] = if len > 0.0 { t * lens[i] / len } else { 0.0 };
+            }
+        }
+    };
     for sec in &job.sections {
         for mv in &sec.moves {
             let p = Pt::new(mv.x, mv.y);
             let d = p.dist(pos);
-            st.time_s += move_time(d, mv.feed, a);
+            let i = out.len();
+            out.push(0.0);
+            lens.push(d);
+            if d > 1e-9 {
+                let dir = ((p.x - pos.x) / d, (p.y - pos.y) / d);
+                match run {
+                    Some((rd, f, len, from)) if (f - mv.feed).abs() < 1e-6 && rd.0 * dir.0 + rd.1 * dir.1 > 0.9998 => {
+                        run = Some((rd, f, len + d, from));
+                    }
+                    r => {
+                        // the run ended before this move: time it (moves up to i - 1)
+                        let o = out.pop();
+                        close(&mut out, &lens, r);
+                        out.push(o.unwrap_or(0.0));
+                        run = Some((dir, mv.feed, d, i));
+                    }
+                }
+            }
+            pos = p;
+        }
+    }
+    close(&mut out, &lens, run);
+    out
+}
+
+pub fn estimate(job: &Job, m: &Machine) -> Stats {
+    let mut st = Stats { bbox: BBox::empty(), ..Default::default() };
+    let mut pos = job.start;
+    let times = move_times(job, m);
+    let mut k = 0;
+    for sec in &job.sections {
+        for mv in &sec.moves {
+            let p = Pt::new(mv.x, mv.y);
+            let d = p.dist(pos);
+            st.time_s += times[k];
+            k += 1;
             if mv.power > 0.0 {
                 st.cut_mm += d;
                 st.bbox.add(pos);
@@ -360,4 +411,21 @@ pub fn estimate(job: &Job, m: &Machine) -> Stats {
         }
     }
     st
+}
+
+#[cfg(test)]
+mod timing_tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_row_is_one_run() {
+        use crate::plan::{Job, Mv, Section};
+        // 100 on/off moves of 0.1 mm in one line at 300 mm/s: timed like one 10 mm move
+        let moves: Vec<Mv> = (1..=100).map(|i| Mv { x: i as f64 * 0.1, y: 0.0, power: if i % 2 == 0 { 0.5 } else { 0.0 }, feed: 18000.0, rapid: false }).collect();
+        let job = Job { sections: vec![Section { layer: Default::default(), moves, depth: 0.0 }], ..Default::default() };
+        let m = Machine { accel: 3000.0, ..Default::default() };
+        let t = estimate(&job, &m).time_s;
+        assert!((t - move_time(10.0, 18000.0, 3000.0)).abs() < 1e-9, "{t}");
+        assert!((move_times(&job, &m).iter().sum::<f64>() - t).abs() < 1e-9);
+    }
 }

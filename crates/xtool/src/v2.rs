@@ -877,7 +877,7 @@ impl XtoolV2 {
                     Some((ty, body)) if ty == T_FILE && body.len() >= 7 && body[0] == 0x81 && body[1] == channel => {
                         // the position field counts 256-byte units (packet n of
                         // 64 KB arrives as 00 n 00 … i.e. n·65536 = field·256)
-                        let off = u32::from_be_bytes(body[2..6].try_into().unwrap()) as usize * 256;
+                        let off = body[2..7].iter().fold(0usize, |a, &b| a << 8 | b as usize);
                         let part = &body[7..];
                         let end = (off + part.len()).min(size);
                         if off < end {
@@ -1144,6 +1144,22 @@ pub fn bed_focus_from_calibration(v: &Value) -> Option<f64> {
 /// `pos` counts 256-byte units (the X1 asks for a 205 KB file as 131072 bytes at 0, then
 /// the rest at pos 512 = byte 131072; tested 2026-12-01). The reply is
 /// `81 <ch> <pos> 00` + the bytes, echoing the request's `pos`.
+/// A file-stream request `01 <channel> <offset: 5 bytes> <length: 3 bytes>` (big-endian).
+/// Before 2026-12-02 the offset was read as 4 bytes × 256, which only works while every piece
+/// starts on a multiple of 256: the P3 asked for an 802 KB job in pieces of 131072, 688000, …
+/// and got the third from the wrong place (its checksum failed and it never finished).
+fn file_request(body: &[u8]) -> (usize, usize) {
+    let offset = body[2..7].iter().fold(0usize, |a, &b| a << 8 | b as usize);
+    let len = body[7..10].iter().fold(0usize, |a, &b| a << 8 | b as usize);
+    (offset, len)
+}
+
+/// A byte offset as the file stream writes it: 5 bytes, big-endian.
+fn offset_bytes(offset: usize) -> [u8; 5] {
+    let o = offset as u64;
+    [(o >> 32) as u8, (o >> 24) as u8, (o >> 16) as u8, (o >> 8) as u8, o as u8]
+}
+
 fn serve_file(fs: &mut WsConn, channel: u8, data: &[u8]) -> Result<(), String> {
     let mut deadline = Instant::now() + Duration::from_secs(20);
     let mut served = 0usize;
@@ -1155,9 +1171,7 @@ fn serve_file(fs: &mut WsConn, channel: u8, data: &[u8]) -> Result<(), String> {
         if ty != T_FILE || body.len() < 10 || body[0] != 0x01 || body[1] != channel {
             continue;
         }
-        let pos = u32::from_be_bytes(body[2..6].try_into().unwrap());
-        let len = u32::from_be_bytes(body[6..10].try_into().unwrap()) as usize;
-        let offset = pos as usize * 256;
+        let (offset, len) = file_request(&body);
         if std::env::var_os("PILIGHT_XTOOL_DEBUG").is_some() {
             eprintln!("file request: byte {offset} len {len} (file {} bytes)", data.len());
         }
@@ -1165,8 +1179,7 @@ fn serve_file(fs: &mut WsConn, channel: u8, data: &[u8]) -> Result<(), String> {
         let end = offset.saturating_add(len).min(data.len());
         let mut reply = Vec::with_capacity(7 + end - start);
         reply.extend_from_slice(&[0x81, channel]);
-        reply.extend_from_slice(&pos.to_be_bytes());
-        reply.push(0);
+        reply.extend_from_slice(&offset_bytes(offset));
         reply.extend_from_slice(&data[start..end]);
         fs.send(T_FILE, &reply)?;
         served = served.max(end);
@@ -1257,6 +1270,17 @@ fn md5_hex(data: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn file_offsets_that_dont_line_up() {
+        // the P3's third request for an 802 KB job: from byte 819072 (0x0C7F80), 2468 bytes
+        let req = [0x01, 39, 0x00, 0x00, 0x0C, 0x7F, 0x80, 0x00, 0x09, 0xA4];
+        assert_eq!(file_request(&req), (819072, 2468));
+        assert_eq!(offset_bytes(819072), [0x00, 0x00, 0x0C, 0x7F, 0x80]);
+        // a 64 KB-aligned one reads as before (field × 256)
+        let req = [0x01, 39, 0x00, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x00];
+        assert_eq!(file_request(&req), (131072, 65536));
+    }
+
     use super::*;
 
     #[test]

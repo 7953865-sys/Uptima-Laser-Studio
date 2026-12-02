@@ -202,7 +202,7 @@ pub fn x1_motor_gcode(job: &Job, m: &Machine, focus: Focus) -> Result<String, St
 
 /// Raster blocks: 2 = fill (`FILL_VECTOR_ENGRAVING`), 3 = image (`BITMAP_ENGRAVING`). Only
 /// horizontal scans: angled fills, crosshatch and offset fills stay vector blocks.
-fn raster_kind(l: &crate::model::Layer) -> Option<u8> {
+pub(crate) fn raster_kind(l: &crate::model::Layer) -> Option<u8> {
     use crate::model::LayerMode;
     match l.mode {
         LayerMode::Image => Some(3),

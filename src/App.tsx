@@ -40,7 +40,7 @@ import { XTOOL_FIELD, headCamPhoto, refreshXtoolField } from "./lib/cameraRuntim
 import { PdfPagePicker } from "./ui/PdfPagePicker";
 import { loadCalibs } from "./lib/cameraRuntime";
 import { initLibrary } from "./lib/libraryActions";
-import { lastMachineId, loadMachineSettings, machineList, rememberChoice } from "./lib/machineSettings";
+import { lastMachineId, loadMachineSettings, machineList, patchMachine, rememberChoice } from "./lib/machineSettings";
 import { RailSpinner } from "./ui/RailSpinner";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { autoConnect, canRound, radiusOf, setCornerRadius, setMaterialHeight } from "./lib/actions";
@@ -131,7 +131,13 @@ export default function App() {
       }),
       events.burns((b) => burnBus.forEach((f) => f(b))),
       events.closed(() => setState({ connected: false, status: null, measuring: false, heightPicking: false, laserModel: "" })),
-      events.model((laserModel) => setState({ laserModel })),
+      events.model((laserModel) => {
+        setState({ laserModel });
+        // a P-series xTool added by hand: remember what it is, so planning uses its own rules
+        const m = getState().machine;
+        if (m?.controller === "xtool" && /^P(2|2S|3)$/i.test(laserModel) && m.model !== laserModel)
+          patchMachine({ maker: "xTool", model: laserModel });
+      }),
       events.photo((m) => void headCamPhoto(m)),
       events.height(({ height }) => {
         // the target is only shown while measuring

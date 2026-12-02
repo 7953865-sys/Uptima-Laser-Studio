@@ -83,7 +83,11 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         // preview, estimate and frame match the job that is sent
         let x1;
         let layer = if machine.family == "xtool-v2" && machine.motion == crate::machine::Motion::Gantry {
-            x1 = crate::xtool_v2::x1_layer_for_job(layer);
+            x1 = if crate::xtool_p3::is_p_series(machine) {
+                crate::xtool_p3::p3_layer_for_job(layer)
+            } else {
+                crate::xtool_v2::x1_layer_for_job(layer)
+            };
             &x1
         } else {
             layer

@@ -72,6 +72,10 @@ pub struct Machine {
     /// Protocol family within a controller, e.g. "xtool-d", "xtool-s1",
     /// "xtool-v2" (empty for plain GRBL)
     pub family: String,
+    /// Maker and model (from the catalogue, or what the laser says about itself, e.g. "P3"), for
+    /// model-specific rules such as the xTool P-series' raster run-ups; empty when unknown
+    pub maker: String,
+    pub model: String,
     /// xTool: home (M28) and run in absolute coordinates instead of starting
     /// from the current head position
     pub home_first: bool,
@@ -266,6 +270,8 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            maker: String::new(),
+            model: String::new(),
             home_first: false,
             rotary: Rotary::default(),
             start_from: StartFrom::default(),
@@ -291,6 +297,8 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            maker: String::new(),
+            model: String::new(),
             home_first: false,
             rotary: Rotary::default(),
             start_from: StartFrom::default(),
@@ -326,6 +334,8 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            maker: String::new(),
+            model: String::new(),
             home_first: false,
             rotary: Rotary::default(),
             start_from: StartFrom::default(),
@@ -351,6 +361,8 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            maker: String::new(),
+            model: String::new(),
             home_first: false,
             rotary: Rotary::default(),
             start_from: StartFrom::default(),
@@ -376,6 +388,8 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            maker: String::new(),
+            model: String::new(),
             home_first: false,
             rotary: Rotary::default(),
             start_from: StartFrom::default(),
@@ -408,6 +422,8 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         // G2/G3 support on xTool firmware is not documented — send lines
         arc_fitting: false,
         family: family.into(),
+        maker: String::new(),
+        model: String::new(),
         home_first: false,
         rotary: Rotary::default(),
             start_from: StartFrom::default(),

@@ -48,6 +48,79 @@ pub fn focus_lift(v_now: f64, distance: f64) -> f64 {
     v_now + distance - FOCUS_DISTANCE
 }
 
+/// xTool's P-series CO2 lasers (P2, P2S, P3), by the model the laser reports.
+pub fn is_p_series(m: &Machine) -> bool {
+    matches!(m.model.to_ascii_uppercase().as_str(), "P2" | "P2S" | "P3")
+}
+
+/// Studio's run-up past each end of a picture row was 8.798 mm at 300 mm/s (P3, 2026-12-02
+/// recording, every one of 287 rows) = v² / (2 · 5115). Only one speed recorded so far: the
+/// v² rule (as for any steady acceleration) is the guess for other speeds.
+pub const RASTER_RUNUP_ACCEL: f64 = 5115.0;
+
+/// Run-up at each end of a scan line, mm (at least 1).
+pub fn raster_overscan(speed: f64) -> f64 {
+    let v = speed.max(0.0);
+    (v * v / (2.0 * RASTER_RUNUP_ACCEL)).max(1.0)
+}
+
+/// A layer as the P3 burns it: fills and pictures get the P3's own run-ups.
+pub fn p3_layer_for_job(l: &crate::model::Layer) -> crate::model::Layer {
+    let mut l = l.clone();
+    if crate::xtool_v2::raster_kind(&l).is_some() {
+        l.overscan = l.overscan.max(raster_overscan(l.speed));
+        l.overscan_auto = false;
+    }
+    l
+}
+
+/// The power value for a move (tenths of a percent with `s_max` 1000).
+fn s_value(mv: &crate::plan::Mv, m: &Machine) -> i64 {
+    if mv.rapid || mv.power <= 0.0 { 0 } else { (mv.power * m.s_max).round().max(1.0) as i64 }
+}
+
+/// A fill or picture layer as Studio writes it (2026-12-02 recording): a `BITMAP` block in which
+/// every move after the first is a modal `G1` (only what changes), run-ups and row changes
+/// included, with the laser at `S0`; the speed is set once.
+fn write_bitmap_block(g: &mut String, s: &crate::plan::Section, m: &Machine, lift: f64, layer_max: f64, air: i64) {
+    use crate::model::Dither;
+    let mode = if crate::xtool_v2::raster_kind(&s.layer) == Some(2) || s.layer.dither == Dither::Grayscale { "grayscale" } else { "Jarvis" };
+    g.push_str("# P100 BITMAP HEAD\nG4 P0.1\nM32X1960Y500\nM540X350000Y200000\n# motion_start\n");
+    g.push_str(&format!(
+        "# blockConfig={{\"powerFactor\":{},\"density\":\"{:.2}\",\"power\":[0,100],\"bitmapMode\":\"{mode}\",\"useOffset\":true,\"offset\":{{}},\"isVector\":false}}\n",
+        num((layer_max * 1000.0).round() / 1000.0),
+        1.0 / s.layer.interval.max(0.01)
+    ));
+    g.push_str(&format!("M2519S2T0\nM2627 S1\nG0 V{} F2400\nG0 F30000\nM32X1960Y1000\nM540X200000Y200000\nM15 S{air}\nM2509 B1\n", num(lift)));
+    let feed = s.moves.iter().find(|mv| !mv.rapid).map(|mv| mv.feed).unwrap_or(s.layer.speed * 60.0);
+    g.push_str(&format!("G1F{}S0\n", num(feed)));
+    let mut moves = s.moves.iter();
+    let Some(first) = moves.next() else { return };
+    g.push_str(&format!("G0X{}Y{}\nG0Z40\n", num(first.x), num(first.y)));
+    let (mut x, mut y, mut sv) = (first.x, first.y, 0i64);
+    for mv in moves {
+        let mut line = String::from("G1");
+        if (mv.x - x).abs() > 1e-6 {
+            line.push_str(&format!("X{}", num(mv.x)));
+        }
+        if (mv.y - y).abs() > 1e-6 {
+            line.push_str(&format!("Y{}", num(mv.y)));
+        }
+        let s_now = s_value(mv, m);
+        if line.len() == 2 {
+            continue;
+        }
+        if s_now != sv {
+            line.push_str(&format!("S{s_now}"));
+            sv = s_now;
+        }
+        g.push_str(&line);
+        g.push('\n');
+        (x, y) = (mv.x, mv.y);
+    }
+    g.push_str("# P100 BITMAP TAIL\n# motion_end\n");
+}
+
 /// Studio's per-block setup lines after `# motion_start` (opaque xTool codes, verbatim).
 const BLOCK_SETUP: &[&str] = &["M2519S1T0", "M2627 S1"];
 
@@ -92,6 +165,10 @@ pub fn p3_gcode(job: &Job, m: &Machine, height: f64) -> String {
     for s in &burning {
         let layer_max = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
         let air = if s.layer.air_assist { (s.layer.air_level.clamp(0.0, 100.0) * 10.0).round() as i64 } else { 0 };
+        if crate::xtool_v2::raster_kind(&s.layer).is_some() {
+            write_bitmap_block(&mut g, s, m, lift, layer_max, air);
+            continue;
+        }
         g.push_str("# P100 VECTOR HEAD\nG4 P0.1\nG90\nM32X1960Y500\nM540X350000Y200000\n# motion_start\n");
         g.push_str(&format!(
             "# blockConfig={{\"powerFactor\":{},\"isVector\":true,\"useOffset\":true,\"offset\":{{}}}}\n",
@@ -159,6 +236,14 @@ mod tests {
         assert!((focus_lift(30.0, 287.2) - APPROACH_MARGIN - 173.4).abs() < 0.01);
         assert!((lift_for_height(height_for_lift(v)) - v).abs() < 1e-9);
         assert_eq!(lift_for_height(-3.0), BED_FOCUS_V);
+    }
+
+    #[test]
+    fn shorter_run_ups_than_the_x1() {
+        assert!((raster_overscan(300.0) - 8.798).abs() < 0.001, "Studio's run-up at 300 mm/s");
+        assert!(raster_overscan(300.0) < crate::xtool_v2::x1_raster_overscan(300.0) / 2.0);
+        let m = Machine { model: "P3".into(), ..Default::default() };
+        assert!(is_p_series(&m) && !is_p_series(&Machine { model: "X1".into(), ..Default::default() }));
     }
 
     #[test]

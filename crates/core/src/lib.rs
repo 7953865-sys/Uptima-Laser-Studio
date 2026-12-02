@@ -125,6 +125,8 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     let mut preview = Vec::new();
     let mut pos = job.start;
     let mut clock = 0.0f64;
+    let times = gcode::move_times(&job, machine);
+    let mut k = 0;
     'outer: for (si, sec) in job.sections.iter().enumerate() {
         for mv in &sec.moves {
             if preview.len() >= MAX_PREVIEW {
@@ -132,7 +134,8 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
                 break 'outer;
             }
             let p = if mv.rapid { -1.0 } else { mv.power as f32 };
-            clock += gcode::move_time(pos.dist(model::Pt::new(mv.x, mv.y)), mv.feed, machine.accel);
+            clock += times[k];
+            k += 1;
             preview.push([pos.x as f32, pos.y as f32, mv.x as f32, mv.y as f32, p, si as f32, clock as f32]);
             pos = model::Pt::new(mv.x, mv.y);
         }
