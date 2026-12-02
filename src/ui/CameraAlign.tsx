@@ -48,7 +48,7 @@ export function CameraAlign() {
   const openState = useStore((s) => s.cameraAlignOpen);
   const machine = useStore((s) => s.machine);
   const device = useStore((s) => s.cameraDevice);
-  const xtoolCam = useStore((s) => setsOwnFocus(s));
+  const xtoolCam = useStore((s) => setsOwnFocus(s) && !!xtoolProfileFor(s.machine));
   const [snapping, setSnapping] = useState(false);
   const [learning, setLearning] = useState(false);
   /** what a long X1 task is doing right now (shown next to a spinner) */
@@ -76,8 +76,8 @@ export function CameraAlign() {
     setClicks([]);
     setFrame(null);
     setErr("");
-    // an xTool X1-type laser has its own camera: nothing to choose
-    if (setsOwnFocus(getState())) {
+    // an xTool X1 has its own camera PiLight knows: nothing to choose (other newer xTools: not learnt yet)
+    if (setsOwnFocus(getState()) && xtoolProfileFor(getState().machine)) {
       closeCamera();
       setState({ cameraDevice: XTOOL_CAM });
       return;

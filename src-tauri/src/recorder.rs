@@ -1,0 +1,376 @@
+//! Laser test, "Show PiLight how the maker's app does it": record xTool Studio (or another app) talking to the
+//! laser, so a tester can send what the maker's app does for a model PiLight doesn't know yet.
+//!
+//! PiLight runs the recorder (`xtool::capture`) on 127.0.0.1 on the laser's ports. On a Mac, a temporary pf rule
+//! (set with the system's own password prompt) sends this user's connections to the laser's address into it,
+//! whatever address the maker's app has stored. The rule only catches the usual ephemeral source ports
+//! (49152–65535); the recorder reaches the laser from ports 40000–40999, so its own link goes straight through.
+//! The rule also removes itself after 20 minutes, in case it can't be removed at the end.
+//!
+//! The raw recording holds the laser's pairing and session tokens, so it never leaves this computer: at the end it
+//! is rewritten with WebSocket frames unmasked and every private value (connlog's list: tokens, serial numbers,
+//! Wi-Fi…) overwritten with X of the same length, then zipped for the report, and the raw file is deleted.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use base64::Engine;
+use serde_json::Value;
+use tauri::AppHandle;
+
+use crate::connlog;
+
+/// The ports xTool's apps use (newer xTools 28900; older ones 8080/8081/8087; camera and updates on others).
+const PORTS: [u16; 6] = [28900, 8080, 8081, 8087, 8090, 8329];
+/// Where the recorder's own connections to the laser come from (outside the redirected range).
+const OWN_PORTS: (u16, u16) = (40000, 40999);
+const ANCHOR: &str = "com.apple/pilight-capture";
+
+struct Running {
+    stop: Arc<AtomicBool>,
+    log: Arc<xtool::capture::Log>,
+    raw: PathBuf,
+    host: String,
+    started: Instant,
+    pf_token: Option<String>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+static NOW: Mutex<Option<Running>> = Mutex::new(None);
+/// The last finished recording (blanked and zipped), for the report.
+static LAST: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub recording: bool,
+    pub connections: u64,
+    pub bytes: u64,
+    pub seconds: u64,
+    /// a finished recording is ready to go with the report
+    pub ready: bool,
+}
+
+pub fn status() -> Status {
+    let ready = LAST.lock().unwrap().as_ref().is_some_and(|p| p.exists());
+    match NOW.lock().unwrap().as_ref() {
+        Some(r) => Status {
+            recording: true,
+            connections: r.log.conns.load(Ordering::Relaxed),
+            bytes: r.log.bytes.load(Ordering::Relaxed),
+            seconds: r.started.elapsed().as_secs(),
+            ready,
+        },
+        None => Status { recording: false, connections: 0, bytes: 0, seconds: 0, ready },
+    }
+}
+
+/// Start recording what apps on this computer send to the laser at `host`.
+pub fn start(app: &AppHandle, host: &str) -> Result<String, String> {
+    if NOW.lock().unwrap().is_some() {
+        return Err("A recording is already running.".into());
+    }
+    let host = host.trim().split(':').next().unwrap_or("").to_string();
+    if host.parse::<std::net::Ipv4Addr>().is_err() {
+        return Err("Recording needs the laser's IP address (it doesn't work over USB yet).".into());
+    }
+    if !cfg!(target_os = "macos") {
+        return Err("Recording the maker's app works on a Mac for now.".into());
+    }
+    let dir = connlog::logs_dir(app).ok_or("No folder for logs.")?;
+    let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
+    let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| format!("Couldn't start the recording: {e}"))?;
+    let tls = Arc::new(xtool::capture::Tls::new()?);
+    let stop = Arc::new(AtomicBool::new(false));
+    // listen on each port that's free here (another program may hold 8080, say)
+    let mut threads = Vec::new();
+    let mut ports = Vec::new();
+    for p in PORTS {
+        let Ok(l) = std::net::TcpListener::bind(("127.0.0.1", p)) else { continue };
+        ports.push(p);
+        let (m, t, lg, st) = (host.clone(), tls.clone(), log.clone(), stop.clone());
+        threads.push(std::thread::spawn(move || {
+            let _ = xtool::capture::proxy_until(l, p, m, p, t, lg, st, Some(OWN_PORTS));
+        }));
+    }
+    if !ports.contains(&28900) && !ports.contains(&8080) {
+        stop.store(true, Ordering::Relaxed);
+        let _ = std::fs::remove_file(&raw);
+        return Err("Another program on this computer is using the laser's ports. Quit it and try again.".into());
+    }
+    let pf_token = match redirect_on(&host, &ports) {
+        Ok(t) => t,
+        Err(e) => {
+            stop.store(true, Ordering::Relaxed);
+            let _ = std::fs::remove_file(&raw);
+            return Err(e);
+        }
+    };
+    connlog::line("·", &format!("recording the maker's app: connections to {host} (ports {ports:?}) go through PiLight's recorder"));
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads });
+    Ok(format!("Recording. Open the maker's app and use the laser at {host}."))
+}
+
+/// Stop recording: remove the redirect, blank the private values and keep the zip for the report.
+pub fn stop() -> Result<String, String> {
+    let Some(r) = NOW.lock().unwrap().take() else { return Err("Nothing is being recorded.".into()) };
+    let undo = redirect_off(r.pf_token.as_deref());
+    r.stop.store(true, Ordering::Relaxed);
+    for t in r.threads {
+        let _ = t.join();
+    }
+    let (conns, bytes, secs) = (r.log.conns.load(Ordering::Relaxed), r.log.bytes.load(Ordering::Relaxed), r.started.elapsed().as_secs());
+    drop(r.log);
+    let text = std::fs::read_to_string(&r.raw).unwrap_or_default();
+    let _ = std::fs::remove_file(&r.raw); // it holds the laser's tokens: never kept
+    let (clean, hidden) = blank(&text);
+    let zip = r.raw.with_extension("zip");
+    let data = pilight_core::xtool_v2::zip_of(&[("recording.jsonl", clean.as_bytes())], true);
+    std::fs::write(&zip, data).map_err(|e| format!("Couldn't save the recording: {e}"))?;
+    *LAST.lock().unwrap() = Some(zip);
+    connlog::line(
+        "·",
+        &format!("recording stopped: {conns} connections, {} KB from {} in {secs} s; {hidden} private values blanked", bytes / 1024, r.host),
+    );
+    let mut msg = if conns == 0 {
+        "Stopped. Nothing reached the recorder: was the maker's app connected to the laser while recording?".to_string()
+    } else {
+        format!("Recorded {conns} connections ({} KB). It goes with your report.", (bytes / 1024).max(1))
+    };
+    if let Err(e) = undo {
+        msg.push_str(&format!(" ({e})"));
+    }
+    Ok(msg)
+}
+
+/// The finished recording's zip, if there is one (for the report).
+pub fn last() -> Option<Vec<u8>> {
+    LAST.lock().unwrap().as_ref().and_then(|p| std::fs::read(p).ok())
+}
+
+/// Forget the last recording (a new test session).
+pub fn clear() {
+    if let Some(p) = LAST.lock().unwrap().take() {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+// ------------------------------------------------------------------ the redirect (macOS pf)
+
+fn admin(script: &str, prompt: &str) -> Result<String, String> {
+    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let apple = format!("do shell script \"{}\" with prompt \"{}\" with administrator privileges", esc(script), esc(prompt));
+    let out = std::process::Command::new("osascript").arg("-e").arg(apple).output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        Err(if err.contains("-128") { "cancelled".into() } else { err.trim().to_string() })
+    }
+}
+
+fn redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> {
+    let route = std::process::Command::new("route").args(["-n", "get", host]).output().map_err(|e| e.to_string())?;
+    let iface = String::from_utf8_lossy(&route.stdout)
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("interface:").map(|i| i.trim().to_string()))
+        .ok_or("This computer has no route to the laser. Is it on the same network?")?;
+    let uid = std::process::Command::new("id").arg("-u").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let list = ports.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
+    let rules = format!(
+        "rdr pass on lo0 inet proto tcp from any to {host} port {{ {list} }} -> 127.0.0.1\n\
+         pass out on {iface} route-to lo0 inet proto tcp from any port 49152:65535 to {host} port {{ {list} }} user {uid} keep state\n"
+    );
+    let dir = std::env::temp_dir();
+    let rules_path = dir.join("pilight-recorder.pf");
+    let token_path = dir.join("pilight-recorder.token");
+    std::fs::write(&rules_path, rules).map_err(|e| e.to_string())?;
+    let (r, t) = (rules_path.display(), token_path.display());
+    // set the rule, keep pf's enable token, and undo it all by itself after 20 minutes
+    let script = format!(
+        "pfctl -a {ANCHOR} -f '{r}' && (pfctl -E 2>&1 | sed -n 's/.*Token : *\\([0-9]*\\).*/\\1/p' > '{t}'); \
+         (sleep 1200; pfctl -a {ANCHOR} -F all; pfctl -X $(cat '{t}')) >/dev/null 2>&1 & \
+         cat '{t}'"
+    );
+    match admin(&script, "PiLight wants to record the maker's app talking to your laser. It undoes this when you stop (or in 20 minutes).") {
+        Ok(token) => Ok(Some(token).filter(|t| !t.is_empty())),
+        Err(e) if e == "cancelled" => Err("Recording needs your permission: PiLight asks for your Mac's password to send the maker's app through its recorder.".into()),
+        Err(e) => Err(format!("Couldn't set up the recording: {e}")),
+    }
+}
+
+fn redirect_off(token: Option<&str>) -> Result<(), String> {
+    let release = token.map(|t| format!("; pfctl -X {t}")).unwrap_or_default();
+    admin(&format!("pfctl -a {ANCHOR} -F all{release}"), "PiLight is putting the network back as it was after recording.")
+        .map(|_| ())
+        .map_err(|_| "the redirect removes itself within 20 minutes, or at a restart".into())
+}
+
+// ------------------------------------------------------------------ blanking private values
+
+/// Rewrite a recording so it can be shared: WebSocket frames from the app unmasked (so their contents can be
+/// checked), then every private value overwritten with X of the same length (offsets and lengths stay as they
+/// were). Returns the new text and how many distinct values were hidden.
+pub fn blank(jsonl: &str) -> (String, usize) {
+    let b64 = base64::engine::general_purpose::STANDARD;
+    // the chunks, and each direction of each connection as one stream
+    let mut lines: Vec<Value> = jsonl.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let mut streams: std::collections::BTreeMap<(u64, String), (Vec<u8>, Vec<(usize, usize, usize)>)> = Default::default();
+    for (i, v) in lines.iter().enumerate() {
+        let (Some(conn), Some(dir), Some(data)) = (v["conn"].as_u64(), v["dir"].as_str(), v["b64"].as_str()) else { continue };
+        let bytes = b64.decode(data).unwrap_or_default();
+        let s = streams.entry((conn, dir.to_string())).or_default();
+        s.1.push((i, s.0.len(), bytes.len()));
+        s.0.extend_from_slice(&bytes);
+    }
+    for ((_, dir), (bytes, _)) in streams.iter_mut() {
+        if dir == "c2m" {
+            unmask(bytes);
+        }
+    }
+    // private values seen anywhere
+    let mut secrets: Vec<Vec<u8>> = Vec::new();
+    for (bytes, _) in streams.values() {
+        for s in private_values(&String::from_utf8_lossy(bytes)) {
+            if s.len() >= 4 && !secrets.contains(&s.as_bytes().to_vec()) {
+                secrets.push(s.into_bytes());
+            }
+        }
+    }
+    secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    for (bytes, chunks) in streams.values_mut() {
+        for s in &secrets {
+            let mut at = 0;
+            while let Some(p) = find(&bytes[at..], s) {
+                bytes[at + p..at + p + s.len()].fill(b'X');
+                at += p + s.len();
+            }
+        }
+        for &(line, off, len) in chunks.iter() {
+            lines[line]["b64"] = Value::String(b64.encode(&bytes[off..off + len]));
+        }
+    }
+    let mut out = String::new();
+    for v in &lines {
+        let mut v = v.clone();
+        if let Some(m) = v["msg"].as_str() {
+            v["msg"] = Value::String(connlog::redact_text(m));
+        }
+        out.push_str(&v.to_string());
+        out.push('\n');
+    }
+    (out, secrets.len())
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// In an HTTP stream that upgrades to WebSocket, unmask the client's frames in place (mask key set to 0).
+fn unmask(b: &mut [u8]) {
+    let Some(he) = b.windows(4).position(|w| w == b"\r\n\r\n") else { return };
+    if !String::from_utf8_lossy(&b[..he]).to_ascii_lowercase().contains("upgrade: websocket") {
+        return;
+    }
+    let mut i = he + 4;
+    while i + 2 <= b.len() {
+        let masked = b[i + 1] & 0x80 != 0;
+        let mut len = (b[i + 1] & 0x7f) as usize;
+        let mut j = i + 2;
+        if len == 126 {
+            if b.len() < j + 2 { return; }
+            len = u16::from_be_bytes([b[j], b[j + 1]]) as usize;
+            j += 2;
+        } else if len == 127 {
+            if b.len() < j + 8 { return; }
+            len = u64::from_be_bytes(b[j..j + 8].try_into().unwrap()) as usize;
+            j += 8;
+        }
+        if masked {
+            if b.len() < j + 4 { return; }
+            let m = [b[j], b[j + 1], b[j + 2], b[j + 3]];
+            b[j..j + 4].fill(0);
+            j += 4;
+            let end = (j + len).min(b.len());
+            for (k, x) in b[j..end].iter_mut().enumerate() {
+                *x ^= m[k % 4];
+            }
+        }
+        i = j + len;
+    }
+}
+
+/// Private values in text: `"key": "value"` for connlog's private keys, and `key=value` in addresses.
+fn private_values(t: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let bytes = t.as_bytes();
+    let mut i = 0;
+    while let Some(q) = t[i..].find('"') {
+        let ks = i + q + 1;
+        let Some(ke) = t[ks..].find('"').map(|e| ks + e) else { break };
+        let key = &t[ks..ke];
+        let mut j = ke + 1;
+        while j < bytes.len() && bytes[j] == b' ' { j += 1; }
+        if j < bytes.len() && bytes[j] == b':' && key.len() < 40 && connlog::private_key(key) {
+            j += 1;
+            while j < bytes.len() && bytes[j] == b' ' { j += 1; }
+            if j < bytes.len() && bytes[j] == b'"' {
+                if let Some(e) = t[j + 1..].find('"') {
+                    out.push(t[j + 1..j + 1 + e].to_string());
+                }
+            }
+        }
+        i = ke + 1;
+        if i >= t.len() { break; }
+    }
+    // name=value in URLs and forms
+    for part in t.split(['?', '&', ' ', '\n', '\r']) {
+        if let Some((k, v)) = part.split_once('=') {
+            let v: String = v.chars().take_while(|c| !matches!(c, '"' | '\'' | ';' | ',')).collect();
+            if connlog::private_key(k.trim()) && !v.is_empty() {
+                out.push(v);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(conn: u64, dir: &str, data: &[u8]) -> String {
+        let b = base64::engine::general_purpose::STANDARD.encode(data);
+        format!("{{\"t\":0.1,\"conn\":{conn},\"port\":28900,\"tls\":true,\"dir\":\"{dir}\",\"b64\":\"{b}\"}}")
+    }
+
+    #[test]
+    fn tokens_are_blanked_even_in_masked_frames() {
+        // the app's upgrade request, then a masked WebSocket text frame carrying a token
+        let up = b"GET /websocket HTTP/1.1\r\nUpgrade: websocket\r\n\r\n".to_vec();
+        let payload = br#"{"url":"/v1/user/parity","data":{"token":"SECRET123abc","userID":"u1"}}"#;
+        let mask = [1u8, 2, 3, 4];
+        let mut frame = vec![0x81, 0x80 | 126];
+        frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+        frame.extend_from_slice(&mask);
+        frame.extend(payload.iter().enumerate().map(|(k, x)| x ^ mask[k % 4]));
+        // split the frame over two chunks, and the laser's answer repeats the token
+        let (a, b) = frame.split_at(20);
+        let reply = br#"{"code":0,"data":{"sessionToken":"SECRET123abc","sn":"MXP3-0001"}}"#;
+        let log = [line(1, "c2m", &up), line(1, "c2m", a), line(1, "c2m", b), line(1, "m2c", reply)].join("\n");
+        let (clean, hidden) = blank(&log);
+        assert!(hidden >= 2, "hid {hidden}");
+        let all: Vec<u8> = clean
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .flat_map(|v| base64::engine::general_purpose::STANDARD.decode(v["b64"].as_str().unwrap_or("")).unwrap_or_default())
+            .collect();
+        let text = String::from_utf8_lossy(&all);
+        assert!(!text.contains("SECRET123abc") && !text.contains("MXP3-0001"), "{text}");
+        assert!(text.contains("/v1/user/parity"), "the request itself is kept: {text}");
+        // lengths unchanged
+        assert_eq!(clean.lines().count(), 4);
+    }
+}

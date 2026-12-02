@@ -35,6 +35,15 @@ export const api = {
   listPorts: () => invoke<{ name: string; desc: string }[]>("list_ports"),
   /** Find my Laser: USB ports with a laser controller on them, and what it said */
   testLink: (kind: string, address: string, machine: Machine) => invoke<string>("test_link", { kind, address, machine }),
+  /** Find my Laser on the network (read-only scan of this computer's networks; a few seconds) */
+  findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
+  /** laser test: record the maker's app talking to the laser (Mac; the system asks for the password) */
+  recorderStart: (host: string) => invoke<string>("recorder_start", { host }),
+  recorderStop: () => invoke<string>("recorder_stop"),
+  recorderStatus: () => invoke<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean }>("recorder_status"),
+  recorderClear: () => invoke<void>("recorder_clear"),
+  /** after a failed Test link: which connection PiLight knows answers at this address (read-only) */
+  findLink: (address: string, tried: string) => invoke<{ connKind?: string | null; text: string }>("find_link", { address, tried }),
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   connlogBegin: (machine: Machine, kind: string, address: string) => invoke<void>("connlog_begin", { machine, kind, address }),
   connlogMark: (text: string) => invoke<void>("connlog_mark", { text }),
@@ -70,6 +79,9 @@ export const events = {
   progress: (f: (p: Progress) => void) => listen<Progress>("laser-progress", (e) => f(e.payload)),
   burns: (f: (b: number[][]) => void) => listen<number[][]>("laser-burns", (e) => f(e.payload)),
   closed: (f: () => void) => listen("laser-closed", () => f()),
+  /** an xTool asks the user to allow PiLight (button or on-screen prompt) */
+  pairing: (f: (p: { state: "waiting" | "done" | "failed"; text: string; seconds: number }) => void) =>
+    listen<{ state: "waiting" | "done" | "failed"; text: string; seconds: number }>("laser-pairing", (e) => f(e.payload)),
   photo: (f: (m: XtoolPhoto) => void) => listen<XtoolPhoto>("xtool-photo", (e) => f(e.payload)),
   learn: (f: (m: { dots: DotSeen[]; error: string | null; bedV: number }) => void) => listen<{ dots: DotSeen[]; error: string | null; bedV: number }>("xtool-learn", (e) => f(e.payload)),
   height: (f: (h: { height: number | null; ok: boolean }) => void) => listen<{ height: number | null; ok: boolean }>("xtool-height", (e) => f(e.payload)),
@@ -114,4 +126,14 @@ export interface CleanReport {
   openAfter: number;
   duplicatesRemoved: number;
   overlapMm: number;
+}
+
+/** A laser Find my Laser found on the network (Rust `linktest::NetLaser`). */
+export interface NetLaser {
+  /** IP address ("usb" for an xTool on its USB cable) */
+  address: string;
+  connKind: "xtool-v2" | "xtool-wifi" | "tcp";
+  /** what it said it is (xTool D model, GRBL firmware); empty for newer xTools until paired */
+  model: string;
+  usb: boolean;
 }

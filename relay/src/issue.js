@@ -59,6 +59,7 @@ export function publicBody(r, privateRef) {
     `| Controller | ${clean(r.laser?.controller, 30)}${r.laser?.family ? ` / ${clean(r.laser.family, 30)}` : ""} |`,
     `| Connection | ${clean(conn.link ?? conn.kind, 30)} |`,
     `| Test burn | ${clean(settings.power, 10)}% power, ${clean(settings.speed, 10)} mm/s |`,
+    r.recorded ? `| Maker's app | Recorded (kept private) |` : null,
     r.measured != null ? `| Measured height | ${clean(r.measured, 10)} mm${settings.thickness != null ? ` (real: ${clean(settings.thickness, 10)} mm)` : ""} |` : null,
     "",
     "### Results",

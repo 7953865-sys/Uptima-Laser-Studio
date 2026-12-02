@@ -11,6 +11,7 @@ grbl-sim = { path = "../grbl-sim" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rcgen = { version = "0.13", default-features = false, features = ["ring", "crypto", "pem"] }
 base64 = "0.22"
+socket2 = "0.6"
 
 [dev-dependencies]
 pilight-core = { path = "../core" }

@@ -3,18 +3,18 @@
 //   By model           manufacturer, model, power             → connection → name
 //   LightBurn file     import a .lbdev                        → connection → name
 //   Custom             driver, size, focus, camera, homing    → connection → name
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { api } from "../lib/api";
+import { api, type NetLaser } from "../lib/api";
 import { setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addSimulator, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
-import { LASER_CATALOG, catalogWith, fromCatalog } from "../lib/laserCatalog";
+import { LASER_CATALOG, catalogWith, fromCatalog, type CatalogModel } from "../lib/laserCatalog";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
 import type { Controller, LaserKind, Machine } from "../lib/types";
-import { openLaserTest } from "../lib/actions";
+import { disconnectLaser, openLaserTest } from "../lib/actions";
 import { Num, Segmented, Toggle } from "./fields";
 
 type Path = "find" | "model" | "lbdev" | "custom";
@@ -26,7 +26,7 @@ const ico = (d: string) => (
   <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 );
 const PATHS: [Path, string, string, ReactNode][] = [
-  ["find", "Find my Laser", "Plug it in by USB and switch it on. PiLight finds it and reads its settings.", ico("M10.5 10.5m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21M8 10.5h5M10.5 8v5")],
+  ["find", "Find my Laser", "Switch it on, plugged in by USB or on your network. PiLight finds it and reads its settings.", ico("M10.5 10.5m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21M8 10.5h5M10.5 8v5")],
   ["model", "By manufacturer and model", "Pick it from the list of known lasers, such as xTool, or add a maker's .lbvendor file (e.g. Bambu Lab R1).", ico("M4 5h16M4 12h16M4 19h10M18 17l2 2 3-4")],
   ["lbdev", "Import from LightBurn", "Use a LightBurn device file (.lbdev) or manufacturer file (.lbvendor) from LightBurn or the maker.", ico("M12 3v12M7 10l5 5 5-5M4 17v3h16v-3")],
   ["custom", "Set it up myself", "Choose the controller and enter the work area and features.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
@@ -44,9 +44,12 @@ export function AddLaserWizard() {
   const [draft, setDraft] = useState<Machine | null>(null);
   const [name, setName] = useState("");
   const [testAfter, setTestAfter] = useState(false);
+  /** Find my Laser found an xTool that isn't in the list: the custom step starts from what was found */
+  const [preset, setPreset] = useState<Partial<Machine> | null>(null);
+  const [tested, setTested] = useState<boolean | null>(null);
   const machines = useStore((s) => s.machines);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setPreset(null); setTested(null); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -127,11 +130,11 @@ export function AddLaserWizard() {
               </div>
             </div>
           )}
-          {step === "find" && <FindStep onPick={(m) => ready(m, true)} base={base("diode-10w")} />}
+          {step === "find" && <FindStep onPick={(m) => ready(m, true)} onCustom={(p) => { setPreset(p); go("custom"); }} base={base("diode-10w")} />}
           {step === "model" && <ModelStep onPick={(m) => ready(m)} />}
           {step === "lbdev" && <LbdevStep onPick={(m) => ready(m)} base={base("diode-10w")} />}
-          {step === "custom" && <CustomStep onPick={(m) => ready(m)} base={base} />}
-          {step === "connect" && draft && <ConnectStep m={draft} up={up} />}
+          {step === "custom" && <CustomStep preset={path === "find" ? preset : null} onPick={(m) => (path === "find" && preset ? ready({ ...m, ...preset }, true) : ready(m))} base={base} />}
+          {step === "connect" && draft && <ConnectStep m={draft} up={up} onTested={setTested} />}
           {step === "name" && draft && (
             <div className="wiz-form">
               <p className="wiz-lead">What would you like to call it?</p>
@@ -154,7 +157,12 @@ export function AddLaserWizard() {
           {trail.length > 1 && <button className="btn" onClick={back}>Back</button>}
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
-          {step === "connect" && draft && <button className="btn primary" disabled={!connReady(draft)} onClick={() => go("name")}>Next</button>}
+          {step === "connect" && draft && (
+            <button className="btn primary" disabled={!connReady(draft)} onClick={() => go("name")}
+              title={tested ? "" : "The laser hasn't answered yet. You can still add it and connect later"}>
+              {tested || !Object.keys(linksFor(draft)).length ? "Next" : "Next without testing"}
+            </button>
+          )}
           {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>Add laser</button>}
         </footer>
       </div>
@@ -184,22 +192,30 @@ function Summary({ m }: { m: Machine }) {
 
 // ---------------------------------------------------------------- Find my Laser
 
-function FindStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machine }) {
+function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; onCustom: (preset: Partial<Machine>) => void; base: Machine }) {
   const connected = useStore((s) => s.connected);
+  const machines = useStore((s) => s.machines);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<Found[] | null>(null);
+  const [net, setNet] = useState<NetLaser[] | null>(null);
+  const [usbNote, setUsbNote] = useState("");
   const [kind, setKind] = useState<LaserKind>("diode");
+  const [which, setWhich] = useState<NetLaser | null>(null);
   const scan = async () => {
     setBusy(true);
     setFound(null);
-    try {
-      setFound(await api.findLasers());
-    } catch (e) {
-      toast(String(e), "error");
-    } finally {
-      setBusy(false);
-    }
+    setNet(null);
+    setWhich(null);
+    setUsbNote("");
+    // USB ports can't be looked at while a laser holds one; the network can
+    const usb = api.findLasers().catch((e) => { setUsbNote(String(e)); return [] as Found[]; });
+    const lan = api.findNetworkLasers().catch(() => [] as NetLaser[]);
+    const [u, n] = await Promise.all([usb, lan]);
+    setFound(u);
+    setNet(n);
+    setBusy(false);
   };
+  useEffect(() => { scan(); }, []);
   const use = (f: Found) => {
     const d = parseDollars(f.lines);
     const kb = catalogue().find((m) => m.id === KIND_BASE[kind]) ?? base;
@@ -210,35 +226,81 @@ function FindStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machin
       name: f.desc ? `${f.desc}` : `Laser on ${f.port.split("/").pop()}`,
     });
   };
+  const xtoolModels = (family: string): CatalogModel[] =>
+    (LASER_CATALOG.find((c) => c.maker === "xTool")?.models ?? []).filter((x) => catalogue().find((p) => p.id === x.base)?.family === family);
+  const link = (n: NetLaser) => (n.usb ? "usb" : "wifi") as LinkKind;
+  const useNet = (n: NetLaser, model?: CatalogModel) => {
+    if (n.connKind === "tcp") {
+      const kb = catalogue().find((m) => m.id === KIND_BASE[kind]) ?? base;
+      return onPick({ ...kb, controller: "grbl", family: "", connKind: "tcp", address: n.address, link: "wifi", name: `${n.model || "GRBL laser"} at ${n.address}` });
+    }
+    if (!model) {
+      // an older xTool says its model; pick the matching catalogue entry, else ask
+      const said = n.model.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const match = n.connKind === "xtool-wifi" ? xtoolModels("xtool-d").find((x) => x.model.toLowerCase().replace(/[^a-z0-9]/g, "").includes(said)) : undefined;
+      if (!match) return setWhich(n);
+      model = match;
+    }
+    const m = fromCatalog(catalogue(), "xTool", model, model.powers[0]);
+    if (m) onPick({ ...m, connKind: n.connKind, address: n.address, link: link(n) });
+  };
+  const known = (a: string) => machines.find((x) => !x.simulator && (x.address ?? "").split(":")[0] === a);
+  const describe = (n: NetLaser) =>
+    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "Unknown xTool laser";
+
+  if (which) {
+    const models = xtoolModels(which.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d");
+    return (
+      <div className="wiz-form">
+        <p className="wiz-lead">Which xTool is at {which.usb ? "the USB cable" : which.address}?</p>
+        <div className="muted-text">It answered, but xTool lasers only say which model they are once paired. Pick it once and PiLight remembers.</div>
+        <div className="wiz-trouble">
+          {models.map((x) => <button key={x.model} className="btn" onClick={() => useNet(which, x)}>{x.model}</button>)}
+          <button className="btn" onClick={() => onCustom({ controller: "xtool", family: which.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: which.connKind, address: which.address, link: link(which) })}>It's not in the list</button>
+        </div>
+      </div>
+    );
+  }
+  const none = found && net && !found.length && !net.length;
   return (
     <div className="wiz-form">
-      <p className="wiz-lead">Plug the laser in by USB, switch it on, then look for it.</p>
-      {connected && <div className="warning">PiLight is connected to a laser. Disconnect it first so its port is free.</div>}
+      <p className="wiz-lead">Switch the laser on. PiLight looks on the USB ports and on this computer's network.</p>
       <div className="row">
-        <button className="btn primary" disabled={busy || connected} onClick={scan}>{busy ? "Looking…" : found ? "Look again" : "Find my laser"}</button>
-        {busy && <span className="muted-text">Checking each USB port; this takes a few seconds.</span>}
+        <button className="btn primary" disabled={busy} onClick={scan}>{busy ? "Looking…" : "Look again"}</button>
+        {busy && <span className="muted-text">Checking USB ports and the network; this takes a few seconds. Nothing moves.</span>}
       </div>
-      {found && !found.length && (
+      {connected && usbNote && <div className="muted-text">USB ports were skipped while a laser is connected.</div>}
+      {none && (
         <div className="muted-text">
-          No laser answered. Check it's on and plugged in, and that no other program (LightBurn, the maker's app) has it open, then look again. Lasers that don't speak GRBL over USB (like most xTool models) can be added by model instead.
+          No laser answered. Check it's switched on, plugged in or on the same network as this computer, and that no other program (LightBurn, the maker's app) has it open, then look again. You can also add it by model.
         </div>
       )}
       {found && found.length > 0 && (
         <>
           <Segmented<LaserKind> value={kind} onChange={setKind} options={[["diode", "Diode"], ["co2", "CO2"], ["fiber", "Fiber"], ["mopa", "MOPA"], ["uv", "UV"]]} />
-          <div className="muted-text">The controller can't say what kind of laser it drives: pick the type above, then the laser.</div>
+          <div className="muted-text">A GRBL controller can't say what kind of laser it drives: pick the type above, then the laser.</div>
           {found.map((f) => {
             const r = machineFromDollars(parseDollars(f.lines));
             return (
               <button key={f.port} className="wiz-found" onClick={() => use(f)}>
                 <b>{f.desc || f.port.split("/").pop()}</b>
-                <span>{f.firmware} · {f.port} · {f.baud.toLocaleString()} baud</span>
+                <span>{f.firmware} · USB {f.port} · {f.baud.toLocaleString()} baud</span>
                 {r.found.length > 0 && <span className="muted-text">{r.found.join(" · ")}</span>}
               </button>
             );
           })}
         </>
       )}
+      {net && net.map((n) => {
+        const k = known(n.address);
+        return (
+          <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => useNet(n)}>
+            <b>{describe(n)}</b>
+            <span>{n.usb ? "On the USB cable" : `On the network at ${n.address}`}</span>
+            {k && <span className="muted-text">Already added as “{k.name}”</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -389,8 +451,8 @@ function LbdevStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machi
 
 // ---------------------------------------------------------------- custom
 
-function CustomStep({ onPick, base }: { onPick: (m: Machine) => void; base: (id: string) => Machine }) {
-  const [controller, setController] = useState<Controller>("grbl");
+function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; base: (id: string) => Machine; preset?: Partial<Machine> | null }) {
+  const [controller, setController] = useState<Controller>(preset?.controller ?? "grbl");
   const [kind, setKind] = useState<LaserKind>("diode");
   const [watts, setWatts] = useState(10);
   const galvo = kind === "fiber" || kind === "mopa" || kind === "uv";
@@ -404,15 +466,16 @@ function CustomStep({ onPick, base }: { onPick: (m: Machine) => void; base: (id:
   const next = () => {
     const b = base(KIND_BASE[kind]);
     onPick({
-      ...b, controller, family: controller === "xtool" ? "xtool-d" : "", kind, watts, bedW: w, bedH: h,
+      // an xTool's connection kind is found by Test link (it looks for both and switches); start with the older one
+      ...b, controller, family: preset?.family ?? (controller === "xtool" ? "xtool-d" : ""), kind, watts, bedW: w, bedH: h,
       maxHeight: z, zAxis: b.zAxis, autoFocus, camera, homeOnConnect: home,
       name: `My ${kind === "co2" ? "CO2" : kind === "uv" ? "UV" : kind === "mopa" ? "MOPA" : kind[0].toUpperCase() + kind.slice(1)} laser`,
     });
   };
   return (
     <div className="wiz-form">
-      <p className="wiz-lead">Tell PiLight about your laser.</p>
-      <div className="field">
+      <p className="wiz-lead">{preset ? "PiLight found it. Tell it a little about the laser." : "Tell PiLight about your laser."}</p>
+      <div className="field" hidden={!!preset}>
         <span className="field-label">Controller (driver)</span>
         <select value={controller} onChange={(e) => setController(e.target.value as Controller)}>
           <option value="grbl">GRBL / grblHAL / FluidNC (most diode and hobby lasers)</option>
@@ -452,11 +515,13 @@ function connReady(m: Machine): boolean {
   return m.link === "usb" || isIp(m.address ?? "");
 }
 
-function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void }) {
+function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>) => void; onTested: (ok: boolean | null) => void }) {
   const links = linksFor(m);
   const link = m.link && links[m.link] ? m.link : undefined;
   const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
-  const [test, setTest] = useState<{ busy?: boolean; ok?: boolean; text: string } | null>(null);
+  const [test, setTest] = useState<{ busy?: boolean; ok?: boolean; text: string; fix?: ConnKind } | null>(null);
+  const connected = useStore((s) => s.connected);
+  const current = useStore((s) => s.machine);
   const scan = () => api.listPorts().then(setPorts).catch(() => setPorts([]));
   // USB as a serial port (GRBL, xTool D1…), or as a network adapter (xTool galvos: found by PiLight)
   const usbPort = link === "usb" && m.connKind === "serial";
@@ -464,6 +529,21 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
   useEffect(() => { if (usbPort) scan(); }, [usbPort]);
   // a changed connection makes the last test result stale
   useEffect(() => setTest(null), [link, m.address]);
+  useEffect(() => onTested(test && !test.busy ? !!test.ok : null), [test]);
+  // lasers on the network nearby, for "Find it on the network"
+  const [near, setNear] = useState<NetLaser[] | null>(null);
+  const [looking, setLooking] = useState(false);
+  // test by itself once a whole IP address is typed (and on picking a found laser); hooks stay above the early return
+  const autoRun = useRef<null | (() => void)>(null);
+  useEffect(() => {
+    const t = setTimeout(() => autoRun.current?.(), 700);
+    return () => clearTimeout(t);
+  }, [link, m.connKind, m.address]);
+  const lookNearby = async () => {
+    setLooking(true);
+    setNear(await api.findNetworkLasers().catch(() => []));
+    setLooking(false);
+  };
   // lasers that don't connect get their fixed connection type
   useEffect(() => {
     if (!Object.keys(links).length) up({ connKind: m.fileOnly ? "file" : "virtual", link: undefined, address: "" });
@@ -501,8 +581,39 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
     try {
       setTest({ ok: true, text: await api.testLink(m.connKind!, m.address ?? "", m) });
     } catch (e) {
-      setTest({ ok: false, text: String(e) });
+      const err = String(e);
+      if (link === "usb" || /disconnect it first/i.test(err)) return setTest({ ok: false, text: err });
+      // on the network: look for the connections PiLight knows at that address
+      setTest({ busy: true, text: "That didn't answer. PiLight is looking for the laser another way…" });
+      try {
+        const f = await api.findLink(m.address ?? "", m.connKind ?? "");
+        const kind = f.connKind as ConnKind | undefined;
+        if (kind && m.controller === "xtool" && kind !== "tcp") {
+          // an xTool on the other xTool connection: switch to it (the user can't be expected to know which it is)
+          up({ family: kind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: kind, address: (m.address ?? "").split(":")[0] });
+          setTest({ ok: true, text: `Found it, and PiLight will use that. ${f.text}` });
+        } else if (kind) {
+          setTest({ ok: false, text: f.text, fix: kind });
+        } else {
+          setTest({ ok: false, text: `${err} ${f.text}` });
+        }
+      } catch {
+        setTest({ ok: false, text: err });
+      }
     }
+  };
+  autoRun.current = link && link !== "usb" && canTest ? runTest : null;
+  const pickNear = (n: NetLaser) => {
+    if (m.controller === "xtool" && n.connKind !== "tcp") up({ family: n.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: n.connKind, address: n.address });
+    else if (n.connKind === "tcp") up({ connKind: "tcp", address: n.address });
+    setNear(null);
+  };
+  const fits = (n: NetLaser) => !n.usb && (m.controller === "xtool" ? n.connKind !== "tcp" : n.connKind === "tcp");
+  const applyFound = (kind: ConnKind) => {
+    const ip = (m.address ?? "").split(":")[0];
+    if (kind === "tcp") up({ controller: "grbl", family: "", connKind: "tcp", address: ip });
+    else up({ controller: "xtool", family: kind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: kind, address: ip });
+    setTest({ ok: true, text: kind === "tcp" ? "Switched to a GRBL laser on the network. Test it again to check." : "Switched to that xTool connection. Test it again to check." });
   };
 
   return (
@@ -553,9 +664,20 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
           {ipBad
             ? <div className="err muted-text">That isn't an IP address: four numbers 0–255 with dots, like 192.168.1.50.</div>
             : <div className="muted-text">
-                {m.controller === "xtool" ? "Find it in xTool's app (device info) or your router's list of devices." : "Find it on the laser's screen or in your router's list of devices."}
+                {m.controller === "xtool" ? "Don't know it? Let PiLight look, or find it in xTool's app (device info)." : "Don't know it? Let PiLight look, or find it on the laser's screen or your router's list of devices."}
                 {link === "ethernet" ? " Plug the laser into your router or network switch." : " The laser has to be on the same Wi-Fi network as this computer."}
               </div>}
+          <div className="row">
+            <button className="btn" disabled={looking} onClick={lookNearby} title="Looks for lasers on this computer's network. Nothing moves">{looking ? "Looking…" : "Find it on the network"}</button>
+            {looking && <span className="muted-text">A few seconds…</span>}
+            {near && !near.filter(fits).length && <span className="muted-text">No {m.controller === "xtool" ? "xTool" : "GRBL laser"} answered on this network. Is it switched on and on the same network?</span>}
+          </div>
+          {near && near.filter(fits).map((n) => (
+            <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => pickNear(n)}>
+              <b>{n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : "Unknown xTool laser"}</b>
+              <span>At {n.address}</span>
+            </button>
+          ))}
         </>
       )}
       {link && (
@@ -564,6 +686,10 @@ function ConnectStep({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void 
             {test?.busy ? "Testing…" : "Test link"}
           </button>
           {test && <span className={test.busy ? "muted-text" : test.ok ? "ok" : "err"}>{test.text}</span>}
+          {test?.fix && !test.busy && <button className="btn" onClick={() => applyFound(test.fix!)}>{test.fix === "tcp" ? "Use it as a GRBL laser" : "Use that connection"}</button>}
+          {test && !test.ok && !test.busy && connected && /disconnect it first/i.test(test.text) && (
+            <button className="btn" onClick={async () => { await disconnectLaser(); runTest(); }}>Disconnect {current?.name ?? "it"} and test</button>
+          )}
           {!test && !canTest && <span className="muted-text">{link === "usb" ? "Choose the port to test it." : "Enter the IP address to test it."}</span>}
         </div>
       )}

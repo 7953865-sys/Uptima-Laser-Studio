@@ -118,7 +118,11 @@ pub fn test_report(app: &AppHandle, report: &Value) -> Result<Vec<u8>, String> {
     line("·", "report saved");
     let (r, body) = report_and_log(app, report)?;
     let json = serde_json::to_vec_pretty(&r).unwrap_or_default();
-    let files: Vec<(&str, &[u8])> = vec![("report.json", &json), ("laser-test.log", &body)];
+    let rec = crate::recorder::last();
+    let mut files: Vec<(&str, &[u8])> = vec![("report.json", &json), ("laser-test.log", &body)];
+    if let Some(r) = &rec {
+        files.push(("maker-app-recording.zip", r));
+    }
     Ok(pilight_core::xtool_v2::zip_of(&files, true))
 }
 
@@ -147,10 +151,15 @@ pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, Strin
     }
     line("·", "sending the report");
     let (r, log) = report_and_log(app, report)?;
-    let body = serde_json::json!({ "report": r, "log": String::from_utf8_lossy(&log) });
+    let mut body = serde_json::json!({ "report": r, "log": String::from_utf8_lossy(&log) });
+    // the maker's app, recorded with private values blanked (a zip, sent as base64)
+    if let Some(rec) = crate::recorder::last() {
+        use base64::Engine;
+        body["recording"] = Value::String(base64::engine::general_purpose::STANDARD.encode(rec));
+    }
     let resp = ureq::post(&url)
         .set("x-pilight", &app.package_info().version.to_string())
-        .timeout(std::time::Duration::from_secs(60))
+        .timeout(std::time::Duration::from_secs(120))
         .send_json(body);
     let v: Value = match resp {
         Ok(r) => r.into_json().map_err(|e| format!("The relay's answer wasn't readable: {e}"))?,
@@ -182,6 +191,11 @@ fn prune(dir: &Path) {
 }
 
 /// Local date and time as `2026-12-02_14-05-09` (sorts by time; no extra crate).
+/// A UTC time stamp for file names.
+pub fn stamp() -> String {
+    chrono_stamp()
+}
+
 fn chrono_stamp() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     // UTC: good enough to order logs and match them to a report
@@ -206,9 +220,10 @@ fn civil(z: i64) -> (i64, u32, u32) {
 // ------------------------------------------------------------------ redaction
 
 /// Field names whose values are private: pairing and session tokens, passwords, serial numbers, Wi-Fi.
-fn private_key(k: &str) -> bool {
+pub(crate) fn private_key(k: &str) -> bool {
     let k = k.to_ascii_lowercase();
     ["token", "secret", "password", "passwd", "pwd", "ssid", "serial", "signature", "cookie", "digest"].iter().any(|w| k.contains(w))
+        || k.ends_with("_sn")
         || ["sn", "mac", "macaddr", "deviceid", "device_id", "uuid", "key", "userkey", "wifiname", "bssid", "authorization"].contains(&k.as_str())
 }
 

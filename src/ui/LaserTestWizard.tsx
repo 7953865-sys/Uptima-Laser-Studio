@@ -25,7 +25,8 @@ interface StepResult {
   seen: string[];
 }
 
-type StepId = "connect" | "status" | "move" | "frame" | "burn" | "measure" | "camera" | "send";
+type StepId = "connect" | "status" | "move" | "frame" | "burn" | "measure" | "camera" | "studio" | "send";
+const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
 interface StepDef {
   id: StepId;
@@ -49,6 +50,9 @@ function stepsFor(m: Machine): StepDef[] {
   s.push({ id: "burn", title: "Tiny test burn", short: "Burn", question: "Did each square burn a mark, in the right place?" });
   if (canMeasureHeight({ ...getState(), machine: m })) s.push({ id: "measure", title: "Measure", short: "Measure", question: "Is the measured height close to the real thickness?" });
   if (v2) s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
+  // xTool on the network: PiLight can learn what it couldn't do by recording xTool Studio doing it
+  if (m.controller === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address))
+    s.push({ id: "studio", title: "Show PiLight how xTool Studio does it", short: "Studio", question: "Did xTool Studio do what PiLight couldn't?" });
   s.push({ id: "send", title: "Send the report", short: "Send" });
   return s;
 }
@@ -106,6 +110,14 @@ function Wizard({ start }: { start: Machine }) {
   const [canSend, setCanSend] = useState(false);
   useEffect(() => { api.canSendReports().then(setCanSend).catch(() => setCanSend(false)); }, []);
   const page = useRef<{ test: string; back: string } | null>(null);
+  // the maker's app recording (studio step)
+  const [rec, setRec] = useState<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean } | null>(null);
+  const [recBusy, setRecBusy] = useState(false);
+  useEffect(() => {
+    if (!rec?.recording) return;
+    const t = setInterval(() => api.recorderStatus().then(setRec).catch(() => {}), 1000);
+    return () => clearInterval(t);
+  }, [rec?.recording]);
   const consoleSeen = useRef(0);
   const step = steps[at];
 
@@ -129,7 +141,12 @@ function Wizard({ start }: { start: Machine }) {
     setState({ machine: start, connKind: start.connKind ?? "virtual", address: start.address ?? "" });
     api.connlogBegin(start, start.connKind ?? "", start.address ?? "").then(() => mark(`=== Step 1: ${steps[0].title} ===`));
     consoleSeen.current = getState().console.length;
-    return () => { api.connlogEnd().catch(() => {}); };
+    api.recorderClear().catch(() => {});
+    return () => {
+      // a recording left running is stopped (and its redirect removed) when the test closes
+      api.recorderStatus().then((r) => { if (r.recording) api.recorderStop().catch(() => {}); }).catch(() => {});
+      api.connlogEnd().catch(() => {});
+    };
   }, []);
   // messages PiLight shows (pop-ups, Console errors) belong to the step they happened in
   useEffect(() => { if (toastMsg) see(`${toastMsg.kind === "error" ? "error shown" : "message shown"}: ${toastMsg.text}`); }, [toastMsg]);
@@ -211,6 +228,7 @@ function Wizard({ start }: { start: Machine }) {
     steps: steps.filter((s) => s.question).map((s) => ({ id: s.id, title: s.title, question: s.question, ...res(s.id) })),
     settings: { power, speed, thickness },
     measured: height,
+    recorded: !!rec?.ready,
     contact: email.trim() || undefined,
     note: note.trim() || undefined,
     made: new Date().toISOString(),
@@ -358,6 +376,48 @@ function Wizard({ start }: { start: Machine }) {
             </div>
           </>
         );
+      case "studio": {
+        const recStart = () => act("Start recording", async () => {
+          setRecBusy(true);
+          try {
+            // PiLight lets go of the laser so xTool Studio can connect to it
+            if (getState().connected) { await disconnectLaser(); see("PiLight disconnected so xTool Studio can connect"); }
+            see(await api.recorderStart(machine.address ?? ""));
+            setRec(await api.recorderStatus());
+          } finally { setRecBusy(false); }
+        });
+        const recStop = () => act("Stop recording", async () => {
+          setRecBusy(true);
+          try { see(await api.recorderStop()); setRec(await api.recorderStatus()); } finally { setRecBusy(false); }
+        });
+        const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+        if (!IS_MAC) return <p>Recording xTool Studio works on a Mac for now. Press Skip to go on.</p>;
+        return (
+          <>
+            <p>If something didn't work here, PiLight can learn it from xTool Studio: it records what Studio says to the laser while you use it. Pairing codes, serial numbers and Wi-Fi details are blanked before it's sent.</p>
+            <ol className="lt-list">
+              <li>Press <b>Start recording</b>. Your Mac asks for your password: PiLight needs it to pass Studio's connection through its recorder. It's all put back when you stop.</li>
+              <li>Quit xTool Studio if it's open, then open it and connect to the laser.</li>
+              <li>In Studio, do what didn't work here: take a camera photo, frame a small shape, or run a tiny job at low power on scrap.</li>
+              <li>Press <b>Stop recording</b>.</li>
+            </ol>
+            <div className="row">
+              {!rec?.recording
+                ? <button className="btn primary" disabled={recBusy || !!busy} onClick={recStart}>{rec?.ready ? "Record again" : "Start recording"}</button>
+                : <button className="btn primary" disabled={recBusy} onClick={recStop}>Stop recording</button>}
+              {rec?.recording && (
+                <span className="muted-text">
+                  ● Recording {mmss(rec.seconds)} · {rec.connections ? `${rec.connections} connection${rec.connections > 1 ? "s" : ""}, ${Math.max(1, Math.round(rec.bytes / 1024))} KB` : "waiting for xTool Studio…"}
+                </span>
+              )}
+              {!rec?.recording && rec?.ready && <span className="ok">Recorded. It goes with your report.</span>}
+            </div>
+            {rec?.recording && !rec.connections && rec.seconds > 30 && (
+              <div className="muted-text">Nothing yet. If Studio was already open, quit it completely and open it again: it may still be using its old connection.</div>
+            )}
+          </>
+        );
+      }
       case "send":
         return (
           <>

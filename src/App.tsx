@@ -30,6 +30,7 @@ import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
 import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
 import { LaserTestWizard } from "./ui/LaserTestWizard";
+import { PairingPrompt } from "./ui/PairingPrompt";
 import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
@@ -277,6 +278,7 @@ export default function App() {
       <PreferencesDialog />
       <AboutDialog />
       <AddLaserWizard />
+      <PairingPrompt />
       <ThemeEditor />
       <GettingStarted />
       <MaterialLibrary />

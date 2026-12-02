@@ -43,7 +43,7 @@ export default {
       return json({ error: "That isn't a PiLight laser test report." }, 400);
     }
     try {
-      return json(await file(env, r, body.log));
+      return json(await file(env, r, body.log, body.recording));
     } catch (e) {
       console.log("relay failed", String(e));
       return json({ error: `The report couldn't be filed: ${e.message ?? e}` }, 502);
@@ -51,7 +51,7 @@ export default {
   },
 };
 
-async function file(env, r, log) {
+async function file(env, r, log, recording) {
   const token = await installationToken(env);
   const gh = (path, init = {}) => github(token, path, init);
   const { OWNER, PUBLIC_REPO, PRIVATE_REPO } = env;
@@ -62,6 +62,12 @@ async function file(env, r, log) {
   const report = JSON.stringify(r, null, 2);
   await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/report.json`, { method: "PUT", body: { message: `Laser test ${id}`, content: b64(report) } });
   await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/laser-test.log`, { method: "PUT", body: { message: `Laser test ${id} log`, content: b64(log) } });
+  // the maker's app recorded by PiLight (private values blanked on the tester's computer): a zip, already base64
+  const files = [`report.json`, `laser-test.log`];
+  if (typeof recording === "string" && recording.length) {
+    await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/maker-app-recording.zip`, { method: "PUT", body: { message: `Laser test ${id} recording`, content: recording } });
+    files.push("maker-app-recording.zip");
+  }
   const folder = `https://github.com/${OWNER}/${PRIVATE_REPO}/tree/HEAD/${dir}`;
 
   // 2. the public issue
@@ -72,7 +78,7 @@ async function file(env, r, log) {
   // 3. the private issue (GitHub notifies the developer of it): contact and links
   await gh(`/repos/${OWNER}/${PRIVATE_REPO}/issues`, {
     method: "POST",
-    body: { title: `${title(r)} (#${pub.number})`, body: privateBody(r, pub.html_url, [`${folder}/report.json`, `${folder}/laser-test.log`]) },
+    body: { title: `${title(r)} (#${pub.number})`, body: privateBody(r, pub.html_url, files.map((f) => `${folder}/${f}`)) },
   });
   return { issue: pub.html_url, number: pub.number, id };
 }

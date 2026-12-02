@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod connlog;
+mod recorder;
 mod link;
 mod linktest;
 mod icons;
@@ -557,8 +558,9 @@ async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
 /// Add Laser wizard: can PiLight reach the laser over this connection? (doesn't connect)
 #[tauri::command]
 async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, address: String, machine: Machine) -> R<String> {
-    if state.session.lock().unwrap().is_some() {
-        return Err("PiLight is connected to a laser: disconnect it first, then test.".into());
+    // a network test of another laser is harmless while one is connected; a USB port (or USB xTool) is in use
+    if state.session.lock().unwrap().is_some() && (kind == "serial" || linktest::is_usb(&address)) {
+        return Err("PiLight is connected to a laser over USB: disconnect it first, then test.".into());
     }
     connlog::start(&app, "Test link", &machine, &kind, &address);
     let r = tauri::async_runtime::spawn_blocking(move || linktest::test(&kind, &address, &machine)).await.map_err(|e| e.to_string())?;
@@ -567,6 +569,42 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
         Err(e) => connlog::line("·", &format!("Test link failed: {e}")),
     }
     r
+}
+
+/// Find my Laser: lasers on this computer's networks (read-only; a few seconds).
+#[tauri::command]
+async fn find_network_lasers() -> R<Vec<linktest::NetLaser>> {
+    let found = tauri::async_runtime::spawn_blocking(linktest::scan_network).await.map_err(|e| e.to_string())?;
+    Ok(found)
+}
+
+/// Add Laser wizard, after a failed Test link: which known connection answers at this address? (read-only)
+#[tauri::command]
+async fn find_link(address: String, tried: String) -> R<linktest::Found> {
+    let f = tauri::async_runtime::spawn_blocking(move || linktest::investigate(&address, &tried)).await.map_err(|e| e.to_string())?;
+    connlog::line("·", &format!("Looked further: {}", f.text));
+    Ok(f)
+}
+
+/// Laser test: record the maker's app talking to the laser (Mac; asks for the system password).
+#[tauri::command]
+async fn recorder_start(app: AppHandle, host: String) -> R<String> {
+    tauri::async_runtime::spawn_blocking(move || recorder::start(&app, &host)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn recorder_stop() -> R<String> {
+    tauri::async_runtime::spawn_blocking(recorder::stop).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn recorder_status() -> recorder::Status {
+    recorder::status()
+}
+
+#[tauri::command]
+fn recorder_clear() {
+    recorder::clear();
 }
 
 /// Laser test: start one log for the whole session (Connect and Test link add to it).
@@ -865,6 +903,12 @@ fn main() {
             image_preview,
             image_auto_levels,
             test_link,
+            find_link,
+            find_network_lasers,
+            recorder_start,
+            recorder_stop,
+            recorder_status,
+            recorder_clear,
             connect,
             disconnect,
             send_line,

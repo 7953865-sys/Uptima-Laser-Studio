@@ -26,13 +26,18 @@ use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, ServerConfig
 pub struct Log {
     file: Mutex<File>,
     start: Instant,
+    /// bytes recorded so far (both directions), for a progress display
+    pub bytes: AtomicU64,
+    /// connections the app made through the recorder
+    pub conns: AtomicU64,
 }
 
 impl Log {
     pub fn create(path: &str) -> io::Result<Arc<Log>> {
-        Ok(Arc::new(Log { file: Mutex::new(File::create(path)?), start: Instant::now() }))
+        Ok(Arc::new(Log { file: Mutex::new(File::create(path)?), start: Instant::now(), bytes: AtomicU64::new(0), conns: AtomicU64::new(0) }))
     }
     fn write(&self, conn: u64, port: u16, tls: bool, dir: &str, data: &[u8]) {
+        self.bytes.fetch_add(data.len() as u64, Ordering::Relaxed);
         let b64 = base64::engine::general_purpose::STANDARD.encode(data);
         let line = format!(
             "{{\"t\":{:.4},\"conn\":{conn},\"port\":{port},\"tls\":{tls},\"dir\":\"{dir}\",\"b64\":\"{b64}\"}}\n",
@@ -128,13 +133,34 @@ pub fn proxy_port(listen: &str, port: u16, machine: String, tls: Arc<Tls>, log: 
 
 /// Forward every connection on `l` to `machine:upstream_port`, logging as `port`.
 pub fn proxy_listener(l: TcpListener, port: u16, machine: String, upstream_port: u16, tls: Arc<Tls>, log: Arc<Log>) -> io::Result<()> {
+    proxy_until(l, port, machine, upstream_port, tls, log, Arc::new(std::sync::atomic::AtomicBool::new(false)), None)
+}
+
+/// `proxy_listener` that returns once `stop` is set. With `src_ports`, connections to the machine are made from
+/// a source port in that range (PiLight's built-in recorder: the redirect only catches the usual ephemeral ports,
+/// so the recorder's own link to the laser goes straight through).
+#[allow(clippy::too_many_arguments)]
+pub fn proxy_until(
+    l: TcpListener, port: u16, machine: String, upstream_port: u16, tls: Arc<Tls>, log: Arc<Log>,
+    stop: Arc<std::sync::atomic::AtomicBool>, src_ports: Option<(u16, u16)>,
+) -> io::Result<()> {
     log.info(0, port, &format!("listening on {} → {machine}:{upstream_port}", l.local_addr()?));
-    for c in l.incoming() {
-        let Ok(client) = c else { continue };
+    l.set_nonblocking(true)?;
+    while !stop.load(Ordering::Relaxed) {
+        let client = match l.accept() {
+            Ok((c, _)) => c,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+            Err(_) => continue,
+        };
+        client.set_nonblocking(false).ok();
+        log.conns.fetch_add(1, Ordering::Relaxed);
         let (machine, tls, log) = (machine.clone(), tls.clone(), log.clone());
         thread::spawn(move || {
             let id = CONN.fetch_add(1, Ordering::Relaxed);
-            if let Err(e) = handle(id, port, upstream_port, client, &machine, &tls, &log) {
+            if let Err(e) = handle(id, port, upstream_port, client, &machine, &tls, &log, src_ports) {
                 log.info(id, port, &format!("connection ended: {e}"));
             }
         });
@@ -142,9 +168,32 @@ pub fn proxy_listener(l: TcpListener, port: u16, machine: String, upstream_port:
     Ok(())
 }
 
-fn handle(id: u64, port: u16, upstream_port: u16, client: TcpStream, machine: &str, tls: &Tls, log: &Log) -> io::Result<()> {
+/// Connect to the machine, from a source port in `range` when given.
+fn connect_upstream(machine: &str, port: u16, range: Option<(u16, u16)>) -> io::Result<TcpStream> {
+    let Some((lo, hi)) = range else { return TcpStream::connect((machine, port)) };
+    use std::net::ToSocketAddrs;
+    let to = (machine, port).to_socket_addrs()?.find(|a| a.is_ipv4()).ok_or_else(|| io::Error::other("no IPv4 address"))?;
+    let mut last = io::Error::other("no free source port");
+    for p in lo..=hi {
+        let s = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, Some(socket2::Protocol::TCP))?;
+        s.set_reuse_address(true).ok();
+        if let Err(e) = s.bind(&std::net::SocketAddr::from(([0, 0, 0, 0], p)).into()) {
+            last = e;
+            continue;
+        }
+        match s.connect_timeout(&to.into(), Duration::from_secs(5)) {
+            Ok(()) => return Ok(s.into()),
+            Err(e) if e.kind() == ErrorKind::AddrInUse || e.kind() == ErrorKind::AddrNotAvailable => last = e,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle(id: u64, port: u16, upstream_port: u16, client: TcpStream, machine: &str, tls: &Tls, log: &Log, src_ports: Option<(u16, u16)>) -> io::Result<()> {
     let peer = client.peer_addr().map(|a| a.to_string()).unwrap_or_default();
-    let upstream = TcpStream::connect((machine, upstream_port))?;
+    let upstream = connect_upstream(machine, upstream_port, src_ports)?;
     client.set_nodelay(true).ok();
     upstream.set_nodelay(true).ok();
     let mut first = [0u8; 1];

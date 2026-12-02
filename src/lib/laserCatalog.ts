@@ -27,6 +27,7 @@ export interface CatalogMaker {
 }
 
 const v2 = "Uses xTool's encrypted protocol: design and test on the virtual laser for now.";
+const p3kin = "Connects over Wi-Fi or USB. Jobs, framing and its camera are still being added.";
 
 const CATALOG: CatalogMaker[] = [
   {
@@ -38,7 +39,10 @@ const CATALOG: CatalogMaker[] = [
       { model: "F2", base: "xtool-f2", powers: [15], note: `Set up here with its 15 W blue diode (it also has a 5 W infrared laser). ${v2}` },
       { model: "F2 Ultra", base: "xtool-f2ultra", powers: [60], note: `Set up here with its 60 W MOPA laser (it also has a 40 W diode). ${v2}` },
       { model: "F2 Ultra UV", base: "xtool-f2ultra-uv", powers: [5], note: v2 },
-      { model: "P2 / P2S", base: "xtool-p2", powers: [55], note: v2 },
+      // P2, P2S and P3 work the same way (the user, 2026-12-02): the F2 Ultra's request set over the V2 connection,
+      // their own camera; whatever is learnt from the P3 applies to all three
+      { model: "P2 / P2S", base: "xtool-p2", powers: [55], note: p3kin },
+      { model: "P3", base: "xtool-p2", powers: [80], patch: { bedW: 935, bedH: 418, camera: true, autoFocus: true }, note: p3kin },
       { model: "M1 / M1 Ultra", base: "xtool-m1", powers: [5, 10, 20], note: v2 },
       { model: "M2", base: "xtool-m2", powers: [10, 20], note: `Set up here with its blue diode (it also takes a 3 W infrared module). ${v2}` },
       { model: "X1", base: "xtool-x1", powers: [55], note: "Set up here with its CO2 module. Connects over Wi-Fi; its camera lines itself up from the bed targets.", xtool: X1_PROFILE },

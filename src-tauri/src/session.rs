@@ -453,12 +453,19 @@ fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, key: &s
     let console = |dir: &'static str, text: String| {
         let _ = app.emit("laser-console", ConsoleMsg { dir, text });
     };
+    // the UI shows a prompt while the laser waits for the user (people don't watch the Console)
+    let pairing = |state: &'static str, text: String| {
+        let _ = app.emit("laser-pairing", serde_json::json!({ "state": state, "text": text, "seconds": 120 }));
+    };
     let saved = load_pairing(app, key, host);
     let quit = std::cell::Cell::new(false);
     let result = client.pair(
         &saved,
         Duration::from_secs(120),
-        |m| console("info", format!("{m} (waiting up to 2 minutes)")),
+        |m| {
+            console("info", format!("{m} (waiting up to 2 minutes)"));
+            pairing("waiting", m.to_string());
+        },
         || loop {
             match rx.try_recv() {
                 Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => {
@@ -476,10 +483,15 @@ fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, key: &s
                 save_pairing(app, key, &token);
             }
             console("info", "Paired ✓".into());
+            pairing("done", String::new());
             Paired::Yes
         }
-        Err(_) if quit.get() => Paired::Quit,
+        Err(_) if quit.get() => {
+            pairing("done", String::new());
+            Paired::Quit
+        }
         Err(e) => {
+            pairing("failed", e.clone());
             console("error", format!("Pairing failed: {e}"));
             Paired::No
         }
@@ -528,10 +540,11 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         console("info", "Disconnected.".into());
         return;
     }
-    // xTool F2 Ultra and kin speak a different request set from the X1 (same framing and pairing)
+    // xTool F2 Ultra and kin (the P3 too) speak a different request set from the X1 (same framing and pairing);
+    // the Console doesn't name it: people care that it connected, not which xTool dialect it speaks
     let gs = client.is_gs();
     if gs {
-        console("info", "Connected (xTool F2 Ultra protocol) ✓".into());
+        console("info", "Connected ✓".into());
     }
     let mut gs_prev = String::new();
     // the F2 Ultra's factory camera grid, fetched with the first photo
