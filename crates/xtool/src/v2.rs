@@ -481,6 +481,50 @@ impl XtoolV2 {
         self.gs_reply(tid, "the laser didn't take the job")
     }
 
+    /// A P-series `PUT /v1/peripheral/param {type}` request (head and lift moves, the IR sensor),
+    /// waiting up to `wait` for the answer (moves answer when they've finished).
+    fn p3_param(&mut self, kind: &str, data: Value, wait: Duration) -> Result<Value, String> {
+        let tid = self.next_tid();
+        self.send_request_params("PUT", "/v1/peripheral/param", json!({"type": kind}), data, tid)?;
+        let v = self.wait_response(tid, wait)?.ok_or_else(|| format!("the laser didn't answer ({kind})"))?;
+        match v.get("code").and_then(|c| c.as_i64()) {
+            Some(0) | None => Ok(v),
+            _ => Err(format!("the laser refused ({kind}): {}", v.get("message").and_then(|m| m.as_str()).unwrap_or(""))),
+        }
+    }
+
+    /// Where the head and the lift are: (x, y, v), mm.
+    pub fn p3_coord(&mut self) -> Result<(f64, f64, f64), String> {
+        let v = self.p3_param("laser_head", json!({"action": "get_coord", "waitTime": 3000}), Duration::from_secs(8))?;
+        let f = |k: &str| v.pointer(&format!("/data/{k}")).and_then(|n| n.as_f64()).ok_or("the laser didn't say where it is");
+        Ok((f("x")?, f("y")?, f("v")?))
+    }
+
+    /// Move the head (fast, as Studio does); answers when it's there.
+    pub fn p3_head_to(&mut self, x: f64, y: f64) -> Result<(), String> {
+        self.p3_param("laser_head", json!({"action": "go_to", "waitTime": 30000, "f": 30000, "x": x, "y": y}), Duration::from_secs(35)).map(|_| ())
+    }
+
+    /// Move the lift (the bed) to `v` mm, slowly (F2400, as Studio does).
+    pub fn p3_lift_to(&mut self, v: f64) -> Result<(), String> {
+        self.p3_param("laser_head", json!({"action": "go_to", "waitTime": 30000, "f": 2400, "v": v}), Duration::from_secs(40)).map(|_| ())
+    }
+
+    /// The IR distance sensor's light.
+    pub fn p3_ir(&mut self, on: bool) -> Result<(), String> {
+        self.p3_param("ir_measure_distance", json!({"action": "ir_light_control", "type": if on { "on" } else { "off" }}), Duration::from_secs(8)).map(|_| ())
+    }
+
+    /// One IR distance reading straight down from the head, mm.
+    pub fn p3_distance(&mut self) -> Result<f64, String> {
+        let v = self.p3_param("ir_measure_distance", json!({"action": "get_distance", "type": "single"}), Duration::from_secs(8))?;
+        let d = v.pointer("/data/distance").and_then(|n| n.as_f64()).ok_or("the distance sensor didn't answer")?;
+        if !(30.0..450.0).contains(&d) {
+            return Err(format!("the distance sensor read {d:.1} mm, which can't be right"));
+        }
+        Ok(d)
+    }
+
     /// xTool P-series (P3; P2 / P2S the same, per the user): upload `tmp.bgcode` and arm it, as
     /// xTool Studio does (2026-12-02 recording): fileType "bin", mode LIFTING_PLATFORM_PROCESS,
     /// then the estimated time. The machine's button starts it.

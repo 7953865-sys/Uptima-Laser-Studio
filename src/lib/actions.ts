@@ -1885,7 +1885,12 @@ export function handleMenu(id: string) {
 
 /** This laser can measure the material with its red dot (a measured catalogue profile). */
 export function canMeasureHeight(s = getState()) {
-  return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo");
+  return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo" || isPSeries(s));
+}
+
+/** xTool's P-series CO2 lasers (P2, P2S, P3) measure with their head's distance sensor; known once connected. */
+export function isPSeries(s = getState()) {
+  return /^P(2|2S|3)$/i.test(s.laserModel);
 }
 
 /** xTool galvos (F2 Ultra): the lift position its auto-focus reports on the bare bed, mm; material
@@ -1928,6 +1933,12 @@ export async function measureMaterial() {
     if (m.motion === "galvo") {
       // F2 Ultra: its own auto-focus at the centre; it focuses itself and reports the height
       await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), GS_BED_Z);
+      return;
+    }
+    if (isPSeries(s)) {
+      // P3: its own distance sensor at the target; the bed moves to focus
+      const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
+      await api.measureXtoolHeight(at, placedMachine(m), 0);
       return;
     }
     const profile = xtoolProfileFor(m);

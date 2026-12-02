@@ -67,6 +67,8 @@ export interface AppState {
   headCam: { open: boolean; src: string | null; busy: boolean; picking: boolean; at: string };
   /** where on the bed to measure the material height (design mm); null = middle of the bed */
   heightTarget: { x: number; y: number } | null;
+  /** the model the connected laser reports about itself ("P3"…), when it says; "" otherwise */
+  laserModel: string;
   toast: { text: string; kind: "info" | "error" } | null;
   polygonSides: number;
   /** corner radius for new shapes, mm */
@@ -232,6 +234,7 @@ let state: AppState = {
   heightPicking: false,
   headCam: { open: false, src: null, busy: false, picking: false, at: "" },
   heightTarget: null,
+  laserModel: "",
   toast: null,
   polygonSides: 6,
   cornerRadius: 0,

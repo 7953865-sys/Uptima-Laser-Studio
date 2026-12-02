@@ -553,6 +553,9 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     let lid_camera = model_type.eq_ignore_ascii_case("P3");
     // xTool's P-series CO2 gantries (P2, P2S, P3) take a packed G-code job, not the F2 Ultra's .xf
     let p_series = matches!(model_type.to_ascii_uppercase().as_str(), "P2" | "P2S" | "P3");
+    if !model_type.is_empty() {
+        let _ = app.emit("laser-model", model_type.clone());
+    }
     // the lid camera's position, from the laser's motion-sensor events (None until it says)
     let mut cam_lid: Option<bool> = None;
     let mut gs_prev = String::new();
@@ -610,7 +613,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         let tid36 = &task_id[..task_id.len().min(36)];
                         let sent = if p_series {
                             // P3 (and P2 / P2S): one packed G-code file, not the F2 Ultra's .xf
-                            pilight_core::xtool_p3::build_bgcode(&job, &machine).and_then(|b| {
+                            pilight_core::xtool_p3::build_bgcode(&job, &machine, thickness).and_then(|b| {
                                 console("info", format!("Uploading job ({:.1} KB)…", b.len() as f64 / 1024.0));
                                 client.p3_send_job(&b, tid36, est_s.round() as i64)
                             })
@@ -680,6 +683,55 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         Err(e) => console("error", format!("Could not send the job: {e}")),
                     }
                     last_heard = Instant::now();
+                }
+                Ok(Cmd::Measure { x, y, bed_w, .. }) if gs && p_series => {
+                    // P-series (P3): as xTool Studio measures (2026-12-02 recording): IR distance at the
+                    // spot, move the head aside, raise the bed to 1.5 mm short of focus, read again
+                    use pilight_core::xtool_p3 as p3;
+                    if mode == "WorkPause" || mode == "WorkPlay" {
+                        console("error", "The laser is busy with a job; measure when it's idle.".into());
+                        let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                        continue;
+                    }
+                    console("info", "Measuring the material (the head and the bed move, the laser stays off)…".into());
+                    let aside = (610.0_f64).min(bed_w * 2.0 / 3.0);
+                    let mut measure = || -> Result<f64, String> {
+                        let (_, _, v0) = client.p3_coord()?;
+                        client.p3_ir(true)?;
+                        client.p3_head_to(x, y)?;
+                        let d1 = client.p3_distance()?;
+                        let target = p3::focus_lift(v0, d1);
+                        if target > p3::BED_FOCUS_V + 1.0 {
+                            return Err(format!("the sensor read {d1:.1} mm: lower than the bare bed, so PiLight won't move the bed. Is the head over the material?"));
+                        }
+                        let v1 = (target - p3::APPROACH_MARGIN).max(0.0);
+                        let moved = (v1 - v0).abs() > 0.5;
+                        if moved {
+                            // the bed moves with the head out of the way, as Studio does
+                            client.p3_head_to(aside, 0.0)?;
+                            client.p3_lift_to(v1)?;
+                            client.p3_ir(true)?;
+                            client.p3_head_to(x, y)?;
+                        }
+                        let d2 = client.p3_distance()?;
+                        Ok(p3::focus_lift(if moved { v1 } else { v0 }, d2))
+                    };
+                    let r = measure();
+                    let _ = client.p3_ir(false);
+                    let _ = client.p3_head_to(0.0, 0.0);
+                    match r {
+                        Ok(v) => {
+                            let h = (p3::height_for_lift(v) * 10.0).round() / 10.0;
+                            console("info", format!("Measured ✓ — material height {h:.1} mm (focus at lift {v:.1})."));
+                            let _ = app.emit("xtool-height", HeightMsg { height: Some(h), ok: true });
+                        }
+                        Err(e) => {
+                            console("error", format!("Measuring failed: {e}"));
+                            let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                        }
+                    }
+                    last_heard = Instant::now();
+                    last_ping = Instant::now();
                 }
                 Ok(Cmd::Measure { bed_below_focus, .. }) if gs => {
                     // F2 Ultra: Measure is its own auto-focus, at the field's centre; it moves its lift

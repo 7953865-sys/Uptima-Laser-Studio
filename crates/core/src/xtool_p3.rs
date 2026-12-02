@@ -10,9 +10,12 @@
 //! 2026-12-02: Studio's square, centred at 500.7, 209.6 in its job, shows at 501, 207 in the
 //! P3's own 3 px/mm camera photo). S is power in tenths of a percent, F is mm/min.
 //!
-//! Not copied from Studio's job: its `G00 V<lift>` move (the lift height for focus, which
-//! Studio worked out from its own measuring; PiLight doesn't know the P3's formula yet), so the
-//! lift stays where it is.
+//! Focus: the lift (`V`, mm) raises the bed toward the head. Studio's Measure (same recording)
+//! reads the head's IR distance sensor, raises the bed to 1.5 mm short, reads again and puts the
+//! job at `V = V now + distance − 142.3`: the material's surface 142.3 mm from the sensor. A
+//! material height `h` focuses at `V = 179.85 − h` (`lift_for_height`): PiLight's Measure focused
+//! 5.95 mm plywood (calipers) at V 173.9 (2026-12-02). The black bed slats read about 1.6 mm farther
+//! than wood (Studio's bare-bed readings gave 181.5), so the constant comes from the wood.
 
 use crate::machine::Machine;
 use crate::plan::Job;
@@ -22,11 +25,35 @@ fn num(v: f64) -> String {
     crate::gcode::num(v)
 }
 
+/// The IR sensor's distance to the material's surface when it's in focus (40 mm lens), mm.
+pub const FOCUS_DISTANCE: f64 = 142.3;
+/// The lift position that would focus on a 0 mm surface, mm: measured focus 173.9 + 5.95 mm plywood
+/// by calipers (the user's P3, 2026-12-02).
+pub const BED_FOCUS_V: f64 = 179.85;
+/// Measure stops the bed this far short of focus, then reads again (as Studio does).
+pub const APPROACH_MARGIN: f64 = 1.5;
+
+/// The lift position that focuses on material `height` mm thick.
+pub fn lift_for_height(height: f64) -> f64 {
+    BED_FOCUS_V - height.max(0.0)
+}
+
+/// The material height a focused lift position means (0 for the bare bed).
+pub fn height_for_lift(v: f64) -> f64 {
+    (BED_FOCUS_V - v).max(0.0)
+}
+
+/// Where the lift should be for focus, from where it is and the sensor's reading there.
+pub fn focus_lift(v_now: f64, distance: f64) -> f64 {
+    v_now + distance - FOCUS_DISTANCE
+}
+
 /// Studio's per-block setup lines after `# motion_start` (opaque xTool codes, verbatim).
 const BLOCK_SETUP: &[&str] = &["M2519S1T0", "M2627 S1"];
 
 /// The job as text, laid out like xTool Studio's.
-pub fn p3_gcode(job: &Job, m: &Machine) -> String {
+pub fn p3_gcode(job: &Job, m: &Machine, height: f64) -> String {
+    let lift = lift_for_height(height);
     let burning: Vec<&crate::plan::Section> = job
         .sections
         .iter()
@@ -51,6 +78,12 @@ pub fn p3_gcode(job: &Job, m: &Machine) -> String {
     for line in [
         "M9064 B4", "G198 P70 \"M9064 B4\"", "G198 P78 \"M9064 B4\"", "M9039 C2", "G198 P69 \"M9039 C2\"",
         "G198 P76 \"M9039 V50\"", "G198 P76 \"M9043 H5 I5 J5 K194 L5 M5\"", "M32X1960Y500",
+    ] {
+        g.push_str(line);
+        g.push('\n');
+    }
+    g.push_str(&format!("G0 V{} F2400\n", num(lift)));
+    for line in [
         "G4 P1", "G0 F30000", "G0 X0 Y0", "G0 U0", "M4 S0", "G1 F1000", "M19 S1", "M18 S0", "M541 S1",
     ] {
         g.push_str(line);
@@ -68,7 +101,7 @@ pub fn p3_gcode(job: &Job, m: &Machine) -> String {
             g.push_str(l);
             g.push('\n');
         }
-        g.push_str(&format!("G0 F30000\nM32X1960Y1000\nM540X200000Y200000\nM15 S{air}\nM2509 B1\n"));
+        g.push_str(&format!("G0 V{} F2400\nG0 F30000\nM32X1960Y1000\nM540X200000Y200000\nM15 S{air}\nM2509 B1\n", num(lift)));
         let mut z_set = false;
         let mut sf: Option<(i64, f64)> = None;
         for mv in &s.moves {
@@ -97,11 +130,11 @@ pub fn p3_gcode(job: &Job, m: &Machine) -> String {
 }
 
 /// The complete `tmp.bgcode` for a job.
-pub fn build_bgcode(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
+pub fn build_bgcode(job: &Job, m: &Machine, height: f64) -> Result<Vec<u8>, String> {
     if !job.sections.iter().any(|s| s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0)) {
         return Err("Nothing to burn.".into());
     }
-    Ok(encode_bgcode(&p3_gcode(job, m)))
+    Ok(encode_bgcode(&p3_gcode(job, m, height)))
 }
 
 #[cfg(test)]
@@ -118,6 +151,17 @@ mod tests {
     }
 
     #[test]
+    fn studios_measure_gives_studios_lift() {
+        // Studio, 2026-12-02: at V 173.4 the sensor read 143.7 over the plywood; its job used V 174.8
+        let v = focus_lift(173.4000091552734, 143.69999694824219);
+        assert!((v - 174.80000594824220).abs() < 1e-6, "{v}");
+        // the first, coarse reading: V 30, 287.2 → 174.9, approached to 173.4
+        assert!((focus_lift(30.0, 287.2) - APPROACH_MARGIN - 173.4).abs() < 0.01);
+        assert!((lift_for_height(height_for_lift(v)) - v).abs() < 1e-9);
+        assert_eq!(lift_for_height(-3.0), BED_FOCUS_V);
+    }
+
+    #[test]
     fn a_square_job() {
         let layer = crate::model::Layer { speed: 100.0, ..Default::default() };
         let mv = |x: f64, y: f64, rapid: bool| crate::plan::Mv { x, y, rapid, power: if rapid { 0.0 } else { 0.1 }, feed: 6000.0 };
@@ -130,11 +174,11 @@ mod tests {
             ..Default::default()
         };
         let m = Machine { bed_w: 915.0, bed_h: 458.0, s_max: 1000.0, ..Default::default() };
-        let g = p3_gcode(&job, &m);
+        let g = p3_gcode(&job, &m, 5.05);
         assert!(g.contains("# gc={\"size\":{\"w\":915,\"h\":458}}"), "{g}");
         assert!(g.contains("G0X494.92Y204.95\nG0Z40\nG0X494.92Y204.95\nG1X506.383Y204.95S100F6000\nG1X506.383Y214.236\n"), "{g}");
         assert!(g.contains("# WorkingInfo={\"power\":10}"), "{g}");
-        assert!(!g.contains("G0 V") && !g.contains("G0V"), "no lift move: {g}");
-        assert!(build_bgcode(&job, &m).is_ok());
+        assert_eq!(g.matches("G0 V174.8 F2400\n").count(), 2, "lift for 6.7 mm, in the header and the block: {g}");
+        assert!(build_bgcode(&job, &m, 0.0).is_ok());
     }
 }

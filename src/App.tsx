@@ -130,7 +130,8 @@ export default function App() {
         jobProgress(progress);
       }),
       events.burns((b) => burnBus.forEach((f) => f(b))),
-      events.closed(() => setState({ connected: false, status: null, measuring: false, heightPicking: false })),
+      events.closed(() => setState({ connected: false, status: null, measuring: false, heightPicking: false, laserModel: "" })),
+      events.model((laserModel) => setState({ laserModel })),
       events.photo((m) => void headCamPhoto(m)),
       events.height(({ height }) => {
         // the target is only shown while measuring
