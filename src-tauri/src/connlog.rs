@@ -115,15 +115,55 @@ pub fn line(dir: &str, text: &str) {
 /// Laser test report: `report.json` (steps, answers, contact; private details are the sender's own) plus
 /// the session's log. Returns the zip's bytes, for saving or sending.
 pub fn test_report(app: &AppHandle, report: &Value) -> Result<Vec<u8>, String> {
-    line("·", "report made");
+    line("·", "report saved");
+    let (r, body) = report_and_log(app, report)?;
+    let json = serde_json::to_vec_pretty(&r).unwrap_or_default();
+    let files: Vec<(&str, &[u8])> = vec![("report.json", &json), ("laser-test.log", &body)];
+    Ok(pilight_core::xtool_v2::zip_of(&files, true))
+}
+
+/// Where Send report posts a laser test: the relay in `relay/` (a Cloudflare Worker that files it on GitHub).
+/// Empty until the relay is set up; `PILIGHT_RELAY` overrides it (for trying a test relay).
+pub const RELAY_URL: &str = "https://pilight-reports.pilight-report-relay.workers.dev/report";
+
+pub fn relay_url() -> String {
+    std::env::var("PILIGHT_RELAY").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| RELAY_URL.to_string())
+}
+
+/// The report with PiLight's version and the computer added, and the session's log (already blanked).
+fn report_and_log(app: &AppHandle, report: &Value) -> Result<(Value, Vec<u8>), String> {
     let log = current_path().ok_or("There's no test log yet.")?;
     let mut r = report.clone();
     r["pilight"] = Value::String(app.package_info().version.to_string());
     r["computer"] = Value::String(crate::os_version());
-    let body = std::fs::read(&log).map_err(|e| e.to_string())?;
-    let json = serde_json::to_vec_pretty(&r).unwrap_or_default();
-    let files: Vec<(&str, &[u8])> = vec![("report.json", &json), ("laser-test.log", &body)];
-    Ok(pilight_core::xtool_v2::zip_of(&files, true))
+    Ok((r, std::fs::read(&log).map_err(|e| e.to_string())?))
+}
+
+/// Send the laser test to the relay; returns the public issue's address.
+pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, String> {
+    let url = relay_url();
+    if url.is_empty() {
+        return Err("Sending isn't set up in this copy of PiLight yet.".into());
+    }
+    line("·", "sending the report");
+    let (r, log) = report_and_log(app, report)?;
+    let body = serde_json::json!({ "report": r, "log": String::from_utf8_lossy(&log) });
+    let resp = ureq::post(&url)
+        .set("x-pilight", &app.package_info().version.to_string())
+        .timeout(std::time::Duration::from_secs(60))
+        .send_json(body);
+    let v: Value = match resp {
+        Ok(r) => r.into_json().map_err(|e| format!("The relay's answer wasn't readable: {e}"))?,
+        // the relay says what went wrong in its JSON
+        Err(ureq::Error::Status(code, r)) => {
+            let why = r.into_json::<Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_default();
+            return Err(if why.is_empty() { format!("The report wasn't accepted (error {code}).") } else { why });
+        }
+        Err(e) => return Err(format!("Couldn't reach PiLight's report service: {e}. Check the internet connection, or save the report instead.")),
+    };
+    let issue = v["issue"].as_str().ok_or("The relay didn't say where the report went.")?.to_string();
+    line("·", &format!("report sent: {issue}"));
+    Ok(issue)
 }
 
 fn list_logs(dir: &Path) -> Vec<PathBuf> {

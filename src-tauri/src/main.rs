@@ -586,6 +586,18 @@ fn connlog_end() {
     connlog::end_session();
 }
 
+/// Laser test: send the report to PiLight's relay, which files it on GitHub; returns the issue's address.
+#[tauri::command]
+async fn send_test_report(app: AppHandle, report: serde_json::Value) -> R<String> {
+    tauri::async_runtime::spawn_blocking(move || connlog::send_test_report(&app, &report)).await.map_err(|e| e.to_string())?
+}
+
+/// Can Send report send (the relay is set up in this build)?
+#[tauri::command]
+fn can_send_reports() -> bool {
+    !connlog::relay_url().is_empty()
+}
+
 /// Laser test: save the report (results + the session's log) as a zip.
 #[tauri::command]
 fn save_test_report(app: AppHandle, path: String, report: serde_json::Value) -> R<()> {
@@ -868,6 +880,8 @@ fn main() {
             connlog_mark,
             connlog_end,
             save_test_report,
+            send_test_report,
+            can_send_reports,
             reveal_file,
             measure_xtool_height,
             xtool_camera_snap,

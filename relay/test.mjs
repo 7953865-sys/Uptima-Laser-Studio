@@ -1,0 +1,56 @@
+// Offline test: node relay/test.mjs [report.json]. Fake GitHub; checks what each repo would get.
+import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import worker, { pkcs8 } from "./src/index.js";
+import { labels, publicBody, title } from "./src/issue.js";
+
+const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } };
+const r = process.argv[2] ? JSON.parse(readFileSync(process.argv[2], "utf8")) : {
+  kind: "laser-test", pilight: "0.2.0", computer: "macOS 27.2.1",
+  laser: { maker: "xTool", model: "F2 Ultra", kind: "mopa", motion: "galvo", controller: "xtool", family: "xtool-v2", watts: 60, bed: [220, 220] },
+  connection: { kind: "xtool-v2", link: "usb" },
+  steps: [{ id: "connect", title: "Connect", answer: "worked", comment: "ping @someone <b>", seen: ["Test link: ok"] }, { id: "camera", title: "Camera", answer: "failed", comment: "", seen: [] }],
+  settings: { power: 10, speed: 200, thickness: null }, measured: 5.7, contact: "tester@example.com", note: "all | good",
+};
+r.contact = "tester@example.com";
+
+// 1. text
+const body = publicBody(r, "[id](link)");
+assert(!body.includes("tester@example.com"), "email in public issue");
+assert(!/@someone/.test(body), "@mention not defused");
+assert(!body.includes("<b>"), "HTML not escaped");
+console.log("TITLE:", title(r), "\nLABELS:", labels(r).join(", "), "\n---\n" + body + "\n---");
+
+// 2. key: GitHub's PKCS#1 PEM wraps into PKCS#8 that WebCrypto accepts
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+await crypto.subtle.importKey("pkcs8", pkcs8(privateKey), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+
+// 3. the whole flow against a fake GitHub
+const calls = [];
+globalThis.fetch = async (url, init) => {
+  const path = url.replace("https://api.github.com", "");
+  calls.push({ path, method: init.method, body: init.body ? JSON.parse(init.body) : null, auth: init.headers.authorization.split(" ")[0] });
+  const ok = (o) => new Response(JSON.stringify(o), { status: 200 });
+  if (path.endsWith("/installation")) return ok({ id: 42 });
+  if (path.endsWith("/access_tokens")) return ok({ token: "inst-token" });
+  if (path.endsWith("/PiLight-issues/issues")) return ok({ number: 7, html_url: "https://github.com/x/PiLight-issues/issues/7" });
+  return ok({});
+};
+const env = { OWNER: "stevemakeseverything", PUBLIC_REPO: "PiLight-issues", PRIVATE_REPO: "PiLight-reports", APP_ID: "123", APP_KEY: privateKey };
+const req = new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.2.0" }, body: JSON.stringify({ report: r, log: "line 1\n← reply ✓\n" }) });
+const res = await worker.fetch(req, env);
+const out = await res.json();
+console.log("RESULT:", res.status, out);
+assert(res.status === 200 && out.number === 7, "flow failed");
+for (const c of calls) console.log(c.method ?? "GET", c.path);
+const pub = calls.find((c) => c.path.endsWith("/PiLight-issues/issues"));
+assert(!JSON.stringify(pub.body).includes("tester@example.com"), "email reached the public repo");
+const priv = calls.find((c) => c.path.endsWith("/PiLight-reports/issues"));
+assert(priv.body.body.includes("tester@example.com"), "email missing from the private issue");
+const logPut = calls.find((c) => c.path.endsWith("laser-test.log"));
+assert(Buffer.from(logPut.body.content, "base64").toString() === "line 1\n← reply ✓\n", "log not stored intact");
+assert(calls.every((c) => !c.path.includes("PiLight-issues/contents")), "files written to the public repo");
+// refused: not PiLight, wrong shape
+assert((await worker.fetch(new Request("https://relay/report", { method: "POST", body: "{}" }), env)).status === 400, "no header accepted");
+assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: "{}" }), env)).status === 400, "bad shape accepted");
+console.log("ALL OK");

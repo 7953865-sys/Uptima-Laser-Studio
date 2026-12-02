@@ -11,3 +11,8 @@ captures/*.log
 # third-party and built files kept out of the repo
 *.lbvendor
 dist-mac/
+
+# relay (Cloudflare Worker): local dev state and secrets
+.wrangler/
+.dev.vars
+*.pem

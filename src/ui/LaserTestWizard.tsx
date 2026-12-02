@@ -100,7 +100,11 @@ function Wizard({ start }: { start: Machine }) {
   const [thickness, setThickness] = useState<number | null>(null);
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
-  const [sent, setSent] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sent, setSent] = useState<{ ok: boolean; text: string; issue?: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  // this build can send straight to GitHub (the relay is set up); otherwise the report is saved as a file
+  const [canSend, setCanSend] = useState(false);
+  useEffect(() => { api.canSendReports().then(setCanSend).catch(() => setCanSend(false)); }, []);
   const page = useRef<{ test: string; back: string } | null>(null);
   const consoleSeen = useRef(0);
   const step = steps[at];
@@ -221,10 +225,24 @@ function Wizard({ start }: { start: Machine }) {
     try {
       await api.saveTestReport(path, r);
       api.revealFile(path).catch(() => {});
-      setSent({ ok: true, text: `Saved ${path.split(/[\\/]/).pop()}. Thank you! Sending it straight from PiLight is coming; for now, please send this file to whoever gave you PiLight.` });
+      setSent({ ok: true, text: `Saved ${path.split(/[\\/]/).pop()}. Thank you! Please send this file to whoever gave you PiLight.` });
     } catch (e) {
       setSent({ ok: false, text: String(e) });
     }
+  };
+
+  const sendReport = async () => {
+    const r = report();
+    mark(`report: ${JSON.stringify({ ...r, contact: r.contact ? "(given)" : undefined })}`);
+    setSending(true);
+    setSent(null);
+    try {
+      const issue = await api.sendTestReport(r);
+      setSent({ ok: true, issue, text: "Sent. Thank you! You can follow it on GitHub (no account needed to read it)." });
+    } catch (e) {
+      setSent({ ok: false, text: String(e) });
+    }
+    setSending(false);
   };
 
   const r = res(step.id);
@@ -344,23 +362,38 @@ function Wizard({ start }: { start: Machine }) {
         return (
           <>
             <p>Thanks! The report has your answers, what PiLight saw, and the log of what it said to the laser. Pairing codes, serial numbers and Wi-Fi details are left out.</p>
+            {canSend && <p className="muted-text">Your answers, comments and “Anything else” appear in a public issue on GitHub. Your email and the full log are only seen by PiLight's developer.</p>}
             <div className="lt-summary">
               {steps.filter((s) => s.question).map((s) => (
                 <div key={s.id}><span>{s.title}</span><b className={res(s.id).answer === "worked" ? "ok" : res(s.id).answer === "failed" ? "err" : ""}>{ANSWERS.find(([a]) => a === res(s.id).answer)?.[1] ?? "—"}</b></div>
               ))}
             </div>
-            <label className="field">
-              <span className="field-label">Your email (optional)</span>
-              <input className="wide" type="email" placeholder="So PiLight's developer can ask you questions" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <label className="field">
-              <span className="field-label">Anything else?</span>
-              <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you expected, what happened, anything odd" />
-            </label>
-            <div className="row">
-              <button className="btn primary" onClick={saveReport}>Send report</button>
-              {sent && <span className={sent.ok ? "ok" : "err"}>{sent.text}</span>}
-            </div>
+            {sent?.issue ? (
+              <>
+                <div className="ok">{sent.text}</div>
+                <button className="link-btn lt-issue" onClick={() => api.openUrl(sent.issue!)}>{sent.issue}</button>
+                <p className="muted-text">{email.trim() ? "Your email went with it, privately, so PiLight's developer can get back to you." : "No email was given, so questions will be asked on the issue page."}</p>
+              </>
+            ) : (
+              <>
+                <p className="muted-text">Before you send: add your email if you're happy to be asked questions, and anything else worth knowing.</p>
+                <label className="field">
+                  <span className="field-label">Your email (optional{canSend ? ", kept private" : ""})</span>
+                  <input className="wide" type="email" placeholder="So PiLight's developer can ask you questions" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </label>
+                <label className="field">
+                  <span className="field-label">Anything else?{canSend ? " (public)" : ""}</span>
+                  <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you expected, what happened, anything odd" />
+                </label>
+                <div className="row">
+                  {canSend
+                    ? <button className="btn primary" disabled={sending} onClick={sendReport}>{sending ? "Sending…" : "Send report"}</button>
+                    : <button className="btn primary" onClick={saveReport}>Save report…</button>}
+                  {canSend && sent && !sent.ok && <button className="btn" onClick={saveReport}>Save it as a file instead…</button>}
+                </div>
+                {sent && <div className={sent.ok ? "ok" : "err"}>{sent.text}</div>}
+              </>
+            )}
           </>
         );
     }

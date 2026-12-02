@@ -921,3 +921,4 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .laser-test .err { color: var(--danger); }
 .lt-hint { font-size: 11px; }
 .conn-trouble { align-self: center; margin-top: 4px; }
+.lt-issue { font-size: 13px; align-self: flex-start; }

@@ -1,0 +1,148 @@
+// PiLight report relay: PiLight's laser test posts its report here; the relay files it on GitHub as the
+// "PiLight Reports" GitHub App, so testers need no GitHub account. The public issue (PiLight-issues) gets
+// the summary; the full log and the tester's email go only into the private repo (PiLight-reports).
+// Free Cloudflare Workers plan; nothing is stored here. Setup: relay/README.md.
+import { labels, privateBody, publicBody, title } from "./issue.js";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const GH = "https://api.github.com";
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (req.method === "GET" && url.pathname === "/") return json({ ok: true, service: "PiLight report relay" });
+    // setup check: signs in as the GitHub App and reads both repos; files nothing
+    if (req.method === "GET" && url.pathname === "/check") {
+      try {
+        const { token, permissions } = await installationToken(env, true);
+        const repos = {};
+        for (const name of [env.PUBLIC_REPO, env.PRIVATE_REPO]) {
+          const r = await github(token, `/repos/${env.OWNER}/${name}`).catch((e) => ({ error: e.message }));
+          repos[name] = r.error ? r.error : r.permissions ? "ok" : "reachable";
+        }
+        return json({ ok: Object.values(repos).every((v) => v === "ok" || v === "reachable"), repos, permissions });
+      } catch (e) {
+        return json({ ok: false, error: String(e.message ?? e) }, 502);
+      }
+    }
+    if (req.method !== "POST" || url.pathname !== "/report") return json({ error: "not found" }, 404);
+    if (!req.headers.get("x-pilight")) return json({ error: "PiLight only" }, 400);
+    if (env.LIMIT) {
+      const { success } = await env.LIMIT.limit({ key: req.headers.get("cf-connecting-ip") ?? "?" });
+      if (!success) return json({ error: "Too many reports from here just now. Try again in a minute." }, 429);
+    }
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES) return json({ error: "The report is too big." }, 413);
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "The report wasn't readable." }, 400);
+    }
+    const r = body?.report;
+    if (!r || r.kind !== "laser-test" || !Array.isArray(r.steps) || typeof body.log !== "string") {
+      return json({ error: "That isn't a PiLight laser test report." }, 400);
+    }
+    try {
+      return json(await file(env, r, body.log));
+    } catch (e) {
+      console.log("relay failed", String(e));
+      return json({ error: `The report couldn't be filed: ${e.message ?? e}` }, 502);
+    }
+  },
+};
+
+async function file(env, r, log) {
+  const token = await installationToken(env);
+  const gh = (path, init = {}) => github(token, path, init);
+  const { OWNER, PUBLIC_REPO, PRIVATE_REPO } = env;
+  const id = `${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}`;
+  const dir = `reports/${id}`;
+
+  // 1. the private files: the report (with the email) and the full log
+  const report = JSON.stringify(r, null, 2);
+  await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/report.json`, { method: "PUT", body: { message: `Laser test ${id}`, content: b64(report) } });
+  await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/laser-test.log`, { method: "PUT", body: { message: `Laser test ${id} log`, content: b64(log) } });
+  const folder = `https://github.com/${OWNER}/${PRIVATE_REPO}/tree/HEAD/${dir}`;
+
+  // 2. the public issue
+  const pub = await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues`, { method: "POST", body: { title: title(r), body: publicBody(r, `[${id}](${folder})`) } });
+  // labels separately: a missing label mustn't lose the issue
+  await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${pub.number}/labels`, { method: "POST", body: { labels: labels(r) } }).catch(() => {});
+
+  // 3. the private issue (GitHub notifies the developer of it): contact and links
+  await gh(`/repos/${OWNER}/${PRIVATE_REPO}/issues`, {
+    method: "POST",
+    body: { title: `${title(r)} (#${pub.number})`, body: privateBody(r, pub.html_url, [`${folder}/report.json`, `${folder}/laser-test.log`]) },
+  });
+  return { issue: pub.html_url, number: pub.number, id };
+}
+
+// ------------------------------------------------------------------ GitHub App sign-in
+
+async function installationToken(env, full = false) {
+  if (!env.APP_ID || !env.APP_KEY) throw new Error("the relay isn't set up yet (APP_ID / APP_KEY)");
+  const jwt = await appJwt(env.APP_ID, env.APP_KEY);
+  const inst = await github(jwt, `/repos/${env.OWNER}/${env.PUBLIC_REPO}/installation`, {}, "Bearer");
+  const tok = await github(jwt, `/app/installations/${inst.id}/access_tokens`, { method: "POST" }, "Bearer");
+  return full ? tok : tok.token;
+}
+
+async function github(token, path, init = {}, scheme = "token") {
+  const res = await fetch(GH + path, {
+    method: init.method ?? "GET",
+    headers: {
+      authorization: `${scheme} ${token}`,
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "pilight-report-relay",
+      ...(init.body ? { "content-type": "application/json" } : {}),
+    },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`GitHub ${res.status} on ${path}: ${text.slice(0, 300)}`);
+  return text ? JSON.parse(text) : {};
+}
+
+/** A GitHub App JWT (RS256), signed with the App's private key (the PEM GitHub gives: PKCS#1, or PKCS#8). */
+async function appJwt(appId, pem) {
+  const now = Math.floor(Date.now() / 1000);
+  const enc = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const data = `${enc({ alg: "RS256", typ: "JWT" })}.${enc({ iat: now - 60, exp: now + 540, iss: String(appId) })}`;
+  const key = await crypto.subtle.importKey("pkcs8", pkcs8(pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(data));
+  return `${data}.${b64url(new Uint8Array(sig))}`;
+}
+
+/** PEM → PKCS#8 DER. GitHub's keys are PKCS#1 ("RSA PRIVATE KEY"); those are wrapped in the PKCS#8 envelope. */
+export function pkcs8(pem) {
+  const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+  if (!/BEGIN RSA PRIVATE KEY/.test(pem)) return der;
+  const algo = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  const octet = [0x04, ...derLen(der.length), ...der];
+  const inner = [0x02, 0x01, 0x00, ...algo, ...octet];
+  return new Uint8Array([0x30, ...derLen(inner.length), ...inner]);
+}
+
+function derLen(n) {
+  if (n < 0x80) return [n];
+  const bytes = [];
+  while (n > 0) { bytes.unshift(n & 0xff); n >>= 8; }
+  return [0x80 | bytes.length, ...bytes];
+}
+
+function b64url(bytes) {
+  return b64bytes(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64bytes(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+const b64 = (text) => b64bytes(new TextEncoder().encode(text));
+
+function json(o, status = 200) {
+  return new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+}
