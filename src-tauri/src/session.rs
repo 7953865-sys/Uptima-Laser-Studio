@@ -615,14 +615,17 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                             // P3 (and P2 / P2S): one packed G-code file, not the F2 Ultra's .xf
                             pilight_core::xtool_p3::build_bgcode(&job, &machine, thickness).and_then(|b| {
                                 console("info", format!("Uploading job ({:.1} KB)…", b.len() as f64 / 1024.0));
+                                upload_event(&app, "sending", b.len());
                                 client.p3_send_job(&b, tid36, est_s.round() as i64)
                             })
                         } else {
                             pilight_core::xtool_gs::build_xf(&job, &machine).and_then(|xf| {
                                 console("info", format!("Uploading job ({:.1} KB)…", xf.len() as f64 / 1024.0));
+                                upload_event(&app, "sending", xf.len());
                                 client.gs_send_job(&xf, tid36)
                             })
                         };
+                        upload_event(&app, if sent.is_ok() { "done" } else { "failed" }, 0);
                         match sent {
                             Ok(()) => {
                                 // the F2 Ultra reports "armed" just before it answers the upload, so the
@@ -675,7 +678,10 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         "info",
                         format!("Uploading job ({:.1} KB, material height {:.1} mm)…", zip.len() as f64 / 1024.0, thickness),
                     );
-                    match client.send_job(&zip, &task_id) {
+                    upload_event(&app, "sending", zip.len());
+                    let sent = client.send_job(&zip, &task_id);
+                    upload_event(&app, if sent.is_ok() { "done" } else { "failed" }, 0);
+                    match sent {
                         Ok(()) => {
                             console("info", "Job uploaded — waiting for the laser to accept it…".into());
                             awaiting_ready = Some(Instant::now());
@@ -1217,6 +1223,13 @@ const GS_FIELD_PPM: f64 = 8.0;
 /// Turn an xTool F2 Ultra report into the X1-shaped events the session already handles:
 /// `/work/mode` modes become the X1's state modes and process actions (ready, start, pause,
 /// resume, finish, cancel; `P_WORK_DONE` is a finished job). Other F2 Ultra reports are ignored for now.
+/// Tell the UI a job file is going to the laser ("sending", with its size) and when that's over
+/// ("done" / "failed"): it shows "Sending the job to the laser…" and holds Start meanwhile, so
+/// nobody presses Start again thinking nothing happened (the user, 2026-12-02).
+fn upload_event(app: &AppHandle, state: &str, bytes: usize) {
+    let _ = app.emit("laser-upload", serde_json::json!({ "state": state, "kb": (bytes as f64 / 1024.0 * 10.0).round() / 10.0 }));
+}
+
 fn gs_translate(raw: &serde_json::Value, prev: &mut String, stop_sent: &mut bool) -> Vec<serde_json::Value> {
     use serde_json::json;
     // the P3 reports its job on /work/status (2026-12-02): WORK_PREPARED (armed), WORK_STARTED
@@ -1376,7 +1389,10 @@ pub fn run_xtool_http(app: AppHandle, client: xtool::XtoolD, rx: Receiver<Cmd>) 
                     let gcode = lines.join("\n");
                     let n = lines.iter().filter(|l| !strip(l).is_empty()).count();
                     console("info", format!("Uploading {n} lines ({:.1} KB)…", gcode.len() as f64 / 1024.0));
-                    match client.start_job(&gcode) {
+                    upload_event(&app, "sending", gcode.len());
+                    let sent = client.start_job(&gcode);
+                    upload_event(&app, if sent.is_ok() { "done" } else { "failed" }, 0);
+                    match sent {
                         Ok(()) => {
                             console("info", "Job uploaded and started. If it does not move, press the button on the machine.".into());
                             prog = Progress { running: true, total: n, sent: n, ..Default::default() };

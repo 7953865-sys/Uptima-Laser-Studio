@@ -471,6 +471,7 @@ export function JobPane() {
   const pct = progress && progress.total ? (progress.acked / progress.total) * 100 : 0;
   // xTool network lasers pause from PiLight but only go on from their own button
   const buttonResumes = useStore((s) => s.connKind === "xtool-v2");
+  const uploading = useStore((s) => !!s.upload);
   const held = useStore((s) => s.status?.state === "Hold");
   const out = useStore((s) => s.output);
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc);
@@ -505,7 +506,7 @@ export function JobPane() {
               {frameMode === "outline" ? "⬠" : "▭"}
             </button>
           </span>
-          <button className="btn go" disabled={!connected || running} onClick={startJob}>Start</button>
+          <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />Sending…</> : "Start"}</button>
           {buttonResumes ? (
             <button className="btn" disabled={!running || held} onClick={() => void api.realtime(0x21)} title={held ? "Press the button on the laser to carry on (lid closed)" : "Pause the job; carry on with the laser's button"}>{held ? "Paused" : "Pause"}</button>
           ) : (

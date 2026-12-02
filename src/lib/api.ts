@@ -87,6 +87,9 @@ export const events = {
   progress: (f: (p: Progress) => void) => listen<Progress>("laser-progress", (e) => f(e.payload)),
   burns: (f: (b: number[][]) => void) => listen<number[][]>("laser-burns", (e) => f(e.payload)),
   closed: (f: () => void) => listen("laser-closed", () => f()),
+  /** a job file going to the laser: "sending" (with its size), then "done" or "failed" */
+  upload: (f: (u: { state: "sending" | "done" | "failed"; kb: number }) => void) =>
+    listen<{ state: "sending" | "done" | "failed"; kb: number }>("laser-upload", (e) => f(e.payload)),
   /** the connected laser says what model it is (newer xTools, after pairing) */
   model: (f: (model: string) => void) => listen<string>("laser-model", (e) => f(e.payload)),
   /** the laser needs the user to do something (e.g. open the P3's lid for a photo) */

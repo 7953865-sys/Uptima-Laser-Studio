@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, events } from "../lib/api";
 import { connectLaser, disconnectLaser, stopLaser } from "../lib/actions";
-import { useStore } from "../lib/store";
+import { getState, setState, useStore } from "../lib/store";
 
 type Pairing = { state: "waiting" | "done" | "failed"; text: string; seconds: number };
 
@@ -32,8 +32,34 @@ function LaserAsk() {
   );
 }
 
+/** "Sending the job to the laser…": from Start until the laser has the file. Uploads take a few
+ * seconds with no sign of life on the laser, and people pressed Start again (the user, 2026-12-02). */
+function UploadNote() {
+  const up = useStore((s) => s.upload);
+  const name = useStore((s) => s.machine?.name);
+  useEffect(() => {
+    if (!up) return;
+    // never stuck on screen: give up after 3 minutes (the Console has the details)
+    const t = setTimeout(() => getState().upload?.since === up.since && setState({ upload: null }), 180_000);
+    return () => clearTimeout(t);
+  }, [up]);
+  if (!up) return null;
+  return (
+    <div className="modal-back">
+      <div className="modal pairing-dialog" role="dialog" aria-label="Sending the job to the laser" aria-live="polite">
+        <h2><span className="spinner" /> {up.state === "preparing" ? "Preparing the job…" : "Sending the job to the laser…"}</h2>
+        <p>
+          {up.state === "sending" && up.kb != null ? `${up.kb < 1024 ? `${up.kb.toFixed(0)} KB` : `${(up.kb / 1024).toFixed(1)} MB`} to ${name ?? "your laser"}. ` : ""}
+          This usually takes a few seconds.
+        </p>
+        <p className="muted-text">PiLight will say when the laser is ready.</p>
+      </div>
+    </div>
+  );
+}
+
 export function PairingPrompt() {
-  return <><PairingAsk /><LaserAsk /></>;
+  return <><PairingAsk /><LaserAsk /><UploadNote /></>;
 }
 
 function PairingAsk() {

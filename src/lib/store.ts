@@ -69,6 +69,9 @@ export interface AppState {
   heightTarget: { x: number; y: number } | null;
   /** the model the connected laser reports about itself ("P3"…), when it says; "" otherwise */
   laserModel: string;
+  /** a job file on its way to the laser (lasers that take a whole file): preparing it, then sending
+   * (size in KB); null when there's none. Shows "Sending the job…" and holds Start. */
+  upload: { state: "preparing" | "sending"; kb?: number; since: number } | null;
   toast: { text: string; kind: "info" | "error" } | null;
   polygonSides: number;
   /** corner radius for new shapes, mm */
@@ -236,6 +239,7 @@ let state: AppState = {
   headCam: { open: false, src: null, busy: false, picking: false, at: "" },
   heightTarget: null,
   laserModel: "",
+  upload: null,
   toast: null,
   polygonSides: 6,
   cornerRadius: 0,

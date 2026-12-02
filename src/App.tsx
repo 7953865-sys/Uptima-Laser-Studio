@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { api, events, inTauri } from "./lib/api";
 import { laserKey } from "./lib/shortcuts";
-import { burnBus, getState, log, setState, useStore, type Tool } from "./lib/store";
+import { burnBus, getState, log, setState, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, importFile, pasteClipboard,
 } from "./lib/actions";
@@ -123,14 +123,23 @@ export default function App() {
     systemFonts(); // read the installed fonts in the background, ready for the text tool
     loadCalibs();
     const subs = [
-      events.console(log),
+      events.console((m) => {
+        log(m);
+        // a job that never got as far as uploading (laser busy, pairing refused…): the error says why
+        if (m.dir === "error" && getState().upload) setState({ upload: null });
+        // the laser has the job and waits for its button: say so where people look
+        if (m.dir === "info" && m.text.startsWith("Ready ✓")) showToast(m.text, "info");
+      }),
       events.status((status) => setState({ status })),
       events.progress((progress) => {
         setState({ progress });
         jobProgress(progress);
       }),
       events.burns((b) => burnBus.forEach((f) => f(b))),
-      events.closed(() => setState({ connected: false, status: null, measuring: false, heightPicking: false, laserModel: "" })),
+      events.closed(() => setState({ connected: false, status: null, measuring: false, heightPicking: false, laserModel: "", upload: null })),
+      events.upload((u) =>
+        setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null }),
+      ),
       events.model((laserModel) => {
         setState({ laserModel });
         // a P-series xTool added by hand: remember what it is, so planning uses its own rules

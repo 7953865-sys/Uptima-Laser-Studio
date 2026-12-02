@@ -1252,8 +1252,12 @@ export async function disconnectLaser() {
   setState({ connected: false, status: null });
 }
 
+/** Lasers that take the whole job as a file (xTool over the network): Start uploads it first. */
+const UPLOADS = new Set(["xtool-v2", "xtool-wifi"]);
+
 export async function startJob() {
   const s = getState();
+  if (s.upload) return toast("The job is still on its way to the laser.", "info");
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
@@ -1263,6 +1267,10 @@ export async function startJob() {
   if (!out) return;
   if (!out.stats.moves) return toast("Nothing to burn — add shapes and enable a layer.", "error");
   if (s.connKind === "virtual") setState({ view: "sim" });
+  // "Sending the job to the laser…" from here until the laser has the file (or it fails)
+  const uploads = !!s.connKind && UPLOADS.has(s.connKind);
+  if (uploads) setState({ upload: { state: "preparing", since: Date.now() } });
+  try {
   if (s.machine && s.machine.controller === "xtool" && s.machine.family === "xtool-v2" && s.connKind === "xtool-v2") {
     // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
     const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
@@ -1270,6 +1278,10 @@ export async function startJob() {
     await api.sendXtoolV2Job(jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
     await api.startJob(out.gcode);
+  }
+  } catch (e) {
+    if (uploads) setState({ upload: null });
+    throw e;
   }
   const st = getState();
   setState({ series: onStart(st.series, st.seriesCfg) });
