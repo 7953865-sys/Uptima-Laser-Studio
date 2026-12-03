@@ -43,7 +43,7 @@ export default {
       return json({ error: "That isn't a PiLight laser test report." }, 400);
     }
     try {
-      return json(await file(env, r, body.log, body.recording));
+      return json(await file(env, r, body.log, body.recording, body.job));
     } catch (e) {
       console.log("relay failed", String(e));
       return json({ error: `The report couldn't be filed: ${e.message ?? e}` }, 502);
@@ -51,7 +51,7 @@ export default {
   },
 };
 
-async function file(env, r, log, recording) {
+async function file(env, r, log, recording, job) {
   const token = await installationToken(env);
   const gh = (path, init = {}) => github(token, path, init);
   const { OWNER, PUBLIC_REPO, PRIVATE_REPO } = env;
@@ -67,6 +67,11 @@ async function file(env, r, log, recording) {
   if (typeof recording === "string" && recording.length) {
     await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/maker-app-recording.zip`, { method: "PUT", body: { message: `Laser test ${id} recording`, content: recording } });
     files.push("maker-app-recording.zip");
+  }
+  // the last job the maker's app sent, fetched back from the laser (serial numbers blanked on the tester's computer)
+  if (typeof job === "string" && job.length) {
+    await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/maker-app-job.xf`, { method: "PUT", body: { message: `Laser test ${id} maker's job`, content: job } });
+    files.push("maker-app-job.xf");
   }
   const folder = `https://github.com/${OWNER}/${PRIVATE_REPO}/tree/HEAD/${dir}`;
 

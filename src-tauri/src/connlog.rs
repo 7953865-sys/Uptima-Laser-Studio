@@ -123,6 +123,12 @@ pub fn test_report(app: &AppHandle, report: &Value) -> Result<Vec<u8>, String> {
     if let Some(r) = &rec {
         files.push(("maker-app-recording.zip", r));
     }
+    // the maker's last job, fetched back from the laser (private values already blanked)
+    let job = crate::maker_job::last();
+    let job_name = job.as_ref().map(|(n, _)| format!("maker-app-job.{}", n.rsplit('.').next().unwrap_or("bin")));
+    if let (Some((_, b)), Some(n)) = (&job, &job_name) {
+        files.push((n.as_str(), b));
+    }
     Ok(pilight_core::xtool_v2::zip_of(&files, true))
 }
 
@@ -156,6 +162,10 @@ pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, Strin
     if let Some(rec) = crate::recorder::last() {
         use base64::Engine;
         body["recording"] = Value::String(base64::engine::general_purpose::STANDARD.encode(rec));
+    }
+    if let Some((_, job)) = crate::maker_job::last() {
+        use base64::Engine;
+        body["job"] = Value::String(base64::engine::general_purpose::STANDARD.encode(job));
     }
     let resp = ureq::post(&url)
         .set("x-pilight", &app.package_info().version.to_string())

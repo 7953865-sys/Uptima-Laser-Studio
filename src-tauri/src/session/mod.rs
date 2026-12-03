@@ -19,6 +19,7 @@ mod xtool_v2;
 pub use grbl::run_grbl;
 pub use xtool_d::run_xtool_http;
 pub use xtool_v2::run_xtool_v2;
+pub(crate) use xtool_v2::{load_pairing, save_pairing};
 
 pub enum Cmd {
     Line(String),

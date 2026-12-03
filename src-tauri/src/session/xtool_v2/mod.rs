@@ -3,6 +3,7 @@
 mod camera;
 mod gs;
 mod pairing;
+pub(crate) use pairing::{load_pairing, save_pairing};
 
 use camera::*;
 use gs::*;

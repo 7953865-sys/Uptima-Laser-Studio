@@ -55,7 +55,7 @@ function stepsFor(m: Machine): StepDef[] {
   if (v2) s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
   // on the network, PiLight can learn what it couldn't do by recording the maker's app (xTool Studio, LightBurn…) doing it
   const app = makerAppFor(m);
-  if (recordWay(m))
+  if (recordWay(m) || v2)
     s.push({ id: "studio", title: `Show PiLight how ${app} does it`, short: app === "xTool Studio" ? "Studio" : "App", question: `Did ${app} do what PiLight couldn't?` });
   s.push({ id: "send", title: "Send the report", short: "Send" });
   return s;
@@ -141,6 +141,8 @@ function Wizard({ start }: { start: Machine }) {
   const [pointedAt, setPointedAt] = useState<number | null>(null);
   /** the recording way used instead of the usual one (Linux, when the redirect couldn't be set up) */
   const [wayOverride, setWayOverride] = useState<"point" | null>(null);
+  /** the maker's last job, fetched back from the laser (what PiLight said about it), for newer xTools */
+  const [job, setJob] = useState<string | null>(null);
   useEffect(() => {
     if (!rec?.recording) return;
     const t = setInterval(() => api.recorderStatus().then(setRec).catch(() => {}), 1000);
@@ -257,6 +259,7 @@ function Wizard({ start }: { start: Machine }) {
     settings: { power, speed, thickness },
     measured: height,
     recorded: !!rec?.ready,
+    jobFetched: !!job,
     contact: email.trim() || undefined,
     note: note.trim() || undefined,
     made: new Date().toISOString(),
@@ -433,12 +436,37 @@ function Wizard({ start }: { start: Machine }) {
           try { see(await api.recorderStop()); setRec(await api.recorderStatus()); } finally { setRecBusy(false); }
         });
         const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-        if (way === "redirect" && !IS_MAC && !(IS_LINUX && machine.controller === "grbl"))
-          return <p>Recording {app} works on a Mac for now. Press Skip to go on.</p>;
+        // newer xTools keep the last job they ran: PiLight asks for it back (no recording needed)
+        const fetchJob = () => act("Fetch the job", async () => {
+          if (getState().connected) { await disconnectLaser(); see(`PiLight disconnected so ${app} can connect`); }
+          const what = await api.makerJobFetch(machine.address ?? "", machine.id);
+          see(what);
+          setJob(what);
+        });
+        const fetchPart = v2 && (
+          <>
+            <p>If something didn't work here, PiLight can learn it from a job {app} sends: the laser keeps the last job it ran, and PiLight asks it for a copy. Serial numbers and network addresses in it are blanked, and it's kept private.</p>
+            <ol className="lt-list">
+              <li>{connected ? <>Press <b>Disconnect</b> so {app} can use the laser, then open</> : "Open"} {app} and connect to the laser.</li>
+              <li>In {app}, run what didn't work here as a tiny job at low power on scrap: a small square is enough. Wait until it has finished.</li>
+              <li>Disconnect {app} from the laser, then press <b>Fetch the job</b>.</li>
+            </ol>
+            <div className="row">
+              {connected && <button className="btn" disabled={!!busy} onClick={() => act("Disconnect", disconnectLaser)}>Disconnect</button>}
+              <button className="btn primary" disabled={!!busy || !!rec?.recording} onClick={fetchJob}>{busy === "Fetch the job" ? "Fetching…" : job ? "Fetch again" : "Fetch the job"}</button>
+              {job && busy !== "Fetch the job" && <span className="ok">Got it. It goes with your report.</span>}
+            </div>
+          </>
+        );
+        const canRecord = !!way && !(way === "redirect" && !IS_MAC && !(IS_LINUX && machine.controller === "grbl"));
+        if (fetchPart && !canRecord) return fetchPart;
+        if (!canRecord) return <p>Recording {app} works on a Mac for now. Press Skip to go on.</p>;
         const listen = rec?.listen ?? pointedAt;
         return (
           <>
-            <p>If something didn't work here, PiLight can learn it from {app}: it records what {app} says to the laser while you use it. Pairing codes, serial numbers and Wi-Fi details are blanked before it's sent.</p>
+            {fetchPart}
+            {fetchPart && <h4 className="lt-or">Or record {app} while you use it</h4>}
+            <p>{fetchPart ? `For what a job doesn't show (the camera, focusing), PiLight can record what ${app} says to the laser.` : `If something didn't work here, PiLight can learn it from ${app}: it records what ${app} says to the laser while you use it.`} Pairing codes, serial numbers and Wi-Fi details are blanked before it's sent.</p>
             {way === "redirect" ? (
               <ol className="lt-list">
                 <li>Press <b>Start recording</b>. {IS_MAC ? "Your Mac" : "Your computer"} asks for your password: PiLight needs it to pass {app}'s connection through its recorder. It's all put back when you stop.</li>
@@ -470,7 +498,7 @@ function Wizard({ start }: { start: Machine }) {
             )}
             <div className="row">
               {!rec?.recording
-                ? <button className="btn primary" disabled={recBusy || !!busy} onClick={recStart}>{rec?.ready ? "Record again" : "Start recording"}</button>
+                ? <button className={fetchPart ? "btn" : "btn primary"} disabled={recBusy || !!busy} onClick={recStart}>{rec?.ready ? "Record again" : "Start recording"}</button>
                 : <button className="btn primary" disabled={recBusy} onClick={recStop}>Stop recording</button>}
               {rec?.recording && (
                 <span className="muted-text">

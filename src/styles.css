@@ -827,6 +827,7 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .about-legal { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--text); }
 
 .lt-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.lt-or { margin: 14px 0 0; font-size: 13px; font-weight: 600; }
 
 /* xTool pairing prompt (PairingPrompt.tsx) */
 .pairing-dialog { width: 400px; padding: 22px 24px 18px; gap: 8px; }

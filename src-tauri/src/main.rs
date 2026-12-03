@@ -2,6 +2,7 @@
 
 mod connlog;
 mod recorder;
+mod maker_job;
 mod link;
 mod linktest;
 mod icons;
@@ -703,6 +704,13 @@ fn recorder_status() -> recorder::Status {
 #[tauri::command]
 fn recorder_clear() {
     recorder::clear();
+    maker_job::clear();
+}
+
+/// Laser test: fetch the last job the maker's app sent to a newer xTool (it goes with the report).
+#[tauri::command]
+async fn maker_job_fetch(app: AppHandle, address: String, key: String) -> R<String> {
+    tauri::async_runtime::spawn_blocking(move || maker_job::fetch(&app, &address, &key)).await.map_err(|e| e.to_string())?
 }
 
 /// Laser test: start one log for the whole session (Connect and Test link add to it).
@@ -1060,6 +1068,7 @@ fn main() {
             recorder_stop,
             recorder_status,
             recorder_clear,
+            maker_job_fetch,
             connect,
             disconnect,
             send_line,

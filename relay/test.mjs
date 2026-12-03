@@ -37,7 +37,7 @@ globalThis.fetch = async (url, init) => {
   return ok({});
 };
 const env = { OWNER: "stevemakeseverything", PUBLIC_REPO: "PiLight-issues", PRIVATE_REPO: "PiLight-reports", APP_ID: "123", APP_KEY: privateKey };
-const req = new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.2.0" }, body: JSON.stringify({ report: r, log: "line 1\n← reply ✓\n" }) });
+const req = new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.2.0" }, body: JSON.stringify({ report: { ...r, jobFetched: true }, log: "line 1\n← reply ✓\n", job: Buffer.from("xf bytes").toString("base64") }) });
 const res = await worker.fetch(req, env);
 const out = await res.json();
 console.log("RESULT:", res.status, out);
@@ -50,6 +50,9 @@ assert(priv.body.body.includes("tester@example.com"), "email missing from the pr
 const logPut = calls.find((c) => c.path.endsWith("laser-test.log"));
 assert(Buffer.from(logPut.body.content, "base64").toString() === "line 1\n← reply ✓\n", "log not stored intact");
 assert(calls.every((c) => !c.path.includes("PiLight-issues/contents")), "files written to the public repo");
+const jobPut = calls.find((c) => c.path.endsWith("PiLight-reports/contents/" + c.path.split("/contents/")[1]) && c.path.endsWith("maker-app-job.xf"));
+assert(jobPut && Buffer.from(jobPut.body.content, "base64").toString() === "xf bytes", "maker's job not stored privately");
+assert(pub.body.body.includes("Fetched from the laser"), "public issue doesn't mention the fetched job");
 // refused: not PiLight, wrong shape
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", body: "{}" }), env)).status === 400, "no header accepted");
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: "{}" }), env)).status === 400, "bad shape accepted");

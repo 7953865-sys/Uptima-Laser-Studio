@@ -54,6 +54,8 @@ export const api = {
   recorderStop: () => invoke<string>("recorder_stop"),
   recorderStatus: () => invoke<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean; listen: number | null }>("recorder_status"),
   recorderClear: () => invoke<void>("recorder_clear"),
+  /** laser test: fetch the last job the maker's app sent to a newer xTool (kept for the report, private values blanked) */
+  makerJobFetch: (address: string, key: string) => invoke<string>("maker_job_fetch", { address, key }),
   /** after a failed Test link: which connection PiLight knows answers at this address (read-only) */
   findLink: (address: string, tried: string) => invoke<{ connKind?: string | null; text: string }>("find_link", { address, tried }),
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
