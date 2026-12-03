@@ -2,7 +2,7 @@
 // order, and which are hidden. Dragged by their grips; remembered between runs.
 import { useSyncExternalStore } from "react";
 
-export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props" | "pages";
+export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props";
 export const TOOLBARS: Record<ToolbarId, string> = {
   file: "File",
   edit: "Edit",
@@ -12,7 +12,6 @@ export const TOOLBARS: Record<ToolbarId, string> = {
   modes: "Design / Preview",
   settings: "Settings",
   props: "Position & Size",
-  pages: "Pages",
 };
 export const TOOLBAR_IDS = Object.keys(TOOLBARS) as ToolbarId[];
 /** not added by themselves to a saved layout that never had them (right-click the toolbar area to show
@@ -26,7 +25,7 @@ export type ToolbarLayout = { rows: ToolbarId[][]; known?: ToolbarId[] };
 export const DEFAULT_TOOLBARS: ToolbarLayout = {
   rows: [
     ["file", "edit", "settings", "shape", "arrange"],
-    ["props", "modes", "pages"],
+    ["props", "modes"],
   ],
 };
 

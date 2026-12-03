@@ -23,6 +23,7 @@ import { addText, deleteNodes, deleteSelection, fromNodes, imageCache, insertNod
 import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
+import { PagesBar } from "./Toolbars";
 import type { BBox, CurveNode, Doc, Item, Pt, ShapeSpec, ShapeType, VectorItem } from "../lib/types";
 
 type Drag =
@@ -1005,6 +1006,8 @@ export function DesignCanvas() {
       />
       <TextInPlace view={view} />
       <TextBadge view={view} />
+      <div className="canvas-foot">
+      <PagesBar />
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 
@@ -1012,6 +1015,7 @@ export function DesignCanvas() {
         {tool === "line" && <span> · click to add points, double-click or Enter to finish, click the first point to close</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : "drag between two points"} · snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears</span>}
         {tool === "node" && <span> · drag nodes or orange handles (Alt = break the smooth pair) · Shift-click / box to select several · double-click a segment to add a node · Delete removes · Esc to finish</span>}
+      </div>
       </div>
       {!doc.items.length && (
         <div className="empty-hint">

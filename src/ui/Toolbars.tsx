@@ -120,8 +120,9 @@ function ModesBar() {
 
 // ---------------------------------------------------------------- pages
 
-/** Workspace pages: a pulldown of pages with thumbnails, then add / duplicate / remove. */
-function PagesBar() {
+/** Workspace pages: a pulldown of pages with thumbnails, then add / duplicate / remove.
+ * Sits at the bottom of the design canvas, before the X/Y readout. */
+export function PagesBar() {
   const pages = useStore((s) => s.pages);
   const pageId = useStore((s) => s.pageId);
   const [naming, setNaming] = useState<null | { mode: "add" | "duplicate" | "rename"; id: string; name: string }>(null);
@@ -395,7 +396,6 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   arrange: () => <CommandBar id="arrange" />,
   shape: () => <ShapeBar />,
   modes: () => <ModesBar />,
-  pages: () => <PagesBar />,
   settings: () => <CommandBar id="settings" />,
   props: () => <PropsBar />,
 };
