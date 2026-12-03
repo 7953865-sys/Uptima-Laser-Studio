@@ -394,12 +394,11 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .anchor-grid { display: grid; grid-template-columns: repeat(3, 16px); gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; flex: none; }
 .anchor-grid button { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
 .anchor-grid button.on { background: var(--accent); border-color: var(--accent); }
-.start-from-info { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); line-height: 1.35; }
 .material-height { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .material-height-row { display: flex; gap: 8px; align-items: flex-end; }
 .material-height-row > :first-child { flex: 1; }
 .material-height .btn.small { padding: 3px 10px; font-size: 12px; margin-bottom: 2px; }
-.start-from-info .btn.small { align-self: flex-start; padding: 3px 10px; font-size: 12px; }
+.start-from-row .btn.small { align-self: flex-start; padding: 3px 10px; font-size: 12px; }
 
 /* ---- Variable text */
 .var-text { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -452,11 +451,30 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .machine-actions { margin-top: 6px; gap: 6px; }
 
 /* ---- Macros */
-.macros { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
-.macro-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
-.macro-buttons .btn.ghost { background: transparent; }
-.macro-editor { display: flex; flex-direction: column; gap: 6px; }
-.macro-editor textarea { width: 100%; box-sizing: border-box; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.macro-drop { position: relative; flex: none; }
+.macro-toggle.on { border-color: var(--accent); }
+.macro-menu { position: fixed; z-index: 45; width: min(360px, 80vw); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow); padding: 4px; display: flex; flex-direction: column; }
+.macro-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.macro-item:hover { background: var(--panel-2); }
+.macro-item.off { opacity: 0.6; }
+.macro-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line); box-sizing: border-box; }
+.macro-name { white-space: nowrap; }
+.macro-fire { color: var(--laser); font-size: 11px; }
+.macro-cmds { flex: 1; text-align: right; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.macro-edit { visibility: hidden; }
+.macro-item:hover .macro-edit { visibility: visible; }
+.macro-empty, .macro-why { padding: 6px 8px; }
+.macro-add { padding: 7px 8px; margin-top: 2px; border-top: 1px solid var(--line); color: var(--accent); cursor: pointer; border-radius: 0 0 6px 6px; }
+.macro-add:hover { background: var(--panel-2); }
+.modal.macro-editor { width: min(520px, calc(100vw - 40px)); }
+.macro-editor-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; }
+.macro-editor-body textarea { width: 100%; box-sizing: border-box; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+.macro-starters { display: flex; flex-wrap: wrap; gap: 4px; }
+.macro-colors { display: flex; gap: 6px; }
+.macro-swatch { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; padding: 0; }
+.macro-swatch.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+.macro-note { font-size: 12px; color: var(--muted); }
+.macro-note.warn { color: var(--accent-2); }
 
 /* ---- Job history */
 .job-history { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; max-height: 260px; overflow: auto; }

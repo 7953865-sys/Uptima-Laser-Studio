@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { MacroButton } from "./Macros";
+import { isGrbl } from "../lib/macros";
 import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle } from "./fields";
@@ -17,7 +19,6 @@ import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { MenuIcon } from "./MenuIcon";
 import { showConsoleMenu } from "./contextMenu";
-import { loadMacros, macroLines, newMacroId, saveMacros, type Macro } from "../lib/macros";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { canMeasureHeight, cancelHeightPick, measureMaterial, setMaterialHeight, setsOwnFocus, startHeightPick } from "../lib/actions";
@@ -65,25 +66,22 @@ function StartFromBox() {
         options={[["absolute", "Absolute"], ["current", "Current position"], ["user", "User origin"]]}
         hint="Where the job is placed: as on the design (Absolute), at the head, or at an origin you set"
       />
-      {sf.mode !== "absolute" && (
+      {(sf.mode !== "absolute" || isGrbl(machine)) && (
         <div className="start-from-row">
-          <div className="anchor-grid" title="Job origin: the point of the design that lands on the head / origin">
-            {ANCHOR_NAMES.map((n, i) => (
-              <button key={n} className={i === sf.anchor ? "on" : ""} title={n} onClick={() => set({ anchor: i })} />
-            ))}
-          </div>
-          <div className="start-from-info">
-            {sf.mode === "current" ? (
-              <span>{ANCHOR_NAMES[sf.anchor]} of the job goes where the head is{havePos ? ` (${fmtPt(status!.x, status!.y, units)})` : " — connect to read it"}.</span>
-            ) : (
-              <>
-                <span>{ANCHOR_NAMES[sf.anchor]} of the job goes on the origin at ({fmtPt(sf.userX, sf.userY, units)}).</span>
-                <button className="btn small" disabled={!havePos} onClick={() => status && set({ userX: status.x, userY: status.y })} title="Save the head's position as the user origin">
-                  Set origin here
-                </button>
-              </>
-            )}
-          </div>
+          {sf.mode !== "absolute" && (
+            <div className="anchor-grid" title={`Job origin: the point of the design that lands on the ${sf.mode === "current" ? "head" : "origin"}`}>
+              {ANCHOR_NAMES.map((n, i) => (
+                <button key={n} className={i === sf.anchor ? "on" : ""} title={n} onClick={() => set({ anchor: i })} />
+              ))}
+            </div>
+          )}
+          {sf.mode === "user" && (
+            <button className="btn small" disabled={!havePos} onClick={() => status && set({ userX: status.x, userY: status.y })} title={`Save the head's position as the user origin (now ${fmtPt(sf.userX, sf.userY, units)})`}>
+              Set origin here
+            </button>
+          )}
+          <span className="spacer" />
+          <MacroButton />
         </div>
       )}
     </div>
@@ -591,68 +589,7 @@ function JobHistory() {
   );
 }
 
-/** One-click buttons that send the user's own G-code. */
-function MacroBar() {
-  const connected = useStore((s) => s.connected);
-  const [macros, setMacros] = useState<Macro[]>([]);
-  const [editing, setEditing] = useState<Macro | null>(null);
-  useEffect(() => { loadMacros().then(setMacros); }, []);
-  const store = (list: Macro[]) => { setMacros(list); saveMacros(list); };
-  const run = async (m: Macro) => {
-    for (const line of macroLines(m.gcode)) {
-      try {
-        await api.sendLine(line);
-      } catch (e) {
-        toast(`Macro “${m.name}” stopped at ${line}: ${e}`, "error");
-        return;
-      }
-    }
-  };
-  return (
-    <div className="macros">
-      <div className="macro-buttons">
-        {macros.map((m) => (
-          <button
-            key={m.id}
-            className="btn small"
-            disabled={!connected}
-            title={`${macroLines(m.gcode).join(" · ")}\nRight-click to edit`}
-            onClick={() => run(m)}
-            onContextMenu={(e) => { e.preventDefault(); setEditing(m); }}
-          >
-            {m.name}
-          </button>
-        ))}
-        <button className="btn small ghost" title="Add a macro" onClick={() => setEditing({ id: newMacroId(), name: "", gcode: "" })}>＋</button>
-      </div>
-      {editing && (
-        <div className="macro-editor sub-box">
-          <input placeholder="Button name" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
-          <textarea className="mono" rows={4} placeholder={"One command per line, e.g.\nG90\nG0 X0 Y0 F3000 ; park"} value={editing.gcode} onChange={(e) => setEditing({ ...editing, gcode: e.target.value })} />
-          <div className="row">
-            {macros.some((m) => m.id === editing.id) && (
-              <button className="btn small danger" onClick={() => { store(macros.filter((m) => m.id !== editing.id)); setEditing(null); }}>Delete</button>
-            )}
-            <span className="spacer" />
-            <button className="btn small" onClick={() => setEditing(null)}>Cancel</button>
-            <button
-              className="btn small primary"
-              disabled={!editing.name.trim() || !macroLines(editing.gcode).length}
-              onClick={() => {
-                const m = { ...editing, name: editing.name.trim() };
-                store(macros.some((x) => x.id === m.id) ? macros.map((x) => (x.id === m.id ? m : x)) : [...macros, m]);
-                setEditing(null);
-              }}
-            >
-              Save
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
+/** Machine messages, a command box, and the Macros drop-down (GRBL lasers). */
 function ConsoleBox() {
   const lines = useStore((s) => s.console);
   const connected = useStore((s) => s.connected);
@@ -664,7 +601,6 @@ function ConsoleBox() {
   useEffect(() => { box.current?.scrollTo(0, box.current.scrollHeight); }, [lines]);
   return (
     <Section className="console-section">
-      <MacroBar />
       <div
         className="console"
         ref={box}
@@ -679,7 +615,7 @@ function ConsoleBox() {
         ))}
       </div>
       <form
-        className="row"
+        className="row console-send"
         onSubmit={(e) => {
           e.preventDefault();
           if (!cmd.trim()) return;
@@ -691,6 +627,7 @@ function ConsoleBox() {
           setCmd("");
         }}
       >
+        <MacroButton />
         <input
           className="grow mono"
           placeholder={connected ? "Send command ($$, $I, G0 X10…) · ↑ for history" : "Connect to send commands"}

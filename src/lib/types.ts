@@ -276,6 +276,8 @@ export interface Machine {
   gcode?: GcodeBlocks;
   /** galvo lasers: scan head and laser source settings */
   galvo?: GalvoSettings;
+  /** the user's macros for this laser (GRBL); unset = the starting list (macros.ts) */
+  macros?: import("./macros").Macro[];
   // ---- set up by the Add Laser wizard (the planner doesn't use these)
   /** maker and model, when it came from the catalogue */
   maker?: string;
