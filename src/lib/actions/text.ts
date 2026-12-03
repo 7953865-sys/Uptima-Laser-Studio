@@ -1,0 +1,209 @@
+// Text: glyphs to paths, editing text, text on a path, QR codes and barcodes.
+import { getPrefs } from "../prefs";
+import { api } from "../api";
+import { itemBox, unionBox } from "../geom";
+import { mapNode } from "../bezier";
+import { addItems, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
+import { layoutOnPath, layoutText, type Glyph } from "../textPath";
+import { advance, defaultVars, expand } from "../variableText";
+import type { BarKind, BarcodeSpec, BBox, Item, Path, TextSpec, VectorItem } from "../types";
+import { align, flip } from "./arrange";
+import { plain } from "./shapes";
+
+// ---------------------------------------------------------------- text
+
+const glyphCache = new Map<string, Glyph>();
+
+/** One glyph per character, each in its own frame (pen at 0,0, baseline y = 0), with kerned advances. */
+async function glyphsFor(spec: TextSpec): Promise<Glyph[]> {
+  const pxPerMm = Math.max(8, Math.min(40, 1200 / spec.size));
+  const fontPx = spec.size * pxPerMm;
+  const font = `${spec.italic ? "italic " : ""}${spec.bold ? "bold " : ""}${fontPx}px "${spec.font}", sans-serif`;
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d")!;
+  ctx.font = font;
+  const text = spec.content.replace(/\s*\n\s*/g, " ");
+  const chars = Array.from(text);
+  const out: Glyph[] = [];
+  let prefix = "";
+  let prevW = 0;
+  for (const ch of chars) {
+    prefix += ch;
+    const w = ctx.measureText(prefix).width;
+    const advance = (w - prevW) / pxPerMm;
+    prevW = w;
+    if (!ch.trim()) {
+      out.push({ advance, paths: [] });
+      continue;
+    }
+    const key = `${font}|${ch}`;
+    let g = glyphCache.get(key);
+    if (!g) {
+      const pad = Math.ceil(fontPx * 0.25);
+      const above = Math.ceil(fontPx * 1.25), below = Math.ceil(fontPx * 0.45);
+      const gw = ctx.measureText(ch).width;
+      const gc = document.createElement("canvas");
+      gc.width = Math.ceil(gw + pad * 2);
+      gc.height = above + below + pad * 2;
+      const gx = gc.getContext("2d")!;
+      gx.fillStyle = "#fff";
+      gx.fillRect(0, 0, gc.width, gc.height);
+      gx.fillStyle = "#000";
+      gx.font = font;
+      gx.textBaseline = "alphabetic";
+      gx.fillText(ch, pad, pad + above);
+      const raw = await api.tracePng(gc.toDataURL("image/png"), -pad / pxPerMm, -(pad + above) / pxPerMm, gc.width / pxPerMm, gc.height / pxPerMm, 0.5);
+      const paths = await api.fitCurves(raw, Math.max(0.01, 0.5 / pxPerMm), 45).catch(() => raw);
+      g = { advance: 0, paths };
+      glyphCache.set(key, g);
+    }
+    out.push({ advance, paths: g.paths });
+  }
+  return out;
+}
+
+export async function textToPaths(spec: TextSpec, x: number, y: number) {
+  // variable text renders with this job's values
+  spec = { ...spec, content: expand(spec.content, getState().doc.vars ?? defaultVars()) };
+  if (spec.onPath) return layoutOnPath(await glyphsFor(spec), spec.onPath);
+  const pxPerMm = Math.max(8, Math.min(40, 1200 / spec.size));
+  const fontPx = spec.size * pxPerMm;
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d")!;
+  const font = `${spec.italic ? "italic " : ""}${spec.bold ? "bold " : ""}${fontPx}px "${spec.font}", sans-serif`;
+  ctx.font = font;
+  const lay = layoutText(spec.content, (t) => ctx.measureText(t).width, fontPx, {
+    align: spec.align ?? "left",
+    lineSpacing: spec.lineSpacing ?? 1.2,
+    letterSpacing: (spec.letterSpacing ?? 0) * pxPerMm,
+  });
+  const n = lay.lines.length;
+  const pad = Math.ceil(fontPx * 0.25);
+  c.width = Math.ceil(Math.max(lay.width, fontPx * 0.5) + pad * 2);
+  c.height = Math.ceil((n - 1) * fontPx * (spec.lineSpacing ?? 1.2) + fontPx * 1.3 + pad * 2);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#000";
+  ctx.font = font;
+  ctx.textBaseline = "top";
+  const plain = !spec.letterSpacing;
+  for (const l of lay.lines) {
+    if (!l.chars.length) continue;
+    // whole lines keep the font's own kerning exactly; with letter spacing, place character by character
+    if (plain) ctx.fillText(l.chars.join(""), pad + l.xs[0], pad + l.y);
+    else l.chars.forEach((ch, i) => ctx.fillText(ch, pad + l.xs[i], pad + l.y));
+  }
+  const data = c.toDataURL("image/png");
+  const wMm = c.width / pxPerMm, hMm = c.height / pxPerMm;
+  const raw = await api.tracePng(data, x - pad / pxPerMm, y - pad / pxPerMm, wMm, hMm, 0.5);
+  // smooth the pixel outline into real curves (half a render pixel of tolerance)
+  return api.fitCurves(raw, Math.max(0.01, 0.5 / pxPerMm), 45).catch(() => raw);
+}
+
+/** Add a text at (x, y); returns its id (null if it couldn't be drawn). */
+export async function addText(x: number, y: number, spec?: TextSpec): Promise<string | null> {
+  const pf = getPrefs();
+  const s: TextSpec = spec ?? { content: "PiLight", font: pf.textFont, size: pf.textSize, bold: pf.textBold, italic: false };
+  try {
+    const paths = await textToPaths(s, x, y);
+    const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("fill"), name: `Text “${s.content.slice(0, 16)}”`, paths, text: s };
+    addItems([it]);
+    return it.id;
+  } catch (e) {
+    toast(String(e), "error");
+    return null;
+  }
+}
+
+export async function editText(id: string, spec: TextSpec) {
+  const it = getState().doc.items.find((i) => i.id === id);
+  if (!it || it.kind !== "vector") return;
+  const b = itemBox(it);
+  const paths = keepAnchor(await textToPaths(spec, b.minX, b.minY), b, spec);
+  updateItems([id], (o) => ({ ...(o as VectorItem), paths, text: spec, name: `Text “${spec.content.slice(0, 16)}”` }));
+}
+
+/**
+ * Re-rendered text stays where it was: the top edge holds, and the left edge,
+ * centre or right edge holds to match its alignment (text on a path follows its curve instead).
+ */
+export function keepAnchor(paths: Path[], before: BBox, spec: TextSpec): Path[] {
+  if (spec.onPath || !isFinite(before.minX)) return paths;
+  const nb = unionBox([{ kind: "vector", id: "", layerId: "", name: "", paths } as VectorItem]);
+  if (!nb) return paths;
+  const align = spec.align ?? "left";
+  const dx =
+    align === "center" ? (before.minX + before.maxX) / 2 - (nb.minX + nb.maxX) / 2 : align === "right" ? before.maxX - nb.maxX : before.minX - nb.minX;
+  const dy = before.minY - nb.minY;
+  return paths.map((p) => ({ ...p, pts: p.pts.map((q) => ({ x: q.x + dx, y: q.y + dy })), ...(p.nodes ? { nodes: p.nodes.map((n) => mapNode(n, (q) => ({ x: q.x + dx, y: q.y + dy }))) } : {}) }));
+}
+
+// ---------------------------------------------------------------- QR codes / barcodes
+
+const BAR_NAMES: Record<BarKind, string> = { qr: "QR code", code128: "Code 128", ean13: "EAN-13" };
+
+/** Outline of a barcode with variable-text tokens filled in, top-left at (x, y). */
+export function barcodePaths(spec: BarcodeSpec, x: number, y: number) {
+  const data = expand(spec.data, getState().doc.vars ?? defaultVars());
+  return api.barcodePaths({ ...spec, data, x, y });
+}
+
+export const defaultBarcode = (): BarcodeSpec => ({ kind: "qr", data: "https://", module: 1, height: 15, ec: "M", invert: false, quiet: true, x: 0, y: 0 });
+
+export async function addBarcode(spec: BarcodeSpec) {
+  const m = getState().machine;
+  const x = m ? m.bedW / 2 - 15 : 20, y = m ? m.bedH / 2 - 15 : 20;
+  try {
+    const paths = await barcodePaths(spec, x, y);
+    const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("fill"), name: `${BAR_NAMES[spec.kind]} “${spec.data.slice(0, 20)}”`, paths, barcode: { ...spec, x, y } };
+    addItems([it]);
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+export async function editBarcode(id: string, spec: BarcodeSpec) {
+  const it = getState().doc.items.find((i) => i.id === id);
+  if (!it || it.kind !== "vector") return;
+  const b = itemBox(it);
+  try {
+    const paths = await barcodePaths(spec, b.minX, b.minY);
+    updateItems([id], (o) => ({ ...(o as VectorItem), paths, barcode: { ...spec, x: b.minX, y: b.minY }, name: `${BAR_NAMES[spec.kind]} “${spec.data.slice(0, 20)}”` }));
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+// ---------------------------------------------------------------- text on a path
+
+const pathLength = (p: Path) => p.pts.reduce((t, q, i) => (i ? t + Math.hypot(q.x - p.pts[i - 1].x, q.y - p.pts[i - 1].y) : 0), 0);
+
+/** The selected text item and the curve it would follow, if the selection is exactly that pair. */
+export function textAndGuide(items: Item[] = selectedItems()) {
+  if (items.length !== 2) return null;
+  const text = items.find((i): i is VectorItem => i.kind === "vector" && !!i.text);
+  const other = items.find((i) => i !== text);
+  if (!text || !other || other.kind !== "vector" || !other.paths.length) return null;
+  const guide = other.paths.reduce((a, b) => (pathLength(b) > pathLength(a) ? b : a));
+  return { text, guide };
+}
+
+/** Lay the selected text along the other selected shape (the shape stays; hide or delete it after). */
+export async function putTextOnPath() {
+  const pair = textAndGuide();
+  if (!pair) return toast("Select one text item and the shape it should follow.", "error");
+  const spec: TextSpec = {
+    ...pair.text.text!,
+    onPath: { guide: { closed: pair.guide.closed, pts: pair.guide.pts.map((q) => ({ ...q })) }, offset: 0, spacing: 0, lift: 0, flip: false },
+  };
+  await editText(pair.text.id, spec);
+  setState({ selection: [pair.text.id] });
+}
+
+/** Back to straight text, at the top-left of where it was. */
+export async function takeTextOffPath(id: string) {
+  const it = getState().doc.items.find((i) => i.id === id);
+  if (!it || it.kind !== "vector" || !it.text?.onPath) return;
+  const { onPath: _off, ...spec } = it.text;
+  await editText(id, spec);
+}

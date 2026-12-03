@@ -403,5 +403,5 @@ fn tool_layers_are_never_burned() {
     let tool = doc_with(Layer { mode: LayerMode::Tool, ..Default::default() }, vec![square("a", 10.0, 10.0, 20.0)]);
     assert_eq!(burned(&tool), (0.0, 0));
     let out = generate(&tool, &machine::presets().remove(0), &ImageStore::new()).unwrap();
-    assert!(out.hull.is_empty(), "the job's outline leaves tool layers out (Frame adds them, actions.ts)");
+    assert!(out.hull.is_empty(), "the job's outline leaves tool layers out (Frame adds them, actions/laser.ts)");
 }

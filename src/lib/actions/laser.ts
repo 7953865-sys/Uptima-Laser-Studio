@@ -1,0 +1,444 @@
+// The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
+import { defaultSpeedUnit } from "../units";
+import { xtoolProfileFor } from "../laserCatalog";
+import { hideSimWindow, openSimWindow } from "../simLink";
+import { patchMachine } from "../machineSettings";
+import { getPrefs } from "../prefs";
+import { save } from "@tauri-apps/plugin-dialog";
+import { api } from "../api";
+import { rectPath } from "../geom";
+import { commit, getState, makeLayer, newId, setState, toast, log } from "../store";
+import { jobStarted, jobStopping } from "../jobLog";
+import { onStart } from "../series";
+import { PARAM_INFO, planTest, type TestSpec } from "../materialTest";
+import type { Item, Machine, TextSpec } from "../types";
+import { withGroups } from "./arrange";
+import { advanceVars, hasVariableText, refreshVariableText } from "./production";
+import { textToPaths } from "./text";
+
+// ---------------------------------------------------------------- output
+
+let genSeq = 0;
+let outputMachine: unknown = null;
+let outputHead = "";
+let outputSel = "";
+
+/**
+ * The machine as the job will run: in Current position mode the head's
+ * position goes in; without one (not connected) the job stays where it is.
+ */
+function placedMachine(m: Machine): Machine {
+  const sf = m.startFrom;
+  if (sf?.mode !== "current") return m;
+  const st = getState().status;
+  if (!getState().connected || !st?.hasPos) return { ...m, startFrom: { ...sf, mode: "absolute" } };
+  return { ...m, startFrom: { ...sf, headX: st.x, headY: st.y } };
+}
+const headKey = (m: Machine) => (m.startFrom?.mode === "current" ? `${m.startFrom.mode}:${m.startFrom.headX.toFixed(2)},${m.startFrom.headY.toFixed(2)}` : "");
+
+export async function generateNow() {
+  const s = getState();
+  if (!s.machine) return null;
+  const placed = placedMachine(s.machine);
+  const hk = headKey(placed);
+  // "Cut selected graphics": only the selection (whole groups) goes to the job
+  const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
+  const sk = only ? only.slice().sort().join(",") : "";
+  if (s.output && s.outputFor === s.doc && outputMachine === s.machine && outputHead === hk && outputSel === sk) return s.output;
+  const seq = ++genSeq;
+  const doc = only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc;
+  setState({ generating: true, genError: null });
+  try {
+    const out = await api.generate(doc, placed);
+    if (seq === genSeq) {
+      outputMachine = s.machine;
+      outputHead = hk;
+      outputSel = sk;
+      setState({ output: out, outputFor: s.doc, generating: false });
+    }
+    return out;
+  } catch (e) {
+    if (seq === genSeq) setState({ generating: false, genError: String(e) });
+    toast(String(e), "error");
+    return null;
+  }
+}
+
+export async function exportMachineFile() {
+  const out = await generateNow();
+  if (!out) return;
+  const ext = getState().drivers.find((d) => d.controller === getState().machine?.controller && d.ready)?.ext ?? "gcode";
+  const path = await save({ filters: [{ name: "Machine file", extensions: [ext, "nc", "gc"] }], defaultPath: `job.${ext}` });
+  if (!path) return;
+  await api.writeText(path, out.gcode);
+  toast(`Exported ${path.split(/[\\/]/).pop()}`);
+}
+
+/** Power × speed grid. Each cell gets its own layer so settings can differ. */
+/** Tools ▸ Material Test…: open the generator. */
+export function materialTest() {
+  setState({ materialTestOpen: true });
+}
+
+/**
+ * Build a test grid: one layer per cell (so each burns with its own values),
+ * labels engraved on their own layer, the whole lot grouped so it moves as one.
+ */
+export async function materialTestGrid(spec: TestSpec) {
+  const m = getState().machine;
+  const galvo = m?.motion === "galvo";
+  const plan = planTest(spec, defaultSpeedUnit(getState().units));
+  const doc = getState().doc;
+  const layers = [...doc.layers];
+  const gid = newId("g");
+  const items: Item[] = [];
+  for (const c of plan.cells) {
+    const l = makeLayer(layers.length, { ...c.settings, name: c.name });
+    layers.push(l);
+    items.push({ kind: "vector", id: newId(), layerId: l.id, name: c.name, paths: [rectPath(c.x, c.y, spec.cell, spec.cell)], groupId: gid });
+  }
+  if (plan.labels.length) {
+    const lab = makeLayer(layers.length, { name: "Test labels", mode: "fill", speed: galvo ? 1000 : Math.max(spec.base.speed, 100), powerMax: 30, interval: galvo ? 0.03 : 0.1, color: "#9aa3ad" });
+    layers.push(lab);
+    for (const t of plan.labels) {
+      try {
+        const ts: TextSpec = { content: t.text, font: "Helvetica", size: spec.labelSize, bold: true, italic: false };
+        const paths = await textToPaths(ts, t.x, t.y);
+        items.push({ kind: "vector", id: newId(), layerId: lab.id, name: `Label ${t.text}`, paths, groupId: gid });
+      } catch {
+        /* a missing label isn't worth failing the grid for */
+      }
+    }
+  }
+  commit({ ...getState().doc, layers, items: [...getState().doc.items, ...items] }, { selection: items.map((i) => i.id) });
+  const r = PARAM_INFO[spec.rows.param].label.toLowerCase(), c = PARAM_INFO[spec.cols.param].label.toLowerCase();
+  toast(`Added a ${spec.rows.count}×${spec.cols.count} test: rows = ${r}, columns = ${c}${plan.labels.length ? ", labels on their own layer" : ""}.`);
+}
+
+// ---------------------------------------------------------------- laser
+
+/** The USB port a serial laser is on: the one it used last if it's still there, otherwise the first
+ *  USB serial adapter plugged in (no port list to pick from; LightBurn-style "it just finds it").
+ *  Only USB adapters count: built-in ports (macOS's debug console…) are never a laser. */
+async function findSerialPort(saved: string): Promise<string> {
+  const ports = (await api.listPorts().catch(() => [])).filter((p) => p.desc);
+  if (saved && ports.some((p) => p.name === saved)) return saved;
+  const port = ports[0];
+  if (!port) throw new Error("No laser found on USB. Check the cable and that the laser is switched on.");
+  log({ dir: "info", text: `Using USB port ${port.name}${port.desc ? ` (${port.desc})` : ""}.` });
+  return port.name;
+}
+
+export async function connectLaser() {
+  const s = getState();
+  if (!s.machine) return;
+  if (s.connKind === "file") return exportMachineFile();
+  try {
+    let address = s.address;
+    if (s.connKind === "serial") {
+      address = await findSerialPort(s.address);
+      if (address !== s.address) {
+        setState({ address });
+        patchMachine({ connKind: "serial", address });
+      }
+    }
+    await api.setSimSpeed(s.simSpeed);
+    await api.connect(s.connKind, address, s.machine);
+    setState({ connected: true, status: null, progress: null });
+    // the virtual laser is watched in the Virtual Laser window
+    if (s.connKind === "virtual") openSimWindow().catch(() => {});
+    // lasers set to home when connected (not the virtual one, unless asked)
+    if (s.machine.homeOnConnect && s.connKind !== "virtual") home();
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+/** At launch: connect to the last-used laser the way it connected before.
+ * Quiet when it can't be reached (a note in the console, no error pop-up). */
+export async function autoConnect() {
+  const s = getState();
+  const m = s.machine;
+  if (!m || s.connected || !getPrefs().connectOnStart) return;
+  const k = m.connKind;
+  if (!k || k === "file" || m.fileOnly) return;
+  if (k !== "virtual" && k !== "serial" && !m.address) return; // never connected anywhere yet
+  setState({ connKind: k, address: m.address ?? "" });
+  try {
+    const address = k === "serial" ? await findSerialPort(m.address ?? "") : m.address ?? "";
+    if (address !== (m.address ?? "")) { setState({ address }); patchMachine({ address }); }
+    await api.setSimSpeed(s.simSpeed);
+    await api.connect(k, address, m);
+    setState({ connected: true, status: null, progress: null });
+    if (k === "virtual") openSimWindow().catch(() => {});
+    log({ dir: "info", text: `Connected to ${m.name} automatically.` });
+    if (m.homeOnConnect && k !== "virtual") home();
+  } catch (e) {
+    log({ dir: "info", text: `Couldn't connect to ${m.name} automatically (${e}). Press Connect when it's ready.` });
+  }
+}
+
+export async function disconnectLaser() {
+  await api.disconnect();
+  // the Virtual Laser window goes with the virtual laser (it comes back, burns and all, on Connect)
+  if (getState().connKind === "virtual") hideSimWindow();
+  setState({ connected: false, status: null });
+}
+
+/** Lasers that take the whole job as a file (xTool over the network): Start uploads it first. */
+const UPLOADS = new Set(["xtool-v2", "xtool-wifi"]);
+
+export async function startJob() {
+  const s = getState();
+  if (s.upload) return toast("The job is still on its way to the laser.", "info");
+  if (s.connKind === "file" && !s.connected) return exportMachineFile();
+  if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
+  if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
+    return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
+  if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
+  const out = await generateNow();
+  if (!out) return;
+  if (!out.stats.moves) return toast("Nothing to burn — add shapes and enable a layer.", "error");
+  if (s.connKind === "virtual") await openSimWindow(); // watch it burn, from the first move
+  // "Sending the job to the laser…" from here until the laser has the file (or it fails)
+  const uploads = !!s.connKind && UPLOADS.has(s.connKind);
+  if (uploads) setState({ upload: { state: "preparing", since: Date.now() } });
+  try {
+  if (s.machine && ((s.machine.controller === "xtool" && s.machine.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo")) {
+    // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
+    // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
+    const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
+    const jobDoc = only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc;
+    await api.sendXtoolV2Job(jobDoc, placedMachine(s.machine), s.materialHeight);
+  } else {
+    await api.startJob(out.gcode);
+  }
+  } catch (e) {
+    if (uploads) setState({ upload: null });
+    throw e;
+  }
+  const st = getState();
+  setState({ series: onStart(st.series, st.seriesCfg) });
+  jobStarted({
+    project: st.projectPath ? st.projectPath.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/, "") : "Untitled",
+    machine: st.machine?.name ?? "",
+    connection: st.connKind,
+    layers: out.layerIds.map((id) => st.doc.layers.find((l) => l.id === id)?.name ?? id),
+    estimateS: out.stats.timeS,
+    cutMm: out.stats.cutMm,
+  });
+  await advanceVars();
+}
+
+/** What Frame traces: the job, plus tool layers (never burned, but framed: guides and jigs show where the
+ * work goes). With output-on tool layers the frame is planned from a copy where they're plain line layers. */
+async function frameOutput() {
+  const s = getState();
+  if (!s.machine) return null;
+  if (!s.doc.layers.some((l) => l.mode === "tool" && l.enabled)) return generateNow();
+  const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
+  const doc = {
+    ...s.doc,
+    items: only ? s.doc.items.filter((i) => only.includes(i.id)) : s.doc.items,
+    layers: s.doc.layers.map((l) => (l.mode === "tool" ? { ...l, mode: "line" as const, passes: 1 } : l)),
+  };
+  try {
+    return await api.generate(doc, placedMachine(s.machine));
+  } catch (e) {
+    toast(String(e), "error");
+    return null;
+  }
+}
+
+export async function frameJob() {
+  const s = getState();
+  if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
+  const out = await frameOutput();
+  if (!out || !s.machine) return;
+  const b = out.stats.bbox;
+  // An empty job's bbox comes back as Infinity, which JSON turns into null —
+  // and isFinite(null) is true, so guard on the move count and real numbers.
+  const finite = (v: number | null | undefined) => typeof v === "number" && isFinite(v);
+  if (!out.stats.moves || !finite(b.minX) || !finite(b.minY) || !finite(b.maxX) || !finite(b.maxY) || b.maxX < b.minX) {
+    return toast("Nothing to frame — add a shape on a layer with its output on.", "error");
+  }
+  const m = s.machine;
+  if ((m.controller === "xtool" && m.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo") {
+    // xTool V2 (X1…): the machine traces the outline with its red dot, started on its button;
+    // galvo cards on USB (BSL): the session traces it laser-off until Stop
+    const loop: [number, number][] =
+      s.frameMode === "outline" && out.hull && out.hull.length >= 3
+        ? out.hull.map(([x, y]) => [x, y] as [number, number])
+        : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]];
+    return api.frameXtoolV2([...loop, loop[0]], placedMachine(m), s.materialHeight).catch((e) => toast(String(e), "error"));
+  }
+  const tm = (x: number, y: number) => {
+    if (m.origin === "frontLeft") return [x, m.bedH - y];
+    if (m.origin === "center") return [x - m.bedW / 2, m.bedH / 2 - y];
+    return [x, y];
+  };
+  const f = Math.min(m.maxRate, 3000);
+  const st = getState().status;
+  const hull = out.hull;
+  let moves: string[];
+  const r = m.rotary;
+  if (r?.enabled && m.motion === "gantry") {
+    // same surface → rotation mapping as the job (top edge stays put)
+    const corners =
+      s.frameMode === "outline" && hull && hull.length >= 3
+        ? [...hull, hull[0]]
+        : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY], [b.minX, b.minY]];
+    const surf = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);
+    const k = (r.axis === "y" ? r.stepsPerRotation / r.yStepsPerMm : 360) / surf;
+    const sign = r.reverse ? -1 : 1;
+    moves = corners.map(([x, y]) => {
+      const d = sign * k * (y - b.minY);
+      if (r.axis === "a") {
+        const [mx] = tm(x, b.minY);
+        return `G1 X${mx.toFixed(3)} A${d.toFixed(3)} F${f}`;
+      }
+      const [mx, my] = tm(x, b.minY + d);
+      return `G1 X${mx.toFixed(3)} Y${my.toFixed(3)} F${f}`;
+    });
+  } else {
+    // Trace the loop starting at the point nearest the head, so each side is
+    // drawn once and the head finishes exactly where it began (in
+    // Current-position mode that point is the job's anchor — no doubled side).
+    const loop = (
+      s.frameMode === "outline" && hull && hull.length >= 3
+        ? hull
+        : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]]
+    ).map(([x, y]) => tm(x, y));
+    let start = 0;
+    if (st?.hasPos) {
+      let best = Infinity;
+      loop.forEach(([x, y], i) => {
+        const d = (x - st.mx) ** 2 + (y - st.my) ** 2;
+        if (d < best) {
+          best = d;
+          start = i;
+        }
+      });
+    }
+    const path = loop.map((_, i) => loop[(start + i) % loop.length]);
+    path.push(path[0]); // close the loop back to the start point
+    moves = path.map(([x, y]) => `G1 X${x.toFixed(3)} Y${y.toFixed(3)} F${f}`);
+  }
+  // xTool jobs start with G92 X0 Y0 at the head's position, so a frame must
+  // use the same origin and return there, or the next job would shift.
+  const lines =
+    m.controller === "xtool"
+      ? [...(m.homeFirst ? ["M28"] : []), "G92 X0 Y0", "G90", "M5", ...moves, `G0 X0 Y0 F${f}`]
+      : ["G90", "M5", ...moves];
+  await api.frameJob(lines.join("\n"));
+}
+
+let paused = false;
+export async function pauseResume() {
+  paused = !paused;
+  await api.realtime(paused ? 0x21 : 0x7e);
+}
+
+/** Galvo lasers on USB with auto focus (ComMarker COX): the head finds the best height with its sensor. */
+export function canAutoFocus(s = getState()) {
+  return s.connKind === "usb-galvo" && s.machine?.controller === "bsl" && !!s.machine.autoFocus;
+}
+
+export async function focusLaser() {
+  const s = getState();
+  if (!s.connected || !s.machine) return toast("Connect to the laser first.", "error");
+  setState({ measuring: true });
+  try {
+    await api.measureXtoolHeight({ x: 0, y: 0 }, placedMachine(s.machine), 0);
+  } catch (e) {
+    setState({ measuring: false });
+    toast(String(e), "error");
+  }
+}
+
+export async function stopLaser() {
+  paused = false;
+  jobStopping();
+  setState({ series: { kind: "idle" } });
+  await api.stopJob().catch(() => {});
+}
+
+export const home = () => api.sendLine("$H").catch((e) => toast(String(e), "error"));
+
+export function jog(dx: number, dy: number, step: number, feed: number) {
+  // design Y is down; machine Y direction depends on origin
+  const m = getState().machine;
+  const ySign = m?.origin === "rearLeft" ? 1 : -1;
+  api.sendLine(`$J=G91 G21 X${(dx * step).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
+}
+
+/** This laser can measure the material with its red dot (a measured catalogue profile). */
+export function canMeasureHeight(s = getState()) {
+  return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo" || isPSeries(s));
+}
+
+/** xTool's P-series CO2 lasers (P2, P2S, P3) measure with their head's distance sensor; known once connected. */
+export function isPSeries(s = getState()) {
+  return /^P(2|2S|3)$/i.test(s.laserModel || s.machine?.model || "");
+}
+
+/** xTool galvos (F2 Ultra): the lift position its auto-focus reports on the bare bed, mm; material
+ * height = reported z − this. The user's F2 Ultra, 2026-12-01: bare bed 7.62, a 5.94 mm jig plate 13.56. */
+const GS_BED_Z = 7.62;
+
+/** Lasers that set their own focus height from the material height (xTool X1 and kin, over the network). */
+export function setsOwnFocus(s = getState()) {
+  return !!s.machine && s.machine.controller === "xtool" && s.machine.family === "xtool-v2";
+}
+
+export function setMaterialHeight(h: number) {
+  const v = Math.max(0, Math.round(h * 10) / 10);
+  setState({ materialHeight: v });
+  try {
+    localStorage.setItem("pilight.materialHeight", String(v));
+  } catch {
+    /* not saved; fine */
+  }
+}
+
+/** Show the material-height target so it can be placed (then "Measure here" measures). */
+export function startHeightPick() {
+  const s = getState();
+  if (!s.machine || !s.connected || s.connKind !== "xtool-v2") return toast("Connect to the laser over the network first.", "error");
+  // a galvo (F2 Ultra) measures at the field's centre: no target to place
+  if (s.machine.motion === "galvo") return void measureMaterial();
+  setState({ heightPicking: true });
+}
+
+export const cancelHeightPick = () => setState({ heightPicking: false });
+
+/** Measure the material height with the laser's red dot, at the target on the canvas. */
+export async function measureMaterial() {
+  const s = getState();
+  if (!s.machine || !s.connected || s.connKind !== "xtool-v2") return toast("Connect to the laser over the network first.", "error");
+  setState({ measuring: true });
+  try {
+    const m = s.machine;
+    if (m.motion === "galvo") {
+      // F2 Ultra: its own auto-focus at the centre; it focuses itself and reports the height
+      await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), GS_BED_Z);
+      return;
+    }
+    if (isPSeries(s)) {
+      // P3: its own distance sensor at the target; the bed moves to focus
+      const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
+      await api.measureXtoolHeight(at, placedMachine(m), 0);
+      return;
+    }
+    const profile = xtoolProfileFor(m);
+    if (!profile) {
+      setState({ measuring: false, heightPicking: false });
+      return toast("PiLight hasn't been set up to measure with this model yet — type the material height instead.", "error");
+    }
+    const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
+    await api.measureXtoolHeight(at, placedMachine(m), profile.bedBelowFocus);
+  } catch (e) {
+    setState({ measuring: false, heightPicking: false });
+    toast(String(e), "error");
+  }
+}

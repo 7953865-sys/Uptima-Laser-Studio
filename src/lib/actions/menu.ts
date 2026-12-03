@@ -1,0 +1,130 @@
+// The native menus: what each menu id does; units switching.
+import { clearSim, openSimWindow } from "../simLink";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
+import { pickable, getState, redo, setState, toast, undo } from "../store";
+import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, flip, groupSelection, pasteClipboard, rotateSelection, traceSelection, ungroupSelection } from "./arrange";
+import { openLaserTest, reportIssue } from "./help";
+import { importDialog } from "./importing";
+import { connectLaser, disconnectLaser, exportMachineFile, frameJob, home, materialTest, pauseResume, startJob, stopLaser } from "./laser";
+import { exportArtworkSvg } from "./printAndCut";
+import { newProject, openProject, requestClose, saveProject } from "./project";
+import { breakApart, cleanUp, combineSelection, convertToPath, maskImage, nestSelection } from "./shapes";
+
+// ---------------------------------------------------------------- units
+
+/** Show lengths in mm or inches (documents stay in mm). Remembered between runs. */
+export function setUnits(units: "mm" | "in") {
+  setState({ units });
+  try {
+    localStorage.setItem("pilight.units", units);
+  } catch {
+    /* just won't be remembered */
+  }
+  toast(units === "in" ? "Showing inches." : "Showing millimetres.");
+}
+
+// ---------------------------------------------------------------- menu
+
+export const zoomBus = new Set<(cmd: "in" | "out" | "fit") => void>();
+
+function inTextField() {
+  const a = document.activeElement as HTMLElement | null;
+  return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+}
+
+export function handleMenu(id: string) {
+  const map: Record<string, () => unknown> = {
+    "file.new": newProject,
+    "file.open": openProject,
+    "file.save": () => saveProject(false),
+    "file.saveAs": () => saveProject(true),
+    "file.import": importDialog,
+    "file.export": exportMachineFile,
+    "app.quit": () => requestClose(),
+    "file.exportSvg": exportArtworkSvg,
+    "edit.undo": () => (inTextField() ? document.execCommand("undo") : undo()),
+    "edit.redo": () => (inTextField() ? document.execCommand("redo") : redo()),
+    "edit.duplicate": duplicateSelection,
+    // (the Edit menu's own Cut / Copy / Paste are the OS's; these are for the context menu)
+    "edit.cut": cutSelection,
+    "edit.copy": copySelection,
+    "edit.paste": pasteClipboard,
+    "edit.delete": deleteSelection,
+    "edit.selectAll": () => {
+      if (inTextField()) return (document.activeElement as HTMLInputElement).select?.();
+      // clicked into the console or the G-code view: select its text, as any app would
+      const pane = (document.activeElement as HTMLElement | null)?.closest?.(".console, .gcode-text");
+      if (pane) {
+        const r = document.createRange();
+        r.selectNodeContents(pane);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+        return;
+      }
+      setState({ selection: getState().doc.items.filter((i) => pickable(i)).map((i) => i.id) });
+    },
+    "arrange.flipH": () => flip(true),
+    "arrange.flipV": () => flip(false),
+    "arrange.rotate90": () => rotateSelection(90),
+    "tools.trace": traceSelection,
+    "tools.union": () => booleanSelection("union"),
+    "tools.subtract": () => booleanSelection("subtract"),
+    "tools.intersect": () => booleanSelection("intersect"),
+    "tools.exclude": () => booleanSelection("exclude"),
+    "tools.offset": () => (getState().selection.length ? setState({ view: "design" }) : toast("Select shapes, then use Offset in the Object panel.")),
+    "tools.array": () => (getState().selection.length ? setState({ view: "design" }) : toast("Select objects, then use Grid array or Circular array in the Object panel.")),
+    "arrange.group": groupSelection,
+    "arrange.nest": () => nestSelection(),
+    "arrange.ungroup": ungroupSelection,
+    "arrange.distH": () => distribute(true),
+    "arrange.distV": () => distribute(false),
+    "tools.materialTest": materialTest,
+    "tools.boxMaker": () => setState({ boxMakerOpen: true }),
+    "tools.barcode": () => setState({ barcodeOpen: true }),
+    "tools.join": () => cleanUp("join"),
+    "tools.mask": maskImage,
+    "tools.artLibrary": () => setState({ artLibraryOpen: true }),
+    "arrange.breakApart": breakApart,
+    "arrange.combine": combineSelection,
+    "arrange.toPath": convertToPath,
+    "tools.dedupe": () => cleanUp("dedupe"),
+    "tools.library": () => setState({ libraryOpen: true }),
+    "laser.add": () => setState({ addLaserOpen: true }),
+    "laser.connect": () => (getState().connected ? null : connectLaser()),
+    "laser.disconnect": disconnectLaser,
+    "laser.home": home,
+    "laser.frame": frameJob,
+    "laser.start": startJob,
+    "laser.pause": pauseResume,
+    "laser.stop": stopLaser,
+    "view.design": () => setState({ view: "design" }),
+    "view.units": () => setUnits(getState().units === "mm" ? "in" : "mm"),
+    "view.sim": () => { openSimWindow().catch((e) => toast(String(e), "error")); },
+    "view.gcode": () => setState({ view: "gcode" }),
+    "view.zoomIn": () => zoomBus.forEach((f) => f("in")),
+    "view.zoomOut": () => zoomBus.forEach((f) => f("out")),
+    "view.zoomFit": () => zoomBus.forEach((f) => f("fit")),
+    "app.prefs": () => setState({ prefsOpen: true }),
+    "app.about": () => setState({ aboutOpen: true }),
+    "app.settings": () => {
+      const m = getState().machine;
+      if (m) setState({ machineDraft: m });
+    },
+    "help.shortcuts": () => setState({ helpOpen: "shortcuts" }),
+    "help.start": () => setState({ helpOpen: "start" }),
+    "help.report": () => reportIssue("bug"),
+    "help.connection": () => openLaserTest(),
+    "help.suggest": () => reportIssue("feature"),
+    "help.virtualLaser": () => toast("Choose “Virtual” in the Laser panel and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
+    "sim.clear": clearSim,
+  };
+  if (id.startsWith("arrange.align") || id === "arrange.centerBed") return align(id.split(".")[1]);
+  // View ▸ Panels toggles: show a hidden pane, or close a shown one.
+  if (id.startsWith("view.panel.")) {
+    const pane = id.slice("view.panel.".length) as PaneId;
+    return placeOf(getLayout(), pane) ? closePane(pane) : showPane(pane);
+  }
+  map[id]?.();
+}

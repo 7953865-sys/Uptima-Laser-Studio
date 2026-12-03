@@ -1,0 +1,162 @@
+// Opening files: pictures (cached, turned grey) and vector imports placed on the work area.
+import { fmtSizeU } from "../units";
+import { getPrefs } from "../prefs";
+import { open } from "@tauri-apps/plugin-dialog";
+import { api } from "../api";
+import { itemBox, translate } from "../geom";
+import { parseSvg } from "../svg";
+import { addItems, getState, layerFor, newId, setState, toast } from "../store";
+import type { ImageItem, VectorItem } from "../types";
+
+// ---------------------------------------------------------------- images
+
+/** Display cache: imageId → data URL + decoded element. */
+export const imageCache = new Map<string, { dataUrl: string; el: HTMLImageElement }>();
+
+/** Load a picture for display. Colour pictures are shown (and saved) in grey, the way they engrave. */
+export async function cacheImage(id: string, dataUrl: string) {
+  const url = await toGray(dataUrl);
+  const el = new Image();
+  el.src = url;
+  imageCache.set(id, { dataUrl: url, el });
+  el.onload = () => setState({}); // trigger redraw
+}
+
+/** The picture in grey, using the same brightness weights as the engraving (raster.rs decode_gray).
+ *  Already-grey pictures, and ones the browser can't draw, come back unchanged. */
+function toGray(dataUrl: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(dataUrl);
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, c.width, c.height);
+        const d = data.data;
+        let colour = false;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if (r !== g || g !== b) {
+            colour = true;
+            const y = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+            d[i] = d[i + 1] = d[i + 2] = y;
+          }
+        }
+        if (!colour) return resolve(dataUrl);
+        ctx.putImageData(data, 0, 0);
+        // photos stay JPEG (smaller projects); anything that may be transparent stays PNG
+        resolve(/^data:image\/jpe?g/i.test(dataUrl) ? c.toDataURL("image/jpeg", 0.92) : c.toDataURL("image/png"));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.src = dataUrl;
+  });
+}
+
+const mimeFor = (name: string) => {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", bmp: "image/bmp", gif: "image/gif", tif: "image/tiff", tiff: "image/tiff", webp: "image/webp" } as Record<string, string>)[ext];
+};
+
+// ---------------------------------------------------------------- import
+
+export async function importFile(path: string) {
+  const name = path.split(/[\\/]/).pop() || path;
+  const ext = name.split(".").pop()?.toLowerCase();
+  const m = getState().machine;
+  const bedW = m?.bedW ?? 400, bedH = m?.bedH ?? 400;
+  try {
+    if (ext === "svg") {
+      const text = await api.readText(path);
+      const r = parseSvg(text);
+      if (!r.paths.length) return toast("No drawable shapes found in that SVG.", "error");
+      const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("line"), name, paths: r.paths };
+      const b = itemBox(it);
+      // keep SVG placement if it fits, otherwise centre it
+      const fits = b.minX >= 0 && b.minY >= 0 && b.maxX <= bedW && b.maxY <= bedH;
+      addItems([fits ? it : translate(it, bedW / 2 - (b.minX + b.maxX) / 2, bedH / 2 - (b.minY + b.maxY) / 2)]);
+      if (r.skipped) toast(`Imported ${name}. ${r.skipped} text/image element(s) skipped — convert text to paths first.`);
+      else toast(`Imported ${name}`);
+      return;
+    }
+    if (ext === "pdf" || ext === "ai") {
+      const count = await api.pdfPageCount(path).catch(() => 1);
+      if (count > 1) {
+        setState({ pdfPicker: { path, name, count } });
+        return;
+      }
+    }
+    if (ext === "dxf" || ext === "pdf" || ext === "ai") {
+      placeVector(name, [{ label: "", r: await api.importVector(path) }]);
+      return;
+    }
+    const mime = mimeFor(name);
+    if (!mime) return toast(`Can't import .${ext} files (supported: SVG, DXF, PDF, AI and bitmaps).`, "error");
+    const b64 = await api.readB64(path);
+    const info = await api.importImage(b64);
+    await cacheImage(info.id, `data:${mime};base64,${b64}`);
+    // sized at the Preferences resolution (254 dpi = 0.1 mm per pixel); optionally shrunk to fit 60 % of the bed
+    const mmPerPx = 25.4 / getPrefs().imageDpi;
+    let w = info.w * mmPerPx, h = info.h * mmPerPx;
+    const k = getPrefs().fitImports ? Math.min(1, (bedW * 0.6) / w, (bedH * 0.6) / h) : 1;
+    w *= k; h *= k;
+    const it: ImageItem = {
+      kind: "image", id: newId(), layerId: layerFor("image"), name, imageId: info.id,
+      x: (bedW - w) / 2, y: (bedH - h) / 2, w, h, brightness: 0, contrast: 0, gamma: 1, invert: false,
+    };
+    addItems([it]);
+    toast(`Imported ${name} (${info.w}×${info.h} px)`);
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+export type VectorImport = Awaited<ReturnType<typeof api.importVector>>;
+
+/**
+ * Add imported vector artwork. Several parts (PDF pages) are laid out left to
+ * right with a gap; the whole set is centred on the bed when it fits.
+ */
+export function placeVector(name: string, parts: { label: string; r: VectorImport }[]) {
+  const m = getState().machine;
+  const bedW = m?.bedW ?? 400, bedH = m?.bedH ?? 400;
+  const gap = 10;
+  const totalW = parts.reduce((w, p) => w + p.r.widthMm, 0) + gap * (parts.length - 1);
+  const totalH = Math.max(...parts.map((p) => p.r.heightMm));
+  let x = Math.max(0, (bedW - totalW) / 2);
+  const y0 = Math.max(0, (bedH - totalH) / 2);
+  const all: VectorItem[] = [];
+  for (const { label, r } of parts) {
+    const gid = r.groups.length > 1 || parts.length > 1 ? newId("g") : undefined;
+    for (const [group, paths] of r.groups) {
+      const parts2 = [name, label, r.groups.length > 1 ? group : ""].filter(Boolean);
+      const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("line"), name: parts2.join(" · "), paths, ...(gid ? { groupId: gid } : {}) };
+      all.push(translate(it, x, y0) as VectorItem);
+    }
+    x += r.widthMm + gap;
+  }
+  addItems(all);
+  const big = totalW > bedW || totalH > bedH;
+  const warnings = [...new Set(parts.flatMap((p) => p.r.warnings).filter((w) => !w.startsWith("Imported page")))];
+  const notes = [
+    parts.length > 1 ? `${parts.length} pages side by side, each grouped` : fmtSizeU(totalW, totalH, getState().units, getState().units === "in" ? 2 : 1),
+    parts.length === 1 && parts[0].r.groups.length > 1 ? `${parts[0].r.groups.length} layers, grouped` : "",
+    ...warnings,
+    big ? "It's larger than the work area — scale it down or check the units." : "",
+  ].filter(Boolean);
+  toast(`Imported ${name}: ${notes.join(" · ")}`, big ? "error" : "info");
+}
+
+export async function importDialog() {
+  const r = await open({
+    multiple: true,
+    filters: [{ name: "Artwork", extensions: ["svg", "dxf", "pdf", "ai", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"] }],
+  });
+  if (!r) return;
+  for (const p of Array.isArray(r) ? r : [r]) await importFile(p);
+}

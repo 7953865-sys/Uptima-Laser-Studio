@@ -1,0 +1,312 @@
+// Arranging and design tools: clipboard, align, flip, rotate, trace, groups, weld / offset, arrays, shapes.
+import { fmtLen } from "../units";
+import { api } from "../api";
+import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
+import { addItems, commit, getState, layerFor, newId, selectedItems, toast, updateItems } from "../store";
+import { alongPathPlacements, type AlongPath } from "../textPath";
+import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
+import { imageCache } from "./importing";
+
+// ---------------------------------------------------------------- arrange
+
+export function deleteSelection() {
+  const sel = new Set(getState().selection);
+  if (!sel.size) return;
+  commit({ ...getState().doc, items: getState().doc.items.filter((i) => !sel.has(i.id)) }, { selection: [] });
+}
+
+function cloneWithNewGroups(items: Item[], dx: number, dy: number): Item[] {
+  const remap = new Map<string, string>();
+  return items.map((it) => {
+    const c = { ...translate(structuredClone(it), dx, dy), id: newId() } as Item;
+    if (it.groupId) {
+      if (!remap.has(it.groupId)) remap.set(it.groupId, newId("g"));
+      c.groupId = remap.get(it.groupId);
+    }
+    return c;
+  });
+}
+
+export function duplicateSelection() {
+  const items = cloneWithNewGroups(selectedItems(), 5, 5);
+  if (items.length) addItems(items);
+}
+
+let clipboard: Item[] = [];
+/** Is there anything to paste? (for menus) */
+export const pasteHasContent = () => clipboard.length > 0;
+
+/** Put the selected objects on another layer. */
+/** Pictures belong on Image layers; shapes and text on any other kind. */
+export const fitsLayer = (it: Item, l: Layer) => (it.kind === "image") === (l.mode === "image");
+
+/** Move the selected objects that suit the layer onto it (others stay put). */
+export function moveSelectionToLayer(layerId: string) {
+  const st = getState();
+  const l = st.doc.layers.find((x) => x.id === layerId);
+  if (!l) return;
+  const ids = new Set(st.doc.items.filter((it) => st.selection.includes(it.id) && fitsLayer(it, l)).map((it) => it.id));
+  if (!ids.size) return;
+  commit({ ...st.doc, items: st.doc.items.map((it) => (ids.has(it.id) ? { ...it, layerId } : it)) }, { activeLayerId: layerId });
+}
+export function copySelection() {
+  clipboard = selectedItems().map((i) => structuredClone(i));
+}
+export function cutSelection() {
+  copySelection();
+  deleteSelection();
+}
+export function pasteClipboard() {
+  if (!clipboard.length) return;
+  const items = cloneWithNewGroups(clipboard, 10, 10);
+  clipboard = items.map((i) => structuredClone(i));
+  addItems(items);
+}
+
+export function align(how: string) {
+  const items = selectedItems();
+  const m = getState().machine;
+  if (!items.length) return;
+  const all = unionBox(items)!;
+  const target = how === "centerBed" && m ? { minX: 0, minY: 0, maxX: m.bedW, maxY: m.bedH } : all;
+  const ids = new Set(items.map((i) => i.id));
+  const moved = getState().doc.items.map((it) => {
+    if (!ids.has(it.id)) return it;
+    const b = how === "centerBed" ? all : itemBox(it);
+    let dx = 0, dy = 0;
+    if (how === "alignLeft") dx = target.minX - b.minX;
+    if (how === "alignRight") dx = target.maxX - b.maxX;
+    if (how === "alignHCenter" || how === "centerBed") dx = (target.minX + target.maxX) / 2 - (b.minX + b.maxX) / 2;
+    if (how === "alignTop") dy = target.minY - b.minY;
+    if (how === "alignBottom") dy = target.maxY - b.maxY;
+    if (how === "alignVCenter" || how === "centerBed") dy = (target.minY + target.maxY) / 2 - (b.minY + b.maxY) / 2;
+    return translate(it, dx, dy);
+  });
+  commit({ ...getState().doc, items: moved });
+}
+
+export function flip(horizontal: boolean) {
+  const items = selectedItems();
+  const b = unionBox(items);
+  if (!b) return;
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  updateItems(items.map((i) => i.id), (it) =>
+    mapItem(it, (p) => (horizontal ? { x: 2 * cx - p.x, y: p.y } : { x: p.x, y: 2 * cy - p.y })),
+  );
+}
+
+export function rotateSelection(deg: number) {
+  const items = selectedItems();
+  const b = unionBox(items);
+  if (!b) return;
+  updateItems(items.map((i) => i.id), (it) => rotateAbout(it, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, deg));
+}
+
+export async function traceSelection(smooth = true, centreline = false) {
+  const imgs = selectedItems().filter((i): i is ImageItem => i.kind === "image");
+  if (!imgs.length) return toast("Select a bitmap image to trace.", "error");
+  const made: Item[] = [];
+  for (const im of imgs) {
+    // centreline: one line down the middle of each stroke (branches under 1 mm are dropped)
+    let raw = centreline
+      ? await api.traceCenterline(im.imageId, im.x, im.y, im.w, im.h, 0.5, 1)
+      : await api.traceImage(im.imageId, im.x, im.y, im.w, im.h, 0.5);
+    if (smooth) {
+      // tolerance ≈ one source pixel, so curves follow the picture but not its staircase
+      const info = imageCache.get(im.imageId)?.el;
+      const px = info?.naturalWidth ? im.w / info.naturalWidth : 0.1;
+      raw = await api.fitCurves(raw, Math.min(0.25, Math.max(0.02, px)), 50);
+    }
+    // the tracer works in the unrotated picture; place outlines where the image actually is
+    const toWorld = imageToWorld(im);
+    const traced: Item = { kind: "vector", id: newId(), layerId: layerFor("line"), name: `${centreline ? "Centreline" : "Trace"} of ${im.name}`, paths: raw };
+    made.push(im.rotation || im.flipX || im.flipY ? mapItem(traced, toWorld) : traced);
+  }
+  addItems(made);
+  const n = made.reduce((t, m) => t + (m.kind === "vector" ? m.paths.length : 0), 0);
+  toast(centreline ? `Traced ${n} centre lines — put them on a line layer to engrave each stroke once.` : `Traced ${n} outlines`);
+}
+
+// ---------------------------------------------------------------- design tools
+
+/** Expand a set of ids to include every member of any group they belong to. */
+export function withGroups(ids: string[], items = getState().doc.items): string[] {
+  const groups = new Set(items.filter((i) => ids.includes(i.id) && i.groupId).map((i) => i.groupId));
+  return items.filter((i) => ids.includes(i.id) || (i.groupId && groups.has(i.groupId))).map((i) => i.id);
+}
+
+export function groupSelection() {
+  const sel = getState().selection;
+  if (sel.length < 2) return toast("Select two or more objects to group.");
+  const gid = newId("g");
+  updateItems(sel, (it) => ({ ...it, groupId: gid }));
+}
+
+export function ungroupSelection() {
+  const sel = getState().selection;
+  updateItems(sel, (it) => {
+    const { groupId: _g, ...rest } = it;
+    return rest as Item;
+  });
+}
+
+export function distribute(horizontal: boolean) {
+  const items = selectedItems();
+  if (items.length < 3) return toast("Select three or more objects to distribute.");
+  const boxes = items.map((it) => ({ it, b: itemBox(it) }));
+  const key = (b: ReturnType<typeof itemBox>) => (horizontal ? (b.minX + b.maxX) / 2 : (b.minY + b.maxY) / 2);
+  boxes.sort((a, c) => key(a.b) - key(c.b));
+  const first = key(boxes[0].b), last = key(boxes[boxes.length - 1].b);
+  const step = (last - first) / (boxes.length - 1);
+  const moves = new Map(boxes.map(({ it, b }, i) => [it.id, first + i * step - key(b)]));
+  commit({
+    ...getState().doc,
+    items: getState().doc.items.map((it) => {
+      const d = moves.get(it.id);
+      return d == null ? it : translate(it, horizontal ? d : 0, horizontal ? 0 : d);
+    }),
+  });
+}
+
+const OP_NAMES = { union: "Weld", subtract: "Subtract", intersect: "Intersect", exclude: "Exclude" } as const;
+
+export async function booleanSelection(op: keyof typeof OP_NAMES) {
+  const s = getState();
+  // keep click order so "subtract" removes later picks from the first one
+  const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");
+  if (items.length < 2) return toast(`${OP_NAMES[op]} needs two or more closed vector shapes selected.`);
+  try {
+    const paths = await api.booleanOp(items.map((i) => i.paths), op);
+    if (!paths.length) return toast("The result is empty — the shapes don't overlap that way.", "error");
+    const it: VectorItem = { kind: "vector", id: newId(), layerId: items[0].layerId, name: `${OP_NAMES[op]} result`, paths };
+    const remove = new Set(items.map((i) => i.id));
+    commit({ ...s.doc, items: [...s.doc.items.filter((i) => !remove.has(i.id)), it] }, { selection: [it.id] });
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+export async function offsetSelection(distance: number, round: boolean, keepOriginal: boolean) {
+  const s = getState();
+  const items = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
+  if (!items.length) return toast("Select closed vector shapes to offset.");
+  try {
+    const made: VectorItem[] = [];
+    for (const it of items) {
+      const paths = await api.offsetPaths(it.paths, distance, round);
+      if (paths.length) made.push({ kind: "vector", id: newId(), layerId: it.layerId, name: `${it.name} ${distance > 0 ? "outset" : "inset"} ${fmtLen(Math.abs(distance), getState().units)}`, paths });
+    }
+    if (!made.length) return toast("Nothing left — the inset is larger than the shape.", "error");
+    const remove = keepOriginal ? new Set<string>() : new Set(items.map((i) => i.id));
+    commit({ ...s.doc, items: [...s.doc.items.filter((i) => !remove.has(i.id)), ...made] }, { selection: made.map((m) => m.id) });
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+/** Give each copy of a multi-object selection its own group so copies move as units. */
+function asCopy(items: Item[], f: (it: Item) => Item): Item[] {
+  const gid = items.length > 1 ? newId("g") : undefined;
+  return items.map((it) => {
+    const c = { ...f(it), id: newId() } as Item;
+    if (gid) c.groupId = gid;
+    else delete c.groupId;
+    return c;
+  });
+}
+
+/** Copies for a grid array (the selection itself is the first cell). */
+export function gridCopies(items: Item[], cols: number, rows: number, gapX: number, gapY: number): Item[] {
+  const b = unionBox(items);
+  if (!b) return [];
+  const w = b.maxX - b.minX, h = b.maxY - b.minY;
+  const out: Item[] = [];
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) if (r || c) out.push(...asCopy(items, (it) => translate(it, c * (w + gapX), r * (h + gapY))));
+  return out;
+}
+
+export interface CircularOpts {
+  count: number;
+  /** centre of the ring, mm */
+  cx: number;
+  cy: number;
+  /** angle to fill, degrees: 360 = evenly round the full circle, less = an arc including both ends */
+  span: number;
+  clockwise: boolean;
+  /** turn each copy to keep facing the centre (spokes); otherwise copies keep their orientation */
+  rotateCopies: boolean;
+}
+
+/** Default ring centre: directly below the selection, so the original sits at 12 o'clock. */
+export function defaultRingCentre(items: Item[], radius: number) {
+  const b = unionBox(items)!;
+  return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2 + radius };
+}
+
+/** Copies for a circular array (the selection itself is the first position). */
+export function circularCopies(items: Item[], o: CircularOpts): Item[] {
+  const b = unionBox(items);
+  if (!b || o.count < 2) return [];
+  const sx = (b.minX + b.maxX) / 2, sy = (b.minY + b.maxY) / 2;
+  const full = o.span >= 360 - 1e-9;
+  const step = (full ? 360 / o.count : o.span / (o.count - 1)) * (o.clockwise ? 1 : -1);
+  const out: Item[] = [];
+  for (let k = 1; k < o.count; k++) {
+    const deg = step * k;
+    if (o.rotateCopies) {
+      out.push(...asCopy(items, (it) => rotateAbout(it, o.cx, o.cy, deg)));
+    } else {
+      const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+      const nx = o.cx + (sx - o.cx) * c - (sy - o.cy) * s, ny = o.cy + (sx - o.cx) * s + (sy - o.cy) * c;
+      out.push(...asCopy(items, (it) => translate(it, nx - sx, ny - sy)));
+    }
+  }
+  return out;
+}
+
+/**
+ * Copies along a path: the last item picked is the guide; the rest are copied
+ * so their centre sits on it, evenly spaced (and turned to follow it, if asked).
+ */
+export function pathGuide(items: Item[], selection: string[]): { guide: Path; objects: Item[] } | null {
+  if (items.length < 2) return null;
+  const lastId = [...selection].reverse().find((id) => items.some((i) => i.id === id));
+  const g = items.find((i) => i.id === lastId);
+  if (!g || g.kind !== "vector" || !g.paths.length) return null;
+  const guide = g.paths.reduce((a, b) => (pathLen(b) > pathLen(a) ? b : a));
+  return { guide, objects: items.filter((i) => i.id !== g.id && !(g.groupId && i.groupId === g.groupId)) };
+}
+const pathLen = (p: Path) => p.pts.reduce((t, q, i) => (i ? t + Math.hypot(q.x - p.pts[i - 1].x, q.y - p.pts[i - 1].y) : 0), 0) + (p.closed && p.pts.length > 1 ? Math.hypot(p.pts[0].x - p.pts[p.pts.length - 1].x, p.pts[0].y - p.pts[p.pts.length - 1].y) : 0);
+
+export function alongPathCopies(objects: Item[], guide: Path, o: AlongPath): Item[] {
+  const b = unionBox(objects);
+  if (!b) return [];
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  return alongPathPlacements(guide, o).flatMap((p) =>
+    asCopy(objects, (it) => translate(p.deg ? rotateAbout(it, cx, cy, p.deg) : it, p.x - cx, p.y - cy)),
+  );
+}
+
+/** Add array copies to the design and select the whole set. */
+export function commitCopies(copies: Item[]) {
+  if (!copies.length) return;
+  const s = getState();
+  commit({ ...s.doc, items: [...s.doc.items, ...copies] }, { selection: [...s.selection, ...copies.map((m) => m.id)], ghosts: [] });
+  toast(`Added ${copies.length} cop${copies.length === 1 ? "y" : "ies"}.`);
+}
+
+export function gridArray(cols: number, rows: number, gapX: number, gapY: number) {
+  const items = selectedItems();
+  if (!items.length) return toast("Select something to array.");
+  commitCopies(gridCopies(items, cols, rows, gapX, gapY));
+}
+
+export function updateShape(id: string, patch: Partial<ShapeSpec>) {
+  updateItems([id], (it) => {
+    if (it.kind !== "vector" || !it.shape) return it;
+    const shape = { ...it.shape, ...patch };
+    shape.radius = Math.max(0, shape.type === "rect" ? Math.min(shape.radius, shape.w / 2, shape.h / 2) : shape.radius);
+    return { ...it, shape, paths: shapePaths(shape) };
+  });
+}
