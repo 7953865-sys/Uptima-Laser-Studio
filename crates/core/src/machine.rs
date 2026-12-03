@@ -142,6 +142,8 @@ pub struct GalvoSettings {
     pub red_dot_offset_y: f64,
     pub red_dot_scale_x: f64,
     pub red_dot_scale_y: f64,
+    /// PiLight's own field calibration (burned grid + photo), applied before the card's units
+    pub correction: Option<crate::galvo_cal::FieldCorrection>,
 }
 
 /// One mirror's direction, scale (%) and distortion corrections (1 = none).
@@ -197,6 +199,7 @@ impl Default for GalvoSettings {
             red_dot_offset_y: 0.0,
             red_dot_scale_x: 1.0,
             red_dot_scale_y: 1.0,
+            correction: None,
         }
     }
 }

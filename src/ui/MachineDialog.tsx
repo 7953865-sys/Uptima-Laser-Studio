@@ -6,9 +6,11 @@ import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
-import type { GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
+import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
-import { defaultSpeedUnit } from "../lib/units";
+import { GalvoCalibrate } from "./GalvoCalibrate";
+import { calStale } from "../lib/galvoCal";
+import { defaultSpeedUnit, fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
 
 /** Ask the connected GRBL controller for `$$` and collect the replies for a moment. */
@@ -319,6 +321,49 @@ export const DEFAULT_GALVO: GalvoSettings = {
 
 /** Galvo lasers: the scan head and the laser source, as LightBurn's "Galvo and Basic Settings" and
  * "Ports and Laser Settings" pages. A catalogue entry or a LightBurn device file fills them in. */
+/** Advanced tab: PiLight's own field calibration (burned card + photo), `GalvoCalibrate.tsx`. */
+function FieldCalibration({ m, up }: DeviceTabProps) {
+  const [open, setOpen] = useState(false);
+  const units = useStore((s) => s.units);
+  const c = m.galvo?.correction ?? null;
+  const g = { ...DEFAULT_GALVO, ...m.galvo };
+  const setC = (correction: FieldCorrection | null) => {
+    const next = { ...m, galvo: { ...g, correction } };
+    up({ galvo: next.galvo });
+    // saved straight away (not on OK): it took a burn and a photo to make
+    if (getState().machines.some((x) => x.id === m.id)) saveMachine(next);
+  };
+  return (
+    <section>
+      <h3>Field calibration</h3>
+      {c ? (
+        <>
+          <Toggle label="Use the field calibration" value={c.on} onChange={(on) => setC({ ...c, on })} />
+          <div className="muted-text">
+            Calibrated {c.date}: the dots were up to {fmtLen(c.beforeMaxMm, units)} off; now within {fmtLen(Math.max(c.afterMaxMm, 0.05), units)}.
+          </div>
+          {calStale(m) && <div className="galvo-cal-warn">Settings on this page have changed since: calibrate again.</div>}
+          <div className="row">
+            <button className="btn small" onClick={() => setOpen(true)}>Recalibrate…</button>
+            <button className="btn small" onClick={() => setC(null)}>Remove</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="muted-text">
+            PiLight can measure and correct this laser's field in a few minutes: print a sheet, burn dots on it, measure one
+            edge with a ruler and drop in a phone photo of it.
+          </div>
+          <div className="row">
+            <button className="btn small" onClick={() => setOpen(true)}>Calibrate…</button>
+          </div>
+        </>
+      )}
+      {open && <GalvoCalibrate m={m} onClose={() => setOpen(false)} onSave={(corr) => { setC(corr); setOpen(false); }} />}
+    </section>
+  );
+}
+
 function GalvoTab({ m, up }: DeviceTabProps) {
   const su = defaultSpeedUnit(useStore((s) => s.units));
   const g: GalvoSettings = { ...DEFAULT_GALVO, ...m.galvo };
@@ -372,6 +417,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             </div>
           </div>
         </section>
+        <FieldCalibration m={m} up={up} />
         {axis("galvo1", "Galvo 1")}
         {axis("galvo2", "Galvo 2")}
       </div>

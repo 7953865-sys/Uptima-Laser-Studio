@@ -245,6 +245,31 @@ export interface GalvoSettings {
   redDotOffsetY: number;
   redDotScaleX: number;
   redDotScaleY: number;
+  /** PiLight's own field calibration (burned grid + photo; `crates/core/src/galvo_cal.rs`) */
+  correction?: FieldCorrection | null;
+}
+
+/** A galvo field correction: mm from the field centre, design orientation (see galvo_cal.rs). */
+export interface FieldCorrection {
+  on: boolean;
+  hx: number;
+  hy: number;
+  px: number[];
+  py: number[];
+  n: number;
+  gx: number[];
+  gy: number[];
+  /** when it was made (YYYY-MM-DD) */
+  date: string;
+  beforeMaxMm: number;
+  beforeRmsMm: number;
+  afterMaxMm: number;
+  afterRmsMm: number;
+  scaleXPct: number;
+  scaleYPct: number;
+  dots: number;
+  /** the galvo settings it was made with (`calBasis`); a change means calibrating again */
+  basis: string;
 }
 
 export interface Machine {

@@ -1,3 +1,4 @@
+import { dropTaker } from "./lib/dropTarget";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -171,7 +172,11 @@ export default function App() {
       events.menu(handleMenu),
     ];
     const dd = getCurrentWebview().onDragDropEvent(async (e) => {
-      if (e.payload.type === "drop") for (const p of e.payload.paths) await importFile(p);
+      if (e.payload.type !== "drop") return;
+      // a dialog that takes files (the galvo calibration photo) gets them instead of the design
+      const take = dropTaker();
+      if (take) return take(e.payload.paths);
+      for (const p of e.payload.paths) await importFile(p);
     });
     // laser shortcuts (no menu for them; see LASER_KEYS)
     const laserKeys = (e: KeyboardEvent) => {

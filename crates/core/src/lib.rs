@@ -24,6 +24,7 @@ pub mod xtool_v2;
 pub mod xtool_gs;
 pub mod xtool_p3;
 pub mod bsl;
+pub mod galvo_cal;
 
 use serde::Serialize;
 

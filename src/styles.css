@@ -1018,3 +1018,37 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .sim-window { position: fixed; inset: 0; display: flex; background: var(--canvas-bg, var(--bg)); }
 .sim-window > .sim-wrap { flex: 1; min-width: 0; }
 .sim-empty { margin: auto; }
+
+/* Galvo field calibration (GalvoCalibrate.tsx) */
+.galvo-cal { width: 880px; }
+.galvo-cal > header .muted-text { font-size: 12px; }
+.galvo-cal-body { display: flex; gap: 20px; padding: 16px; overflow: auto; }
+.galvo-cal-body > * { flex: 1; min-width: 0; }
+.galvo-cal-text { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.galvo-cal-text p, .galvo-cal-text ol { margin: 0; }
+.galvo-cal-text ol { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.galvo-cal-left { display: flex; flex-direction: column; gap: 8px; }
+.galvo-cal-pic { width: 100%; max-height: 300px; }
+.galvo-cal-text .galvo-cal-pic { max-height: 190px; }
+.galvo-cal-pic .card { fill: #f4efe6; stroke: var(--line); }
+.galvo-cal-pic .burn { fill: #3a2a1e; }
+.galvo-cal-pic .ruler line { stroke: var(--accent); stroke-width: 0.8; }
+.galvo-cal-pic .ruler text { fill: var(--accent); font-size: 6px; text-anchor: middle; }
+.galvo-cal-pic .ruler-head { fill: var(--accent); }
+.galvo-cal-drop { flex: 1; min-height: 320px; border: 2px dashed var(--line); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); cursor: pointer; }
+.galvo-cal-drop strong { color: var(--text); font-size: 14px; }
+.galvo-cal-drop:hover { border-color: var(--accent); }
+.galvo-cal-photo { position: relative; }
+.galvo-cal-photo img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.galvo-cal-photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.galvo-cal-photo circle { fill: none; stroke-width: 2; }
+.galvo-cal-photo circle.seen { stroke: var(--accent); }
+.galvo-cal-photo circle.good { stroke: #22b35e; }
+.galvo-cal-photo circle.fair { stroke: #e0a400; }
+.galvo-cal-photo circle.far { stroke: #e5484d; }
+.galvo-cal-result { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--well); }
+.galvo-cal-warn { color: var(--danger); font-size: 12px; margin: 0; }
+.galvo-cal-pic .printed { fill: #111; }
+.galvo-cal-pic .box { fill: none; stroke: #bbb; stroke-width: 0.6; stroke-dasharray: 3 3; }
+.galvo-cal-text ol .row { margin: 4px 0; gap: 8px; }
+.galvo-cal-note { margin: 0; font-size: 12px; color: var(--muted); border-left: 3px solid var(--accent); padding: 2px 0 2px 8px; }

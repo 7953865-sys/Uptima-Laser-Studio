@@ -137,7 +137,12 @@ impl Field {
     pub fn units(&self, x: f64, y: f64) -> (u32, u32) {
         let g = &self.g;
         let (a, s) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
-        let (dx, dy) = (x - self.w / 2.0 + g.offset_x, self.h / 2.0 - y + g.offset_y);
+        // PiLight's field calibration first (it was measured with the settings below in place)
+        let (cx, cy) = match &g.correction {
+            Some(c) => c.apply(x - self.w / 2.0, y - self.h / 2.0),
+            None => (x - self.w / 2.0, y - self.h / 2.0),
+        };
+        let (dx, dy) = (cx + g.offset_x, -cy + g.offset_y);
         let (u, v) = (dx * a - dy * s, dx * s + dy * a);
         // galvo 1 drives X unless "galvo 2 is X"
         let (g1, g2) = if g.galvo2_is_x { (v, u) } else { (u, v) };
@@ -456,6 +461,27 @@ mod tests {
         assert_eq!(parse_status(&r), Some(Status { state: 4, done: false, free: 0x7fb5 }));
         let r = hex("fe ff 00 14 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 7f ff");
         assert_eq!(parse_status(&r).map(|s| s.done), Some(true));
+    }
+
+    #[test]
+    fn field_correction_goes_before_the_units() {
+        use crate::galvo_cal::FieldCorrection;
+        let mut m = Machine { bed_w: 140.0, bed_h: 140.0, galvo: GalvoSettings::default(), ..Default::default() };
+        let plain = Field::new(&m).units(100.0, 70.0);
+        // a correction that sends everything 10 % further out left–right
+        let mut px = vec![0.0; 10];
+        let mut py = vec![0.0; 10];
+        px[1] = 1.1 * 63.0;
+        py[2] = 63.0;
+        m.galvo.correction = Some(FieldCorrection { on: true, hx: 63.0, hy: 63.0, px, py, ..Default::default() });
+        let corrected = Field::new(&m).units(100.0, 70.0);
+        let k = UNITS_PER_MM_140;
+        assert!(((corrected.0 as f64 - CENTRE as f64) - 1.1 * (plain.0 as f64 - CENTRE as f64)).abs() < 2.0);
+        assert!(((plain.0 as f64 - CENTRE as f64) - 30.0 * k).abs() < 2.0);
+        assert_eq!(corrected.1, plain.1);
+        // switched off: as before
+        m.galvo.correction.as_mut().unwrap().on = false;
+        assert_eq!(Field::new(&m).units(100.0, 70.0), plain);
     }
 
     #[test]

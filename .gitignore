@@ -20,3 +20,6 @@ dist-mac/
 # USB recordings of lasers (Wireshark / USBPcap): keep out of git like the other raw recordings
 captures/*.pcap
 captures/*.pcapng
+
+# Bambu Lab R1 driver, recordings and notes: kept out of git on purpose (the user, 2026-12-03)
+/private/

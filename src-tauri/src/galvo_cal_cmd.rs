@@ -1,0 +1,113 @@
+//! Galvo field calibration: the sheet to print, the burn, reading the user's photo, and the fit. The
+//! work is in `pilight_core::galvo_cal`; these only pass it to the UI (`src/ui/GalvoCalibrate.tsx`).
+
+use base64::Engine;
+use pilight_core::galvo_cal::{self, CalPoint, FieldCorrection, Layout, PhotoRead, Sheet};
+use pilight_core::model::Path;
+use pilight_core::Machine;
+use serde::Serialize;
+
+type R<T> = Result<T, String>;
+
+fn layout_for(machine: &Machine, sheet: &Sheet) -> Layout {
+    Layout::on_sheet(machine.bed_w, machine.bed_h, sheet)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalCard {
+    layout: Layout,
+    paths: Vec<Path>,
+    /// the burn's outline, for framing (design mm, closed)
+    outline: Vec<(f64, f64)>,
+    /// the paper's box can't hold 90 % of this field: only the middle part gets calibrated
+    short: bool,
+}
+
+/// What the laser burns on the sheet, for this laser and paper size.
+#[tauri::command]
+pub fn galvo_cal_card(machine: Machine, paper: String) -> CalCard {
+    let layout = layout_for(&machine, &Sheet::for_paper(&paper));
+    CalCard { layout, paths: layout.paths(), outline: layout.outline(), short: layout.short_of(machine.bed_w, machine.bed_h) }
+}
+
+/// Write the sheet as a PDF in the temporary folder and open it (Preview etc. print it).
+#[tauri::command]
+pub fn galvo_cal_sheet(paper: String) -> R<String> {
+    let sheet = Sheet::for_paper(&paper);
+    let path = std::env::temp_dir().join(format!("PiLight calibration sheet ({}).pdf", paper.to_uppercase()));
+    std::fs::write(&path, galvo_cal::sheet_pdf(&sheet, &paper)).map_err(|e| format!("Can't write the sheet: {e}"))?;
+    let p = path.to_string_lossy().to_string();
+    let opened = if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(&p).spawn()
+    } else if cfg!(target_os = "windows") {
+        std::process::Command::new("cmd").args(["/C", "start", "", &p]).spawn()
+    } else {
+        std::process::Command::new("xdg-open").arg(&p).spawn()
+    };
+    opened.map_err(|e| format!("Can't open the sheet ({p}): {e}"))?;
+    Ok(p)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalPhoto {
+    read: PhotoRead,
+    /// a smaller copy to show, as a data URL, and its size (the read's pixels scale to it)
+    preview: String,
+    preview_w: u32,
+    preview_h: u32,
+}
+
+/// Read a photo of the burned sheet (a file the user dropped or chose).
+#[tauri::command]
+pub async fn galvo_cal_photo(path: String, machine: Machine, paper: String) -> R<CalPhoto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = std::fs::read(&path).map_err(|e| format!("Can't read the photo: {e}"))?;
+        let img = match galvo_cal::load_photo(&bytes) {
+            Ok(i) => i,
+            Err(e) => galvo_cal::load_photo(&as_jpeg(&path).ok_or(e.clone())?).map_err(|_| e)?,
+        };
+        let sheet = Sheet::for_paper(&paper);
+        let read = galvo_cal::read_photo(&img, &sheet, &layout_for(&machine, &sheet))?;
+        let (jpg, preview_w, preview_h) = galvo_cal::preview_jpeg(&img, 1400);
+        let preview = format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpg));
+        Ok(CalPhoto { read, preview, preview_w, preview_h })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// iPhone photos are often HEIC, which PiLight can't read itself: on a Mac, `sips` turns them into JPEG.
+fn as_jpeg(path: &str) -> Option<Vec<u8>> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let out = std::env::temp_dir().join(format!("pilight-cal-{}.jpg", std::process::id()));
+    let ok = std::process::Command::new("sips")
+        .args(["-s", "format", "jpeg", path, "--out"])
+        .arg(&out)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    let bytes = if ok { std::fs::read(&out).ok() } else { None };
+    let _ = std::fs::remove_file(&out);
+    bytes
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalFit {
+    correction: FieldCorrection,
+    points: Vec<CalPoint>,
+}
+
+/// The ruler readings (top edge, mm; left edge only for photos without the printed sheet) and what
+/// the photo showed → the correction.
+#[tauri::command]
+pub fn galvo_cal_fit(machine: Machine, paper: String, read: PhotoRead, top: f64, left: Option<f64>) -> R<CalFit> {
+    let layout = layout_for(&machine, &Sheet::for_paper(&paper));
+    let points = galvo_cal::landed(&layout, &read, top, left)?;
+    let correction = galvo_cal::fit(&layout, &points)?;
+    Ok(CalFit { correction, points })
+}

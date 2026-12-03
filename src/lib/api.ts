@@ -2,6 +2,7 @@ import type { Blob, DotSeen } from "./xcamAlign";
 // Thin bridge to the Rust backend (Tauri commands + events).
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { CalCard, CalFit, CalPhoto, Paper, PhotoRead } from "./galvoCal";
 import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Progress } from "./types";
 
 /** A galvo card found on raw USB (`usbscan.rs`). */
@@ -80,6 +81,11 @@ export const api = {
   xtoolCameraLearn: (machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { machine, points }),
   measureXtoolHeight: (at: { x: number; y: number }, machine: Machine, bedBelowFocus: number) => invoke<void>("measure_xtool_height", { x: at.x, y: at.y, machine, bedBelowFocus }),
   stopJob: () => invoke<void>("stop_job"),
+  /** galvo field calibration (galvo_cal_cmd.rs) */
+  galvoCalCard: (machine: Machine, paper: Paper) => invoke<CalCard>("galvo_cal_card", { machine, paper }),
+  galvoCalSheet: (paper: Paper) => invoke<string>("galvo_cal_sheet", { paper }),
+  galvoCalPhoto: (path: string, machine: Machine, paper: Paper) => invoke<CalPhoto>("galvo_cal_photo", { path, machine, paper }),
+  galvoCalFit: (machine: Machine, paper: Paper, read: PhotoRead, top: number, left: number | null) => invoke<CalFit>("galvo_cal_fit", { machine, paper, read, top, left }),
   frameJob: (gcode: string) => invoke<void>("frame_job", { gcode }),
   frameXtoolV2: (path: [number, number][], machine: Machine, thickness: number) => invoke<void>("frame_xtool_v2", { path, machine, thickness }),
   setSimSpeed: (speed: number) => invoke<void>("set_sim_speed", { speed }),

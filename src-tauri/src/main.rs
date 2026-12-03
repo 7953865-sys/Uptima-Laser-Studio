@@ -9,6 +9,7 @@ mod probe;
 mod usbscan;
 mod bsl_link;
 mod bsl_session;
+mod galvo_cal_cmd;
 mod menu;
 mod menu_images;
 mod session;
@@ -1007,6 +1008,10 @@ fn main() {
             let _ = app.emit("menu", event.id().0.clone());
         })
         .invoke_handler(tauri::generate_handler![
+            galvo_cal_cmd::galvo_cal_card,
+            galvo_cal_cmd::galvo_cal_sheet,
+            galvo_cal_cmd::galvo_cal_photo,
+            galvo_cal_cmd::galvo_cal_fit,
             open_sim_window,
             hide_sim_window,
             reset_main_window,
