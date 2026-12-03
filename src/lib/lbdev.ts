@@ -55,7 +55,7 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   }
   // LightBurn flips Y for machines whose origin is at the back
   if (patch.motion !== "galvo") {
-    if (d.MirrorX === true) notes.push("Its origin is on the right; PiLight places it on the left. Check the origin in Device Settings.");
+    if (d.MirrorX === true) notes.push("Its origin is on the right; PiLight places it on the left. Check the origin in Laser Settings.");
     patch.origin = d.MirrorY === true ? "rearLeft" : "frontLeft";
     found.push(`origin ${patch.origin === "rearLeft" ? "rear left" : "front left"}`);
   }

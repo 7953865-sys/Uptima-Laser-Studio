@@ -737,6 +737,7 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 @media (max-width: 760px) { .prefs-body { grid-template-columns: 1fr; } }
 .font-current:disabled { opacity: 0.5; cursor: default; font-family: inherit !important; }
 .machine-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
+.machine-actions .btn.icon-only { padding-left: 7px; padding-right: 7px; }
 
 /* pages toolbar */
 .tb-pages { display: flex; align-items: center; gap: 2px; position: relative; flex-wrap: wrap; }

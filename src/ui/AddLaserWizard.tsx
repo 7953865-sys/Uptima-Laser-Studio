@@ -143,7 +143,7 @@ export function AddLaserWizard() {
                 <span className="field-label">Name</span>
                 <input autoFocus value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && finish()} placeholder="e.g. Workshop diode" />
               </label>
-              <div className="muted-text">It's shown in the Laser panel. Change it any time in Device Settings.</div>
+              <div className="muted-text">It's shown in the Laser panel. Change it any time in Laser Settings.</div>
               {!draft.virtualLaser && !draft.fileOnly && (
                 <label className="toggle" title="Connect, frame and burn a tiny test, step by step. If something doesn't work, the report helps get it fixed">
                   <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />
@@ -164,7 +164,7 @@ export function AddLaserWizard() {
               {tested || !Object.keys(linksFor(draft)).length ? "Next" : "Next without testing"}
             </button>
           )}
-          {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>Add laser</button>}
+          {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>Add Laser</button>}
         </footer>
       </div>
     </div>
@@ -701,7 +701,7 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
               <button className="icon-btn" title="Look for ports again" onClick={scan}>↻</button>
             </div>
           </label>
-          <div className="muted-text">Plug the laser in and switch it on to see its port. Baud rate {m.baud.toLocaleString()} (change it in Device Settings if needed).</div>
+          <div className="muted-text">Plug the laser in and switch it on to see its port. Baud rate {m.baud.toLocaleString()} (change it in Laser Settings if needed).</div>
         </>
       )}
       {link && link !== "usb" && (

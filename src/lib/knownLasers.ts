@@ -1,0 +1,17 @@
+// Facts about particular lasers that their makers' LightBurn files leave out (a LightBurn
+// device file doesn't say what kind of laser source it is, so PiLight would guess diode).
+// Applied when a maker's file is imported, to makers' files saved before, and to lasers
+// already on the user's list. Add a line per model, by maker and model name.
+import type { Machine } from "./types";
+
+const KNOWN: { maker: string; model: RegExp; facts: Partial<Machine> }[] = [
+  // a 55 W CO2 laser (the user, 2026-12-03); Bambu's file only calls it "Laser 55W"
+  { maker: "Bambu Lab", model: /^R1\b/i, facts: { kind: "co2" } },
+];
+
+/** What's known about this maker and model that its file doesn't say (nothing if it's not listed). */
+export function knownFacts(m: { maker?: string; model?: string } | null | undefined): Partial<Machine> {
+  if (!m?.maker || !m.model) return {};
+  const k = KNOWN.find((x) => x.maker.toLowerCase() === m.maker!.toLowerCase() && x.model.test(m.model!.trim()));
+  return k ? { ...k.facts } : {};
+}

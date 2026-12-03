@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getState, setState } from "./store";
 import type { Machine } from "./types";
+import { knownFacts } from "./knownLasers";
 
 interface Saved {
   overrides: Record<string, Partial<Machine>>;
@@ -40,6 +41,8 @@ export function fillMachine(m: Machine): Machine {
     maxHeight: 0, autoFocus: false, camera: false, homeOnConnect: false, connKind: "virtual", address: "",
     ...rest,
     ...(simulator && rest.virtualLaser === undefined ? { virtualLaser: true } : {}),
+    // what its maker's file left out (the Bambu Lab R1 is CO2, not the diode PiLight guessed)
+    ...knownFacts(rest),
   };
 }
 

@@ -4,6 +4,7 @@
 // are remembered in vendors.json and join the wizard's manufacturer list.
 import { invoke } from "@tauri-apps/api/core";
 import { parseLbdev, type LbDevice } from "./lbdev";
+import { knownFacts } from "./knownLasers";
 
 export interface VendorModel extends LbDevice {
   /** the model's name without the maker's (e.g. "R1") */
@@ -101,7 +102,8 @@ export async function parseLbvendor(bytes: Uint8Array, file: string): Promise<Ve
       // a power in the maker's file header (Bambu: "laser_power":55)
       const w = /"laser_power"\s*:\s*(\d+(?:\.\d+)?)/.exec(patch.gcode?.header ?? "");
       if (w && !patch.watts) patch.watts = +w[1];
-      return { ...d, patch, model: stripMaker(d.name, maker) };
+      const model = stripMaker(d.name, maker);
+      return { ...d, patch: { ...patch, ...knownFacts({ maker, model }) }, model };
     }),
   };
 }
@@ -123,6 +125,8 @@ export async function loadVendors(): Promise<Vendor[]> {
     const raw = await invoke<string>("appdata_load", { name: "vendors.json" });
     const list = raw.trim() ? JSON.parse(raw) : [];
     vendors = Array.isArray(list) ? list : [];
+    // makers' files saved before a fact about their models was known
+    vendors = vendors.map((v) => ({ ...v, models: v.models.map((m) => ({ ...m, patch: { ...m.patch, ...knownFacts({ maker: v.maker, model: m.model }) } })) }));
   } catch {
     vendors = [];
   }

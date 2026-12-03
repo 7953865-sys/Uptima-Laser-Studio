@@ -20,7 +20,7 @@ const CONNECTION: Record<string, string> = {
 export function openLaserTest(m?: Machine) {
   const s = getState();
   const machine = m ?? (s.machine ? { ...s.machine, connKind: s.connKind, address: s.address } : null);
-  if (!machine) return toast("Add a laser first (Laser pane ▸ Add laser…).", "error");
+  if (!machine) return toast("Add a laser first (the + button in the Laser panel).", "error");
   if (s.connected && m && s.machine?.id !== m.id) disconnectLaser();
   setState({ laserTest: machine });
 }

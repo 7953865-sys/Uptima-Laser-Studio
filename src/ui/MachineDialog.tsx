@@ -1,10 +1,10 @@
 // Machine Settings: add, duplicate, edit and delete machines; fill the GRBL
 // numbers straight from the controller's `$$` settings.
 import { useEffect, useState } from "react";
-import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
+import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
-import { deleteMachine, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
+import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import type { GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
@@ -37,7 +37,7 @@ export function MachineDialog() {
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal machine-dialog">
         <header>
-          <h2>{isNew ? "New device" : "Device settings"}</h2>
+          <h2>{isNew ? "New laser" : "Laser Settings"}</h2>
           <button className="icon-btn" onClick={close}>✕</button>
         </header>
         <div className="prefs-panel">
@@ -51,20 +51,6 @@ export function MachineDialog() {
           </div>
         </div>
         <footer>
-          {!isNew && (
-            <button
-              className="btn danger"
-              title="Take this laser off your list (its material settings are kept)"
-              onClick={async () => {
-                if (await ask(`Remove “${m.name}” from your lasers? Its material library settings are kept.`, { title: "Remove laser", kind: "warning" })) {
-                  deleteMachine(m.id);
-                  close();
-                }
-              }}
-            >
-              Remove
-            </button>
-          )}
           {!isNew && !custom && (
             <button className="btn" title="Undo your changes and go back to the built-in settings for this model" onClick={() => { const p = resetMachine(m.id); if (p) setM(p); toast("Back to the built-in settings."); }}>
               Reset to defaults
@@ -82,7 +68,7 @@ export function MachineDialog() {
             disabled={!m.name.trim()}
             onClick={() => {
               saveMachine({ ...m, name: m.name.trim() });
-              toast(isNew ? `Added “${m.name.trim()}”.` : "Device settings saved.");
+              toast(isNew ? `Added “${m.name.trim()}”.` : "Laser settings saved.");
               close();
             }}
           >

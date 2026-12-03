@@ -12,7 +12,7 @@ import { upY } from "../lib/coords";
 const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).toFixed(2)}, ${(upY(y) / 25.4).toFixed(2)} in` : `${x.toFixed(1)}, ${upY(y).toFixed(1)} mm`);
 import { CameraPanel } from "./CameraPanel";
 import { RotaryPanel } from "./RotaryPanel";
-import { patchMachine } from "../lib/machineSettings";
+import { deleteMachine, patchMachine } from "../lib/machineSettings";
 import { USB_ADDRESS, connKindsFor, isUsbAddress, linksFor } from "../lib/connKinds";
 import type { StartFrom } from "../lib/types";
 import { VariableTextBox } from "./VariableText";
@@ -237,18 +237,40 @@ export function LaserPane() {
             onChange={(e) => {
               setState({ machine: machines.find((m) => m.id === e.target.value) ?? null, output: null });
             }}
-            title="Your lasers (add one with Add laser…)"
+            title="Your lasers (add one with the + button below)"
           >
             {!machines.length && <option value="">No lasers yet</option>}
             {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </label>
         <div className="row machine-actions">
-          <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Device settings: work area, origin, max power, speed… (⇧⌘,)">
+          <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Laser settings: work area, origin, max power, speed… (⇧⌘,)">
             <MenuIcon id="app.settings" size={14} />
-            Device Settings…
+            Laser Settings…
           </button>
-          <button className="btn small" onClick={openNewMachine} title="Add a laser: find it on USB, pick it by model, import a LightBurn file or set it up yourself">Add laser…</button>
+          <button className="btn small icon-only" onClick={openNewMachine} aria-label="Add Laser…" title="Add Laser…: find it on USB, pick it by model, import a LightBurn file or set it up yourself">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
+          </button>
+          <button
+            className="btn small icon-only"
+            disabled={!machine || connected}
+            aria-label="Remove Laser…"
+            title={connected ? "Remove Laser…: disconnect first" : "Remove Laser…: take this laser off your list"}
+            onClick={async () => {
+              if (!machine) return;
+              const sure = await ask(
+                `Are you sure you want to remove “${machine.name}” from your lasers?\n\nIts laser settings go with it. Its material library settings are kept, and you can add the laser again with the + button.`,
+                { title: "Remove laser", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" },
+              );
+              if (sure) {
+                const name = machine.name;
+                deleteMachine(machine.id);
+                toast(`Removed “${name}”.`);
+              }
+            }}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 8h10" /></svg>
+          </button>
         </div>
         {machine && (
           <div className="machine-facts">

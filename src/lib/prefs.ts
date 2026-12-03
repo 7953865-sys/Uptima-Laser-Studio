@@ -1,5 +1,5 @@
 // Preferences (PiLight ▸ Preferences…): how the editor behaves, kept between
-// runs. Machine-specific settings live in Device Settings instead.
+// runs. Machine-specific settings live in Laser Settings instead.
 import { useSyncExternalStore } from "react";
 
 export interface Prefs {

@@ -92,7 +92,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         file = file
             .separator()
             .item(&item(app, "app.prefs", "Preferences…", Some("Ctrl+,"))?)
-            .item(&item(app, "app.settings", "Device Settings…", Some("Ctrl+Shift+,"))?)
+            .item(&item(app, "app.settings", "Laser Settings…", Some("Ctrl+Shift+,"))?)
             .item(&item(app, "laser.add", "Add Laser…", None)?)
             .separator()
             // goes through the UI so unsaved changes can be saved first
@@ -202,7 +202,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 .item(&item(app, "app.about", "About PiLight", None)?)
                 .separator()
                 .item(&item(app, "app.prefs", "Preferences…", Some("Cmd+,"))?)
-                .item(&item(app, "app.settings", "Device Settings…", Some("Cmd+Shift+,"))?)
+                .item(&item(app, "app.settings", "Laser Settings…", Some("Cmd+Shift+,"))?)
             .item(&item(app, "laser.add", "Add Laser…", None)?)
                 .separator()
                 .services()

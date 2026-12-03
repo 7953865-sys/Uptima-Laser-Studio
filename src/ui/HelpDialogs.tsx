@@ -120,7 +120,7 @@ export function GettingStarted() {
           ))}
           {step(3, "Connect", (
             <>
-              Add your laser (Laser panel ▸ Add laser…) and press Connect. No laser yet? A <b>virtual laser</b> shows its jobs burning in the Virtual Laser window, a safe way to try everything first.
+              Add your laser (the + button in the Laser panel) and press Connect. No laser yet? A <b>virtual laser</b> shows its jobs burning in the Virtual Laser window, a safe way to try everything first.
               <div className="row">
                 <button className="btn small" disabled={connected} onClick={() => {
                   const sim = getState().machines.find((m) => m.virtualLaser) ?? addVirtualLaser();

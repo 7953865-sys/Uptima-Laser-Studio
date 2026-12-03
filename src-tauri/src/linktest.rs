@@ -262,7 +262,7 @@ fn serial(port: &str, machine: &Machine) -> Result<String, String> {
         }
         Ok(_) => Err(format!(
             "{port} opens, but nothing answered as a laser at {} baud. Is the laser switched on? \
-             If it is, try another baud rate in Device Settings.",
+             If it is, try another baud rate in Laser Settings.",
             machine.baud
         )),
         Err(e) => Err(format!("Couldn't open {port}: {e}. Is another program (LightBurn, the maker's app) using it?")),
