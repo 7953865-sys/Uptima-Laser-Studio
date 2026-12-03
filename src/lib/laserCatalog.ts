@@ -17,6 +17,8 @@ export interface CatalogModel {
   note?: string;
   /** xTool V2 models measured on a real machine: camera targets, red dot, Measure */
   xtool?: XtoolProfile;
+  /** the maker's own Device Settings pages (deviceTabs.ts) */
+  pages?: import("./deviceTabs").MakerPage[];
   /** came from a manufacturer file (.lbvendor) the user imported */
   imported?: { file: string; found: string[]; image?: string; supportUrl?: string };
 }
