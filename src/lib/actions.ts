@@ -1327,17 +1327,37 @@ export async function startJob() {
   await advanceVars();
 }
 
+/** What Frame traces: the job, plus tool layers (never burned, but framed: guides and jigs show where the
+ * work goes). With output-on tool layers the frame is planned from a copy where they're plain line layers. */
+async function frameOutput() {
+  const s = getState();
+  if (!s.machine) return null;
+  if (!s.doc.layers.some((l) => l.mode === "tool" && l.enabled)) return generateNow();
+  const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
+  const doc = {
+    ...s.doc,
+    items: only ? s.doc.items.filter((i) => only.includes(i.id)) : s.doc.items,
+    layers: s.doc.layers.map((l) => (l.mode === "tool" ? { ...l, mode: "line" as const, passes: 1 } : l)),
+  };
+  try {
+    return await api.generate(doc, placedMachine(s.machine));
+  } catch (e) {
+    toast(String(e), "error");
+    return null;
+  }
+}
+
 export async function frameJob() {
   const s = getState();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
-  const out = await generateNow();
+  const out = await frameOutput();
   if (!out || !s.machine) return;
   const b = out.stats.bbox;
   // An empty job's bbox comes back as Infinity, which JSON turns into null —
   // and isFinite(null) is true, so guard on the move count and real numbers.
   const finite = (v: number | null | undefined) => typeof v === "number" && isFinite(v);
   if (!out.stats.moves || !finite(b.minX) || !finite(b.minY) || !finite(b.maxX) || !finite(b.maxY) || b.maxX < b.minX) {
-    return toast("Nothing to frame — add a shape on an enabled cut layer (tool layers aren't framed).", "error");
+    return toast("Nothing to frame — add a shape on a layer with its output on.", "error");
   }
   const m = s.machine;
   if ((m.controller === "xtool" && m.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo") {

@@ -167,7 +167,7 @@ export function LayersPanel() {
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
               <div className="layer-sub">
-                {l.mode === "tool" ? <>tool · not burned · {counts.get(l.id) ?? 0} obj</> : <>{l.mode} · {fmtSpeed(l.speed, su)} · {l.powerMax}%{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
+                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{l.mode} · {fmtSpeed(l.speed, su)} · {l.powerMax}%{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
               </div>
             </div>
             <button
@@ -420,9 +420,7 @@ export function LayersPanel() {
             </>
           )}
           </>
-          ) : (
-            <div className="muted-text">A tool layer is shown on the design (guides, jigs, alignment marks, notes) but is never sent to the laser, framed or counted in the job time.</div>
-          )}
+          ) : null}
         </div>
       )}
     </Section>

@@ -109,7 +109,7 @@ pub enum LayerMode {
     Line,
     Fill,
     Image,
-    /// shown on the design (guides, jigs, notes) but never sent to the laser
+    /// shown on the design (guides, jigs, notes), never burned; Frame traces it (`frameOutput` in actions.ts)
     Tool,
 }
 
