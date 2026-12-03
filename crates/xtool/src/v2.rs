@@ -91,6 +91,14 @@ fn is_response_to(v: &Value, tid: u32) -> bool {
 /// The session token when the laser has accepted the pairing. Over USB the F2 Ultra accepts straight away
 /// (`TOKEN_AUTHORIZED`, "user auth success") with no session token: that's paired too (an empty one).
 fn authorized(v: &Value) -> Option<String> {
+    // some lasers (the user's F2 Ultra UV, 2026-12-03) let anyone in without pairing: code 0,
+    // empty data, "user auth success", no tokens
+    if v.get("code").and_then(|c| c.as_i64()) == Some(0)
+        && v.get("data").and_then(|d| d.as_object()).is_some_and(|d| d.is_empty())
+        && v.get("message").and_then(|m| m.as_str()).is_some_and(|m| m.contains("auth success"))
+    {
+        return Some(String::new());
+    }
     if v.pointer("/data/authState").and_then(|a| a.as_str()) != Some("TOKEN_AUTHORIZED") {
         return None;
     }

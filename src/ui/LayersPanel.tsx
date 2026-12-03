@@ -337,7 +337,8 @@ export function LayersPanel() {
               {!(twoSources && layer.laserSource === "diode") && (
                 <div className="grid2">
                   <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
-                  {(machine?.kind === "mopa" || machine?.kind === "uv") && (
+                  {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
+                  {(machine?.kind === "mopa" || (machine?.kind === "uv" && machine?.controller !== "xtool")) && (
                     <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
                   )}
                 </div>
