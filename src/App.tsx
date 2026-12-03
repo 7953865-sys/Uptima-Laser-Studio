@@ -45,6 +45,7 @@ import { RailSpinner } from "./ui/RailSpinner";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
 import { autoConnect, canRound, radiusOf, setCornerRadius, setMaterialHeight } from "./lib/actions";
+import { showFieldMenu } from "./ui/contextMenu";
 
 /** Node editing: a curve with a node at each end. */
 const NODE_ICON = (
@@ -186,10 +187,12 @@ export default function App() {
     document.addEventListener("copy", copy);
     document.addEventListener("cut", cut);
     document.addEventListener("paste", paste);
-    // no browser menu (Reload, Inspect…) anywhere; text fields keep theirs for cut / copy / paste
+    // no browser menu (Reload, Inspect, Look Up…) anywhere; text fields get PiLight's own edit menu
     const noBrowserMenu = (e: MouseEvent) => {
+      if (e.defaultPrevented) return; // a menu of PiLight's own is already showing
       const t = e.target as HTMLElement | null;
-      if (!t?.closest("input, textarea, [contenteditable='true']")) e.preventDefault();
+      e.preventDefault();
+      if (t?.closest("input, textarea, [contenteditable='true']")) showFieldMenu().catch(() => {});
     };
     document.addEventListener("contextmenu", noBrowserMenu);
     return () => {

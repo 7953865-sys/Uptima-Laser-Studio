@@ -195,6 +195,16 @@ export async function showNodeMenu() {
   await menu.popup();
 }
 
+/** Right-click in a text field (including typing in a text on the design): just the editing items, in
+ * place of the web view's own menu (Look Up, Writing Tools, Inspect Element…). They're the system's
+ * standard items, so they act on the field being typed in and grey out by themselves. */
+export async function showFieldMenu() {
+  const menu = await Menu.new({
+    items: [{ item: "Undo" }, { item: "Redo" }, SEP, { item: "Cut" }, { item: "Copy" }, { item: "Paste" }, { item: "SelectAll" }],
+  });
+  await menu.popup();
+}
+
 /** Right-click in the console: copy what's highlighted, select it all, or clear it. */
 export async function showConsoleMenu(box: HTMLElement, clear: () => void) {
   const sel = window.getSelection();
