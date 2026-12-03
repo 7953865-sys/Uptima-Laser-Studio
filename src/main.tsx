@@ -13,5 +13,5 @@ if (!/Mac/.test(navigator.platform)) document.documentElement.classList.add("cus
 applyTheme(getPrefs().theme);
 loadCustomThemes().then(() => applyTheme(getPrefs().theme));
 
-// the 3D Simulator opens in a window of its own, running this same page in sim mode
+// the Virtual Laser opens in a window of its own, running this same page in sim mode
 createRoot(document.getElementById("root")!).render(isSimWindow() ? <SimWindow /> : <App />);

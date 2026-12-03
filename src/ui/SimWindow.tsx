@@ -1,4 +1,4 @@
-// The 3D Simulator's own window (opened with ⌘2 or the toolbar's simulator button).
+// The Virtual Laser's own window (opened with ⌘2 or the toolbar's virtual laser button).
 import { useEffect } from "react";
 import { events } from "../lib/api";
 import { burnBus, clearBus, setState, useStore } from "../lib/store";

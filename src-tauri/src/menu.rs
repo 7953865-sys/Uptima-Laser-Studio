@@ -165,7 +165,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     // Keep the ids and titles in step with PANES in src/lib/dock.ts.
     let view = SubmenuBuilder::new(app, "View")
         .item(&item(app, "view.design", "Design", Some("CmdOrCtrl+1"))?)
-        .item(&item(app, "view.sim", "3D Simulator", Some("CmdOrCtrl+2"))?)
+        .item(&item(app, "view.sim", "Virtual Laser", Some("CmdOrCtrl+2"))?)
         .item(&item(app, "view.gcode", "Preview & Machine Code", Some("CmdOrCtrl+3"))?)
         .separator()
         .item(&panel_item(app, "view.panel.layers", "Layers")?)

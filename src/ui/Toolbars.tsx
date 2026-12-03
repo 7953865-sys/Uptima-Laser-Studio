@@ -99,7 +99,7 @@ function CommandBar({ id }: { id: ToolbarId }) {
 }
 
 // ---------------------------------------------------------------- design / preview
-// (the 3D Simulator has a window of its own: ⌘2, or connecting the virtual laser)
+// (the Virtual Laser has a window of its own: ⌘2, or connecting the virtual laser)
 
 const MODES: [View, string][] = [
   ["design", "Design: draw and arrange the job (⌘1)"],

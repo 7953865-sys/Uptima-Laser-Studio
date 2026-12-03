@@ -34,9 +34,12 @@ export async function loadMachineSettings() {
 
 /** Fields added since a laser was saved get sensible values. */
 export function fillMachine(m: Machine): Machine {
+  // virtual lasers saved before 2026-12-03 say `simulator: true`
+  const { simulator, ...rest } = m as Machine & { simulator?: boolean };
   return {
     maxHeight: 0, autoFocus: false, camera: false, homeOnConnect: false, connKind: "virtual", address: "",
-    ...m,
+    ...rest,
+    ...(simulator && rest.virtualLaser === undefined ? { virtualLaser: true } : {}),
   };
 }
 
@@ -150,12 +153,12 @@ export function resetMachine(id: string): Machine | null {
 }
 
 let idSeq = 0;
-/** Add a virtual laser (it runs jobs in the 3D Simulator) and select it. */
-export function addSimulator(): Machine {
+/** Add a virtual laser (it shows its jobs burning in the Virtual Laser window) and select it. */
+export function addVirtualLaser(): Machine {
   const base = catalogue().find((m) => m.id === "diode-10w") ?? catalogue()[0];
   const m: Machine = {
     ...base, id: newLaserId(), name: "Virtual Laser", maker: undefined, model: undefined,
-    bedW: 400, bedH: 400, simulator: true, connKind: "virtual", address: "", fileOnly: false,
+    bedW: 400, bedH: 400, virtualLaser: true, connKind: "virtual", address: "", fileOnly: false,
   };
   saveMachine(m);
   return m;

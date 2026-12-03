@@ -2,9 +2,9 @@
 import type { ConnKind } from "./store";
 import type { Machine } from "./types";
 
-export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "simulator"> | null): [ConnKind, string][] {
-  // a virtual laser is a laser of its own: it runs jobs in the 3D Simulator
-  if (m?.simulator) return [["virtual", "3D Simulator"]];
+export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser"> | null): [ConnKind, string][] {
+  // a virtual laser is a laser of its own: it shows its jobs burning in the Virtual Laser window
+  if (m?.virtualLaser) return [["virtual", "Virtual Laser"]];
   // lasers that take a G-code file (e.g. Bambu Lab R1: sent from the maker's app or a card)
   if (m?.fileOnly) return [["file", "Save G-code file"]];
   const xt = m?.controller === "xtool" ? m.family : "";
@@ -21,8 +21,8 @@ export const LINK_LABEL: Record<LinkKind, string> = { usb: "USB", wifi: "Wi-Fi",
 
 /** The physical connections (USB, Wi-Fi, Ethernet) this laser has, and the PiLight connection each one uses.
  *  Empty for lasers that don't connect (virtual, file only). */
-export function linksFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "simulator" | "motion"> | null): Partial<Record<LinkKind, ConnKind>> {
-  if (m?.simulator || m?.fileOnly) return {};
+export function linksFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "motion"> | null): Partial<Record<LinkKind, ConnKind>> {
+  if (m?.virtualLaser || m?.fileOnly) return {};
   const xt = m?.controller === "xtool" ? m.family : "";
   if (xt === "xtool-d") return { usb: "serial", wifi: "xtool-wifi" };
   if (xt === "xtool-s1") return { usb: "serial" };

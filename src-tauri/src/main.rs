@@ -566,8 +566,8 @@ fn list_ports() -> Vec<PortInfo> {
         .collect()
 }
 
-/// The 3D Simulator (virtual laser) in a window of its own: opened, or brought to the front.
-/// It runs the same app page, which sees the window's label and shows only the simulator;
+/// The Virtual Laser in a window of its own: opened, or brought to the front.
+/// It runs the same app page, which sees the window's label and shows only the virtual laser;
 /// the main window feeds it the laser and the job.
 #[tauri::command]
 async fn open_sim_window(app: AppHandle) -> R<()> {
@@ -583,7 +583,7 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
         .min_inner_size(480.0, 360.0)
         .build()
         .map_err(|e| e.to_string())?;
-    // Windows / Linux put the app menu on every window: the simulator doesn't need one
+    // Windows / Linux put the app menu on every window: the virtual laser window doesn't need one
     #[cfg(not(target_os = "macos"))]
     let _ = w.remove_menu();
     #[cfg(target_os = "macos")]
@@ -591,7 +591,7 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
     Ok(())
 }
 
-/// Hide the 3D Simulator window (the virtual laser was disconnected); it keeps what it burned.
+/// Hide the Virtual Laser window (the virtual laser was disconnected); it keeps what it burned.
 #[tauri::command]
 fn hide_sim_window(app: AppHandle) {
     if let Some(w) = app.get_webview_window("sim") {
@@ -816,7 +816,7 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
         "tcp" => Box::new(TcpLink::open(&address)?),
         other => return Err(format!("unknown connection type {other}")),
     };
-    // everything over USB and the network goes in the connection log (not the 3D Simulator)
+    // everything over USB and the network goes in the connection log (not the virtual laser)
     let link: Box<dyn Link> = if kind == "virtual" { link } else { Box::new(link::Logged::new(link)) };
     let xtool_family = (machine.controller == machine::Controller::Xtool).then(|| machine.family.clone());
     if kind != "virtual" {
@@ -967,7 +967,7 @@ fn main() {
             if let tauri::WindowEvent::ThemeChanged(t) = e {
                 set_menu_theme(w.app_handle(), *t == tauri::Theme::Dark);
             }
-            // the simulator window goes when the main window does
+            // the virtual laser window goes when the main window does
             if let tauri::WindowEvent::Destroyed = e {
                 if w.label() == "main" {
                     if let Some(sim) = w.app_handle().get_webview_window("sim") {

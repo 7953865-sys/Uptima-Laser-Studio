@@ -83,7 +83,7 @@ export function MachineDialog() {
             <Select<LaserKind> label="Laser" value={m.kind} onChange={(kind) => up({ kind })} options={[["diode", "Diode"], ["co2", "CO2"], ["fiber", "Fiber"], ["mopa", "MOPA fiber"], ["uv", "UV"]]} />
             <Select<Machine["motion"]> label="Motion" value={m.motion} onChange={(motion) => up({ motion })} options={[["gantry", "Gantry (XY)"], ["galvo", "Galvo (scan head)"]]} />
             <Select<Controller> label="Controller" value={m.controller} onChange={(controller) => up({ controller })} options={[["grbl", "GRBL / grblHAL"], ["xtool", "xTool"], ["ruida", "Ruida (planned)"], ["bjjcz", "BJJCZ / EZCAD (planned)"], ["bsl", "BSL galvo (planned)"]]} />
-            <Num label="Laser power" unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint="Optical output — used by the simulator and for reference" />
+            <Num label="Laser power" unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint="Optical output — used by the virtual laser and for reference" />
           </div>
 
                   </section>
@@ -128,7 +128,7 @@ export function MachineDialog() {
             <Num label="Max power value" value={m.sMax} min={1} step={1} onChange={(sMax) => up({ sMax: Math.round(sMax) })} hint="The S value that means 100 % — GRBL's $30 (often 1000, or 255)" />
             <Num label="Max speed" value={m.maxRate} min={1} step={100} onChange={(maxRate) => up({ maxRate })} hint="mm/min — used for travel moves and time estimates ($110/$111)" />
             <Num label="Acceleration" value={m.accel} min={1} step={100} onChange={(accel) => up({ accel })} hint="mm/s² — for time estimates ($120/$121)" />
-            <Num label="Beam spot" unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint="Burned line width, for the simulator and default line intervals" />
+            <Num label="Beam spot" unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint="Burned line width, for the virtual laser and default line intervals" />
           </div>
                   </section>
                   {grbl && <GcodeSection m={m} up={up} />}

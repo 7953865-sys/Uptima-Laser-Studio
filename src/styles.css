@@ -3,7 +3,7 @@
      file); these are the default "PiLight" theme so nothing flashes at start. */
   --bg: #eef1f2; --panel: #ffffff; --panel-2: #e9edef; --line: #d3d9dc; --inset: #f5f7f8; --well: #e4e9eb;
   --text: #1c2226; --muted: #637078; --accent: #46636f; --accent-2: #b98a10; --laser: #e0621c;
-  --go: #2e9b4f; --go-bg: #2e9b4f; --danger: #cf3f3f; --danger-bg: #cf3f3f; --on-strong: #ffffff; --star: #e0ad20;
+  --go: #2e9b4f; --go-bg: #2e9b4f; --danger: #cf3f3f; --danger-bg: #cf3f3f; --on-strong: #ffffff; --star: #e0ad20; --air: #2a86c8;
   --sel: #637c87; --sel-line: #4f6873; --sel-text: #ffffff;
   --canvas-bg: #e3e8ea; --bed: #ffffff; --grid: #edf0f2; --grid-major: #d5dce0; --canvas-ink: #1c2226;
   --overlay: rgba(255, 255, 255, 0.92); --shadow: rgba(28, 40, 48, 0.2); --scrim: rgba(28, 40, 48, 0.35);
@@ -120,7 +120,7 @@ input.tiny { width: 54px; }
 .segmented { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
 .segmented button { flex: 1; background: none; border: 0; padding: 5px 4px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12px; }
 .segmented button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
-.sub-box, .galvo-box { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: rgba(0, 0, 0, 0.12); }
+.sub-box { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: rgba(0, 0, 0, 0.12); }
 
 /* layers */
 .layer-list { display: flex; flex-direction: column; gap: 1px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
@@ -138,6 +138,8 @@ input.tiny { width: 54px; }
 .layer-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 .eye { background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 13px; }
 .eye.on { color: var(--go); }
+.air { background: none; border: 0; cursor: pointer; color: var(--muted); opacity: 0.5; padding: 0 2px; display: flex; align-items: center; }
+.air.on { color: var(--air); opacity: 1; }
 /* dragging a layer to reorder: an accent line where it will land */
 .layer-row { position: relative; }
 .layer-row.drop-above::before, .layer-row.drop-below::after { content: ""; position: absolute; left: 4px; right: 4px; height: 2px; background: var(--accent); border-radius: 1px; pointer-events: none; }

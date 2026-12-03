@@ -193,7 +193,7 @@ export function defaultDoc(): Doc {
     layers: [
       makeLayer(0, { name: "Cut", mode: "line", speed: 5, powerMax: 100, passes: 1 }),
       makeLayer(1, { name: "Engrave", mode: "fill", speed: 120, powerMax: 40, interval: 0.1 }),
-      makeLayer(2, { name: "Image", mode: "image", speed: 150, powerMax: 50, interval: 0.1, dither: "jarvis", airAssist: false }),
+      makeLayer(2, { name: "Image", mode: "image", speed: 150, powerMax: 50, interval: 0.1, dither: "jarvis" }),
     ],
     items: [],
   };
@@ -465,6 +465,6 @@ export function clearConsole() {
   setState({ console: [] });
 }
 
-// Burn listeners (3D simulator) — kept out of React state for speed.
+// Burn listeners (virtual laser) — kept out of React state for speed.
 export const burnBus = new Set<(segs: number[][]) => void>();
 export const clearBus = new Set<() => void>();

@@ -9,7 +9,7 @@ export const TOOLBARS: Record<ToolbarId, string> = {
   view: "Zoom",
   arrange: "Arrange",
   shape: "Shape Tools",
-  modes: "Design / Simulator / Preview",
+  modes: "Design / Preview",
   settings: "Settings",
   props: "Position & Size",
   text: "Text",

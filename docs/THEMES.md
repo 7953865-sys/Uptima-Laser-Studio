@@ -113,6 +113,7 @@ The value column is the default PiLight theme.
 | `danger-bg` | Fill of Stop / Delete buttons and error messages | `#cf3f3f` |
 | `on-strong` | Text on the go-bg and danger-bg fills | `#ffffff` |
 | `star` | Favourite-material stars | `#e0ad20` |
+| `air` | Air assist on, in the layer list (kept apart from the green output dot) | `#2a86c8` |
 | `sel` | Fill of selected things: the current tool, toolbar toggles, primary buttons | `#637c87` |
 | `sel-line` | Border of selected things | `#4f6873` |
 | `sel-text` | Text and icons on the sel fill | `#ffffff` |
@@ -121,7 +122,7 @@ The value column is the default PiLight theme.
 | `grid` | Minor grid lines | `#edf0f2` |
 | `grid-major` | Major grid lines and the work-area border | `#d5dce0` |
 | `canvas-ink` | Strong marks on the canvas (selected nodes) | `#1c2226` |
-| `overlay` | See-through panels over the canvas (coordinates, simulator help); use rgba() | `rgba(255, 255, 255, 0.92)` |
+| `overlay` | See-through panels over the canvas (coordinates, virtual laser help); use rgba() | `rgba(255, 255, 255, 0.92)` |
 | `shadow` | Drop shadows under pop-ups and dialogs; use rgba() | `rgba(28, 40, 48, 0.2)` |
 | `scrim` | Dimming behind a dialog; use rgba() | `rgba(28, 40, 48, 0.35)` |
 | `console-text` | Replies from the machine in the console | `#33414a` |
@@ -142,4 +143,4 @@ The value column is the default PiLight theme.
   the logo. On a light toolbar, keep the thin `brand-outline` so the gold
   "Light" still stands out, as it does in the logo.
 - Colours that mean something on the machine itself, such as the 3D
-  simulator's materials and the laser beam, stay the same in every theme.
+  virtual laser's materials and the laser beam, stay the same in every theme.

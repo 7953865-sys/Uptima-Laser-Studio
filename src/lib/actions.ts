@@ -1241,7 +1241,7 @@ export async function connectLaser() {
     await api.setSimSpeed(s.simSpeed);
     await api.connect(s.connKind, address, s.machine);
     setState({ connected: true, status: null, progress: null });
-    // the virtual laser is watched in the 3D Simulator's window
+    // the virtual laser is watched in the Virtual Laser window
     if (s.connKind === "virtual") openSimWindow().catch(() => {});
     // lasers set to home when connected (not the virtual one, unless asked)
     if (s.machine.homeOnConnect && s.connKind !== "virtual") home();
@@ -1276,7 +1276,7 @@ export async function autoConnect() {
 
 export async function disconnectLaser() {
   await api.disconnect();
-  // the 3D Simulator's window goes with the virtual laser (it comes back, burns and all, on Connect)
+  // the Virtual Laser window goes with the virtual laser (it comes back, burns and all, on Connect)
   if (getState().connKind === "virtual") hideSimWindow();
   setState({ connected: false, status: null });
 }

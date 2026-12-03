@@ -126,7 +126,7 @@ export default function App() {
     initLibrary();
     loadJobs();
     const unSeries = initSeries();
-    // the 3D Simulator's window, when open, follows the laser and the job
+    // the Virtual Laser window, when open, follows the laser and the job
     const unSim = initSimLink(generateNow);
     systemFonts(); // read the installed fonts in the background, ready for the text tool
     loadCalibs();

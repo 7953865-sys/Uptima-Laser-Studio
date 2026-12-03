@@ -24,6 +24,7 @@ export const THEME_VARS: [string, string][] = [
   ["danger-bg", "Fill of Stop / Delete buttons and error messages"],
   ["on-strong", "Text on the go-bg and danger-bg fills"],
   ["star", "Favourite-material stars"],
+  ["air", "Air assist on, in the layer list (kept apart from the green output dot)"],
   ["sel", "Fill of selected things: the current tool, toolbar toggles, primary buttons"],
   ["sel-line", "Border of selected things"],
   ["sel-text", "Text and icons on the sel fill"],
@@ -32,7 +33,7 @@ export const THEME_VARS: [string, string][] = [
   ["grid", "Minor grid lines"],
   ["grid-major", "Major grid lines and the work-area border"],
   ["canvas-ink", "Strong marks on the canvas (selected nodes)"],
-  ["overlay", "See-through panels over the canvas (coordinates, simulator help); use rgba()"],
+  ["overlay", "See-through panels over the canvas (coordinates, virtual laser help); use rgba()"],
   ["shadow", "Drop shadows under pop-ups and dialogs; use rgba()"],
   ["scrim", "Dimming behind a dialog; use rgba()"],
   ["console-text", "Replies from the machine in the console"],
@@ -58,7 +59,7 @@ const PILIGHT: Theme = {
   colors: {
     bg: "#eef1f2", panel: "#ffffff", "panel-2": "#e9edef", line: "#d3d9dc", inset: "#f5f7f8", well: "#e4e9eb",
     text: "#1c2226", muted: "#637078", accent: "#46636f", "accent-2": "#b98a10", laser: "#e0621c",
-    go: "#2e9b4f", "go-bg": "#2e9b4f", danger: "#cf3f3f", "danger-bg": "#cf3f3f", "on-strong": "#ffffff", star: "#e0ad20",
+    go: "#2e9b4f", "go-bg": "#2e9b4f", danger: "#cf3f3f", "danger-bg": "#cf3f3f", "on-strong": "#ffffff", star: "#e0ad20", air: "#2a86c8",
     sel: "#637c87", "sel-line": "#4f6873", "sel-text": "#ffffff",
     "canvas-bg": "#e3e8ea", bed: "#ffffff", grid: "#edf0f2", "grid-major": "#d5dce0", "canvas-ink": "#1c2226",
     overlay: "rgba(255, 255, 255, 0.92)", shadow: "rgba(28, 40, 48, 0.2)", scrim: "rgba(28, 40, 48, 0.35)",
@@ -75,7 +76,7 @@ export const BUILTIN_THEMES: Theme[] = [
     colors: {
       bg: "#0d0d0d", panel: "#161717", "panel-2": "#212324", line: "#303436", inset: "#0a0a0a", well: "#0f1011",
       text: "#f1f2f2", muted: "#9aa3a7", accent: "#93aeb8", "accent-2": "#ffd97d", laser: "#ff7a2a",
-      go: "#3fbf68", "go-bg": "#22783f", danger: "#ef5a5a", "danger-bg": "#6a1f24", "on-strong": "#ffffff", star: "#ffd97d",
+      go: "#3fbf68", "go-bg": "#22783f", danger: "#ef5a5a", "danger-bg": "#6a1f24", "on-strong": "#ffffff", star: "#ffd97d", air: "#5bb4f0",
       sel: "#637c87", "sel-line": "#7d97a2", "sel-text": "#ffffff",
       "canvas-bg": "#080808", bed: "#141516", grid: "#1c1e1f", "grid-major": "#2e3335", "canvas-ink": "#ffffff",
       overlay: "rgba(13, 13, 13, 0.88)", shadow: "rgba(0, 0, 0, 0.55)", scrim: "rgba(0, 0, 0, 0.6)",
@@ -89,7 +90,7 @@ export const BUILTIN_THEMES: Theme[] = [
     colors: {
       bg: "#0a1626", panel: "#0f1f35", "panel-2": "#142843", line: "#213a5c", inset: "#060e19", well: "#08121f",
       text: "#e6eef9", muted: "#8ea3bf", accent: "#6da7ec", "accent-2": "#e5b225", laser: "#ff7a2a",
-      go: "#2fbf5a", "go-bg": "#1d7f3d", danger: "#ef5a5a", "danger-bg": "#6a1f24", "on-strong": "#ffffff", star: "#f5c542",
+      go: "#2fbf5a", "go-bg": "#1d7f3d", danger: "#ef5a5a", "danger-bg": "#6a1f24", "on-strong": "#ffffff", star: "#f5c542", air: "#7cc8ff",
       sel: "#184f95", "sel-line": "#2a67b5", "sel-text": "#ffffff",
       "canvas-bg": "#08121f", bed: "#101f33", grid: "#172b45", "grid-major": "#24446b", "canvas-ink": "#ffffff",
       overlay: "rgba(8, 18, 31, 0.85)", shadow: "rgba(0, 0, 0, 0.5)", scrim: "rgba(3, 8, 16, 0.6)",
@@ -103,7 +104,7 @@ export const BUILTIN_THEMES: Theme[] = [
     colors: {
       bg: "#ffffff", panel: "#ffffff", "panel-2": "#f0f0f0", line: "#000000", inset: "#ffffff", well: "#f4f4f4",
       text: "#000000", muted: "#333333", accent: "#0040c0", "accent-2": "#8a5a00", laser: "#d1400a",
-      go: "#006b26", "go-bg": "#006b26", danger: "#b00000", "danger-bg": "#b00000", "on-strong": "#ffffff", star: "#8a5a00",
+      go: "#006b26", "go-bg": "#006b26", danger: "#b00000", "danger-bg": "#b00000", "on-strong": "#ffffff", star: "#8a5a00", air: "#0060a8",
       sel: "#000000", "sel-line": "#000000", "sel-text": "#ffffff",
       "canvas-bg": "#d9d9d9", bed: "#ffffff", grid: "#e6e6e6", "grid-major": "#9a9a9a", "canvas-ink": "#000000",
       overlay: "rgba(255, 255, 255, 0.96)", shadow: "rgba(0, 0, 0, 0.35)", scrim: "rgba(0, 0, 0, 0.45)",

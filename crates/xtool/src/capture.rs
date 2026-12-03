@@ -122,7 +122,7 @@ pub fn insecure_client_config() -> Arc<ClientConfig> {
     )
 }
 
-/// Self-signed server config (tests / simulators).
+/// Self-signed server config (tests / virtual lasers).
 pub fn self_signed_server_config() -> Arc<ServerConfig> {
     Tls::new().expect("tls").server
 }

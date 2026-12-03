@@ -1,5 +1,5 @@
 //! A virtual xTool D1 Pro: the D1-series local HTTP API in front of the
-//! PiLight GRBL simulator, so the Wi-Fi workflow can be tested without
+//! PiLight virtual GRBL laser, so the Wi-Fi workflow can be tested without
 //! hardware. Jobs run in simulated real time (× `speed`).
 
 use std::collections::HashMap;

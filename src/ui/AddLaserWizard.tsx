@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { setState, toast, useStore, type ConnKind } from "../lib/store";
-import { addSimulator, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
+import { addVirtualLaser, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, type CatalogModel } from "../lib/laserCatalog";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
@@ -65,9 +65,9 @@ export function AddLaserWizard() {
     go(skipConnection ? "name" : "connect");
   };
   const addSim = () => {
-    const m = addSimulator();
+    const m = addVirtualLaser();
     setState({ addLaserOpen: false, connKind: "virtual", address: "", connected: false });
-    toast(`Added “${m.name}”: its jobs run in the 3D Simulator.`);
+    toast(`Added “${m.name}”: its jobs burn in the Virtual Laser window.`);
   };
   const finish = () => {
     if (!draft || !name.trim()) return;
@@ -75,7 +75,7 @@ export function AddLaserWizard() {
     saveMachine(m);
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
     toast(`Added “${m.name}”. It's now the selected laser.`);
-    if (testAfter && !m.simulator && !m.fileOnly) openLaserTest(m);
+    if (testAfter && !m.virtualLaser && !m.fileOnly) openLaserTest(m);
   };
   const steps = path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
   const at = step === "choose" ? 0 : step === "name" ? steps.length - 1 : step === "connect" ? 2 : 1;
@@ -105,11 +105,11 @@ export function AddLaserWizard() {
                 <button className="wiz-path" onClick={addSim} title="Nothing is burned. Handy before your laser arrives, or to try things out">
                   {VIRTUAL_ICON}
                   <b>Add a virtual laser</b>
-                  <span>A laser that runs your jobs in the 3D Simulator, so you can try PiLight without one.</span>
+                  <span>A laser that shows your jobs burning in a 3D window, so you can try PiLight without one.</span>
                 </button>
                 <button className="wiz-path stop" onClick={() => {
                   // no lasers yet: add it first (by model), then test it
-                  if (!machines.some((x) => !x.simulator && !x.fileOnly)) { setTestAfter(true); setPath("model"); go("model"); }
+                  if (!machines.some((x) => !x.virtualLaser && !x.fileOnly)) { setTestAfter(true); setPath("model"); go("model"); }
                   else go("trouble");
                 }}>
                   {STOP_ICON}
@@ -123,7 +123,7 @@ export function AddLaserWizard() {
             <div className="wiz-form">
               <p className="wiz-lead">Which laser? PiLight walks you through connecting, framing and a tiny test burn.</p>
               <div className="wiz-trouble">
-                {machines.filter((x) => !x.simulator && !x.fileOnly).map((x) => (
+                {machines.filter((x) => !x.virtualLaser && !x.fileOnly).map((x) => (
                   <button key={x.id} className="btn" onClick={() => { setState({ addLaserOpen: false }); openLaserTest(x); }}>{x.name}</button>
                 ))}
                 <button className="btn" onClick={() => { setTestAfter(true); setPath("model"); go("model"); }}>It isn't added yet: add it first</button>
@@ -143,7 +143,7 @@ export function AddLaserWizard() {
                 <input autoFocus value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && finish()} placeholder="e.g. Workshop diode" />
               </label>
               <div className="muted-text">It's shown in the Laser panel. Change it any time in Device Settings.</div>
-              {!draft.simulator && !draft.fileOnly && (
+              {!draft.virtualLaser && !draft.fileOnly && (
                 <label className="toggle" title="Connect, frame and burn a tiny test, step by step. If something doesn't work, the report helps get it fixed">
                   <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />
                   <span>Test it step by step after adding (recommended if it's new to PiLight or won't connect)</span>
@@ -174,7 +174,10 @@ export function AddLaserWizard() {
 function Summary({ m }: { m: Machine }) {
   const kind = { diode: "Diode", co2: "CO2", fiber: "Fiber", mopa: "MOPA", uv: "UV" }[m.kind];
   const link = linkOf(m);
-  const conn = m.connKind === "virtual" || !m.connKind ? "3D Simulator"
+  const links = linksFor(m);
+  // a real laser starts with the placeholder connection "virtual": until a link is picked, say so
+  const conn = Object.keys(links).length && !Object.values(links).includes(m.connKind ?? "virtual") && m.connKind !== "file" ? "Not chosen yet"
+    : m.connKind === "virtual" || !m.connKind ? "Virtual Laser"
     : m.connKind === "file" ? "Saves a G-code file"
     : m.connKind === "serial" ? `USB ${m.address || "(port chosen when connecting)"}`
     : `${link ? LINK_LABEL[link] : "Network"} ${m.address || "(no IP address yet)"}`;
@@ -262,7 +265,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
     const m = fromCatalog(catalogue(), "xTool", model, model.powers[0]);
     if (m) onPick({ ...m, connKind: n.connKind, address: n.address, link: link(n) });
   };
-  const known = (a: string) => machines.find((x) => !x.simulator && (x.address ?? "").split(":")[0] === a);
+  const known = (a: string) => machines.find((x) => !x.virtualLaser && (x.address ?? "").split(":")[0] === a);
   const describe = (n: NetLaser) =>
     n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "Unknown xTool laser";
 
@@ -398,7 +401,7 @@ function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
       </div>
       {model.powers.length > 1 && (
         <div className="field">
-          <span className="field-label">Laser power (optional: used for the simulator and starting settings)</span>
+          <span className="field-label">Laser power (optional: used for the virtual laser and starting settings)</span>
           <Segmented<string> value={String(watts)} onChange={(v) => setWatts(+v)} options={model.powers.map((p) => [String(p), `${p} W`])} />
         </div>
       )}
@@ -528,7 +531,7 @@ function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; ba
         <Segmented<LaserKind> value={kind} onChange={setKind} options={[["diode", "Diode"], ["co2", "CO2"], ["fiber", "Fiber"], ["mopa", "MOPA"], ["uv", "UV"]]} />
       </div>
       <div className="grid2">
-        <Num label="Power" unit="W" value={watts} min={0.5} step={1} onChange={setWatts} hint="Optical output: used by the simulator and for starting settings" />
+        <Num label="Power" unit="W" value={watts} min={0.5} step={1} onChange={setWatts} hint="Optical output: used by the virtual laser and for starting settings" />
         <span />
         <Num label={galvo ? "Field width" : "Work area width"} unit="mm" value={w} min={1} step={10} onChange={setW} />
         <Num label={galvo ? "Field depth" : "Work area depth"} unit="mm" value={h} min={1} step={10} onChange={setH} />
@@ -602,7 +605,7 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
       <div className="wiz-form">
         {m.connKind === "file"
           ? <p className="wiz-lead">PiLight saves each job as a G-code file, with the laser's own start and end code, for you to send with {m.maker ? `${m.maker}'s` : "the maker's"} app or copy to the laser.</p>
-          : <p className="wiz-lead">This laser runs its jobs in the 3D Simulator.</p>}
+          : <p className="wiz-lead">This laser shows its jobs burning in the Virtual Laser window.</p>}
         <Summary m={m} />
       </div>
     );

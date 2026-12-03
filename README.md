@@ -51,7 +51,7 @@ a 30 px/mm `corner-closeup.png` (blue = design outline, black = burn). `test-cut
 | `crates/xtool` | xTool D1-series Wi-Fi client (HTTP), tiny HTTP layer, virtual D1 server (`virtual-xtool`) |
 | `crates/grbl-sim` | Virtual GRBL 1.1 controller (real protocol, real-time motion, burn events) + `virtual-laser` TCP server |
 | `src-tauri` | Desktop shell: native menus (`menu.rs`), transports (`link.rs`: serial / TCP / virtual), streaming session (`session.rs`), commands (`main.rs`) |
-| `src` | UI: design canvas, layers & cut settings, laser panel, 3D simulator (Three.js), machine-code view |
+| `src` | UI: design canvas, layers & cut settings, laser panel, virtual laser (Three.js), machine-code view |
 
 ## Architecture: adding a new controller (xTool, Ruida, BJJCZ…)
 

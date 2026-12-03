@@ -1,4 +1,4 @@
-// The 3D Simulator (virtual laser) runs in a window of its own ("sim"), loading
+// The Virtual Laser runs in a window of its own ("sim"), loading
 // the same page in sim mode. Laser events from Rust reach both windows; this
 // file passes over what only the main window knows: the laser, the job outline
 // and layer speeds. Main side: initSimLink / openSimWindow / clearSim.
@@ -9,16 +9,16 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { getState, setState, subscribeStore } from "./store";
 import type { Layer, Machine, Output } from "./types";
 
-/** What the simulator needs from the main window. */
+/** What the virtual laser window needs from the main window. */
 interface SimSync {
   machine: Machine | null;
   connected: boolean;
-  /** the generated job: just the outline the simulator draws */
+  /** the generated job: just the outline the virtual laser draws */
   output: Pick<Output, "preview" | "layerIds"> | null;
   layers: Layer[];
 }
 
-/** This window is the simulator's (Tauri window "sim"). */
+/** This window is the virtual laser's (Tauri window "sim"). */
 export const isSimWindow = () => {
   try {
     return getCurrentWindow().label === "sim";
@@ -44,7 +44,7 @@ function snapshot(): SimSync {
 
 const push = () => { if (simReady) emitTo("sim", "sim-sync", snapshot()).catch(() => {}); };
 
-/** Main window: keep an open simulator window up to date. Returns the clean-up. */
+/** Main window: keep an open virtual laser window up to date. Returns the clean-up. */
 export function initSimLink(generate: () => Promise<Output | null>): () => void {
   const unsubs: Promise<() => void>[] = [
     listen("sim-ready", () => {
@@ -54,14 +54,14 @@ export function initSimLink(generate: () => Promise<Output | null>): () => void 
       readyWaiters = [];
     }),
     listen("sim-gone", () => { simReady = false; }),
-    // the simulator's Instant preview: generate here, where the design is
+    // the virtual laser's Instant preview: generate here, where the design is
     listen("sim-preview", async () => {
       const out = await generate().catch(() => null);
       push();
       emitTo("sim", "sim-preview-done", !!out).catch(() => {});
     }),
   ];
-  // only what the simulator uses: the laser, connection, job and layers
+  // only what the virtual laser uses: the laser, connection, job and layers
   let last = { machine: getState().machine, connected: getState().connected, output: getState().output, layers: getState().doc.layers };
   const stop = subscribeStore(() => {
     const s = getState();
@@ -75,7 +75,7 @@ export function initSimLink(generate: () => Promise<Output | null>): () => void 
   };
 }
 
-/** Open the simulator window (or bring it forward); resolves once it's listening. */
+/** Open the virtual laser window (or bring it forward); resolves once it's listening. */
 export async function openSimWindow(): Promise<void> {
   const ready = simReady
     ? Promise.resolve()
@@ -87,15 +87,15 @@ export async function openSimWindow(): Promise<void> {
   await ready;
 }
 
-/** Hide the simulator window (the virtual laser was disconnected). */
+/** Hide the virtual laser window (the virtual laser was disconnected). */
 export const hideSimWindow = () => { invoke("hide_sim_window").catch(() => {}); };
 
 /** "Fresh material" from the menu. */
 export const clearSim = () => { emitTo("sim", "sim-clear").catch(() => {}); };
 
-// ---------------------------------------------------------------- simulator window
+// ---------------------------------------------------------------- virtual laser window
 
-/** Simulator window: mirror the main window's laser and job, follow laser events. */
+/** Virtual laser window: mirror the main window's laser and job, follow laser events. */
 export function joinSimLink(onClear: () => void): () => void {
   const unsubs: Promise<() => void>[] = [
     listen<SimSync>("sim-sync", (e) => {
@@ -114,7 +114,7 @@ export function joinSimLink(onClear: () => void): () => void {
   };
 }
 
-/** Simulator window: have the main window generate the job; resolves with the result. */
+/** Virtual laser window: have the main window generate the job; resolves with the result. */
 export async function requestPreview(): Promise<Output | null> {
   // listening before asking, so a quick answer isn't missed
   let stop: Promise<() => void> = Promise.resolve(() => {});

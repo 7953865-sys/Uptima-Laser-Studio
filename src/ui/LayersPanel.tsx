@@ -188,6 +188,24 @@ export function LayersPanel() {
             >
               {l.enabled ? "●" : "○"}
             </button>
+            {l.mode !== "tool" && (
+              <button
+                className={`air ${l.airAssist ? "on" : ""}`}
+                title={l.airAssist ? "Air assist on — click to turn it off for this layer" : "Air assist off — click to turn it on"}
+                onClick={(e) => { e.stopPropagation(); updateLayer(l.id, { airAssist: !l.airAssist }); }}
+              >
+                {/* a fan: four blades round a hub */}
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden>
+                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" />
+                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform="rotate(90 8 8)" />
+                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform="rotate(180 8 8)" />
+                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform="rotate(270 8 8)" />
+                  <path fillRule="evenodd" d="M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 7.2a0.8 0.8 0 1 1 0 1.6a0.8 0.8 0 1 1 0-1.6z" />
+                </svg>
+              </button>
+            )}
+            {/* tool layers aren't burned: keep the space so the output dots line up */}
+            {l.mode === "tool" && <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
           </div>
         ))}
       </div>
@@ -222,11 +240,6 @@ export function LayersPanel() {
             <Num label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} hint={`${Math.round(layer.speed * 60)} mm/min`} />
             <Num label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />
             <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
-            {layer.mode === "line" && (
-              <div className="grid-toggle">
-                <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />
-              </div>
-            )}
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
               <OverscanField layer={layer} up={up} />
             )}
@@ -239,11 +252,6 @@ export function LayersPanel() {
               </div>
             )}
             {layer.mode === "fill" && !layer.offsetFill && <Num label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
-            {layer.mode === "fill" && !layer.offsetFill && (
-              <div className="grid-toggle">
-                <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />
-              </div>
-            )}
             {layer.mode === "fill" && !layer.offsetFill && layer.passes > 1 && (
               <Num label="Angle per pass" unit="°" value={layer.angleStep} step={15} onChange={(angleStep) => up({ angleStep })} hint="Turn the scan lines this much on each further pass, so deep engravings come out smooth instead of ridged (e.g. 45° or 90°). 0 = every pass the same" />
             )}
@@ -311,6 +319,28 @@ export function LayersPanel() {
               <Num label="Screen angle" unit="°" value={layer.halftoneAngle} step={15} onChange={(halftoneAngle) => up({ halftoneAngle })} hint="45° hides the grid best" />
             </div>
           )}
+          {/* galvo / fiber: the laser source and pulse frequency, above the cut settings */}
+          {galvo && (
+            <>
+              {twoSources && (
+                <Select<"mopa" | "diode">
+                  label="Laser source"
+                  value={layer.laserSource === "diode" ? "diode" : "mopa"}
+                  options={[["mopa", "MOPA (fiber)"], ["diode", "Diode (blue)"]]}
+                  onChange={(v) => up({ laserSource: v })}
+                  hint="Which of the laser's two sources burns this layer"
+                />
+              )}
+              {!(twoSources && layer.laserSource === "diode") && (
+                <div className="grid2">
+                  <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
+                  {(machine?.kind === "mopa" || machine?.kind === "uv") && (
+                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
+                  )}
+                </div>
+              )}
+            </>
+          )}
           {layer.mode === "line" && (
             <>
               {/* how each closed cut starts and ends, on one row */}
@@ -367,32 +397,12 @@ export function LayersPanel() {
             {layer.mode === "fill" && <Toggle label="Fill shapes individually" value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint="Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out" />}
             {layer.mode === "fill" && !layer.offsetFill && <Toggle label="Crosshatch" value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && <Toggle label="Bi-directional" value={layer.bidir} onChange={(bidir) => up({ bidir })} />}
-            {/* cut layers show Air assist beside Passes, line-scanned engrave layers beside Scan angle */}
-            {layer.mode !== "line" && !(layer.mode === "fill" && !layer.offsetFill) && <Toggle label="Air assist" value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />}
           </div>
           {airLevels && layer.airAssist && (
             <Num label="Air strength" unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint="How hard the air assist blows for this layer. Lower it if light pieces get blown around" />
           )}
           {galvo && (
-            <div className="galvo-box">
-              <div className="mini-title">Galvo / fiber</div>
-              {twoSources && (
-                <Select<"mopa" | "diode">
-                  label="Laser source"
-                  value={layer.laserSource === "diode" ? "diode" : "mopa"}
-                  options={[["mopa", "MOPA (fiber)"], ["diode", "Diode (blue)"]]}
-                  onChange={(v) => up({ laserSource: v })}
-                  hint="Which of the laser's two sources burns this layer"
-                />
-              )}
-              {!(twoSources && layer.laserSource === "diode") && (
-                <div className="grid2">
-                  <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
-                  {(machine?.kind === "mopa" || machine?.kind === "uv") && (
-                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
-                  )}
-                </div>
-              )}
+            <>
               {layer.mode === "line" && (
                 <>
                   <Toggle label="Wobble" value={layer.wobble} onChange={(wobble) => up({ wobble })} hint="Spiral along cut lines to widen the kerf" />
@@ -404,7 +414,7 @@ export function LayersPanel() {
                   )}
                 </>
               )}
-            </div>
+            </>
           )}
           </>
           ) : (

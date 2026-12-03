@@ -64,7 +64,7 @@ pub struct Machine {
     pub accel: f64,
     /// beam spot diameter, mm
     pub spot: f64,
-    /// laser output, watts (informational, used by the simulator)
+    /// laser output, watts (informational, used by the virtual laser)
     pub watts: f64,
     /// M4 dynamic power (true) or M3 constant power
     pub dynamic_power: bool,
