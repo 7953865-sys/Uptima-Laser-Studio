@@ -1,9 +1,11 @@
-// Shape clean-up: break apart, combine, convert to path, image masks, join / dedupe, nesting.
+// Shape clean-up: break apart, combine, convert to path or to a picture, image masks, join / dedupe, nesting.
 import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { breakApartGroups, imageCorners, itemBox, rotateAbout, translate, unionBox } from "../geom";
-import { commit, getState, newId, selectedItems, setState, toast, updateItems } from "../store";
+import { commit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
+import { getPrefs } from "../prefs";
+import { cacheImage } from "./importing";
 import type { ImageItem, Item, Path, VectorItem } from "../types";
 import { withGroups } from "./arrange";
 
@@ -62,6 +64,66 @@ export function convertToPath() {
   if (!n) return toast("The selection is already plain paths.");
   commit({ ...st.doc, items });
   toast(`Converted ${n} object${n === 1 ? "" : "s"} to paths — they can be node-edited now, but no longer edited as text / shapes.`);
+}
+
+/**
+ * Convert to Bitmap: the selected shapes and text become one picture, in the same place, on an Image
+ * layer, drawn at the Preferences picture resolution. Shapes on line layers come out as outlines (one
+ * beam wide), everything else filled.
+ */
+export async function convertToBitmap() {
+  const st = getState();
+  const vecs = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
+  if (!vecs.length) return toast("Select shapes or text to turn into a picture.", "error");
+  const b = unionBox(vecs);
+  if (!b || ![b.minX, b.minY, b.maxX, b.maxY].every(isFinite)) return;
+  const pad = 0.5; // mm of white round the edge, so outlines aren't cut off
+  let pxPerMm = getPrefs().imageDpi / 25.4;
+  const wMm = b.maxX - b.minX + 2 * pad, hMm = b.maxY - b.minY + 2 * pad;
+  pxPerMm = Math.min(pxPerMm, 8000 / wMm, 8000 / hMm); // keep the picture a sensible size
+  const W = Math.max(1, Math.round(wMm * pxPerMm)), H = Math.max(1, Math.round(hMm * pxPerMm));
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d");
+  if (!g) return;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = g.strokeStyle = "#000";
+  g.lineJoin = g.lineCap = "round";
+  g.lineWidth = Math.max(1, (st.machine?.spot ?? 0.1) * pxPerMm);
+  const px = (x: number, y: number): [number, number] => [(x - b.minX + pad) * pxPerMm, (y - b.minY + pad) * pxPerMm];
+  for (const it of vecs) {
+    const outline = st.doc.layers.find((l) => l.id === it.layerId)?.mode === "line";
+    const shapes = new Path2D();
+    for (const p of it.paths) {
+      if (p.pts.length < 2) continue;
+      const one = new Path2D();
+      p.pts.forEach((q, i) => (i ? one.lineTo(...px(q.x, q.y)) : one.moveTo(...px(q.x, q.y))));
+      if (p.closed) one.closePath();
+      if (p.closed && !outline) shapes.addPath(one);
+      else g.stroke(one);
+    }
+    g.fill(shapes, "evenodd");
+  }
+  const dataUrl = c.toDataURL("image/png");
+  try {
+    const info = await api.importImage(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    await cacheImage(info.id, dataUrl);
+    const img: ImageItem = {
+      kind: "image", id: newId(), layerId: layerFor("image"), name: vecs.length === 1 ? `${vecs[0].name} (picture)` : "Picture",
+      imageId: info.id, x: b.minX - pad, y: b.minY - pad, w: W / pxPerMm, h: H / pxPerMm,
+      brightness: 0, contrast: 0, gamma: 1, invert: false,
+    };
+    const gone = new Set(vecs.map((v) => v.id));
+    const doc = getState().doc;
+    const at = doc.items.findIndex((i) => gone.has(i.id));
+    const items = doc.items.filter((i) => !gone.has(i.id));
+    items.splice(Math.max(0, Math.min(at, items.length)), 0, img);
+    commit({ ...doc, items }, { selection: [img.id] });
+  } catch (e) {
+    toast(String(e), "error");
+  }
 }
 
 // ---------------------------------------------------------------- image masks

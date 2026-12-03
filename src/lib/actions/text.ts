@@ -1,7 +1,7 @@
 // Text: glyphs to paths, editing text, text on a path, QR codes and barcodes.
 import { getPrefs } from "../prefs";
 import { api } from "../api";
-import { itemBox, unionBox } from "../geom";
+import { itemBox, turnPaths, unionBox, uprightText } from "../geom";
 import { mapNode } from "../bezier";
 import { addItems, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
 import { layoutOnPath, layoutText, type Glyph } from "../textPath";
@@ -115,12 +115,70 @@ export async function addText(x: number, y: number, spec?: TextSpec): Promise<st
   }
 }
 
+/**
+ * Texts resized or turned before PiLight kept their settings in step (before 2026-12-03) have letters of
+ * another size or angle than their settings say. A text's outlines come out the same every time, so a fresh
+ * copy, matched point for point, gives the real size and angle: put them in its settings, so typing in it
+ * keeps it as it looks. Stretched or mirrored texts don't match evenly and are left alone.
+ */
+export async function syncTextSize(id: string) {
+  const it = getState().doc.items.find((i) => i.id === id);
+  if (!it || it.kind !== "vector" || !it.text || it.text.onPath) return;
+  const t = it.text;
+  const F = (await textToPaths(t, 0, 0)).flatMap((p) => p.pts);
+  const C = it.paths.flatMap((p) => p.pts);
+  if (F.length < 2 || F.length !== C.length) return;
+  // the point furthest from the first gives the steadiest angle and scale
+  let j = 1, far = 0;
+  F.forEach((q, i) => { const d = Math.hypot(q.x - F[0].x, q.y - F[0].y); if (d > far) { far = d; j = i; } });
+  if (far < 1e-6) return;
+  const k = Math.hypot(C[j].x - C[0].x, C[j].y - C[0].y) / far;
+  const th = Math.atan2(C[j].y - C[0].y, C[j].x - C[0].x) - Math.atan2(F[j].y - F[0].y, F[j].x - F[0].x);
+  const c = Math.cos(th) * k, sn = Math.sin(th) * k;
+  const fits = F.every((q, i) => {
+    const dx = q.x - F[0].x, dy = q.y - F[0].y;
+    return Math.hypot(C[0].x + dx * c - dy * sn - C[i].x, C[0].y + dx * sn + dy * c - C[i].y) <= far * k * 0.01;
+  });
+  if (!fits || !(k > 0)) return;
+  let deg = ((((th * 180) / Math.PI) % 360) + 540) % 360 - 180;
+  if (Math.abs(deg) < 0.05) deg = 0;
+  if (Math.abs(k - 1) < 0.005 && Math.abs(deg - (t.rotation ?? 0)) < 0.05) return;
+  const { rotation: _r, ...rest } = t;
+  const text: TextSpec = { ...rest, size: t.size * k, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * k } : {}), ...(deg ? { rotation: deg } : {}) };
+  updateItems([id], (o) => ({ ...(o as VectorItem), text }));
+}
+
+/** The newest settings asked for each text, while its re-render is still under way. */
+const wanted = new Map<string, TextSpec>();
+
+/** Change some of a text's settings, on top of the newest ones (words just typed may still be re-rendering). */
+export function patchText(id: string, patch: Partial<TextSpec>) {
+  const it = getState().doc.items.find((i) => i.id === id);
+  const cur = wanted.get(id) ?? (it?.kind === "vector" ? it.text : undefined);
+  if (cur) return editText(id, { ...cur, ...patch });
+}
+
 export async function editText(id: string, spec: TextSpec) {
+  wanted.set(id, spec);
+  try {
+    await renderText(id, spec);
+  } finally {
+    if (wanted.get(id) === spec) wanted.delete(id);
+  }
+}
+
+async function renderText(id: string, spec: TextSpec) {
   const it = getState().doc.items.find((i) => i.id === id);
   if (!it || it.kind !== "vector") return;
-  const b = itemBox(it);
-  const paths = keepAnchor(await textToPaths(spec, b.minX, b.minY), b, spec);
-  updateItems([id], (o) => ({ ...(o as VectorItem), paths, text: spec, name: `Text “${spec.content.slice(0, 16)}”` }));
+  // a turned text is re-drawn upright and turned back about the same point, so it stays put
+  const { rotation: _r, ...plainSpec } = spec;
+  const up = uprightText(it);
+  const turned = spec.onPath ? undefined : it.text?.rotation;
+  const b = unionBox([{ ...it, paths: up.paths }]) ?? itemBox(it);
+  const flat = keepAnchor(await textToPaths(plainSpec, b.minX, b.minY), b, plainSpec);
+  const paths = turnPaths(flat, up.cx, up.cy, up.deg);
+  const text: TextSpec = turned ? { ...plainSpec, rotation: turned } : plainSpec;
+  updateItems([id], (o) => ({ ...(o as VectorItem), paths, text, name: `Text “${spec.content.slice(0, 16)}”` }));
 }
 
 /**

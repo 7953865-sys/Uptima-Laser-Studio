@@ -102,6 +102,8 @@ export interface TextSpec {
   letterSpacing?: number;
   /** set when the text follows a curve */
   onPath?: import("./textPath").OnPath;
+  /** degrees it has been turned (clockwise on screen), so re-drawing it after typing keeps it turned */
+  rotation?: number;
 }
 
 export type BarKind = "qr" | "code128" | "ean13";

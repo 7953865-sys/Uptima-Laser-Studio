@@ -1,10 +1,10 @@
 // Editing text right on the design: double-click a text (or place one with the Text tool)
 // and type over it. Enter starts a new line; Esc or clicking elsewhere finishes. The text is
 // re-rendered once, when editing ends; emptying it deletes the text. Font, size and spacing
-// stay on the Text toolbar (they apply to the whole text).
+// are on the "Aa" badge by the selected text (TextBadge.tsx; they apply to the whole text).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { editText } from "../lib/actions";
-import { itemBox } from "../lib/geom";
+import { patchText, syncTextSize } from "../lib/actions";
+import { itemBox, unionBox, uprightText } from "../lib/geom";
 import { commit, getState, setState, useStore } from "../lib/store";
 import type { VectorItem } from "../lib/types";
 
@@ -24,13 +24,15 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
   const done = useRef(false);
   const latest = useRef(text);
   latest.current = text;
+  const latestSpec = useRef(spec);
+  latestSpec.current = spec;
 
   const finish = () => {
     if (done.current) return;
     done.current = true;
     const text = latest.current;
     if (getState().textEditId === it.id) setState({ textEditId: null });
-    if (text === spec.content) return;
+    if (text === latestSpec.current.content) return;
     if (!text.trim()) {
       // nothing left: the text goes
       const d = getState().doc;
@@ -38,7 +40,8 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
       setState({ selection: [] });
       return;
     }
-    editText(it.id, { ...spec, content: text });
+    // only the words: font and spacing may have changed on the badge meanwhile
+    patchText(it.id, { content: text });
   };
 
   // open with everything selected, so typing replaces it
@@ -46,15 +49,26 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
     const el = ta.current;
     if (el) { el.focus(); el.select(); }
   }, []);
+  // a text resized before its size setting followed: fix the setting first (the box then fits)
+  useEffect(() => { syncTextSize(it.id); }, []);
   // finish if this text stops being edited some other way (undo, another tool…)
   useEffect(() => () => { if (!done.current) finish(); }, []);
 
-  const b = itemBox(it);
+  // a turned text: the box sits over the upright text and is turned the same way about the same point
+  const up = uprightText(it);
+  const b = unionBox([{ ...it, paths: up.paths }]) ?? itemBox(it);
   const fontPx = Math.max(6, spec.size * view.scale);
   const lines = text.split("\n");
-  const longest = Math.max(1, ...lines.map((l) => l.length));
-  const left = (isFinite(b.minX) ? b.minX : 0) * view.scale + view.ox;
-  const top = (isFinite(b.minY) ? b.minY : 0) * view.scale + view.oy;
+  const css = `${spec.italic ? "italic " : ""}${spec.bold ? 700 : 400} ${fontPx}px "${spec.font}", sans-serif`;
+  const spacing = (spec.letterSpacing ?? 0) * view.scale;
+  const widest = Math.max(fontPx * 0.5, ...lines.map((l) => measure(l, css) + spacing * l.length));
+  // fonts whose letters reach past their line (Chalkduster's descenders…): room above and below,
+  // so nothing is cut off, with the lines themselves where they were
+  const lh = spec.lineSpacing ?? 1.2;
+  const { ascent, descent } = fontHeight(css, fontPx);
+  const extra = Math.max(0, (ascent + descent - lh * fontPx) / 2) + 2;
+  const boxLeft = (isFinite(b.minX) ? b.minX : 0) * view.scale + view.ox - 4;
+  const boxTop = (isFinite(b.minY) ? b.minY : 0) * view.scale + view.oy - fontPx * 0.25 - 3 - extra;
   const boxW = isFinite(b.maxX) ? (b.maxX - b.minX) * view.scale : 0;
   const align = spec.onPath ? "left" : spec.align ?? "left";
   return (
@@ -66,12 +80,16 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
       rows={lines.length}
       wrap="off"
       style={{
-        left: left - 4,
-        top: top - fontPx * 0.25 - 3,
-        width: Math.max(boxW, longest * fontPx * 0.62) + 14,
+        left: boxLeft,
+        top: boxTop,
+        ...(up.deg ? { transform: `rotate(${up.deg}deg)`, transformOrigin: `${up.cx * view.scale + view.ox - boxLeft}px ${up.cy * view.scale + view.oy - boxTop}px` } : {}),
+        paddingTop: 1 + extra,
+        paddingBottom: 1 + extra,
+        // the words' own width (plus the padding and border), or the text's box if that's wider
+        width: Math.max(boxW, widest) + 15,
         fontFamily: `"${spec.font}", sans-serif`,
         fontSize: fontPx,
-        lineHeight: spec.lineSpacing ?? 1.2,
+        lineHeight: lh,
         fontWeight: spec.bold ? 700 : 400,
         fontStyle: spec.italic ? "italic" : "normal",
         letterSpacing: (spec.letterSpacing ?? 0) * view.scale,
@@ -86,4 +104,22 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
       onPointerDown={(e) => e.stopPropagation()}
     />
   );
+}
+
+/** How wide a line of text is in this CSS font, in pixels (an offscreen canvas does the measuring). */
+let measurer: CanvasRenderingContext2D | null = null;
+function measure(line: string, font: string): number {
+  measurer ??= document.createElement("canvas").getContext("2d");
+  if (!measurer) return line.length * 10;
+  measurer.font = font;
+  return measurer.measureText(line).width;
+}
+
+/** How far this font's letters reach above and below the baseline, in pixels. */
+function fontHeight(font: string, fontPx: number): { ascent: number; descent: number } {
+  measure("", font);
+  const m = measurer?.measureText("ÁÉgjpqy|");
+  const ascent = m ? Math.max(m.fontBoundingBoxAscent || 0, m.actualBoundingBoxAscent || 0) : 0;
+  const descent = m ? Math.max(m.fontBoundingBoxDescent || 0, m.actualBoundingBoxDescent || 0) : 0;
+  return ascent + descent > 0 ? { ascent, descent } : { ascent: fontPx * 0.9, descent: fontPx * 0.3 };
 }

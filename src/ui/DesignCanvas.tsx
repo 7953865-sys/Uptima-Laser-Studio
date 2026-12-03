@@ -6,6 +6,7 @@ import { getPrefs, usePrefs } from "../lib/prefs";
 import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
 import { TextInPlace } from "./TextInPlace";
+import { TextBadge } from "./TextBadge";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are anticlockwise from →, as on paper. */
 export function measureText(a: Pt, b: Pt, u: Units) {
@@ -1003,6 +1004,7 @@ export function DesignCanvas() {
         onWheel={onWheel}
       />
       <TextInPlace view={view} />
+      <TextBadge view={view} />
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 

@@ -102,6 +102,10 @@ export interface AppState {
   /** the laser being tested in the Laser test wizard (null = closed) */
   laserTest: Machine | null;
   materialTestOpen: boolean;
+  /** Tools ▸ Offset Shapes… dialog */
+  offsetOpen: boolean;
+  /** bumped by Tools ▸ Grid / Circular Array… to open the Array pop-up */
+  arrayAsk: number;
   /** the machine being edited in Machine Settings (null = closed) */
   machineDraft: Machine | null;
   library: import("./library").Library;
@@ -255,6 +259,8 @@ let state: AppState = {
   textEditId: null,
   laserTest: null,
   materialTestOpen: false,
+  offsetOpen: false,
+  arrayAsk: 0,
   machineDraft: null,
   library: { version: 1, entries: [] },
   libraryOpen: false,

@@ -1,0 +1,124 @@
+// A small "Aa" badge at the top-right corner of a selected text. Click it for the text's settings
+// (font, size, bold / italic, alignment, letter and line spacing), in a pop-up over the design.
+// It shows while typing in the text too (double-click a text to type in it).
+// New text starts from Preferences ▸ New text, so nothing needs setting before typing.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { patchText } from "../lib/actions";
+import { itemBox } from "../lib/geom";
+import { useStore } from "../lib/store";
+import type { TextSpec, VectorItem } from "../lib/types";
+import { Num } from "./fields";
+import { FontPicker } from "./FontPicker";
+
+type View = { scale: number; ox: number; oy: number };
+
+export function TextBadge({ view }: { view: View }) {
+  const tool = useStore((s) => s.tool);
+  const sel = useStore((s) => s.selection);
+  const it = useStore((s) => (s.selection.length === 1 ? s.doc.items.find((i) => i.id === s.selection[0]) : undefined)) as VectorItem | undefined;
+  const [open, setOpen] = useState(false);
+  const badge = useRef<HTMLButtonElement>(null);
+  // a different selection closes the pop-up
+  useEffect(() => setOpen(false), [sel.join(",")]);
+  if (tool !== "select" || !it || it.kind !== "vector" || !it.text) return null;
+  const b = itemBox(it);
+  if (![b.minX, b.minY, b.maxX, b.maxY].every(isFinite)) return null;
+  // just outside the top-right corner, clear of the corner handle
+  const left = b.maxX * view.scale + view.ox + 8;
+  const top = b.minY * view.scale + view.oy - 26;
+  return (
+    <>
+      <button
+        ref={badge}
+        className={`text-badge ${open ? "on" : ""}`}
+        style={{ left, top }}
+        title="Text settings: font, size, style, spacing"
+        onPointerDown={(e) => e.stopPropagation()}
+        // keep the cursor in the text being typed
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Aa
+      </button>
+      {open && <TextOptions it={it} anchor={badge} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+const ALIGN_ICON = {
+  left: "M4 6h16M4 10h10M4 14h16M4 18h10",
+  center: "M4 6h16M7 10h10M4 14h16M7 18h10",
+  right: "M4 6h16M10 10h10M4 14h16M10 18h10",
+} as const;
+
+/** The text's settings, floating by the badge: below it when there's room, else above. */
+function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const spec = it.text!;
+  const s: TextSpec = spec;
+  const al = s.align ?? "left";
+  const apply = (p: Partial<TextSpec>) => patchText(it.id, p);
+  const pop = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<React.CSSProperties>({ visibility: "hidden" });
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect();
+      const el = pop.current;
+      if (!r || !el) return;
+      const gap = 6, edge = 8;
+      const h = el.offsetHeight, w = el.offsetWidth;
+      const below = window.innerHeight - r.bottom - gap - edge;
+      const goDown = h <= below || below >= r.top - gap - edge;
+      const x = Math.max(edge, Math.min(r.left, window.innerWidth - w - edge));
+      setPos(goDown ? { left: x, top: r.bottom + gap } : { left: x, bottom: window.innerHeight - r.top + gap });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [anchor]);
+
+  // a click elsewhere or Esc closes it
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!pop.current?.contains(t) && !anchor.current?.contains(t)) onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("keydown", key);
+    };
+  }, [anchor, onClose]);
+
+  return createPortal(
+    // buttons here keep the cursor in a text being typed (fields take it, which finishes the typing)
+    <div ref={pop} className="text-options" style={pos} onKeyDown={(e) => e.stopPropagation()} onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) e.preventDefault(); }}>
+      <div className="field">
+        <span className="field-label">Font</span>
+        <FontPicker value={s.font} onChange={(font) => apply({ font })} />
+      </div>
+      <div className="grid2">
+        <Num label="Size" unit="mm" value={s.size} min={1} step={1} spin onChange={(size) => apply({ size })} hint="Height of the text" />
+        <div className="field">
+          <span className="field-label">Style</span>
+          <div className="row text-options-btns">
+            <button className={`tb-btn tb-txt ${s.bold ? "on" : ""}`} title="Bold" onClick={() => apply({ bold: !s.bold })}><b>B</b></button>
+            <button className={`tb-btn tb-txt ${s.italic ? "on" : ""}`} title="Italic" onClick={() => apply({ italic: !s.italic })}><i>I</i></button>
+            {!s.onPath &&
+              (["left", "center", "right"] as const).map((a) => (
+                <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={`Align lines ${a === "center" ? "centred" : a}`} onClick={() => apply({ align: a })}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d={ALIGN_ICON[a]} /></svg>
+                </button>
+              ))}
+          </div>
+        </div>
+        <Num label="Letter spacing" unit="mm" value={s.letterSpacing ?? 0} step={0.1} onChange={(letterSpacing) => apply({ letterSpacing })} hint="Extra space between letters (negative tightens)" />
+        <Num label="Line spacing" value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint="Distance between lines, as a multiple of the text size" />
+      </div>
+    </div>,
+    document.body,
+  );
+}

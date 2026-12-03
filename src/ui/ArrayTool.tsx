@@ -22,6 +22,11 @@ export function ArrayButton() {
   const sel = useStore((s) => s.selection);
   const doc = useStore((s) => s.doc);
   const [open, setOpen] = useState(false);
+  // Tools ▸ Grid / Circular Array… opens it too
+  const ask = useStore((s) => s.arrayAsk);
+  useEffect(() => {
+    if (ask) setOpen(true);
+  }, [ask]);
   const [kind, setKind] = useState<Kind>("grid");
   const [pathCount, setPathCount] = useState(8);
   const [follow, setFollow] = useState(true);

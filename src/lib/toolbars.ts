@@ -2,7 +2,7 @@
 // order, and which are hidden. Dragged by their grips; remembered between runs.
 import { useSyncExternalStore } from "react";
 
-export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props" | "text" | "pages";
+export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props" | "pages";
 export const TOOLBARS: Record<ToolbarId, string> = {
   file: "File",
   edit: "Edit",
@@ -12,18 +12,17 @@ export const TOOLBARS: Record<ToolbarId, string> = {
   modes: "Design / Preview",
   settings: "Settings",
   props: "Position & Size",
-  text: "Text",
   pages: "Pages",
 };
 export const TOOLBAR_IDS = Object.keys(TOOLBARS) as ToolbarId[];
 /** not added by themselves to a saved layout that never had them (right-click the toolbar area to show
  * them): the ones a first start hides too */
-const HIDDEN_BY_DEFAULT: ToolbarId[] = ["view", "text"];
+const HIDDEN_BY_DEFAULT: ToolbarId[] = ["view"];
 
 /** `known`: toolbars the saved layout has heard of; newer ones get added to it */
 export type ToolbarLayout = { rows: ToolbarId[][]; known?: ToolbarId[] };
 /** The toolbars on a first start (and after a reset): the user's own arrangement, 2026-12-03
- * (Text and Zoom hidden; right-click the toolbar area to show them). */
+ * (Zoom hidden; right-click the toolbar area to show it). Text settings are on the badge by a selected text. */
 export const DEFAULT_TOOLBARS: ToolbarLayout = {
   rows: [
     ["file", "edit", "settings", "shape", "arrange"],
@@ -42,7 +41,7 @@ export function sanitizeToolbars(raw: unknown): ToolbarLayout {
     .map((row) => (Array.isArray(row) ? row.filter((id): id is ToolbarId => typeof id === "string" && id in TOOLBARS && !seen.has(id) && !!seen.add(id)) : []))
     .filter((row) => row.length);
   // a toolbar added since this layout was saved goes in after its neighbour in the default layout
-  const known = Array.isArray(r.known) ? r.known : (["file", "edit", "view", "arrange", "shape", "props", "text"] as ToolbarId[]);
+  const known = Array.isArray(r.known) ? r.known : (["file", "edit", "view", "arrange", "shape", "props"] as ToolbarId[]);
   let out: ToolbarLayout = { rows };
   for (const id of TOOLBAR_IDS) {
     if (known.includes(id) || isShown(out, id) || HIDDEN_BY_DEFAULT.includes(id)) continue;

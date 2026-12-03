@@ -73,8 +73,11 @@ export function handleMenu(id: string) {
     "tools.subtract": () => booleanSelection("subtract"),
     "tools.intersect": () => booleanSelection("intersect"),
     "tools.exclude": () => booleanSelection("exclude"),
-    "tools.offset": () => (getState().selection.length ? setState({ view: "design" }) : toast("Select shapes, then use Offset in the Object panel.")),
-    "tools.array": () => (getState().selection.length ? setState({ view: "design" }) : toast("Select objects, then use Grid array or Circular array in the Object panel.")),
+    "tools.offset": () =>
+      getState().doc.items.some((i) => i.kind === "vector" && getState().selection.includes(i.id))
+        ? setState({ offsetOpen: true })
+        : toast("Select the shapes to offset first."),
+    "tools.array": () => (getState().selection.length ? setState({ view: "design", arrayAsk: getState().arrayAsk + 1 }) : toast("Select the objects to copy first.")),
     "arrange.group": groupSelection,
     "arrange.nest": () => nestSelection(),
     "arrange.ungroup": ungroupSelection,

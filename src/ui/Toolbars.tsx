@@ -8,7 +8,7 @@ import { addPage, getState, removePage, type Page, renamePage, selectedItems, se
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
-  booleanSelection, breakApart, cleanUp, combineSelection, convertToPath, editText, handleMenu, maskImage, maskPair, offsetSelection, putTextOnPath, rotateSelection,
+  booleanSelection, breakApart, cleanUp, combineSelection, convertToPath, handleMenu, maskImage, maskPair, putTextOnPath, rotateSelection,
   smoothSelection, textAndGuide,
 } from "../lib/actions";
 import {
@@ -18,9 +18,8 @@ import { Num, Toggle } from "./fields";
 import { MenuIcon } from "./MenuIcon";
 import { PageThumb } from "./PageThumb";
 import { upY } from "../lib/coords";
-import { FontPicker } from "./FontPicker";
-import type { TextSpec, VectorItem } from "../lib/types";
 import { fmtLen } from "../lib/units";
+import { OffsetForm } from "./OffsetDialog";
 
 // ---------------------------------------------------------------- icons
 
@@ -271,10 +270,6 @@ function ShapeBar() {
   const vecs = picked.filter((i) => i.kind === "vector").length;
   const canMask = !!maskPair(picked);
   const canOnPath = !!textAndGuide(picked);
-  const [dist, setDist] = useState(1);
-  const [inward, setInward] = useState(false);
-  const [round, setRound] = useState(true);
-  const [keep, setKeep] = useState(true);
   const [tol, setTol] = useState(0.05);
   const btn = (title: string, icon: ReactNode, onClick: () => void, enabled: boolean) => (
     <button className="tb-btn" title={title} disabled={!enabled} onClick={onClick}>{icon}</button>
@@ -294,15 +289,7 @@ function ShapeBar() {
       {btn("Delete duplicates: remove shapes and lines lying on top of each other, so nothing is cut twice", <MenuIcon id="tools.dedupe" />, () => cleanUp("dedupe"), vecs > 0)}
       <span className="tb-sep" />
       <PopButton title="Offset: draw a copy of the outline further out or in" disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>
-        {(close) => (
-          <>
-            <Num label="Distance" unit="mm" value={dist} min={0.01} step={0.5} onChange={setDist} />
-            <Toggle label="Inward" value={inward} onChange={setInward} />
-            <Toggle label="Round corners" value={round} onChange={setRound} />
-            <Toggle label="Keep original" value={keep} onChange={setKeep} />
-            <button className="btn small primary" onClick={() => { offsetSelection(inward ? -dist : dist, round, keep); close(); }}>Offset</button>
-          </>
-        )}
+        {(close) => <OffsetForm done={close} />}
       </PopButton>
       <PopButton title="Smooth to curves: turn jagged outlines (traced images, offsets, polylines) into smooth curves; sharp corners stay sharp" disabled={vecs < 1} icon={<MenuIcon id="tools.smooth" />}>
         {(close) => (
@@ -401,39 +388,6 @@ function PropsBar() {
   );
 }
 
-// ---------------------------------------------------------------- text
-
-function TextBar() {
-  const sel = useStore((s) => s.selection);
-  const items = useStore((s) => s.doc.items);
-  const it = sel.length === 1 ? (items.find((i) => i.id === sel[0]) as VectorItem | undefined) : undefined;
-  const spec = it?.kind === "vector" ? it.text : undefined;
-  const apply = (p: Partial<TextSpec>) => spec && it && editText(it.id, { ...spec, ...p });
-  const s: TextSpec = spec ?? { content: "", font: "", size: 10, bold: false, italic: false };
-  const al = s.align ?? "left";
-  return (
-    <div className={`tb-fields ${spec ? "" : "off"}`} title={spec ? undefined : "Select one piece of text to change it here"}>
-      <div className="tb-font"><FontPicker value={spec ? s.font : "Font"} disabled={!spec} onChange={(font) => apply({ font })} /></div>
-      <div className="tb-col">
-        <Num label="Size" unit="mm" value={s.size} min={1} step={1} spin onChange={(size) => apply({ size })} hint="Height of the text" />
-        <div className="row tb-toggles">
-          <button className={`tb-btn tb-txt ${s.bold ? "on" : ""}`} title="Bold" onClick={() => apply({ bold: !s.bold })}><b>B</b></button>
-          <button className={`tb-btn tb-txt ${s.italic ? "on" : ""}`} title="Italic" onClick={() => apply({ italic: !s.italic })}><i>I</i></button>
-          {(["left", "center", "right"] as const).map((a) => (
-            <button key={a} className={`tb-btn ${al === a ? "on" : ""}`} title={`Align lines ${a === "center" ? "centred" : a}`} onClick={() => apply({ align: a })}>
-              <I d={a === "left" ? "M4 6h16M4 10h10M4 14h16M4 18h10" : a === "center" ? "M4 6h16M7 10h10M4 14h16M7 18h10" : "M4 6h16M10 10h10M4 14h16M10 18h10"} />
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="tb-col">
-        <Num label="Letters" unit="mm" value={s.letterSpacing ?? 0} step={0.1} onChange={(letterSpacing) => apply({ letterSpacing })} hint="Extra space between letters (negative tightens)" />
-        <Num label="Lines" value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint="Distance between lines, as a multiple of the text size" />
-      </div>
-    </div>
-  );
-}
-
 const BODY: Record<ToolbarId, () => ReactNode> = {
   file: () => <CommandBar id="file" />,
   edit: () => <CommandBar id="edit" />,
@@ -444,7 +398,6 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   pages: () => <PagesBar />,
   settings: () => <CommandBar id="settings" />,
   props: () => <PropsBar />,
-  text: () => <TextBar />,
 };
 
 // ---------------------------------------------------------------- layout & dragging

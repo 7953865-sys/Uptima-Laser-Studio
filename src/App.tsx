@@ -26,6 +26,7 @@ import { jobProgress, loadJobs } from "./lib/jobLog";
 import { systemFonts } from "./ui/FontPicker";
 import { MachineDialog } from "./ui/MachineDialog";
 import { MaterialTestDialog } from "./ui/MaterialTestDialog";
+import { OffsetDialog } from "./ui/OffsetDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
 import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
 import { EditItemDialog } from "./ui/EditItemDialog";
@@ -296,6 +297,7 @@ export default function App() {
       <BarcodeDialog />
       <MachineDialog />
       <MaterialTestDialog />
+      <OffsetDialog />
       <ArtLibrary />
       <ImageAdjustDialog />
       <EditItemDialog />

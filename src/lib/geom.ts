@@ -1,4 +1,4 @@
-import type { BBox, ImageItem, Item, Path, Pt, ShapeSpec, ShapeType } from "./types";
+import type { BBox, ImageItem, Item, Path, Pt, ShapeSpec, ShapeType, VectorItem } from "./types";
 import { ellipseNodes, filletNodes, mapNode, withNodes } from "./bezier";
 import { libInfo, libraryPaths } from "./shapeLibrary";
 
@@ -116,7 +116,14 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
     if (shape.type === "rect") shape.radius = Math.min(shape.radius, shape.w / 2, shape.h / 2);
     return { ...it, shape, paths: shapePaths(shape) };
   }
-  return mapItem(it, (p) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy }));
+  const m = mapItem(it, (p) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy }));
+  // text keeps its size setting in step with its letters, so typing in it later doesn't shrink it back
+  // (the height sets the size; a sideways-only stretch isn't kept when it's re-drawn)
+  if (m.kind === "vector" && m.text && !m.text.onPath && sx > 0 && sy > 0) {
+    const t = m.text;
+    return { ...m, text: { ...t, size: t.size * sy, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * sx } : {}) } };
+  }
+  return m;
 }
 
 /** Shapes whose corners can be rounded (everything but ellipses). */
@@ -154,7 +161,29 @@ export function rotateAbout(it: Item, ox: number, oy: number, deg: number): Item
   const r = (deg * Math.PI) / 180;
   const c = Math.cos(r);
   const s = Math.sin(r);
-  return mapItem(it, (p) => ({ x: ox + (p.x - ox) * c - (p.y - oy) * s, y: oy + (p.x - ox) * s + (p.y - oy) * c }));
+  const m = mapItem(it, (p) => ({ x: ox + (p.x - ox) * c - (p.y - oy) * s, y: oy + (p.x - ox) * s + (p.y - oy) * c }));
+  // text remembers how far it's turned, so re-drawing it after typing keeps it turned
+  if (m.kind === "vector" && m.text && !m.text.onPath) {
+    let a = (((m.text.rotation ?? 0) + deg) % 360 + 540) % 360 - 180;
+    if (Math.abs(a) < 1e-6) a = 0;
+    const { rotation: _r, ...t } = m.text;
+    return { ...m, text: a ? { ...t, rotation: a } : t };
+  }
+  return m;
+}
+
+/** Paths turned `deg` degrees (clockwise on screen) about a point. */
+export function turnPaths(paths: Path[], ox: number, oy: number, deg: number): Path[] {
+  if (!deg) return paths;
+  return (rotateAbout({ kind: "vector", id: "", layerId: "", name: "", paths }, ox, oy, deg) as { paths: Path[] }).paths;
+}
+
+/** A text's outlines turned upright, the point they turn about (its middle), and how far it's turned. */
+export function uprightText(it: VectorItem): { paths: Path[]; cx: number; cy: number; deg: number } {
+  const b = itemBox(it);
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  const deg = it.text?.onPath ? 0 : it.text?.rotation ?? 0;
+  return { paths: turnPaths(it.paths, cx, cy, -deg), cx, cy, deg };
 }
 
 export function distSeg(p: Pt, a: Pt, b: Pt) {

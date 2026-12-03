@@ -959,6 +959,23 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .edit-item-dialog { width: 420px; }
 .edit-item-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 /* typing into a text on the design */
+.offset-dialog { width: 300px; }
+.offset-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; }
+.offset-body > .btn { align-self: flex-end; }
+
+/* the "Aa" badge by a selected text, and its settings pop-up */
+.text-badge {
+  position: absolute; z-index: 6; height: 20px; padding: 0 5px; font-size: 11px; font-weight: 600; line-height: 18px;
+  background: var(--panel); color: var(--accent); border: 1.5px solid var(--accent); border-radius: 5px; cursor: pointer;
+  box-shadow: 0 2px 6px var(--shadow);
+}
+.text-badge:hover, .text-badge.on { background: var(--accent); color: var(--panel); }
+.text-options {
+  position: fixed; z-index: 45; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow);
+}
+.text-options .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.text-options-btns { gap: 2px; }
 .text-in-place {
   position: absolute; z-index: 5; margin: 0; padding: 1px 6px; resize: none; overflow: hidden; white-space: pre;
   background: var(--panel); color: var(--text); border: 1.5px solid var(--accent); border-radius: 4px;
