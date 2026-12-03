@@ -35,7 +35,7 @@ export const CANVAS_KEYS: { group: string; keys: string; what: string }[] = [
   { group: "Canvas", keys: "Space + drag", what: "Pan" },
   { group: "Canvas", keys: "Scroll / pinch", what: "Zoom" },
   { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },
-  { group: "Canvas", keys: "Arrow keys", what: "Nudge 1 mm (Shift 10 mm, Alt 0.1 mm)" },
+  { group: "Canvas", keys: "Arrow keys", what: "Nudge 1 mm, or 0.1 in with inches (Shift ×10, Alt ×0.1)" },
   { group: "Canvas", keys: "Esc", what: "Cancel / deselect / clear the measurement" },
   { group: "Canvas", keys: "Enter", what: "Finish a line or pen path" },
   { group: "Canvas", keys: "Double-click a shape", what: "Edit its nodes" },

@@ -1,5 +1,7 @@
 import { useRef } from "react";
 import type { BoxResult } from "../lib/boxMaker";
+import { useStore } from "../lib/store";
+import { fromDisplay, toDisplay } from "../lib/units";
 
 type Wanted = (number | null)[];
 
@@ -12,9 +14,12 @@ export function CompartmentRow(props: {
 }) {
   const { sizes } = props;
   const wanted = props.wanted ?? [];
+  const units = useStore((s) => s.units);
+  // sizes are mm; the boxes show and take the preferred unit
+  const show = (mm: number, d: number) => String(+toDisplay(mm, "mm", units).toFixed(units === "in" ? d + 2 : d));
   const set = (i: number, raw: string) => {
     const next: Wanted = sizes.map((_, k) => wanted[k] ?? null);
-    const v = parseFloat(raw);
+    const v = fromDisplay(parseFloat(raw), "mm", units);
     next[i] = raw.trim() === "" || !(v > 0) ? null : v;
     props.onChange(next.every((x) => x == null) ? undefined : next);
   };
@@ -29,9 +34,9 @@ export function CompartmentRow(props: {
           <input
             // re-mount when the value changes (e.g. after dragging) so the box shows it
             key={`${i}:${wanted[i] ?? "a"}:${sz.toFixed(2)}`}
-            defaultValue={wanted[i] != null ? String(wanted[i]) : ""}
-            placeholder={`${sz.toFixed(1)}`}
-            title={wanted[i] != null ? "Fixed size (mm) — clear it to make this compartment auto" : "Auto — type a size in mm to fix it"}
+            defaultValue={wanted[i] != null ? show(wanted[i]!, 2) : ""}
+            placeholder={show(sz, 1)}
+            title={wanted[i] != null ? `Fixed size (${units}) — clear it to make this compartment auto` : `Auto — type a size in ${units} to fix it`}
             className={wanted[i] != null ? "fixed" : ""}
             onBlur={(e) => set(i, e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}

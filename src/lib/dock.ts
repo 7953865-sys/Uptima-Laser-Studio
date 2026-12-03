@@ -25,13 +25,13 @@ export type DockLayout = { top: Group; bottom: Group; floating: Float[]; split: 
 /** A pane being dragged, and the dock group (and tab slot) under the pointer. */
 export type Drag = { id: PaneId; x: number; y: number; over: Where | null; index: number | null };
 
-/** The layout on a first start (and after Reset Panel Layout): the user's own, 2026-12-01. */
+/** The layout on a first start (and after Reset Panel Layout): the user's own, 2026-12-03. */
 export const DEFAULT_LAYOUT: DockLayout = {
   top: { tabs: ["layers", "console"], active: "layers" },
-  bottom: { tabs: ["laser", "job", "camera", "move"], active: "move" },
+  bottom: { tabs: ["laser", "job", "camera", "move"], active: "laser" },
   floating: [],
-  split: 0.6, // the top half gets about three fifths
-  width: 473,
+  split: 0.79, // the top half gets about four fifths
+  width: 469,
 };
 
 const KEY = "pilight.dock";

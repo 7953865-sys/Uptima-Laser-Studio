@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, importJson, importLi
 import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
 import type { Dither } from "../lib/types";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
-import { Num, Segmented, Select, Toggle } from "./fields";
+import { Num, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
 
 type Scope = "machine" | "all";
 
@@ -14,6 +14,7 @@ export function MaterialLibrary() {
   const openState = useStore((s) => s.libraryOpen);
   const entries = useStore((s) => s.library.entries);
   const units = useStore((s) => s.units);
+  const su = useSpeedUnit();
   const machine = useStore((s) => s.machine);
   const activeLayer = useStore((s) => s.doc.layers.find((l) => l.id === s.activeLayerId));
   const [scope, setScope] = useState<Scope>("machine");
@@ -120,7 +121,7 @@ export function MaterialLibrary() {
                       {e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}{e.operation}
                       {e.tested && <em className="tested" title="Confirmed on a real cut">✓ tested</em>}
                     </span>
-                    <span className="lib-sum">{summary(e.settings, units)}</span>
+                    <span className="lib-sum">{summary(e.settings, units, su)}</span>
                     {scope === "all" && <span className="lib-mach">{e.machineName || "any machine"}</span>}
                   </div>
                 ))}

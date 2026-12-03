@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "../lib/store";
-import { displayDigits, fromDisplay, niceStep, toDisplay, unitLabel } from "../lib/units";
+import { displayDigits, fromDisplay, niceStep, defaultSpeedUnit, toDisplay, unitLabel, type SpeedUnit } from "../lib/units";
 
 interface NumProps {
   label: string;
-  /** internal unit: "mm" and "mm/s" fields follow the inch / mm preference */
+  /** internal unit: "mm" fields follow the inch / mm preference, "mm/s" fields the laser's speed unit */
   unit?: string;
+  /** speed unit to show instead of the current laser's (Device Settings shows the laser being edited) */
+  speedUnit?: SpeedUnit;
   value: number;
   onChange: (v: number) => void;
   step?: number;
@@ -18,21 +20,31 @@ interface NumProps {
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
+/** The speed unit for the current mm / inch preference. */
+export function useSpeedUnit(): SpeedUnit {
+  const u = useStore((s) => s.units);
+  return defaultSpeedUnit(u);
+}
+
 export function Num(props: NumProps) {
   const u = useStore((s) => s.units);
-  if (u !== "in" || (props.unit !== "mm" && props.unit !== "mm/s")) return <NumField {...props} />;
-  // inches: the field works in inches (or in/min); values go back in mm (mm/s)
-  const t = (v: number) => toDisplay(v, props.unit, u);
+  const laserSu = useSpeedUnit();
+  const su = props.speedUnit ?? laserSu;
+  const converts = props.unit === "mm/s" ? su !== "mm/s" : props.unit === "mm" && u === "in";
+  if (!converts) return <NumField {...props} />;
+  // the field works in the shown unit (inches, mm/min, in/min …); values go back in mm or mm/s
+  const t = (v: number) => toDisplay(v, props.unit, u, su);
   return (
     <NumField
       {...props}
-      unit={unitLabel(props.unit, u)}
+      digits={undefined}
+      unit={unitLabel(props.unit, u, su)}
       value={t(props.value)}
       min={props.min != null ? t(props.min) : undefined}
       max={props.max != null ? t(props.max) : undefined}
       step={niceStep(t(props.step ?? 1))}
-      precision={displayDigits(props.unit, u)}
-      onChange={(v) => props.onChange(fromDisplay(v, props.unit, u))}
+      precision={displayDigits(props.unit, u, su)}
+      onChange={(v) => props.onChange(fromDisplay(v, props.unit, u, su))}
     />
   );
 }

@@ -2,6 +2,7 @@
 // columns; every cell gets its own layer so it burns with its own values.
 // Pure functions only, so they can be tested in node.
 import type { Layer, LayerMode } from "./types";
+import { fmtSpeed, type SpeedUnit } from "./units";
 
 export type TestParam = "speed" | "power" | "interval" | "passes" | "frequency";
 
@@ -44,7 +45,11 @@ export function axisValues(a: Axis): number[] {
   return vals.map((v) => (int ? Math.max(1, Math.round(v)) : Math.round(v * 1000) / 1000));
 }
 
-export const fmtValue = (p: TestParam, v: number) => `${v}${p === "power" ? "%" : p === "passes" ? "×" : ""}`;
+/** A value as written on the test card; speeds in the laser's speed unit (stored in mm/s). */
+export const fmtValue = (p: TestParam, v: number, su: SpeedUnit = "mm/s") =>
+  p === "speed" ? fmtSpeed(v, su).split(" ")[0]
+  : p === "interval" && su.startsWith("in") ? String(+(v / 25.4).toFixed(4))
+  : `${v}${p === "power" ? "%" : p === "passes" ? "×" : ""}`;
 
 export interface CellPlan {
   row: number;
@@ -63,7 +68,7 @@ export interface LabelPlan {
   y: number;
 }
 
-export function planTest(s: TestSpec): { cells: CellPlan[]; labels: LabelPlan[]; width: number; height: number } {
+export function planTest(s: TestSpec, su: SpeedUnit = "mm/s"): { cells: CellPlan[]; labels: LabelPlan[]; width: number; height: number } {
   const rv = axisValues(s.rows), cv = axisValues(s.cols);
   const ri = PARAM_INFO[s.rows.param], ci = PARAM_INFO[s.cols.param];
   const baseSettings: Partial<Layer> = {
@@ -85,7 +90,7 @@ export function planTest(s: TestSpec): { cells: CellPlan[]; labels: LabelPlan[];
         x: s.x + j * pitch,
         y: s.y + i * pitch,
         settings,
-        name: `Test ${ri.label.toLowerCase()} ${fmtValue(s.rows.param, r)} · ${ci.label.toLowerCase()} ${fmtValue(s.cols.param, c)}`,
+        name: `Test ${ri.label.toLowerCase()} ${fmtValue(s.rows.param, r, su)} · ${ci.label.toLowerCase()} ${fmtValue(s.cols.param, c, su)}`,
       });
     }),
   );
@@ -93,8 +98,8 @@ export function planTest(s: TestSpec): { cells: CellPlan[]; labels: LabelPlan[];
   if (s.labels) {
     const h = s.labelSize;
     // column values above each column, row values to the left of each row, axis names in the corner
-    cv.forEach((c, j) => labels.push({ text: fmtValue(s.cols.param, c), x: s.x + j * pitch, y: s.y - h * 1.8 }));
-    rv.forEach((r, i) => labels.push({ text: fmtValue(s.rows.param, r), x: s.x - h * 4.2, y: s.y + i * pitch + (s.cell - h) / 2 }));
+    cv.forEach((c, j) => labels.push({ text: fmtValue(s.cols.param, c, su), x: s.x + j * pitch, y: s.y - h * 1.8 }));
+    rv.forEach((r, i) => labels.push({ text: fmtValue(s.rows.param, r, su), x: s.x - h * 4.2, y: s.y + i * pitch + (s.cell - h) / 2 }));
     labels.push({ text: `${ci.label} →`, x: s.x, y: s.y - h * 3.8 });
     labels.push({ text: `${ri.label} ↓`, x: s.x - h * 4.2, y: s.y - h * 1.8 });
   }

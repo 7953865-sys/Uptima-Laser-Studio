@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { commit, getState, setState, toast, useStore } from "../lib/store";
 import type { Dither, ImageItem, Layer } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
+import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Preview = Awaited<ReturnType<typeof api.imagePreview>>;
 type ViewMode = "side" | "split" | "dots";
@@ -44,6 +45,7 @@ export function ImageAdjustDialog() {
 }
 
 function Dialog({ original, originalLayer }: { original: ImageItem; originalLayer: Layer }) {
+  const units = useStore((s) => s.units);
   const [im, setIm] = useState<ImageItem>(original);
   const [ly, setLy] = useState<Layer>(originalLayer);
   const [prev, setPrev] = useState<Preview | null>(null);
@@ -152,7 +154,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
             <div className="row imgadj-info">
               {prev ? (
                 <span>
-                  {prev.realCols.toLocaleString()} × {prev.realRows.toLocaleString()} dots · {ly.interval.toFixed(3)} mm lines ({Math.round(dpi)} DPI)
+                  {prev.realCols.toLocaleString()} × {prev.realRows.toLocaleString()} dots · {fmtLen(+ly.interval.toFixed(3), units)} lines ({Math.round(dpi)} DPI)
                 </span>
               ) : <span>Making the preview…</span>}
               <span className="spacer" />
@@ -185,7 +187,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
               onChange={(interval) => upL({ interval })} hint="Distance between engraved lines and dots. Bigger = fewer, coarser dots; the picture stays the same size" />
             <Slider label="DPI" unit="dpi" value={dpi} min={25} max={1270} step={1} digits={0} reset={25.4 / originalLayer.interval}
               onChange={(d) => d > 0 && upL({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint="Dots per inch: the same setting as the line interval, the other way round" />
-            {prev && <div className="muted-text">{prev.realCols.toLocaleString()} × {prev.realRows.toLocaleString()} dots across the same {fmtMm(im.w)} × {fmtMm(im.h)} mm</div>}
+            {prev && <div className="muted-text">{prev.realCols.toLocaleString()} × {prev.realRows.toLocaleString()} dots across the same {fmtSizeU(im.w, im.h, units, units === "in" ? 2 : 1)}</div>}
             <div className="grid2">
               {ly.dither === "halftone" && (
                 <>
@@ -217,8 +219,6 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
 }
 
 /** A slider with its number beside it. */
-const fmtMm = (v: number) => String(Math.round(v * 10) / 10);
-
 /** A slider with its number beside it. Typing a number applies it straight away; double-click the
  *  slider to put it back (to `reset`, or the usual neutral value). */
 function Slider(props: { label: string; value: number; min: number; max: number; step: number; digits?: number; reset?: number; unit?: string; hint?: string; onChange: (v: number) => void }) {

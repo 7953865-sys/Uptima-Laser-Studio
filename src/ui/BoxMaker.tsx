@@ -83,10 +83,10 @@ export function BoxMaker() {
               <>
                 <TopView box={box} t={p.thickness} onCols={(colWidths) => up({ colWidths })} onRows={(rowDepths) => up({ rowDepths })} />
                 {p.dividersX > 0 && (
-                  <CompartmentRow label="Column widths, left → right (mm, blank = auto)" sizes={box.cols} wanted={p.colWidths} onChange={(colWidths) => up({ colWidths })} />
+                  <CompartmentRow label={`Column widths, left → right (${units}, blank = auto)`} sizes={box.cols} wanted={p.colWidths} onChange={(colWidths) => up({ colWidths })} />
                 )}
                 {p.dividersY > 0 && (
-                  <CompartmentRow label="Row depths, front → back (mm, blank = auto)" sizes={box.rows} wanted={p.rowDepths} onChange={(rowDepths) => up({ rowDepths })} />
+                  <CompartmentRow label={`Row depths, front → back (${units}, blank = auto)`} sizes={box.rows} wanted={p.rowDepths} onChange={(rowDepths) => up({ rowDepths })} />
                 )}
               </>
             )}

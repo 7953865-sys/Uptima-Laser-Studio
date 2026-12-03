@@ -20,6 +20,7 @@ import { PageThumb } from "./PageThumb";
 import { upY } from "../lib/coords";
 import { FontPicker } from "./FontPicker";
 import type { TextSpec, VectorItem } from "../lib/types";
+import { fmtLen } from "../lib/units";
 
 // ---------------------------------------------------------------- icons
 
@@ -289,7 +290,7 @@ function ShapeBar() {
       {btn("Combine: one object, so inner shapes act as holes (⌥⌘C)", <MenuIcon id="arrange.combine" />, combineSelection, vecs > 1)}
       {btn("Convert to path: text, barcodes and editable shapes become node-editable outlines (⇧⌘P)", <MenuIcon id="arrange.toPath" />, convertToPath, vecs > 0)}
       <span className="tb-sep" />
-      {btn("Auto-join: weld open lines whose ends touch (within 0.1 mm) into continuous outlines — fixes broken DXF / SVG imports", <MenuIcon id="tools.join" />, () => cleanUp("join"), vecs > 0)}
+      {btn(`Auto-join: weld open lines whose ends touch (within ${fmtLen(0.1, getState().units)}) into continuous outlines — fixes broken DXF / SVG imports`, <MenuIcon id="tools.join" />, () => cleanUp("join"), vecs > 0)}
       {btn("Delete duplicates: remove shapes and lines lying on top of each other, so nothing is cut twice", <MenuIcon id="tools.dedupe" />, () => cleanUp("dedupe"), vecs > 0)}
       <span className="tb-sep" />
       <PopButton title="Offset: draw a copy of the outline further out or in" disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>

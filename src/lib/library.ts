@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { MATERIALS } from "./materials";
 import type { Dither, Layer, LayerMode, Machine } from "./types";
-import type { Units } from "./units";
+import { defaultSpeedUnit, fmtSpeed, type SpeedUnit, type Units } from "./units";
 
 /** The parts of a layer a library entry stores (everything but identity). */
 export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled">;
@@ -69,8 +69,8 @@ export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "op
 /** "3 mm" / "0.118 in" */
 export const thicknessLabel = (mm: number, u: Units = "mm") => (u === "in" ? `${(mm / 25.4).toFixed(3)} in` : `${mm} mm`);
 
-export function summary(s: Partial<CutSettings>, u: Units = "mm"): string {
-  const sp = s.speed == null ? "?" : u === "in" ? `${Math.round((s.speed * 60) / 25.4)} in/min` : `${s.speed} mm/s`;
+export function summary(s: Partial<CutSettings>, u: Units = "mm", su: SpeedUnit = defaultSpeedUnit(u)): string {
+  const sp = s.speed == null ? "?" : fmtSpeed(s.speed, su);
   const parts = [s.mode ?? "line", sp, `${s.powerMax ?? "?"}%`];
   if (s.passes && s.passes > 1) parts.push(`×${s.passes}`);
   if (s.mode && s.mode !== "line" && s.interval) parts.push(u === "in" ? `${(s.interval / 25.4).toFixed(4)} in` : `${s.interval} mm`);

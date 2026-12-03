@@ -599,6 +599,23 @@ fn hide_sim_window(app: AppHandle) {
     }
 }
 
+/// Preferences ▸ Reset to Defaults: the main window back to its first-start size (tauri.conf.json, 1560 × 980,
+/// smaller if the screen is), centred. The window-state plugin saves it like any other size when it closes.
+#[tauri::command]
+fn reset_main_window(app: AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let _ = w.set_fullscreen(false);
+    let _ = w.unmaximize();
+    let (mut width, mut height) = (1560.0_f64, 980.0_f64);
+    if let Ok(Some(m)) = w.current_monitor() {
+        let s = m.size().to_logical::<f64>(m.scale_factor());
+        width = width.min(s.width * 0.95);
+        height = height.min(s.height * 0.9);
+    }
+    let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    let _ = w.center();
+}
+
 /// Galvo cards plugged in on raw USB (BSL, EZCAD): found by their USB numbers, nothing opened.
 #[tauri::command]
 async fn find_usb_lasers() -> R<Vec<usbscan::UsbLaser>> {
@@ -931,6 +948,16 @@ fn main() {
     menu_images::force_visible();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // windows reopen where they were, at the size they were (saved in the app data folder on close);
+        // not whether they're showing: the Virtual Laser window opens only when it's needed
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags({
+                    use tauri_plugin_window_state::StateFlags;
+                    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN
+                })
+                .build(),
+        )
         .setup(|app| {
             migrate_old_data(app.handle());
             // the connection log sees the xTool clients' traffic and everything shown in the Console
@@ -982,6 +1009,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_sim_window,
             hide_sim_window,
+            reset_main_window,
             min_overscan,
             find_usb_lasers,
             machine_presets,

@@ -5,7 +5,7 @@ import { isGrbl } from "../lib/macros";
 import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle } from "./fields";
-import { fmtSizeU, type Units } from "../lib/units";
+import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { upY } from "../lib/coords";
 
 // design points shown with 0,0 at the lower left
@@ -122,7 +122,7 @@ function PrintCutBox() {
           </div>
           {err != null && (
             <div className={Math.abs(err) > 1 ? "warning" : "muted-text"}>
-              Marks measured {Math.abs(err).toFixed(2)} mm {err >= 0 ? "further apart" : "closer together"} than designed{Math.abs(err) > 1 ? " — check you're on the right marks" : ""}.
+              Marks measured {fmtLen(Math.abs(err), units)} {err >= 0 ? "further apart" : "closer together"} than designed{Math.abs(err) > 1 ? " — check you're on the right marks" : ""}.
             </div>
           )}
           <div className="row">

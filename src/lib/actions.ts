@@ -1,3 +1,4 @@
+import { defaultSpeedUnit, fmtLen, fmtSizeU } from "./units";
 import { xtoolProfileFor } from "./laserCatalog";
 import { clearSim, hideSimWindow, openSimWindow } from "./simLink";
 import { patchMachine } from "./machineSettings";
@@ -159,7 +160,7 @@ export function placeVector(name: string, parts: { label: string; r: VectorImpor
   const big = totalW > bedW || totalH > bedH;
   const warnings = [...new Set(parts.flatMap((p) => p.r.warnings).filter((w) => !w.startsWith("Imported page")))];
   const notes = [
-    parts.length > 1 ? `${parts.length} pages side by side, each grouped` : `${totalW.toFixed(1)} × ${totalH.toFixed(1)} mm`,
+    parts.length > 1 ? `${parts.length} pages side by side, each grouped` : fmtSizeU(totalW, totalH, getState().units, getState().units === "in" ? 2 : 1),
     parts.length === 1 && parts[0].r.groups.length > 1 ? `${parts[0].r.groups.length} layers, grouped` : "",
     ...warnings,
     big ? "It's larger than the work area — scale it down or check the units." : "",
@@ -513,9 +514,9 @@ export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ?
     commit({ ...st.doc, items }, { selection: [...replace.entries()].filter(([, v]) => v).map(([k]) => k) });
   }
   if (op === "join") {
-    toast(replace.size ? `Joined ${before} paths into ${after} · open ends ${openBefore} → ${openAfter}${openAfter ? " (some don't meet within " + tolerance + " mm)" : ""}.` : "Nothing to join — the ends don't meet within " + tolerance + " mm.");
+    toast(replace.size ? `Joined ${before} paths into ${after} · open ends ${openBefore} → ${openAfter}${openAfter ? " (some don't meet within " + fmtLen(tolerance, getState().units) + ")" : ""}.` : "Nothing to join — the ends don't meet within " + fmtLen(tolerance, getState().units) + ".");
   } else {
-    toast(replace.size ? `Removed ${dups} duplicate path${dups === 1 ? "" : "s"} and ${overlap.toFixed(1)} mm of overlapping line.` : "No duplicates or overlapping lines found.");
+    toast(replace.size ? `Removed ${dups} duplicate path${dups === 1 ? "" : "s"} and ${fmtLen(overlap, getState().units)} of overlapping line.` : "No duplicates or overlapping lines found.");
   }
 }
 
@@ -568,7 +569,7 @@ export function alignToPrint(m1: Pt, m2: Pt, allowScale: boolean) {
   const err = lengthError(doc.regMarks.p1, doc.regMarks.p2, m1, m2);
   toast(
     `Aligned: turned ${((t.angle * 180) / Math.PI).toFixed(2)}°` +
-      (allowScale ? `, scaled ${((t.scale - 1) * 100).toFixed(2)} %` : Math.abs(err) > 0.3 ? ` — the marks measured ${err.toFixed(2)} mm ${err > 0 ? "further apart" : "closer"} than designed; turn on "Allow scale" if your printer shrinks prints` : "") +
+      (allowScale ? `, scaled ${((t.scale - 1) * 100).toFixed(2)} %` : Math.abs(err) > 0.3 ? ` — the marks measured ${fmtLen(err, getState().units)} ${err > 0 ? "further apart" : "closer"} than designed; turn on "Allow scale" if your printer shrinks prints` : "") +
       ". Frame to check, then cut.",
   );
 }
@@ -714,7 +715,7 @@ export function setUnits(units: "mm" | "in") {
   } catch {
     /* just won't be remembered */
   }
-  toast(units === "in" ? "Showing inches (speeds in in/min)." : "Showing millimetres (speeds in mm/s).");
+  toast(units === "in" ? "Showing inches." : "Showing millimetres.");
 }
 
 // ---------------------------------------------------------------- nesting
@@ -1183,7 +1184,7 @@ export function materialTest() {
 export async function materialTestGrid(spec: TestSpec) {
   const m = getState().machine;
   const galvo = m?.motion === "galvo";
-  const plan = planTest(spec);
+  const plan = planTest(spec, defaultSpeedUnit(getState().units));
   const doc = getState().doc;
   const layers = [...doc.layers];
   const gid = newId("g");
@@ -1515,7 +1516,7 @@ export async function offsetSelection(distance: number, round: boolean, keepOrig
     const made: VectorItem[] = [];
     for (const it of items) {
       const paths = await api.offsetPaths(it.paths, distance, round);
-      if (paths.length) made.push({ kind: "vector", id: newId(), layerId: it.layerId, name: `${it.name} ${distance > 0 ? "outset" : "inset"} ${Math.abs(distance)} mm`, paths });
+      if (paths.length) made.push({ kind: "vector", id: newId(), layerId: it.layerId, name: `${it.name} ${distance > 0 ? "outset" : "inset"} ${fmtLen(Math.abs(distance), getState().units)}`, paths });
     }
     if (!made.length) return toast("Nothing left — the inset is larger than the shape.", "error");
     const remove = keepOriginal ? new Set<string>() : new Set(items.map((i) => i.id));
@@ -1846,7 +1847,7 @@ export async function smoothSelection(tolerance: number, cornerAngle = 50) {
       return { ...rest, paths: p };
     }),
   });
-  toast(`Smoothed: ${before.toLocaleString()} → ${after.toLocaleString()} nodes (within ${tolerance} mm).`);
+  toast(`Smoothed: ${before.toLocaleString()} → ${after.toLocaleString()} nodes (within ${fmtLen(tolerance, getState().units)}).`);
 }
 
 export const shapePathsOf = (it: Item): Path[] => (it.kind === "vector" ? it.paths : []);

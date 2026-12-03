@@ -7,27 +7,40 @@ export type Units = "mm" | "in";
 
 export const MM_PER_IN = 25.4;
 
+/** How speeds are shown (always mm/s inside). */
+export type SpeedUnit = "mm/s" | "mm/min" | "in/s" | "in/min";
+
+/** shown value per mm/s */
+const SPEED_K: Record<SpeedUnit, number> = { "mm/s": 1, "mm/min": 60, "in/s": 1 / MM_PER_IN, "in/min": 60 / MM_PER_IN };
+
+/** Speeds show in mm/s, or in/min with inches. */
+export const defaultSpeedUnit = (u: Units): SpeedUnit => (u === "in" ? "in/min" : "mm/s");
+
+/** "120 mm/s", "7200 mm/min", "4.72 in/s", "283 in/min" for read-only text. */
+export function fmtSpeed(mmPerS: number, su: SpeedUnit): string {
+  const v = mmPerS * SPEED_K[su];
+  const d = su === "in/s" ? 100 : su === "mm/s" ? 10 : 1;
+  return `${Math.round(v * d) / d} ${su}`;
+}
+
 /** The unit label shown for a field whose internal unit is `unit`. */
-export function unitLabel(unit: string | undefined, u: Units): string | undefined {
-  if (u === "mm" || !unit) return unit;
-  if (unit === "mm") return "in";
-  if (unit === "mm/s") return "in/min";
+export function unitLabel(unit: string | undefined, u: Units, su: SpeedUnit = defaultSpeedUnit(u)): string | undefined {
+  if (unit === "mm/s") return su;
+  if (unit === "mm" && u === "in") return "in";
   return unit;
 }
 
 /** Internal value (mm or mm/s) → what the field shows. */
-export function toDisplay(v: number, unit: string | undefined, u: Units): number {
-  if (u === "mm") return v;
-  if (unit === "mm") return v / MM_PER_IN;
-  if (unit === "mm/s") return (v * 60) / MM_PER_IN;
+export function toDisplay(v: number, unit: string | undefined, u: Units, su: SpeedUnit = defaultSpeedUnit(u)): number {
+  if (unit === "mm/s") return v * SPEED_K[su];
+  if (unit === "mm" && u === "in") return v / MM_PER_IN;
   return v;
 }
 
 /** What the user typed → internal value. */
-export function fromDisplay(v: number, unit: string | undefined, u: Units): number {
-  if (u === "mm") return v;
-  if (unit === "mm") return v * MM_PER_IN;
-  if (unit === "mm/s") return (v * MM_PER_IN) / 60;
+export function fromDisplay(v: number, unit: string | undefined, u: Units, su: SpeedUnit = defaultSpeedUnit(u)): number {
+  if (unit === "mm/s") return v / SPEED_K[su];
+  if (unit === "mm" && u === "in") return v * MM_PER_IN;
   return v;
 }
 
@@ -42,9 +55,9 @@ export function niceStep(raw: number): number {
 }
 
 /** Decimal places to show for a converted field. */
-export function displayDigits(unit: string | undefined, u: Units): number {
+export function displayDigits(unit: string | undefined, u: Units, su: SpeedUnit = defaultSpeedUnit(u)): number {
+  if (unit === "mm/s") return su === "mm/min" || su === "in/min" ? 1 : 3;
   if (u === "in" && unit === "mm") return 4;
-  if (u === "in" && unit === "mm/s") return 1;
   return 3;
 }
 
@@ -52,6 +65,15 @@ export function displayDigits(unit: string | undefined, u: Units): number {
 export function fmtLenU(mm: number, u: Units, digits?: number): string {
   if (u === "in") return `${(mm / MM_PER_IN).toFixed(digits ?? 3)} in`;
   return `${mm.toFixed(digits ?? 1)} mm`;
+}
+
+/** A length for text, without trailing zeros: "0.02 mm", "12.5 mm"; "0.0008 in", "0.492 in". */
+export function fmtLen(mm: number, u: Units): string {
+  if (u === "in") {
+    const v = mm / MM_PER_IN;
+    return `${+v.toFixed(Math.abs(v) < 0.01 ? 4 : 3)} in`;
+  }
+  return `${+mm.toFixed(2)} mm`;
 }
 
 /** "300 × 200 mm" / "11.81 × 7.87 in". */

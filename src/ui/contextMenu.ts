@@ -13,6 +13,7 @@ import {
 import { nodesOf } from "../lib/bezier";
 import type { Item } from "../lib/types";
 import { editKind } from "./EditItemDialog";
+import { fmtLen } from "../lib/units";
 
 type Entry = MenuItemOptions | IconMenuItemOptions | PredefinedMenuItemOptions | SubmenuOptions;
 const SEP: PredefinedMenuItemOptions = { item: "Separator" };
@@ -177,9 +178,9 @@ export async function showNodeMenu() {
     {
       text: "Simplify",
       items: [
-        { text: "Light (0.02 mm)", action: () => simplifyNodes(0.02) },
-        { text: "Medium (0.05 mm)", action: () => simplifyNodes(0.05) },
-        { text: "Strong (0.2 mm)", action: () => simplifyNodes(0.2) },
+        { text: `Light (${fmtLen(0.02, getState().units)})`, action: () => simplifyNodes(0.02) },
+        { text: `Medium (${fmtLen(0.05, getState().units)})`, action: () => simplifyNodes(0.05) },
+        { text: `Strong (${fmtLen(0.2, getState().units)})`, action: () => simplifyNodes(0.2) },
       ],
     },
     { text: "Fit Curves", action: () => { smoothSelection(0.05).catch(() => {}); } },

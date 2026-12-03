@@ -5,12 +5,14 @@ import { setState, useStore } from "../lib/store";
 import { materialTestGrid } from "../lib/actions";
 import { axisValues, defaultAxis, fmtValue, PARAM_INFO, planTest, type Axis, type TestParam, type TestSpec } from "../lib/materialTest";
 import type { LayerMode } from "../lib/types";
-import { Num, Segmented, Select, Toggle } from "./fields";
+import { Num, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
+import { fmtSizeU } from "../lib/units";
 
 let remembered: TestSpec | null = null;
 
 function AxisFields({ title, axis, onChange, exclude, galvo }: { title: string; axis: Axis; onChange: (a: Axis) => void; exclude: TestParam; galvo: boolean }) {
   const info = PARAM_INFO[axis.param];
+  const su = useSpeedUnit();
   const params = (Object.keys(PARAM_INFO) as TestParam[]).filter((p) => p !== exclude && (p !== "frequency" || galvo));
   const unit = info.unit === "mm" ? "mm" : info.unit === "mm/s" ? "mm/s" : undefined;
   return (
@@ -22,13 +24,15 @@ function AxisFields({ title, axis, onChange, exclude, galvo }: { title: string; 
         <Num label="To" unit={unit} value={axis.to} min={0} step={info.integer ? 1 : undefined} onChange={(to) => onChange({ ...axis, to })} />
         <Num label="Steps" value={axis.count} min={1} max={20} step={1} onChange={(count) => onChange({ ...axis, count: Math.round(count) })} />
       </div>
-      <div className="muted-text">{axisValues(axis).map((v) => fmtValue(axis.param, v)).join(" · ")}{info.unit && !["%", "×"].includes(info.unit) ? ` ${info.unit}` : ""}</div>
+      <div className="muted-text">{axisValues(axis).map((v) => fmtValue(axis.param, v, su)).join(" · ")}{info.unit === "mm/s" ? ` ${su}` : info.unit && !["%", "×"].includes(info.unit) ? ` ${info.unit}` : ""}</div>
     </div>
   );
 }
 
 export function MaterialTestDialog() {
   const open = useStore((s) => s.materialTestOpen);
+  const su = useSpeedUnit();
+  const units = useStore((s) => s.units);
   const machine = useStore((s) => s.machine);
   const galvo = machine?.motion === "galvo";
   const [spec, setSpec] = useState<TestSpec>(
@@ -49,7 +53,7 @@ export function MaterialTestDialog() {
   if (!open) return null;
   const set = (p: Partial<TestSpec>) => setSpec((o) => (remembered = { ...o, ...p }));
   const close = () => setState({ materialTestOpen: false });
-  const plan = planTest(spec);
+  const plan = planTest(spec, su);
   const varied = new Set([spec.rows.param, spec.cols.param]);
   const fits = !machine || (spec.x + plan.width <= machine.bedW && spec.y + plan.height <= machine.bedH);
   const b = spec.base;
@@ -85,7 +89,7 @@ export function MaterialTestDialog() {
           </div>
           <Toggle label="Engrave labels" value={spec.labels} onChange={(labels) => set({ labels })} hint="Row and column values, on a separate “Test labels” layer you can adjust" />
           <div className={fits ? "muted-text" : "warning"}>
-            Grid {plan.width.toFixed(0)} × {plan.height.toFixed(0)} mm{!fits ? " — runs off the work area; move it or use fewer / smaller squares" : ""}.
+            Grid {fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)}{!fits ? " — runs off the work area; move it or use fewer / smaller squares" : ""}.
           </div>
         </div>
         <footer>

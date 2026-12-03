@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
-import { setState, toast, useStore, type ConnKind } from "../lib/store";
+import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, type CatalogModel } from "../lib/laserCatalog";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
@@ -16,6 +16,7 @@ import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type Lin
 import type { Controller, LaserKind, Machine } from "../lib/types";
 import { disconnectLaser, openLaserTest } from "../lib/actions";
 import { Num, Segmented, Toggle } from "./fields";
+import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Path = "find" | "model" | "lbdev" | "custom";
 type Step = "choose" | Path | "trouble" | "connect" | "name";
@@ -185,7 +186,7 @@ function Summary({ m }: { m: Machine }) {
   return (
     <div className="wiz-summary">
       <div><span>Laser</span>{kind} {m.watts} W · {m.motion === "galvo" ? "galvo" : "gantry"}</div>
-      <div><span>Work area</span>{m.bedW} × {m.bedH} mm{m.maxHeight ? ` · ${m.maxHeight} mm tall` : ""}</div>
+      <div><span>Work area</span>{fmtSizeU(m.bedW, m.bedH, getState().units)}{m.maxHeight ? ` · ${fmtLen(m.maxHeight, getState().units)} tall` : ""}</div>
       <div><span>Controller</span>{m.controller === "grbl" ? "GRBL" : m.controller === "xtool" ? "xTool" : m.controller === "ruida" ? "Ruida" : "EZCAD"}</div>
       <div><span>Connection</span>{conn}</div>
       {extras.length > 0 && <div><span>Features</span>{extras.join(", ")}</div>}

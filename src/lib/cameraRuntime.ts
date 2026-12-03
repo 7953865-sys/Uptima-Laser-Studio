@@ -6,6 +6,7 @@ import { invert3, warpToBed, type CameraCalib } from "./camera";
 import { X1_TARGET_COUNT, x1CalibAt, x1ModelFromBlobs, type Blob, type DotSeen } from "./xcamAlign";
 import type { Pt } from "./types";
 import { getState, setState, toast } from "./store";
+import { fmtLen } from "./units";
 
 export const PHOTO = "photo";
 /** the xTool X1's workspace camera (in the lid): a photo the laser takes on request */
@@ -143,7 +144,7 @@ export async function headCamSnap() {
 export async function headCamLookAt(at: { x: number; y: number }) {
   needXtool();
   const m = getState().machine!;
-  setHeadCam({ open: true, busy: true, picking: false, at: `at X ${at.x.toFixed(0)}, Y ${at.y.toFixed(0)} mm` });
+  setHeadCam({ open: true, busy: true, picking: false, at: getState().units === "in" ? `at X ${(at.x / 25.4).toFixed(2)}, Y ${(at.y / 25.4).toFixed(2)} in` : `at X ${at.x.toFixed(0)}, Y ${at.y.toFixed(0)} mm` });
   try {
     await api.xtoolLookAt(at, m);
   } catch (e) {
@@ -191,7 +192,7 @@ export async function refreshXtool(): Promise<string> {
       const next = { ...calib, x1: { ...calib.x1, model: m }, rmsMm: m.rmsMm, maxMm: m.maxMm };
       setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: next } }));
       saveCalibs();
-      note = `Photo updated and aligned from the bed targets (±${m.rmsMm.toFixed(1)} mm).`;
+      note = `Photo updated and aligned from the bed targets (±${fmtLen(+m.rmsMm.toFixed(1), getState().units)}).`;
     }
   }
   updateOverlay();

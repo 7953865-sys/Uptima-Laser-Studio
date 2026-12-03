@@ -15,6 +15,7 @@ import { addPage, commit, getState, makeLayer, newId, removePage, setState, swit
 import type { Doc, Layer, Machine, VectorItem } from "../lib/types";
 import { makerAppFor } from "../lib/laserCatalog";
 import { Num } from "./fields";
+import { fmtLen } from "../lib/units";
 
 type Answer = "worked" | "failed" | "unsure" | "skipped";
 const ANSWERS: [Answer, string][] = [["worked", "Worked"], ["failed", "Didn't work"], ["unsure", "Not sure"], ["skipped", "Skip"]];
@@ -116,6 +117,7 @@ function Wizard({ start }: { start: Machine }) {
   const toastMsg = useStore((s) => s.toast);
   const consoleMsgs = useStore((s) => s.console);
   const height = useStore((s) => s.materialHeight);
+  const units = useStore((s) => s.units);
   const m: Machine = { ...machine, connKind, address };
   const steps = useMemo(() => stepsFor(machine), [machine.id]);
   const [at, setAt] = useState(0);
@@ -337,15 +339,15 @@ function Wizard({ start }: { start: Machine }) {
             <p>Make sure nothing is in the way of the head.</p>
             <div className="row">
               {machine.controller === "grbl" && <button className="btn" disabled={!connected} onClick={() => act("Home", home)}>Home</button>}
-              <button className="btn" disabled={!connected} onClick={() => act("Right 10 mm", () => jog(1, 0, 10, 1500))}>Right 10 mm</button>
-              <button className="btn" disabled={!connected} onClick={() => act("Back 10 mm", () => jog(0, -1, 10, 1500))}>Back 10 mm (away from you)</button>
+              <button className="btn" disabled={!connected} onClick={() => act("Right 10 mm", () => jog(1, 0, 10, 1500))}>Right {fmtLen(10, units)}</button>
+              <button className="btn" disabled={!connected} onClick={() => act("Back 10 mm", () => jog(0, -1, 10, 1500))}>Back {fmtLen(10, units)} (away from you)</button>
             </div>
           </>
         );
       case "frame":
         return (
           <>
-            <p>A 20 mm square is on the work area, in the middle (the “Laser test” page). Frame traces its outline {v2 && !galvo ? "with the red dot" : "with a low-power or pointer beam"}; nothing is burned.</p>
+            <p>A {fmtLen(20, units)} square is on the work area, in the middle (the “Laser test” page). Frame traces its outline {v2 && !galvo ? "with the red dot" : "with a low-power or pointer beam"}; nothing is burned.</p>
             {v2 && !galvo && <p className="muted-text">This laser waits for you to press its button to start the frame.</p>}
             {galvo && <p className="muted-text">Galvo lasers keep tracing until you press Stop.</p>}
             <div className="row">
@@ -359,7 +361,7 @@ function Wizard({ start }: { start: Machine }) {
           <>
             <p>
               Put a piece of scrap material in the middle of the bed{galvo || v2 ? " and focus on it (Measure, or the laser's own focus)" : " and focus the laser on it"}.
-              {sourcesFor(machine).length > 1 ? " Two 5 mm squares burn: the left one with the MOPA source, the right one with the diode." : " A 5 mm square burns in the middle."}
+              {sourcesFor(machine).length > 1 ? ` Two ${fmtLen(5, units)} squares burn: the left one with the MOPA source, the right one with the diode.` : ` A ${fmtLen(5, units)} square burns in the middle.`}
             </p>
             <div className="grid2">
               <Num label="Power" unit="%" value={power} min={1} max={30} step={1} onChange={setPower} hint="Keep it low for a first try; raise it if nothing marks" />
@@ -381,7 +383,7 @@ function Wizard({ start }: { start: Machine }) {
             <p>Leave the scrap on the bed and measure its height.{galvo ? " The laser measures in the middle." : " Click on the scrap in the work area to pick where."}</p>
             <div className="grid2">
               <Num label="Real thickness" unit="mm" value={thickness ?? 0} min={0} max={100} step={0.1} onChange={(v) => setThickness(v)} hint="From a ruler or calipers" />
-              <div className="lt-readout">Measured: <b>{height.toFixed(1)} mm</b></div>
+              <div className="lt-readout">Measured: <b>{fmtLen(+height.toFixed(1), units)}</b></div>
             </div>
             <div className="row">
               <button className="btn primary" disabled={!connected || !!busy} onClick={() => act("Measure", startHeightPick)}>Measure</button>

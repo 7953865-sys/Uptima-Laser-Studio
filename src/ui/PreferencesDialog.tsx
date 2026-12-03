@@ -9,6 +9,8 @@ import { FontPicker } from "./FontPicker";
 import { invoke } from "@tauri-apps/api/core";
 import { BUILTIN_THEMES, SYSTEM_THEME, allThemes, applyTheme, loadCustomThemes, resolveTheme, themeFileJson, themeProblems, useThemeSeq } from "../lib/themes";
 import { toast } from "../lib/store";
+import { resetToolbars } from "../lib/toolbars";
+import { resetLayout } from "../lib/dock";
 
 
 export function PreferencesDialog() {
@@ -24,14 +26,28 @@ export function PreferencesDialog() {
   // themes preview live while the dialog is open; Cancel puts the saved one back
   const close = () => { applyTheme(getPrefs().theme); setState({ prefsOpen: false }); };
   const pickTheme = (theme: string) => { up({ theme }); applyTheme(theme); };
-  const ok = () => {
+  /** Save and use these preferences. */
+  const apply = (next: Prefs, nextUnits: Units, closeAfter: boolean) => {
     const old = getPrefs();
-    setPrefs(p);
-    if (units !== getState().units) setUnits(units);
+    setPrefs(next);
+    applyTheme(next.theme);
+    if (nextUnits !== getState().units) setUnits(nextUnits);
     // defaults that also make sense to apply straight away
-    const now: Partial<ReturnType<typeof getState>> = { snapGrid: p.snapGridDefault, snapObjects: p.snapObjectsDefault };
-    if (p.cutSelectedDefault !== old.cutSelectedDefault) now.cutSelected = p.cutSelectedDefault;
-    setState({ ...now, prefsOpen: false });
+    const now: Partial<ReturnType<typeof getState>> = { snapGrid: next.snapGridDefault, snapObjects: next.snapObjectsDefault };
+    if (next.cutSelectedDefault !== old.cutSelectedDefault) now.cutSelected = next.cutSelectedDefault;
+    setState({ ...now, ...(closeAfter ? { prefsOpen: false } : {}) });
+  };
+  const ok = () => apply(p, units, true);
+  /** Everything back to how PiLight came, straight away: preferences, units, theme, toolbars, panels, window size. */
+  const resetAll = () => {
+    const d = { ...DEFAULT_PREFS };
+    setP(d);
+    setU("mm");
+    apply(d, "mm", false);
+    resetToolbars();
+    resetLayout();
+    invoke("reset_main_window").catch(() => {});
+    toast("Everything is back to how PiLight came.");
   };
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
@@ -53,7 +69,6 @@ export function PreferencesDialog() {
 <section>
                 <h3>Units</h3>
                 <Segmented<Units> value={units} onChange={setU} options={[["mm", "Millimetres"], ["in", "Inches"]]} />
-                <div className="muted-text">Also View ▸ Switch Units (⇧⌘U). Speeds follow: mm/s or in/min.</div>
               </section>
 <section>
                 <h3>Grid & snapping</h3>
@@ -104,7 +119,7 @@ export function PreferencesDialog() {
           </div>
         </div>
         <footer>
-          <button className="btn" onClick={() => { setP({ ...DEFAULT_PREFS }); setU("mm"); }} title="Every preference back to how PiLight came (nothing changes until OK)">Reset to Defaults</button>
+          <button className="btn" onClick={resetAll} title="Every preference, the toolbars, the panels and the window size back to how PiLight came, straight away">Reset to Defaults</button>
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
           <button className="btn primary" onClick={ok}>OK</button>

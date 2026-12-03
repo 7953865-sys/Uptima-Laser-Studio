@@ -7,6 +7,7 @@ import { connectLaser, importDialog, setUnits } from "../lib/actions";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { getPrefs } from "../lib/prefs";
 import { addVirtualLaser } from "../lib/machineSettings";
+import { fmtSizeU } from "../lib/units";
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 const MENU_GROUP: Record<string, string> = { file: "File", edit: "Edit", arrange: "Arrange", tools: "Tools", laser: "Laser", view: "View", help: "Help", app: "App" };
@@ -102,7 +103,7 @@ export function GettingStarted() {
         <div className="gs-body">
           {step(1, "Your machine", (
             <>
-              {machine ? <>Using <b>{machine.name}</b> ({machine.bedW} × {machine.bedH} mm). </> : null}
+              {machine ? <>Using <b>{machine.name}</b> ({fmtSizeU(machine.bedW, machine.bedH, units)}). </> : null}
               Pick it in the Laser panel, or set up your own.
               <div className="row">
                 <button className="btn small" onClick={() => { close(); openMachineSettings(); }}>Check its settings…</button>

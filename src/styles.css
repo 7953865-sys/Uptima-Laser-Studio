@@ -444,7 +444,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .pc-step em { color: var(--muted); font-style: normal; }
 
 /* ---- Machine settings */
-.machine-dialog { width: 760px; height: min(600px, calc(100vh - 40px)); }
+.machine-dialog { width: min(880px, calc(100vw - 40px)); height: min(780px, calc(100vh - 40px)); }
 .machine-dialog .prefs-body .grid2 { grid-template-columns: 1fr 1fr; }
 .machine-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; }
 .machine-body .mini-title { margin-top: 4px; }

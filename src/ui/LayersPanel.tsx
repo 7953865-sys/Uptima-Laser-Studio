@@ -1,6 +1,7 @@
 import { commit, getState, makeLayer, setState, toast, updateLayer, useStore } from "../lib/store";
 import type { Layer } from "../lib/types";
-import { Num, Section, Select, Toggle } from "./fields";
+import { Num, Section, Select, Toggle, useSpeedUnit } from "./fields";
+import { fmtLen, fmtSpeed } from "../lib/units";
 import { useEffect, useRef, useState } from "react";
 import { differences, isFavorite, summary, thicknessLabel } from "../lib/library";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
@@ -24,6 +25,8 @@ function OverscanField({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) =>
   const speed = Math.max(0.1, layer.speed);
   const pct = layer.overscanPct ?? (layer.overscan / speed) * 100;
   const minPct = min != null ? Math.ceil((min / speed) * 100 * 10) / 10 : 0;
+  const su = useSpeedUnit();
+  const units = useStore((s) => s.units);
   const shown = Math.max(Math.round(pct * 10) / 10, minPct);
   const mm = (speed * shown) / 100;
   return (
@@ -35,8 +38,8 @@ function OverscanField({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) =>
       step={0.5}
       onChange={(overscanPct) => up({ overscanPct, overscanAuto: false })}
       hint={min != null
-        ? `${mm.toFixed(1)} mm at ${Math.round(speed)} mm/s · this laser needs at least ${min.toFixed(1)} mm`
-        : `${mm.toFixed(1)} mm at ${Math.round(speed)} mm/s: laser-off run-out so the head is at speed`}
+        ? `${fmtLen(mm, units)} at ${fmtSpeed(speed, su)} · this laser needs at least ${fmtLen(min, units)}`
+        : `${fmtLen(mm, units)} at ${fmtSpeed(speed, su)}: laser-off run-out so the head is at speed`}
     />
   );
 }
@@ -127,7 +130,7 @@ export function LayersPanel() {
     commit({ ...getState().doc, items: items.map((it) => (set.has(it.id) ? { ...it, layerId: l.id } : it)) });
   };
 
-  const unit = galvo ? "mm/s" : "mm/s";
+  const su = useSpeedUnit();
   const up = (p: Partial<Layer>) => layer && updateLayer(layer.id, p);
   // hiding / locking a layer also lets go of anything selected on it
   const setLayerFlag = (id: string, p: Partial<Layer>) => {
@@ -164,7 +167,7 @@ export function LayersPanel() {
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
               <div className="layer-sub">
-                {l.mode === "tool" ? <>tool · not burned · {counts.get(l.id) ?? 0} obj</> : <>{l.mode} · {units === "in" ? `${Math.round((l.speed * 60) / 25.4)} in/min` : `${l.speed} ${unit}`} · {l.powerMax}%{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
+                {l.mode === "tool" ? <>tool · not burned · {counts.get(l.id) ?? 0} obj</> : <>{l.mode} · {fmtSpeed(l.speed, su)} · {l.powerMax}%{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
               </div>
             </div>
             <button
@@ -237,7 +240,7 @@ export function LayersPanel() {
           <>
           <MaterialPicker layerId={layer.id} />
           <div className="grid2">
-            <Num label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} hint={`${Math.round(layer.speed * 60)} mm/min`} />
+            <Num label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} />
             <Num label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />
             <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
@@ -437,6 +440,7 @@ const LABELS: Record<string, string> = {
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */
 function MaterialPicker({ layerId }: { layerId: string }) {
   const units = useStore((s) => s.units);
+  const su = useSpeedUnit();
   const layer = useStore((s) => s.doc.layers.find((l) => l.id === layerId))!;
   const entries = useStore((s) => s.library.entries);
   const machine = useStore((s) => s.machine);
@@ -467,7 +471,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           <option value="">Favorite Materials</option>
           {byMaterial(favs).map(([mat, es]) => (
             <optgroup key={mat} label={mat}>
-              {es.map((e) => <option key={e.id} value={e.id}>{e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}{e.operation} — {summary(e.settings, units)}{e.tested ? " ✓" : ""}</option>)}
+              {es.map((e) => <option key={e.id} value={e.id}>{e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}{e.operation} — {summary(e.settings, units, su)}{e.tested ? " ✓" : ""}</option>)}
             </optgroup>
           ))}
         </select>

@@ -8,6 +8,7 @@ import { deleteMachine, isCustom, newMachineId, resetMachine, saveMachine } from
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import type { GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
+import { defaultSpeedUnit } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
 
 /** Ask the connected GRBL controller for `$$` and collect the replies for a moment. */
@@ -105,6 +106,7 @@ export function openNewMachine() {
 }
 
 function MachinePage({ m, up }: DeviceTabProps) {
+  const su = defaultSpeedUnit(useStore((s) => s.units));
   return (
     <>
       <div className="prefs-col">
@@ -121,6 +123,16 @@ function MachinePage({ m, up }: DeviceTabProps) {
             <Num label="Laser power" unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint="Optical output — used by the virtual laser and for reference" />
           </div>
         </section>
+        <section>
+          <h3>Motion &amp; power</h3>
+          <div className="grid2">
+            <Num label="Max power value" value={m.sMax} min={1} step={1} onChange={(sMax) => up({ sMax: Math.round(sMax) })} hint="The S value that means 100 % — GRBL's $30 (often 1000, or 255)" />
+            <Num label="Max speed" unit="mm/s" speedUnit={su} value={m.maxRate / 60} min={0.1} step={1} onChange={(v) => up({ maxRate: v * 60 })} hint="Used for travel moves and time estimates (GRBL's $110/$111)" />
+            <Num label="Acceleration" value={m.accel} min={1} step={100} onChange={(accel) => up({ accel })} hint="mm/s² — for time estimates ($120/$121)" />
+            <Num label="Beam spot" unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint="Burned line width, for the virtual laser and default line intervals" />
+          </div>
+        </section>
+        <ControllerSection m={m} up={up} />
       </div>
       <div className="prefs-col">
         <section>
@@ -154,7 +166,8 @@ function MachinePage({ m, up }: DeviceTabProps) {
   );
 }
 
-function MotionPage({ m, up }: DeviceTabProps) {
+/** The connection side of the controller, and reading GRBL's own settings into the fields. */
+function ControllerSection({ m, up }: DeviceTabProps) {
   const connected = useStore((s) => s.connected);
   const [reading, setReading] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
@@ -176,19 +189,6 @@ function MotionPage({ m, up }: DeviceTabProps) {
     }
   };
   return (
-    <>
-      <div className="prefs-col">
-        <section>
-          <h3>Motion &amp; power</h3>
-          <div className="grid2">
-            <Num label="Max power value" value={m.sMax} min={1} step={1} onChange={(sMax) => up({ sMax: Math.round(sMax) })} hint="The S value that means 100 % — GRBL's $30 (often 1000, or 255)" />
-            <Num label="Max speed" value={m.maxRate} min={1} step={100} onChange={(maxRate) => up({ maxRate })} hint="mm/min — used for travel moves and time estimates ($110/$111)" />
-            <Num label="Acceleration" value={m.accel} min={1} step={100} onChange={(accel) => up({ accel })} hint="mm/s² — for time estimates ($120/$121)" />
-            <Num label="Beam spot" unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint="Burned line width, for the virtual laser and default line intervals" />
-          </div>
-        </section>
-      </div>
-      <div className="prefs-col">
         <section>
           <h3>Controller</h3>
           {!grbl && <div className="muted-text">This machine's driver handles its own connection settings.</div>}
@@ -213,8 +213,6 @@ function MotionPage({ m, up }: DeviceTabProps) {
             <div key={i} className={i === 0 ? "muted-text" : "warning"}>{n}</div>
           ))}
         </section>
-      </div>
-    </>
   );
 }
 
@@ -267,7 +265,6 @@ const makerTab = (page: MakerPage, order: number): DeviceTab => ({
 
 // PiLight's own tabs
 registerDeviceTab({ id: "machine", label: "Machine & Work Area", order: 10, showFor: () => true, Page: MachinePage });
-registerDeviceTab({ id: "motion", label: "Motion & Power", order: 20, showFor: () => true, Page: MotionPage });
 registerDeviceTab({ id: "gcode", label: "G-code", order: 30, showFor: (m) => m.controller === "grbl", Page: GcodeTab });
 registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: (m) => m.motion === "galvo", Page: GalvoTab });
 
@@ -337,6 +334,7 @@ export const DEFAULT_GALVO: GalvoSettings = {
 /** Galvo lasers: the scan head and the laser source, as LightBurn's "Galvo and Basic Settings" and
  * "Ports and Laser Settings" pages. A catalogue entry or a LightBurn device file fills them in. */
 function GalvoTab({ m, up }: DeviceTabProps) {
+  const su = defaultSpeedUnit(useStore((s) => s.units));
   const g: GalvoSettings = { ...DEFAULT_GALVO, ...m.galvo };
   const set = (p: Partial<GalvoSettings>) => up({ galvo: { ...g, ...p } });
   const fiber = m.kind === "fiber" || m.kind === "mopa";
@@ -395,9 +393,9 @@ function GalvoTab({ m, up }: DeviceTabProps) {
         <section>
           <h3>Speeds and jumps</h3>
           <div className="grid2">
-            <Num label="Frame speed" unit="mm/s" value={g.frameSpeed} min={1} step={100} onChange={(frameSpeed) => set({ frameSpeed })} />
-            <Num label="Max speed" unit="mm/s" value={g.maxSpeed} min={1} step={100} onChange={(maxSpeed) => set({ maxSpeed })} />
-            <Num label="Jump speed" unit="mm/s" value={g.jumpSpeed} min={1} step={100} onChange={(jumpSpeed) => set({ jumpSpeed })} hint="Laser-off moves between shapes" />
+            <Num label="Frame speed" unit="mm/s" speedUnit={su} value={g.frameSpeed} min={1} step={100} onChange={(frameSpeed) => set({ frameSpeed })} />
+            <Num label="Max speed" unit="mm/s" speedUnit={su} value={g.maxSpeed} min={1} step={100} onChange={(maxSpeed) => set({ maxSpeed })} />
+            <Num label="Jump speed" unit="mm/s" speedUnit={su} value={g.jumpSpeed} min={1} step={100} onChange={(jumpSpeed) => set({ jumpSpeed })} hint="Laser-off moves between shapes" />
             <Num label="Jump distance limit" unit="mm" value={g.jumpDistanceLimit} min={0} step={1} onChange={(jumpDistanceLimit) => set({ jumpDistanceLimit })} hint="Jumps shorter than this get the short delay, longer ones the long delay" />
             <Num label="Short jump delay" unit="µs" value={g.minJumpDelay} min={0} step={10} onChange={(minJumpDelay) => set({ minJumpDelay })} />
             <Num label="Long jump delay" unit="µs" value={g.maxJumpDelay} min={0} step={10} onChange={(maxJumpDelay) => set({ maxJumpDelay })} />

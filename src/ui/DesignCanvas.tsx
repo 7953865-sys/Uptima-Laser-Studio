@@ -938,14 +938,14 @@ export function DesignCanvas() {
       const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
       if (arrows[e.key] && nodeMode && getState().nodeSel.length) {
         e.preventDefault();
-        const st = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+        const st = (getState().units === "in" ? 2.54 : 1) * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
         const [dx, dy] = arrows[e.key];
         nudgeNodes(dx * st, dy * st);
         return;
       }
       if (arrows[e.key] && getState().selection.length) {
         e.preventDefault();
-        const st = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+        const st = (getState().units === "in" ? 2.54 : 1) * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
         const [dx, dy] = arrows[e.key];
         const ids = new Set(getState().selection);
         commit({ ...getState().doc, items: getState().doc.items.map((it: Item) => (ids.has(it.id) ? translate(it, dx * st, dy * st) : it)) });
