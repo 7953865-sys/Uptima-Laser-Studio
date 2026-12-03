@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { burnBus, clearBus, getState, useStore } from "../lib/store";
 import { generateNow } from "../lib/actions";
+import { isSimWindow, requestPreview } from "../lib/simLink";
 import { angleFor, aroundFraction, circumference, rotaryOn, surfaceFrom } from "../lib/rotarySim";
 import { themeColor, useThemeSeq } from "../lib/themes";
 import type { Machine } from "../lib/types";
@@ -428,7 +429,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   clearBus.add(clear);
 
   const preview = async () => {
-    const out = await generateNow();
+    const out = await (isSimWindow() ? requestPreview() : generateNow());
     if (!out) return;
     const speeds = new Map(getState().doc.layers.map((l) => [l.id, l.speed * 60]));
     const feeds = out.layerIds.map((id) => speeds.get(id) ?? 600);

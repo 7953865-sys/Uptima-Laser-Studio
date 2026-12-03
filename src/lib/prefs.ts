@@ -85,6 +85,11 @@ function load(): Prefs {
 let prefs = load();
 const subs = new Set<() => void>();
 export const getPrefs = () => prefs;
+/** Read the preferences again (another window — the 3D Simulator's — saved them). */
+export function reloadPrefs() {
+  prefs = load();
+  subs.forEach((f) => f());
+}
 export const usePrefs = () =>
   useSyncExternalStore(
     (f) => {

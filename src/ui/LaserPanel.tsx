@@ -352,14 +352,6 @@ export function LaserPane() {
             )}
           </>
         )}
-        {connected && status && status.hasPos && (
-          <div className="pos-readout">
-            <div title={`Machine coordinates (${units})`}><em>X</em>{units === "in" ? (status.mx / 25.4).toFixed(3) : status.mx.toFixed(2)}</div>
-            <div title={`Machine coordinates (${units})`}><em>Y</em>{units === "in" ? (status.my / 25.4).toFixed(3) : status.my.toFixed(2)}</div>
-            <div><em>F</em>{Math.round(status.feed)}</div>
-            <div><em>S</em>{Math.round(status.s)}</div>
-          </div>
-        )}
       </Section>
 
     </>

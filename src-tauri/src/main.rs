@@ -30,6 +30,8 @@ use session::Cmd;
 struct AppState {
     images: Arc<Mutex<ImageStore>>,
     session: Mutex<Option<Sender<Cmd>>>,
+    /// says when the running session's thread has finished (see `stop_session`)
+    session_done: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     sim_speed: Arc<AtomicU64>,
     next_id: AtomicUsize,
 }
@@ -564,6 +566,39 @@ fn list_ports() -> Vec<PortInfo> {
         .collect()
 }
 
+/// The 3D Simulator (virtual laser) in a window of its own: opened, or brought to the front.
+/// It runs the same app page, which sees the window's label and shows only the simulator;
+/// the main window feeds it the laser and the job.
+#[tauri::command]
+async fn open_sim_window(app: AppHandle) -> R<()> {
+    if let Some(w) = app.get_webview_window("sim") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let w = tauri::WebviewWindowBuilder::new(&app, "sim", tauri::WebviewUrl::App("index.html".into()))
+        .title("PiLight Virtual Laser")
+        .inner_size(960.0, 720.0)
+        .min_inner_size(480.0, 360.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    // Windows / Linux put the app menu on every window: the simulator doesn't need one
+    #[cfg(not(target_os = "macos"))]
+    let _ = w.remove_menu();
+    #[cfg(target_os = "macos")]
+    let _ = w;
+    Ok(())
+}
+
+/// Hide the 3D Simulator window (the virtual laser was disconnected); it keeps what it burned.
+#[tauri::command]
+fn hide_sim_window(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("sim") {
+        let _ = w.hide();
+    }
+}
+
 /// Galvo cards plugged in on raw USB (BSL, EZCAD): found by their USB numbers, nothing opened.
 #[tauri::command]
 async fn find_usb_lasers() -> R<Vec<usbscan::UsbLaser>> {
@@ -698,18 +733,37 @@ fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String
     r
 }
 
-fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
+/// End the running laser session and wait (briefly) until it has: its "laser-closed" must
+/// arrive before a new connection says it's connected, or the new one would look disconnected.
+fn stop_session(state: &State<AppState>) {
     if let Some(tx) = state.session.lock().unwrap().take() {
         let _ = tx.send(Cmd::Disconnect);
     }
+    if let Some(done) = state.session_done.lock().unwrap().take() {
+        let _ = done.recv_timeout(Duration::from_millis(1500));
+    }
+}
+
+/// Run a laser session on its own thread, as the current one.
+fn start_session(state: &State<AppState>, tx: Sender<Cmd>, run: impl FnOnce() + Send + 'static) {
+    let (done_tx, done_rx) = channel();
+    std::thread::spawn(move || {
+        run();
+        let _ = done_tx.send(());
+    });
+    *state.session.lock().unwrap() = Some(tx);
+    *state.session_done.lock().unwrap() = Some(done_rx);
+}
+
+fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
+    stop_session(&state);
     if kind == "usb-galvo" {
         if machine.controller != pilight_core::machine::Controller::Bsl {
             return usb_galvo_status("bjjcz").map(|_| ());
         }
         let link = bsl_link::BslLink::open()?;
         let (tx, rx) = channel();
-        std::thread::spawn(move || bsl_session::run_bsl(app, link, rx));
-        *state.session.lock().unwrap() = Some(tx);
+        start_session(&state, tx, move || bsl_session::run_bsl(app, link, rx));
         return Ok(());
     }
     if kind == "xtool-wifi" {
@@ -719,8 +773,7 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
         let client = xtool::XtoolD::new(address.trim());
         client.ping().map_err(|e| format!("No xTool answered at {}: {e}", client.addr))?;
         let (tx, rx) = channel();
-        std::thread::spawn(move || session::run_xtool_http(app, client, rx));
-        *state.session.lock().unwrap() = Some(tx);
+        start_session(&state, tx, move || session::run_xtool_http(app, client, rx));
         return Ok(());
     }
     if kind == "xtool-v2" {
@@ -731,8 +784,7 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
         let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
         let key = if machine.id.is_empty() { host.clone() } else { machine.id.clone() };
         let (tx, rx) = channel();
-        std::thread::spawn(move || session::run_xtool_v2(app, client, host, key, rx));
-        *state.session.lock().unwrap() = Some(tx);
+        start_session(&state, tx, move || session::run_xtool_v2(app, client, host, key, rx));
         return Ok(());
     }
     let link: Box<dyn Link> = match kind.as_str() {
@@ -784,8 +836,7 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
     let (tx, rx) = channel();
     // xTool over USB: one line at a time and stop if the machine goes quiet
     let flow = if kind == "serial" && xtool_family.is_some() { session::Flow::careful() } else { session::Flow::grbl() };
-    std::thread::spawn(move || session::run_grbl(app, link, machine, rx, flow));
-    *state.session.lock().unwrap() = Some(tx);
+    start_session(&state, tx, move || session::run_grbl(app, link, machine, rx, flow));
     Ok(())
 }
 
@@ -797,9 +848,7 @@ fn send(state: &State<AppState>, cmd: Cmd) -> R<()> {
 
 #[tauri::command]
 fn disconnect(state: State<AppState>) {
-    if let Some(tx) = state.session.lock().unwrap().take() {
-        let _ = tx.send(Cmd::Disconnect);
-    }
+    stop_session(&state);
 }
 
 #[tauri::command]
@@ -909,6 +958,7 @@ fn main() {
         .manage(AppState {
             images: Arc::new(Mutex::new(ImageStore::new())),
             session: Mutex::new(None),
+            session_done: Mutex::new(None),
             sim_speed: Arc::new(AtomicU64::new(1.0f64.to_bits())),
             next_id: AtomicUsize::new(1),
         })
@@ -917,11 +967,21 @@ fn main() {
             if let tauri::WindowEvent::ThemeChanged(t) = e {
                 set_menu_theme(w.app_handle(), *t == tauri::Theme::Dark);
             }
+            // the simulator window goes when the main window does
+            if let tauri::WindowEvent::Destroyed = e {
+                if w.label() == "main" {
+                    if let Some(sim) = w.app_handle().get_webview_window("sim") {
+                        let _ = sim.destroy();
+                    }
+                }
+            }
         })
         .on_menu_event(|app, event| {
             let _ = app.emit("menu", event.id().0.clone());
         })
         .invoke_handler(tauri::generate_handler![
+            open_sim_window,
+            hide_sim_window,
             min_overscan,
             find_usb_lasers,
             machine_presets,

@@ -295,6 +295,8 @@ const subscribe = (f: () => void) => {
   subs.add(f);
   return () => subs.delete(f);
 };
+/** Run `f` after every state change (outside React); returns the unsubscribe. */
+export const subscribeStore = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export function useStore<T>(sel: (s: AppState) => T): T {
   return useSyncExternalStore(subscribe, () => sel(state));
 }

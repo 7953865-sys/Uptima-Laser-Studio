@@ -98,11 +98,11 @@ function CommandBar({ id }: { id: ToolbarId }) {
   );
 }
 
-// ---------------------------------------------------------------- design / simulator / preview
+// ---------------------------------------------------------------- design / preview
+// (the 3D Simulator has a window of its own: ⌘2, or connecting the virtual laser)
 
 const MODES: [View, string][] = [
   ["design", "Design: draw and arrange the job (⌘1)"],
-  ["sim", "3D Simulator: watch the virtual laser burn the job (⌘2)"],
   ["gcode", "Preview & machine code: the planned moves, times and the code sent to the laser (⌘3)"],
 ];
 function ModesBar() {

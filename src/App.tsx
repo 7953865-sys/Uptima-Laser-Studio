@@ -19,7 +19,6 @@ import { AboutDialog } from "./ui/AboutDialog";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
-import { Sim3D } from "./ui/Sim3D";
 import { GcodeView } from "./ui/GcodeView";
 import { BoxMaker } from "./ui/BoxMaker";
 import { BarcodeDialog } from "./ui/BarcodeTool";
@@ -43,6 +42,7 @@ import { initLibrary } from "./lib/libraryActions";
 import { lastMachineId, loadMachineSettings, machineList, patchMachine, rememberChoice } from "./lib/machineSettings";
 import { RailSpinner } from "./ui/RailSpinner";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
+import { initSimLink } from "./lib/simLink";
 import { autoConnect, canRound, radiusOf, setCornerRadius, setMaterialHeight } from "./lib/actions";
 
 /** Node editing: a curve with a node at each end. */
@@ -126,6 +126,8 @@ export default function App() {
     initLibrary();
     loadJobs();
     const unSeries = initSeries();
+    // the 3D Simulator's window, when open, follows the laser and the job
+    const unSim = initSimLink(generateNow);
     systemFonts(); // read the installed fonts in the background, ready for the text tool
     loadCalibs();
     const subs = [
@@ -193,6 +195,7 @@ export default function App() {
       subs.forEach((p) => p.then((u) => u()));
       dd.then((u) => u());
       unSeries();
+      unSim();
       unClose.then((u) => u());
       document.removeEventListener("copy", copy);
       window.removeEventListener("keydown", laserKeys);
@@ -284,7 +287,6 @@ export default function App() {
         )}
         <main className="main">
           {view === "design" && <DesignCanvas />}
-          {view === "sim" && <Sim3D />}
           {view === "gcode" && <GcodeView />}
         </main>
         <DockSidebar />

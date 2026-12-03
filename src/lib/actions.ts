@@ -1,4 +1,5 @@
 import { xtoolProfileFor } from "./laserCatalog";
+import { clearSim, hideSimWindow, openSimWindow } from "./simLink";
 import { patchMachine } from "./machineSettings";
 import { invoke } from "@tauri-apps/api/core";
 import { getPrefs } from "./prefs";
@@ -10,7 +11,7 @@ import { parseSvg } from "./svg";
 import { closePane, getLayout, placeOf, showPane, type PaneId } from "./dock";
 import { autoSmooth, hasHandles, insertAt, mapNode, nodesOf, pathHasCurves, withNodes } from "./bezier";
 import {
-  addItems, clearBus, commit, defaultDoc, pickable, getState, layerFor, makeLayer, newId, redo, resetHistory,
+  addItems, commit, defaultDoc, pickable, getState, layerFor, makeLayer, newId, redo, resetHistory,
   selectedItems, setState, toast, undo, updateItems,
  allPages, newPageId, setPages, log } from "./store";
 import { alongPathPlacements, layoutOnPath, layoutText, type AlongPath, type Glyph } from "./textPath";
@@ -1213,11 +1214,12 @@ export async function materialTestGrid(spec: TestSpec) {
 // ---------------------------------------------------------------- laser
 
 /** The USB port a serial laser is on: the one it used last if it's still there, otherwise the first
- *  USB serial adapter plugged in (no port list to pick from; LightBurn-style "it just finds it"). */
+ *  USB serial adapter plugged in (no port list to pick from; LightBurn-style "it just finds it").
+ *  Only USB adapters count: built-in ports (macOS's debug console…) are never a laser. */
 async function findSerialPort(saved: string): Promise<string> {
-  const ports = await api.listPorts().catch(() => []);
+  const ports = (await api.listPorts().catch(() => [])).filter((p) => p.desc);
   if (saved && ports.some((p) => p.name === saved)) return saved;
-  const port = ports.find((p) => p.desc) ?? ports[0];
+  const port = ports[0];
   if (!port) throw new Error("No laser found on USB. Check the cable and that the laser is switched on.");
   log({ dir: "info", text: `Using USB port ${port.name}${port.desc ? ` (${port.desc})` : ""}.` });
   return port.name;
@@ -1239,6 +1241,8 @@ export async function connectLaser() {
     await api.setSimSpeed(s.simSpeed);
     await api.connect(s.connKind, address, s.machine);
     setState({ connected: true, status: null, progress: null });
+    // the virtual laser is watched in the 3D Simulator's window
+    if (s.connKind === "virtual") openSimWindow().catch(() => {});
     // lasers set to home when connected (not the virtual one, unless asked)
     if (s.machine.homeOnConnect && s.connKind !== "virtual") home();
   } catch (e) {
@@ -1262,6 +1266,7 @@ export async function autoConnect() {
     await api.setSimSpeed(s.simSpeed);
     await api.connect(k, address, m);
     setState({ connected: true, status: null, progress: null });
+    if (k === "virtual") openSimWindow().catch(() => {});
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
     if (m.homeOnConnect && k !== "virtual") home();
   } catch (e) {
@@ -1271,6 +1276,8 @@ export async function autoConnect() {
 
 export async function disconnectLaser() {
   await api.disconnect();
+  // the 3D Simulator's window goes with the virtual laser (it comes back, burns and all, on Connect)
+  if (getState().connKind === "virtual") hideSimWindow();
   setState({ connected: false, status: null });
 }
 
@@ -1288,7 +1295,7 @@ export async function startJob() {
   const out = await generateNow();
   if (!out) return;
   if (!out.stats.moves) return toast("Nothing to burn — add shapes and enable a layer.", "error");
-  if (s.connKind === "virtual") setState({ view: "sim" });
+  if (s.connKind === "virtual") await openSimWindow(); // watch it burn, from the first move
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)
   const uploads = !!s.connKind && UPLOADS.has(s.connKind);
   if (uploads) setState({ upload: { state: "preparing", since: Date.now() } });
@@ -1921,7 +1928,7 @@ export function handleMenu(id: string) {
     "laser.stop": stopLaser,
     "view.design": () => setState({ view: "design" }),
     "view.units": () => setUnits(getState().units === "mm" ? "in" : "mm"),
-    "view.sim": () => setState({ view: "sim" }),
+    "view.sim": () => { openSimWindow().catch((e) => toast(String(e), "error")); },
     "view.gcode": () => setState({ view: "gcode" }),
     "view.zoomIn": () => zoomBus.forEach((f) => f("in")),
     "view.zoomOut": () => zoomBus.forEach((f) => f("out")),
@@ -1938,7 +1945,7 @@ export function handleMenu(id: string) {
     "help.connection": () => openLaserTest(),
     "help.suggest": () => reportIssue("feature"),
     "help.virtualLaser": () => toast("Choose “Virtual” in the Laser panel and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
-    "sim.clear": () => clearBus.forEach((f) => f()),
+    "sim.clear": clearSim,
   };
   if (id.startsWith("arrange.align") || id === "arrange.centerBed") return align(id.split(".")[1]);
   // View ▸ Panels toggles: show a hidden pane, or close a shown one.
