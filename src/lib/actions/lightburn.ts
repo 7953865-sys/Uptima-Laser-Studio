@@ -1,0 +1,120 @@
+// LightBurn projects (.lbrn2 / .lbrn): opened as a new design, or imported into the open one.
+// Each LightBurn layer becomes a PiLight layer with its settings; shapes, text (as the outlines
+// LightBurn saved with it) and pictures keep their place and groups.
+import { ask } from "@tauri-apps/plugin-dialog";
+import { api } from "../api";
+import { lbrnPlace, parseLbrn, LB_COLORS, type LbProject } from "../lbrn";
+import { commit, getState, makeLayer, newId, newPageId, resetHistory, setPages, setState, toast } from "../store";
+import type { Doc, ImageItem, Item, Layer, Pt, VectorItem } from "../types";
+import { translate } from "../geom";
+import { cacheImage } from "./importing";
+import { clearAutosave } from "./project";
+
+export const isLightBurnFile = (path: string) => /\.lbrn2?$/i.test(path);
+
+/** LightBurn's layers as PiLight layers (in LightBurn's order), keyed by LightBurn's layer number. */
+function layersOf(p: LbProject, firstIndex: number): Map<number, Layer> {
+  const out = new Map<number, Layer>();
+  const sorted = [...p.layers].sort((a, b) => a.priority - b.priority || a.index - b.index);
+  for (const l of sorted) if (!out.has(l.index)) out.set(l.index, makeLayer(firstIndex + out.size, l.settings));
+  // shapes on a layer the file has no settings for (LightBurn's defaults aren't saved)
+  for (const it of p.items) {
+    if (out.has(it.cut)) continue;
+    const mode = it.kind === "image" ? "image" : "line";
+    out.set(it.cut, makeLayer(firstIndex + out.size, { name: `C${String(it.cut).padStart(2, "0")}`, color: LB_COLORS[it.cut % LB_COLORS.length], mode }));
+  }
+  return out;
+}
+
+/** The file's shapes and pictures as PiLight items on those layers, placed on the bed. */
+async function itemsOf(p: LbProject, layers: Map<number, Layer>, at: Pt): Promise<Item[]> {
+  const groupIds = new Map<number, string>();
+  const gid = (g: number | undefined) => {
+    if (g === undefined) return {};
+    if (!groupIds.has(g)) groupIds.set(g, newId("g"));
+    return { groupId: groupIds.get(g)! };
+  };
+  const items: Item[] = [];
+  for (const it of p.items) {
+    const layerId = layers.get(it.cut)!.id;
+    if (it.kind === "vector") {
+      const v: VectorItem = { kind: "vector", id: newId(), layerId, name: it.name, paths: it.paths, ...gid(it.group) };
+      items.push(translate(v, at.x, at.y) as VectorItem);
+      continue;
+    }
+    const info = await api.importImage(it.data);
+    await cacheImage(info.id, `data:${it.mime};base64,${it.data}`);
+    const im: ImageItem = {
+      kind: "image", id: newId(), layerId, name: it.name, imageId: info.id,
+      x: it.cx + at.x - it.w / 2, y: it.cy + at.y - it.h / 2, w: it.w, h: it.h,
+      // LightBurn keeps brightness / contrast as −1…1, the same as PiLight
+      brightness: Math.max(-1, Math.min(1, it.brightness)), contrast: Math.max(-1, Math.min(1, it.contrast)),
+      gamma: it.gamma > 0 ? it.gamma : 1, invert: false,
+      ...(it.rotation ? { rotation: it.rotation } : {}), ...(it.flipY ? { flipY: true } : {}), ...gid(it.group),
+    };
+    items.push(im);
+  }
+  return items;
+}
+
+/** where the design goes on this laser's bed */
+function placing(p: LbProject) {
+  const m = getState().machine;
+  return lbrnPlace(p, m?.bedW ?? 400, m?.bedH ?? 400);
+}
+
+function summary(name: string, p: LbProject, layers: number, items: Item[], moved: boolean) {
+  const notes = [
+    `${layers} layer${layers === 1 ? "" : "s"}`,
+    `${items.length} object${items.length === 1 ? "" : "s"}`,
+    p.texts ? "text came in as outlines" : "",
+    moved ? "it didn't fit the work area where it was, so it's centred" : "",
+    ...p.warnings,
+  ].filter(Boolean);
+  return `${name}: ${notes.join(" · ")}`;
+}
+
+async function read(path: string) {
+  const name = path.split(/[\\/]/).pop() || path;
+  return { name, p: parseLbrn(await api.readText(path)) };
+}
+
+/** File ▸ Open: the LightBurn project becomes a new, unsaved design with just its layers. */
+export async function openLightBurn(path: string) {
+  try {
+    if (getState().dirty && getState().doc.items.length && !(await ask("Discard unsaved changes?", { title: "Open LightBurn Project", kind: "warning" }))) return;
+    const { name, p } = await read(path);
+    const layers = layersOf(p, 0);
+    const at = placing(p);
+    const items = await itemsOf(p, layers, at);
+    const doc: Doc = { layers: layers.size ? [...layers.values()] : [makeLayer(0, { name: "Cut" })], items };
+    resetHistory();
+    clearAutosave();
+    setPages([{ id: newPageId(), name: name.replace(/\.lbrn2?$/i, ""), doc }], "");
+    // not a PiLight file: Save asks where to keep it
+    setState({ projectPath: null, dirty: true });
+    toast(summary(name, p, layers.size, items, at.centred));
+  } catch (e) {
+    toast(`Could not open ${path.split(/[\\/]/).pop()}: ${e instanceof Error ? e.message : e}`, "error");
+  }
+}
+
+/** File ▸ Import: the project's layers are added to the design's, its objects placed on them. */
+export async function importLightBurn(path: string) {
+  try {
+    const { name, p } = await read(path);
+    const doc = getState().doc;
+    const layers = layersOf(p, doc.layers.length);
+    const at = placing(p);
+    const items = await itemsOf(p, layers, at);
+    if (!items.length) return toast(`${name} has nothing PiLight can place. ${p.warnings.join(" · ")}`, "error");
+    // only the layers something is on
+    const used = new Set(items.map((i) => i.layerId));
+    const added = [...layers.values()].filter((l) => used.has(l.id));
+    // one undo step for the lot
+    commit({ ...doc, layers: [...doc.layers, ...added], items: [...doc.items, ...items] }, { selection: items.map((i) => i.id) });
+    toast(summary(name, p, added.length, items, at.centred));
+  } catch (e) {
+    toast(`Could not import ${path.split(/[\\/]/).pop()}: ${e instanceof Error ? e.message : e}`, "error");
+  }
+}

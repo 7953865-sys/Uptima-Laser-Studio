@@ -6,6 +6,7 @@ import { api } from "../api";
 import { defaultDoc, getState, makeLayer, resetHistory, setState, toast, allPages, newPageId, setPages } from "../store";
 import type { Doc, ImageItem } from "../types";
 import { cacheImage, imageCache } from "./importing";
+import { isLightBurnFile, openLightBurn } from "./lightburn";
 
 // ---------------------------------------------------------------- project
 
@@ -152,8 +153,15 @@ export async function offerRecovery() {
 
 export async function openProject() {
   // .smeb: projects saved before the app was renamed
-  const path = await open({ filters: [{ name: "PiLight Project", extensions: ["pilight", "smeb"] }] });
+  const path = await open({
+    filters: [
+      { name: "PiLight or LightBurn Project", extensions: ["pilight", "smeb", "lbrn2", "lbrn"] },
+      { name: "PiLight Project", extensions: ["pilight", "smeb"] },
+      { name: "LightBurn Project", extensions: ["lbrn2", "lbrn"] },
+    ],
+  });
   if (!path || Array.isArray(path)) return;
+  if (isLightBurnFile(path)) return openLightBurn(path);
   try {
     await loadProjectFile(JSON.parse(await api.readText(path)) as ProjectFile, path, false);
     clearAutosave();

@@ -7,6 +7,7 @@ import { itemBox, translate } from "../geom";
 import { parseSvg } from "../svg";
 import { addItems, getState, layerFor, newId, setState, toast } from "../store";
 import type { ImageItem, VectorItem } from "../types";
+import { importLightBurn } from "./lightburn";
 
 // ---------------------------------------------------------------- images
 
@@ -71,6 +72,7 @@ export async function importFile(path: string) {
   const m = getState().machine;
   const bedW = m?.bedW ?? 400, bedH = m?.bedH ?? 400;
   try {
+    if (ext === "lbrn" || ext === "lbrn2") return await importLightBurn(path);
     if (ext === "svg") {
       const text = await api.readText(path);
       const r = parseSvg(text);
@@ -96,7 +98,7 @@ export async function importFile(path: string) {
       return;
     }
     const mime = mimeFor(name);
-    if (!mime) return toast(`Can't import .${ext} files (supported: SVG, DXF, PDF, AI and bitmaps).`, "error");
+    if (!mime) return toast(`Can't import .${ext} files (supported: SVG, DXF, PDF, AI, LightBurn projects and bitmaps).`, "error");
     const b64 = await api.readB64(path);
     const info = await api.importImage(b64);
     await cacheImage(info.id, `data:${mime};base64,${b64}`);
@@ -155,7 +157,10 @@ export function placeVector(name: string, parts: { label: string; r: VectorImpor
 export async function importDialog() {
   const r = await open({
     multiple: true,
-    filters: [{ name: "Artwork", extensions: ["svg", "dxf", "pdf", "ai", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"] }],
+    filters: [
+      { name: "Artwork", extensions: ["svg", "dxf", "pdf", "ai", "lbrn2", "lbrn", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"] },
+      { name: "LightBurn Project", extensions: ["lbrn2", "lbrn"] },
+    ],
   });
   if (!r) return;
   for (const p of Array.isArray(r) ? r : [r]) await importFile(p);
