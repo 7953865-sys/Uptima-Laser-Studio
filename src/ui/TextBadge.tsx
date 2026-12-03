@@ -1,5 +1,5 @@
 // A small "Aa" badge at the top-right corner of a selected text. Click it for the text's settings
-// (font, size, bold / italic, alignment, letter and line spacing), in a pop-up over the design.
+// (font, size, bold / italic, alignment, letter and line spacing, variable text), in a pop-up over the design.
 // It shows while typing in the text too (double-click a text to type in it).
 // New text starts from Preferences ▸ New text, so nothing needs setting before typing.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { useStore } from "../lib/store";
 import type { TextSpec, VectorItem } from "../lib/types";
 import { Num } from "./fields";
 import { FontPicker } from "./FontPicker";
+import { VariableTextBox } from "./VariableText";
 
 type View = { scale: number; ox: number; oy: number };
 
@@ -33,7 +34,7 @@ export function TextBadge({ view }: { view: View }) {
         ref={badge}
         className={`text-badge ${open ? "on" : ""}`}
         style={{ left, top }}
-        title="Text settings: font, size, style, spacing"
+        title="Text settings: font, size, style, spacing, variable text"
         onPointerDown={(e) => e.stopPropagation()}
         // keep the cursor in the text being typed
         onMouseDown={(e) => e.preventDefault()}
@@ -58,6 +59,12 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
   const s: TextSpec = spec;
   const al = s.align ?? "left";
   const apply = (p: Partial<TextSpec>) => patchText(it.id, p);
+  // a variable-text token goes in at the cursor while typing in the text, else at the end
+  const insert = (tok: string) => {
+    const el = document.activeElement;
+    if (el instanceof HTMLTextAreaElement && el.classList.contains("text-in-place")) document.execCommand("insertText", false, tok);
+    else apply({ content: s.content + tok });
+  };
   const pop = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<React.CSSProperties>({ visibility: "hidden" });
 
@@ -118,6 +125,7 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
         <Num label="Letter spacing" unit="mm" value={s.letterSpacing ?? 0} step={0.1} onChange={(letterSpacing) => apply({ letterSpacing })} hint="Extra space between letters (negative tightens)" />
         <Num label="Line spacing" value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint="Distance between lines, as a multiple of the text size" />
       </div>
+      <VariableTextBox showHelp onInsert={insert} />
     </div>,
     document.body,
   );

@@ -984,11 +984,12 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 }
 .text-badge:hover, .text-badge.on { background: var(--accent); color: var(--panel); }
 .text-options {
-  position: fixed; z-index: 45; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  position: fixed; z-index: 45; width: 300px; max-height: calc(100vh - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow);
 }
 .text-options .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .text-options-btns { gap: 2px; }
+.text-options .var-text { margin: 0; gap: 8px; }
 .text-in-place {
   position: absolute; z-index: 5; margin: 0; padding: 1px 6px; resize: none; overflow: hidden; white-space: pre;
   background: var(--panel); color: var(--text); border: 1.5px solid var(--accent); border-radius: 4px;
