@@ -228,84 +228,86 @@ export function LaserPane() {
   return (
     <>
       <Section>
-        <label className="field">
-          <span className="field-label">Laser</span>
-          <select
-            className="machine-select"
-            value={machine?.id ?? ""}
-            disabled={connected}
-            onChange={(e) => {
-              setState({ machine: machines.find((m) => m.id === e.target.value) ?? null, output: null });
-            }}
-            title="Your lasers (add one with the + button below)"
-          >
-            {!machines.length && <option value="">No lasers yet</option>}
-            {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>
-        <div className="row machine-actions">
-          <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Laser settings: work area, origin, max power, speed… (⇧⌘,)">
-            <MenuIcon id="app.settings" size={14} />
-            Laser Settings…
-          </button>
-          <button className="btn small icon-only" onClick={openNewMachine} aria-label="Add Laser…" title="Add Laser…: find it on USB, pick it by model, import a LightBurn file or set it up yourself">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
-          </button>
-          <button
-            className="btn small icon-only"
-            disabled={!machine || connected}
-            aria-label="Remove Laser…"
-            title={connected ? "Remove Laser…: disconnect first" : "Remove Laser…: take this laser off your list"}
-            onClick={async () => {
-              if (!machine) return;
-              const sure = await ask(
-                `Are you sure you want to remove “${machine.name}” from your lasers?\n\nIts laser settings go with it. Its material library settings are kept, and you can add the laser again with the + button.`,
-                { title: "Remove laser", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" },
-              );
-              if (sure) {
-                const name = machine.name;
-                deleteMachine(machine.id);
-                toast(`Removed “${name}”.`);
-              }
-            }}
-          >
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 8h10" /></svg>
-          </button>
-        </div>
-        {machine && (
-          <div className="machine-facts">
-            <span className={`badge k-${machine.kind}`}>{KIND_LABEL[machine.kind]}</span>
-            <span>{machine.motion === "galvo" ? "Galvo" : "Gantry"}</span>
-            <span>{fmtSizeU(machine.bedW, machine.bedH, units)}</span>
-            <span>{machine.watts} W</span>
-            <span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? "Connected" : "Offline"}</span>
-          </div>
-        )}
-        {xt === "xtool-d" && (
-          <>
-            <label className="toggle" title="Home the head (M28) before every job and frame, and place the design in absolute bed coordinates">
-              <input type="checkbox" checked={machine!.homeFirst} disabled={connected && !!progress?.running} onChange={(e) => patchMachine({ homeFirst: e.target.checked })} />
-              <span>Home before each job</span>
-            </label>
-            <div className="muted-text">
-              {machine!.homeFirst
-                ? "Designs are placed by their position on the bed."
-                : "The top-left corner of the on-screen work area is wherever the head is when you press Start or Frame — position the head (or its red cross) first, as in xTool Creative Space."}
-            </div>
-          </>
-        )}
-        {xt === "xtool-s1" && <div className="muted-text">S1 over USB is experimental: the start sequence comes from xTool's LightBurn setup. Try a low-power test first.</div>}
-        {machine?.controller === "grbl" && (
-          <label className="toggle" title="Send curves as G2/G3 arcs instead of many short lines — smaller files and smoother motion. Turn off for controllers that don't support arcs.">
-            <input
-              type="checkbox"
-              checked={machine.arcFitting}
-              disabled={connected && !!progress?.running}
-              onChange={(e) => patchMachine({ arcFitting: e.target.checked })}
-            />
-            <span>Arc output (G2/G3)</span>
+        <div className="machine-box">
+          <label className="field">
+            <span className="field-label">Laser</span>
+            <select
+              className="machine-select"
+              value={machine?.id ?? ""}
+              disabled={connected}
+              onChange={(e) => {
+                setState({ machine: machines.find((m) => m.id === e.target.value) ?? null, output: null });
+              }}
+              title="Your lasers (add one with the + button below)"
+            >
+              {!machines.length && <option value="">No lasers yet</option>}
+              {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
           </label>
-        )}
+          {machine && (
+            <div className="machine-facts">
+              <span className={`badge k-${machine.kind}`}>{KIND_LABEL[machine.kind]}</span>
+              <span>{machine.motion === "galvo" ? "Galvo" : "Gantry"}</span>
+              <span>{fmtSizeU(machine.bedW, machine.bedH, units)}</span>
+              <span>{machine.watts} W</span>
+              <span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? "Connected" : "Offline"}</span>
+            </div>
+          )}
+          {xt === "xtool-d" && (
+            <>
+              <label className="toggle" title="Home the head (M28) before every job and frame, and place the design in absolute bed coordinates">
+                <input type="checkbox" checked={machine!.homeFirst} disabled={connected && !!progress?.running} onChange={(e) => patchMachine({ homeFirst: e.target.checked })} />
+                <span>Home before each job</span>
+              </label>
+              <div className="muted-text">
+                {machine!.homeFirst
+                  ? "Designs are placed by their position on the bed."
+                  : "The top-left corner of the on-screen work area is wherever the head is when you press Start or Frame — position the head (or its red cross) first, as in xTool Creative Space."}
+              </div>
+            </>
+          )}
+          {xt === "xtool-s1" && <div className="muted-text">S1 over USB is experimental: the start sequence comes from xTool's LightBurn setup. Try a low-power test first.</div>}
+          {machine?.controller === "grbl" && (
+            <label className="toggle" title="Send curves as G2/G3 arcs instead of many short lines — smaller files and smoother motion. Turn off for controllers that don't support arcs.">
+              <input
+                type="checkbox"
+                checked={machine.arcFitting}
+                disabled={connected && !!progress?.running}
+                onChange={(e) => patchMachine({ arcFitting: e.target.checked })}
+              />
+              <span>Arc output (G2/G3)</span>
+            </label>
+          )}
+          <div className="row machine-actions">
+            <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Laser settings: work area, origin, max power, speed… (⇧⌘,)">
+              <MenuIcon id="app.settings" size={14} />
+              Laser Settings…
+            </button>
+            <button className="btn small icon-only" onClick={openNewMachine} aria-label="Add Laser…" title="Add Laser…: find it on USB, pick it by model, import a LightBurn file or set it up yourself">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
+            </button>
+            <button
+              className="btn small icon-only"
+              disabled={!machine || connected}
+              aria-label="Remove Laser…"
+              title={connected ? "Remove Laser…: disconnect first" : "Remove Laser…: take this laser off your list"}
+              onClick={async () => {
+                if (!machine) return;
+                const sure = await ask(
+                  `Are you sure you want to remove “${machine.name}” from your lasers?\n\nIts laser settings go with it. Its material library settings are kept, and you can add the laser again with the + button.`,
+                  { title: "Remove laser", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" },
+                );
+                if (sure) {
+                  const name = machine.name;
+                  deleteMachine(machine.id);
+                  toast(`Removed “${name}”.`);
+                }
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 8h10" /></svg>
+            </button>
+          </div>
+        </div>
       </Section>
 
       <Section>
