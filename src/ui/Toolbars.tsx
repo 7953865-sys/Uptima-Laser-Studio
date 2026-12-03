@@ -62,6 +62,7 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "arrange.flipH", title: "Flip horizontal", needs: "sel" },
     { id: "arrange.flipV", title: "Flip vertical", needs: "sel" },
     { id: "arrange.rotate90", title: "Rotate 90° clockwise", needs: "sel" },
+    { id: "arrange.alignCenter", title: "Centre on each other: line up the centres both ways", needs: "two" },
     { id: "arrange.alignLeft", title: "Align left edges", needs: "two" },
     { id: "arrange.alignHCenter", title: "Align centres horizontally", needs: "two" },
     { id: "arrange.alignRight", title: "Align right edges", needs: "two" },

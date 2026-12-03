@@ -126,6 +126,8 @@ export async function showCanvasMenu(hit: Item | null) {
     items.push({
       text: "Arrange",
       items: [
+        { text: "Centre on Each Other", action: run("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
+        SEP,
         { text: "Align Left", action: run("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
         { text: "Align Centres Horizontally", action: run("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
         { text: "Align Right", action: run("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },

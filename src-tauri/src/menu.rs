@@ -128,6 +128,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "arrange.alignTop", "Align Top", None)?)
         .item(&item(app, "arrange.alignVCenter", "Align Centers Vertically", None)?)
         .item(&item(app, "arrange.alignBottom", "Align Bottom", None)?)
+        .item(&item(app, "arrange.alignCenter", "Center on Each Other", None)?)
         .separator()
         .item(&item(app, "arrange.distH", "Distribute Horizontally", None)?)
         .item(&item(app, "arrange.distV", "Distribute Vertically", None)?)

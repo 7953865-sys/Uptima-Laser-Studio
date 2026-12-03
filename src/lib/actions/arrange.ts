@@ -76,10 +76,10 @@ export function align(how: string) {
     let dx = 0, dy = 0;
     if (how === "alignLeft") dx = target.minX - b.minX;
     if (how === "alignRight") dx = target.maxX - b.maxX;
-    if (how === "alignHCenter" || how === "centerBed") dx = (target.minX + target.maxX) / 2 - (b.minX + b.maxX) / 2;
+    if (how === "alignHCenter" || how === "alignCenter" || how === "centerBed") dx = (target.minX + target.maxX) / 2 - (b.minX + b.maxX) / 2;
     if (how === "alignTop") dy = target.minY - b.minY;
     if (how === "alignBottom") dy = target.maxY - b.maxY;
-    if (how === "alignVCenter" || how === "centerBed") dy = (target.minY + target.maxY) / 2 - (b.minY + b.maxY) / 2;
+    if (how === "alignVCenter" || how === "alignCenter" || how === "centerBed") dy = (target.minY + target.maxY) / 2 - (b.minY + b.maxY) / 2;
     return translate(it, dx, dy);
   });
   commit({ ...getState().doc, items: moved });
