@@ -379,7 +379,8 @@ export function canMeasureHeight(s = getState()) {
 
 /** xTool's P-series CO2 lasers (P2, P2S, P3) measure with their head's distance sensor; known once connected. */
 export function isPSeries(s = getState()) {
-  return /^P(2|2S|3)$/i.test(s.laserModel || s.machine?.model || "");
+  // however the laser dresses the name: "P2", "xTool P2", "P2-55W", "p2s" (as Rust's `p_family`)
+  return /^\s*(xtool\s*)?P(2|2S|3)(?![a-z0-9])/i.test(s.laserModel || s.machine?.model || "");
 }
 
 /** xTool galvos (F2 Ultra): the lift position its auto-focus reports on the bare bed, mm; material

@@ -24,21 +24,26 @@ pub fn decode(jpg: &[u8]) -> Result<RgbImage, String> {
 /// `field_mm` wide, row by row from the top-left (xTool F2 Ultra `global_calib.json`: 23 × 23
 /// over 220 mm). Returns a JPEG of the field at `ppm` pixels per mm, top-left = field (0, 0).
 pub fn warp_grid(jpg: &[u8], grid: &[(f64, f64)], n: usize, field_mm: f64, ppm: f64) -> Result<Vec<u8>, String> {
-    if n < 2 || grid.len() != n * n {
-        return Err(format!("the camera calibration has {} points, not {}", grid.len(), n * n));
+    warp_grid_rect(jpg, grid, (n, n), field_mm / (n.max(2) - 1) as f64, (field_mm, field_mm), ppm)
+}
+
+/// The same for a `w` × `h` grid (row by row from the top-left), its points `pitch` mm apart,
+/// straightened onto a `size` mm field (width, height) at `ppm` pixels a millimetre.
+pub fn warp_grid_rect(jpg: &[u8], grid: &[(f64, f64)], (gw, gh): (usize, usize), pitch: f64, size: (f64, f64), ppm: f64) -> Result<Vec<u8>, String> {
+    if gw < 2 || gh < 2 || grid.len() != gw * gh {
+        return Err(format!("the camera calibration has {} points, not {}", grid.len(), gw * gh));
     }
     let src = image::load_from_memory(jpg).map_err(|e| format!("couldn't read the photo: {e}"))?.to_rgb8();
     let (sw, sh) = (src.width() as f64, src.height() as f64);
-    let size = (field_mm * ppm).round() as u32;
-    let step = field_mm / (n - 1) as f64;
-    let mut out = image::RgbImage::new(size, size);
-    for v in 0..size {
-        for u in 0..size {
+    let (ow, oh) = ((size.0 * ppm).round() as u32, (size.1 * ppm).round() as u32);
+    let mut out = image::RgbImage::new(ow, oh);
+    for v in 0..oh {
+        for u in 0..ow {
             let (x, y) = ((u as f64 + 0.5) / ppm, (v as f64 + 0.5) / ppm);
-            let (fi, fj) = ((x / step).clamp(0.0, (n - 1) as f64 - 1e-9), (y / step).clamp(0.0, (n - 1) as f64 - 1e-9));
+            let (fi, fj) = ((x / pitch).clamp(0.0, (gw - 1) as f64 - 1e-9), (y / pitch).clamp(0.0, (gh - 1) as f64 - 1e-9));
             let (i, j) = (fi.floor() as usize, fj.floor() as usize);
             let (tx, ty) = (fi - i as f64, fj - j as f64);
-            let p = |a: usize, b: usize| grid[b * n + a];
+            let p = |a: usize, b: usize| grid[b * gw + a];
             let (p00, p10, p01, p11) = (p(i, j), p(i + 1, j), p(i, j + 1), p(i + 1, j + 1));
             let ix = (p00.0 * (1.0 - tx) + p10.0 * tx) * (1.0 - ty) + (p01.0 * (1.0 - tx) + p11.0 * tx) * ty;
             let iy = (p00.1 * (1.0 - tx) + p10.1 * tx) * (1.0 - ty) + (p01.1 * (1.0 - tx) + p11.1 * tx) * ty;

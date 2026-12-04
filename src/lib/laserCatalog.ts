@@ -57,7 +57,7 @@ const CATALOG: CatalogMaker[] = [
       { model: "F2 Ultra UV", base: "xtool-f2ultra-uv", powers: [5], note: v2 },
       // P2, P2S and P3 work the same way (the user, 2026-12-02): the F2 Ultra's request set over the V2 connection,
       // their own camera; whatever is learnt from the P3 applies to all three
-      { model: "P2 / P2S", base: "xtool-p2", powers: [55], note: p3kin },
+      { model: "P2 / P2S", base: "xtool-p2", powers: [55], patch: { camera: true }, note: "Connects over Wi-Fi or USB. Jobs and its overview camera are new and not yet tried on a real P2 or P2S." },
       { model: "P3", base: "xtool-p2", powers: [80], patch: { bedW: 915, bedH: 458, camera: true, autoFocus: true }, note: p3kin },
       { model: "M1 / M1 Ultra", base: "xtool-m1", powers: [5, 10, 20], note: v2 },
       { model: "M2", base: "xtool-m2", powers: [10, 20], note: `Set up here with its blue diode (it also takes a 3 W infrared module). ${v2}` },

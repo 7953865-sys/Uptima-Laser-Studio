@@ -324,6 +324,56 @@ impl WsConn {
     }
 }
 
+/// An xTool P2 / P2S overview camera's factory grid (`global_calib.json`): photo positions (px) of a
+/// `w` × `h` grid of points, row by row from the top-left, and the straightened size it was made for.
+#[derive(Debug, Clone)]
+pub struct P2sGrid {
+    pub w: usize,
+    pub h: usize,
+    pub pts: Vec<(f64, f64)>,
+    pub dst_w: f64,
+    pub dst_h: f64,
+}
+
+/// Read a P2 / P2S `global_calib.json` (already parsed): `grid_num_w` × `grid_num_h` points in
+/// `data0` as "[x,y][x,y]…", and `image_dst_w` / `image_dst_h`.
+pub fn parse_p2s_grid(cal: &Value) -> Result<P2sGrid, String> {
+    let num = |k: &str| cal.get(k).and_then(|n| n.as_f64()).unwrap_or(0.0);
+    let (w, h) = (num("grid_num_w") as usize, num("grid_num_h") as usize);
+    let s = cal.get("data0").and_then(|d| d.as_str()).ok_or("camera calibration: no grid")?;
+    let pts: Vec<(f64, f64)> = s
+        .split(']')
+        .filter_map(|p| {
+            let p = p.trim().trim_start_matches('[');
+            let (a, b) = p.split_once(',')?;
+            Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+        })
+        .collect();
+    if w < 2 || h < 2 || pts.len() != w * h {
+        return Err(format!("camera calibration: {} points for a {w} × {h} grid", pts.len()));
+    }
+    Ok(P2sGrid { w, h, pts, dst_w: num("image_dst_w"), dst_h: num("image_dst_h") })
+}
+
+#[cfg(test)]
+mod p2s_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_grid() {
+        // the shape of the P2S's file (its header as in Studio's log; a 3 × 2 grid here)
+        let cal = json!({"version": 1, "calib_mech": "P2", "image_src_w": 4656, "image_src_h": 3496,
+            "image_dst_w": 2440, "image_dst_h": 1220, "grid_num_w": 3, "grid_num_h": 2, "thick_num": 1, "thick0": 3.0,
+            "data0": "[426.77,1255.62][462.50,1244.71][498.00,1234.00][430.1,1290.5][466.2,1280.0][501.9,1269.3]"});
+        let g = parse_p2s_grid(&cal).unwrap();
+        assert_eq!((g.w, g.h, g.pts.len()), (3, 2, 6));
+        assert_eq!(g.pts[2], (498.0, 1234.0));
+        assert_eq!((g.dst_w, g.dst_h), (2440.0, 1220.0));
+        let bad = json!({"grid_num_w": 3, "grid_num_h": 3, "data0": "[1,2][3,4]"});
+        assert!(parse_p2s_grid(&bad).is_err());
+    }
+}
+
 // ------------------------------------------------------------------ client
 
 /// A paired session to one V2 machine (the instruction socket).
@@ -652,6 +702,78 @@ impl XtoolV2 {
         }
         let file = v.pointer("/data/filename").and_then(|f| f.as_str()).unwrap_or("farAdjust.jpg").to_string();
         self.download_file(&file, 3)
+    }
+
+    // ------------------------------------------------------------ xTool P2 / P2S
+    // From xTool Studio 1.10's own log of a session with the user's P2S (machineType "P2S", code ZY013,
+    // 55 W CO2, over USB, 2026-12-01). The log shows each request and most replies, not the job's G-code.
+    // Where the P2S differs from the P3, it's here.
+
+    /// P2 / P2S: upload `tmp.bgcode` and arm it as Studio does: `upload/config` with params
+    /// `{fileName, taskId}` and data `{autoStart: 0, fileType: "bin", taskId}` (none of the P3's
+    /// `LIFTING_PLATFORM_PROCESS` mode, `optCheck` or estimated time). The machine's button starts it.
+    pub fn p2s_send_job(&mut self, bgcode: &[u8], task_id: &str) -> Result<(), String> {
+        self.upload_file(bgcode, "tmp.bgcode")?;
+        let tid = self.next_tid();
+        self.send_request_params(
+            "PUT",
+            "/v1/processing/upload/config",
+            json!({"fileName": "tmp.bgcode", "taskId": task_id}),
+            json!({"autoStart": 0, "fileType": "bin", "taskId": task_id}),
+            tid,
+        )?;
+        self.gs_reply(tid, "the laser didn't take the job")
+    }
+
+    /// P2 / P2S: is the lid closed? Studio asks `GET /v1/peripheral/param {type: gap}` before each job
+    /// (the answer was true with the lid shut). None if the laser didn't say.
+    pub fn p2s_lid_closed(&mut self) -> Option<bool> {
+        let tid = self.next_tid();
+        self.send_request_params("GET", "/v1/peripheral/param", json!({"type": "gap"}), json!({}), tid).ok()?;
+        let v = self.wait_response(tid, Duration::from_secs(5)).ok()??;
+        v.get("data").and_then(|d| d.as_bool().or_else(|| d.get("value").and_then(|x| x.as_bool())))
+    }
+
+    /// P2 / P2S: the lid camera's factory calibration, read with `GET /v1/file/content
+    /// {type: global_calib.json}` (the reply carries the file's text). On the user's P2S: a 62 × 32
+    /// grid for a 4656 × 3496 photo, which Studio straightens to 2440 × 1220.
+    pub fn p2s_camera_grid(&mut self) -> Result<P2sGrid, String> {
+        let tid = self.next_tid();
+        self.send_request_params("GET", "/v1/file/content", json!({"type": "global_calib.json"}), json!({}), tid)?;
+        let v = self.wait_response(tid, Duration::from_secs(15))?.ok_or("the laser didn't send its camera calibration")?;
+        let data = v.get("data").cloned().unwrap_or(Value::Null);
+        let cal: Value = match &data {
+            Value::String(s) => serde_json::from_str(s).map_err(|e| format!("camera calibration: {e}"))?,
+            Value::Object(_) => data,
+            _ => return Err("the laser sent no camera calibration".into()),
+        };
+        parse_p2s_grid(&cal)
+    }
+
+    /// P2 / P2S: a photo from the lid camera (stream "0", Studio's "main") as Studio takes it: fill
+    /// lights 2 and 3 on and 1 off, exposure 100, `GET /v1/camera/image {stream: "0"}` (the reply names
+    /// the file), then download it (filetype 5). The raw photo, not yet straightened.
+    pub fn p2s_photo(&mut self) -> Result<Vec<u8>, String> {
+        let set = |c: &mut Self, params: Value, data: Value, url: &str| {
+            let tid = c.next_tid();
+            c.send_request_params("PUT", url, params, data, tid).and_then(|_| c.gs_reply(tid, url))
+        };
+        for (idx, value) in [(1, 0), (2, 255), (3, 255)] {
+            let _ = set(self, json!({"type": "fill_light"}), json!({"action": "set_bri", "idx": idx, "value": value}), "/v1/peripheral/param");
+        }
+        let _ = set(self, json!({}), json!({"stream": "0", "value": 100}), "/v1/camera/exposure");
+        let tid = self.next_tid();
+        self.send_request_params("GET", "/v1/camera/image", json!({}), json!({"stream": "0"}), tid)?;
+        let v = self.wait_response(tid, Duration::from_secs(20))?.ok_or("the camera didn't answer")?;
+        if let Some(c) = v.get("code").and_then(|c| c.as_i64()).filter(|c| *c != 0) {
+            return Err(format!("the camera refused (code {c}): {}", v.get("message").and_then(|m| m.as_str()).unwrap_or("")));
+        }
+        let file = ["/data/params/filename", "/params/filename", "/data/filename"]
+            .iter()
+            .find_map(|p| v.pointer(p).and_then(|f| f.as_str()))
+            .ok_or("the camera didn't name its photo")?
+            .to_string();
+        self.download_file(&file, 5)
     }
 
     /// Start the head's auto-focus, as xTool Studio's Measure does (2026-12-01): mode

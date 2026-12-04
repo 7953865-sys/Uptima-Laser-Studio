@@ -60,9 +60,16 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     }
     // the model, as the laser names it: the P3's camera is in its lid and needs the lid open
     let model_type = if gs { client.gs_machine_type().unwrap_or_default() } else { String::new() };
-    let lid_camera = model_type.eq_ignore_ascii_case("P3");
+    // its family name ("P2", "P2S", "P3"), however the laser dresses it ("xTool P2", "P2-55W", "p2s")
+    let family = pilight_core::xtool_p3::p_family(&model_type);
+    let lid_camera = family == "P3";
     // xTool's P-series CO2 gantries (P2, P2S, P3) take a packed G-code job, not the F2 Ultra's .xf
-    let p_series = matches!(model_type.to_ascii_uppercase().as_str(), "P2" | "P2S" | "P3");
+    let p_series = matches!(family.as_str(), "P2" | "P2S" | "P3");
+    // the P2 / P2S: its overview camera is fixed above the bed (no lid to open), and it starts a job
+    // with a plain upload, not the P3's lift-table request
+    let p2s = p_series && !lid_camera;
+    // its camera grid, fetched with the first photo
+    let mut p2s_grid: Option<xtool::v2::P2sGrid> = None;
     if !model_type.is_empty() {
         let _ = app.emit("laser-model", model_type.clone());
     }
@@ -126,7 +133,15 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                             pilight_core::xtool_p3::build_bgcode(&job, &machine, thickness).and_then(|b| {
                                 console("info", format!("Uploading job ({:.1} KB)…", b.len() as f64 / 1024.0));
                                 upload_event(&app, "sending", b.len());
-                                client.p3_send_job(&b, tid36, est_s.round() as i64)
+                                if p2s {
+                                    // its lid has to be shut before it will take a job
+                                    if client.p2s_lid_closed() == Some(false) {
+                                        return Err("Close the laser's lid first.".to_string());
+                                    }
+                                    client.p2s_send_job(&b, tid36)
+                                } else {
+                                    client.p3_send_job(&b, tid36, est_s.round() as i64)
+                                }
                             })
                         } else {
                             pilight_core::xtool_gs::build_xf(&job, &machine).and_then(|xf| {
@@ -411,6 +426,40 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         Err(e) => {
                             console("error", format!("Photo failed: {e}"));
                             PhotoMsg { camera: "field".into(), path: None, error: Some(e), blobs: vec![] }
+                        }
+                    };
+                    let _ = app.emit("xtool-photo", msg);
+                    last_heard = Instant::now();
+                    last_ping = Instant::now();
+                }
+                Ok(Cmd::CameraSnap(..)) if gs && p2s => {
+                    // P2 / P2S: the overview camera, straightened onto the bed with its factory grid
+                    let msg = if mode == "WorkPause" || mode == "WorkPlay" {
+                        PhotoMsg { camera: "field".into(), path: None, error: Some("The laser is busy; take the photo when it's idle.".into()), blobs: vec![] }
+                    } else {
+                        console("info", "Taking a photo with the laser's camera…".into());
+                        let grid = match p2s_grid.take() {
+                            Some(g) => Ok(g),
+                            None => client.p2s_camera_grid(),
+                        };
+                        let res = grid.and_then(|g| {
+                            let jpg = client.p2s_photo()?;
+                            // the grid's points are P2S_PITCH mm apart from the bed's back-left corner
+                            let field = pilight_core::xcam::warp_grid_rect(&jpg, &g.pts, (g.w, g.h), P2S_PITCH, P2S_FIELD, P2S_FIELD_PPM)?;
+                            p2s_grid = Some(g);
+                            let path = app.path().app_data_dir().map_err(|e| e.to_string())?.join("xtool-camera-field.jpg");
+                            std::fs::write(&path, &field).map_err(|e| format!("Could not save the photo: {e}"))?;
+                            Ok(path.to_string_lossy().into_owned())
+                        });
+                        match res {
+                            Ok(path) => {
+                                console("info", "Photo taken ✓".into());
+                                PhotoMsg { camera: "field".into(), path: Some(path), error: None, blobs: vec![] }
+                            }
+                            Err(e) => {
+                                console("error", format!("Photo failed: {e}"));
+                                PhotoMsg { camera: "field".into(), path: None, error: Some(e), blobs: vec![] }
+                            }
                         }
                     };
                     let _ = app.emit("xtool-photo", msg);

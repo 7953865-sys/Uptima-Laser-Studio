@@ -65,7 +65,25 @@ pub fn accel_for(layer: &crate::model::Layer) -> f64 {
 
 /// xTool's P-series CO2 lasers (P2, P2S, P3), by the model the laser reports.
 pub fn is_p_series(m: &Machine) -> bool {
-    matches!(m.model.to_ascii_uppercase().as_str(), "P2" | "P2S" | "P3")
+    matches!(p_family(&m.model).as_str(), "P2" | "P2S" | "P3")
+}
+
+/// An xTool model's family name ("P2", "P2S", "P3"…), however it is dressed: "xTool P2", "P2-55W", "p2s".
+pub fn p_family(model: &str) -> String {
+    let u = model.trim().to_ascii_uppercase();
+    let u = u.trim_start_matches("XTOOL").trim();
+    let end = u.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(u.len());
+    u[..end].to_string()
+}
+
+#[cfg(test)]
+mod family_tests {
+    #[test]
+    fn names_the_family() {
+        for (m, f) in [("P2", "P2"), ("p2s", "P2S"), ("xTool P2", "P2"), ("P2-55W", "P2"), (" P3 ", "P3"), ("F2 Ultra", "F2")] {
+            assert_eq!(super::p_family(m), f, "{m}");
+        }
+    }
 }
 
 /// Studio's run-up past each end of a picture row was 8.798 mm at 300 mm/s (P3, 2026-12-02
