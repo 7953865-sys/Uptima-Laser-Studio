@@ -3,7 +3,7 @@ import { api } from "../lib/api";
 import { MacroButton } from "./Macros";
 import { isGrbl } from "../lib/macros";
 import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, startJob, stopLaser } from "../lib/actions";
+import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { upY } from "../lib/coords";
@@ -382,6 +382,7 @@ export function MovePane() {
   const fmtPos = (v: number) => (units === "in" ? `${(v / 25.4).toFixed(3)} in` : `${v.toFixed(2)} mm`);
   // a galvo steers the beam with mirrors: there's no head to jog or home
   const galvo = machine?.motion === "galvo";
+  const rotary = !galvo && !!machine?.rotary?.enabled;
   return (
     <div className={galvo ? "pane-off" : undefined}>
       {galvo && <div className="pane-note muted-text">Galvo lasers have no moving head to jog or home. Use Frame to see where a job will go.</div>}
@@ -408,12 +409,19 @@ export function MovePane() {
             <button disabled={!connected} onClick={() => jog(0, -1, step, jogFeed)}>▲</button>
             <span />
             <button disabled={!connected} onClick={() => jog(-1, 0, step, jogFeed)}>◀</button>
-            <button disabled={!connected} onClick={home} title="Home ($H)">⌂</button>
+            <button className="jog-home" disabled={!connected} onClick={home} title="Home ($H)">⌂</button>
             <button disabled={!connected} onClick={() => jog(1, 0, step, jogFeed)}>▶</button>
             <span />
             <button disabled={!connected} onClick={() => jog(0, 1, step, jogFeed)}>▼</button>
             <span />
           </div>
+          {rotary && (
+            <div className="jog-rot" title="Turn the object on the rotary by the step size, measured on its surface">
+              <span className="field-label">Rotary</span>
+              <button disabled={!connected} onClick={() => rotaryJog(-1, step, jogFeed)} title="Turn the object so the design moves up">▲</button>
+              <button disabled={!connected} onClick={() => rotaryJog(1, step, jogFeed)} title="Turn the object so the design moves down">▼</button>
+            </div>
+          )}
           <div className="jog-steps">
             {(units === "in" ? [[0.254, "0.01 in"], [2.54, "0.1 in"], [25.4, "1 in"], [50.8, "2 in"]] as const : [[0.1, "0.1 mm"], [1, "1 mm"], [10, "10 mm"], [50, "50 mm"]] as const).map(([s, l]) => (
               <button key={l} className={Math.abs(s - step) < 1e-9 ? "on" : ""} onClick={() => setStep(s)}>{l}</button>

@@ -116,8 +116,8 @@ export function ArrayButton() {
       ) : kind === "path" ? (        guided ? (
           <>
             <div className="grid2">
-              <Num label="Copies" value={pathCount} min={1} max={1000} onChange={(v) => setPathCount(Math.max(1, Math.round(v)))} hint="Evenly spaced; an open path gets one at each end" />
-              <Num label="Slide" unit="mm" value={slide} step={1} onChange={setSlide} hint="Move them all along the path" />
+              <Num label="Copies" value={pathCount} spin min={1} max={1000} onChange={(v) => setPathCount(Math.max(1, Math.round(v)))} hint="Evenly spaced; an open path gets one at each end" />
+              <Num label="Slide" unit="mm" value={slide} spin step={1} onChange={setSlide} hint="Move them all along the path" />
             </div>
             <Toggle label="Turn to follow the path" value={follow} onChange={setFollow} />
             <div className="muted-text">The original stays where it is — delete it or the guide afterwards if you don't need them.</div>
@@ -127,23 +127,23 @@ export function ArrayButton() {
         )
       ) : kind === "grid" ? (
         <div className="grid2">
-          <Num label="Columns" value={cols} min={1} max={100} onChange={(v) => setCols(Math.round(v))} />
-          <Num label="Rows" value={rows} min={1} max={100} onChange={(v) => setRows(Math.round(v))} />
-          <Num label="Gap X" unit="mm" value={gx} onChange={setGx} />
-          <Num label="Gap Y" unit="mm" value={gy} onChange={setGy} />
+          <Num label="Columns" value={cols} spin min={1} max={100} onChange={(v) => setCols(Math.round(v))} />
+          <Num label="Rows" value={rows} spin min={1} max={100} onChange={(v) => setRows(Math.round(v))} />
+          <Num label="Gap X" unit="mm" value={gx} spin onChange={setGx} />
+          <Num label="Gap Y" unit="mm" value={gy} spin onChange={setGy} />
         </div>
       ) : (
         <>
           <div className="grid2">
-            <Num label="Copies (incl. original)" value={count} min={2} max={360} onChange={(v) => setCount(Math.round(v))} />
-            <Num label="Angle to fill" unit="°" value={span} min={1} max={360} step={15} onChange={setSpan} hint="360 = evenly round the full circle; less = an arc that includes both ends" />
+            <Num label="Copies (incl. original)" value={count} spin min={2} max={360} onChange={(v) => setCount(Math.round(v))} />
+            <Num label="Angle to fill" unit="°" value={span} spin min={1} max={360} step={15} onChange={setSpan} hint="360 = evenly round the full circle; less = an arc that includes both ends" />
             {custom ? (
               <>
-                <Num label="Centre X" unit="mm" value={centre.cx} onChange={(cx) => setCentre({ ...centre, cx })} />
-                <Num label="Centre Y" unit="mm" value={upY(centre.cy)} onChange={(cy) => setCentre({ ...centre, cy: upY(cy) })} />
+                <Num label="Centre X" unit="mm" value={centre.cx} spin onChange={(cx) => setCentre({ ...centre, cx })} />
+                <Num label="Centre Y" unit="mm" value={upY(centre.cy)} spin onChange={(cy) => setCentre({ ...centre, cy: upY(cy) })} />
               </>
             ) : (
-              <Num label="Radius" unit="mm" value={radius} min={0.1} onChange={setRadius} hint="The ring's centre is placed directly below the selection, so the original sits at 12 o'clock" />
+              <Num label="Radius" unit="mm" value={radius} spin min={0.1} onChange={setRadius} hint="The ring's centre is placed directly below the selection, so the original sits at 12 o'clock" />
             )}
           </div>
           {custom && <div className="muted-text">Radius from the selection to this centre: {fmtLenU(effRadius, getState().units, getState().units === "in" ? 3 : 1)}</div>}
@@ -189,15 +189,15 @@ function NestPanel({ onDone }: { onDone: () => void }) {
       {s.sheet === "shape" && <div className="muted-text">The biggest selected shape is the scrap (trace it with the camera, or draw round it); everything else is packed inside it, clear of any holes.</div>}
       {s.sheet === "custom" && (
         <div className="grid2">
-          <Num label="Width" unit="mm" value={s.sheetW} min={1} onChange={(sheetW) => up({ sheetW })} />
-          <Num label="Height" unit="mm" value={s.sheetH} min={1} onChange={(sheetH) => up({ sheetH })} />
-          <Num label="Left" unit="mm" value={s.sheetX} onChange={(sheetX) => up({ sheetX })} hint="Where the sheet's top-left corner sits on the bed" />
-          <Num label="Top" unit="mm" value={s.sheetY} onChange={(sheetY) => up({ sheetY })} />
+          <Num label="Width" unit="mm" value={s.sheetW} spin min={1} onChange={(sheetW) => up({ sheetW })} />
+          <Num label="Height" unit="mm" value={s.sheetH} spin min={1} onChange={(sheetH) => up({ sheetH })} />
+          <Num label="Left" unit="mm" value={s.sheetX} spin onChange={(sheetX) => up({ sheetX })} hint="Where the sheet's top-left corner sits on the bed" />
+          <Num label="Top" unit="mm" value={s.sheetY} spin onChange={(sheetY) => up({ sheetY })} />
         </div>
       )}
       <div className="grid2">
-        <Num label="Spacing" unit="mm" value={s.spacing} min={0} step={0.5} onChange={(spacing) => up({ spacing })} hint="Gap between parts (allow for the kerf)" />
-        <Num label="Margin" unit="mm" value={s.margin} min={0} step={0.5} onChange={(margin) => up({ margin })} hint="Keep this far from the sheet edge" />
+        <Num label="Spacing" unit="mm" value={s.spacing} spin min={0} step={0.5} onChange={(spacing) => up({ spacing })} hint="Gap between parts (allow for the kerf)" />
+        <Num label="Margin" unit="mm" value={s.margin} spin min={0} step={0.5} onChange={(margin) => up({ margin })} hint="Keep this far from the sheet edge" />
       </div>
       <Segmented<string>
         value={String(s.rotations)}

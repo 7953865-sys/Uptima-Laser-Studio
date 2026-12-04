@@ -372,6 +372,42 @@ export function jog(dx: number, dy: number, step: number, feed: number) {
   api.sendLine(`$J=G91 G21 X${(dx * step).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
 }
 
+/** One rotary jog: turn the object so its surface moves `surface` mm in design Y (+ = down the design),
+ * with the same surface → rotation scale as jobs. `feed` is the speed on the surface, mm/min. */
+function rotaryLine(surface: number, feed: number) {
+  const m = getState().machine!;
+  const r = m.rotary;
+  const turn = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);
+  const k = (r.axis === "y" ? r.stepsPerRotation / Math.max(r.yStepsPerMm, 1e-9) : 360) / Math.max(turn, 1e-9);
+  let d = (r.reverse ? -1 : 1) * k * surface;
+  // design Y is down; on the Y port the machine Y direction depends on the origin (as jog)
+  if (r.axis === "y" && m.origin !== "rearLeft") d = -d;
+  // never faster than the machine allows (A: degrees/min, capped at 20 turns a minute)
+  const f = Math.max(1, Math.round(Math.min(r.axis === "y" ? m.maxRate : 7200, feed * k)));
+  return `$J=G91 G21 ${r.axis === "y" ? "Y" : "A"}${d.toFixed(3)} F${f}`;
+}
+
+/** Move pane, rotary on: turn the object by `step` mm of its surface (dir −1 = ▲, +1 = ▼). */
+export function rotaryJog(dir: 1 | -1, step: number, feed: number) {
+  const s = getState();
+  if (!s.machine || !s.connected) return toast("Connect to the laser first.", "error");
+  api.sendLine(rotaryLine(dir * step, feed)).catch((e) => toast(String(e), "error"));
+}
+
+/** Rotary test: turn the object once round (its circumference on the surface), then back to where it was.
+ * A correct setup brings a mark on the object right round to where it started. */
+export function rotaryTest() {
+  const s = getState();
+  if (!s.machine || !s.connected) return toast("Connect to the laser first.", "error");
+  const circ = Math.PI * s.machine.rotary.objectDiameter;
+  // about 3 s each way
+  const feed = (circ / 3) * 60;
+  (async () => {
+    await api.sendLine(rotaryLine(circ, feed));
+    await api.sendLine(rotaryLine(-circ, feed));
+  })().catch((e) => toast(String(e), "error"));
+}
+
 /** This laser can measure the material with its red dot (a measured catalogue profile). */
 export function canMeasureHeight(s = getState()) {
   return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo" || isPSeries(s));
