@@ -19,6 +19,8 @@ export interface CatalogModel {
   patch?: Partial<Machine>;
   /** a short note shown when it's picked */
   note?: string;
+  /** material settings that come with it (a shared laser's), added to the library when it's added */
+  materials?: import("./sharedLasers").SharedMaterial[];
   /** versions of one laser (e.g. its lenses) share a group: adding one offers to add the others too */
   group?: string;
   /** what tells this version apart within its group ("150 mm lens") */

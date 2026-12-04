@@ -30,7 +30,7 @@ export interface MaterialEntry {
   tested: boolean;
   /** machines (ids) that list this entry in their Favorite Materials pulldown */
   favoriteFor?: string[];
-  source: "user" | "import" | "lightburn";
+  source: "user" | "import" | "lightburn" | "shared";
   created: string;
   updated: string;
 }

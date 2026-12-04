@@ -866,7 +866,7 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .pairing-icon { font-size: 28px; }
 
 /* Add Laser wizard */
-.wizard { width: 680px; height: min(600px, calc(100vh - 40px)); }
+.wizard { width: 680px; height: min(680px, calc(100vh - 40px)); }
 .wiz-steps { display: flex; gap: 4px; list-style: none; margin: 0 0 0 12px; padding: 0; counter-reset: s; }
 .wiz-steps li { counter-increment: s; font-size: 11px; color: var(--muted); padding: 3px 9px; border-radius: 10px; border: 1px solid var(--line); }
 .wiz-steps li::before { content: counter(s) ". "; }

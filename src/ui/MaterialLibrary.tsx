@@ -138,7 +138,7 @@ export function MaterialLibrary() {
                   {entryLabel(current, units)}
                 </div>
                 <div className="muted-text">
-                  {current.source === "lightburn" ? " · imported from LightBurn" : current.source === "import" ? " · imported" : ""}
+                  {current.source === "lightburn" ? " · imported from LightBurn" : current.source === "shared" ? " · came with a shared laser" : current.source === "import" ? " · imported" : ""}
                   {current.updated ? ` · updated ${new Date(current.updated).toLocaleDateString()}` : ""}
                 </div>
                 <fieldset className="lib-fields">

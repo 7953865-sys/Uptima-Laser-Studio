@@ -129,6 +129,7 @@ export function laserBody(r, privateRef) {
     `| Connection | ${clean(m.connKind, 30)} |`,
     usb ? `| On USB | ${usb} |` : null,
     p.lensCorrections ? `| Lens corrections | ${clean(p.lensCorrections, 80)} (included in the private settings) |` : null,
+    Array.isArray(p.materials) && p.materials.length ? `| Material settings | ${p.materials.length} (in the private settings) |` : null,
   ].filter((x) => x !== null);
   if (r.note) out.push("", "### Notes from the sender", "", `> ${clean(r.note, 4000)}`);
   out.push("", "---", `The settings file${r.contact ? " and the sender's contact details are" : " is"} in a private report (${privateRef}) that only PiLight's developer can open.`);

@@ -6,6 +6,12 @@ export const TOOL_KEYS: Record<string, Tool> = {
   v: "select", n: "node", b: "pen", r: "rect", e: "ellipse", p: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure",
 };
 
+/** Single keys on the canvas that run a command (like the tool keys: never while typing in a field).
+ *  C = Centre on Work Area (LightBurn uses P, PiLight's Polygon tool; the user, 2026-12-04). */
+export const ACTION_KEYS: Record<string, { id: string; what: string }> = {
+  c: { id: "arrange.centerBed", what: "Centre the selection on the work area" },
+};
+
 const TOOL_NAMES: Record<string, string> = {
   select: "Select & move", node: "Edit nodes", pen: "Pen (curves)", rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon",
   star: "Star", line: "Line / polyline", text: "Text", pan: "Pan", measure: "Measure",
@@ -32,6 +38,7 @@ export function laserKey(e: KeyboardEvent): string | null {
 export const CANVAS_KEYS: { group: string; keys: string; what: string }[] = [
   ...LASER_KEYS.map((x) => ({ group: "Laser", keys: prettyKey(x.accel, isMac), what: x.what })),
   ...Object.entries(TOOL_KEYS).map(([k, t]) => ({ group: "Tools", keys: k.toUpperCase(), what: TOOL_NAMES[t] ?? t })),
+  ...Object.entries(ACTION_KEYS).map(([k, a]) => ({ group: "Canvas", keys: k.toUpperCase(), what: a.what })),
   { group: "Canvas", keys: "Space + drag", what: "Pan" },
   { group: "Canvas", keys: "Scroll / pinch", what: "Zoom" },
   { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },

@@ -1,7 +1,7 @@
 // Add a laser: a wizard with four ways in.
 //   Find my Laser      scan USB, read the controller          → name
 //   By model           manufacturer, model, power             → connection → name
-//   LightBurn file     import a .lbdev                        → connection → name
+//   LightBurn defs     import a .lbdev / .lbvendor                        → connection → name
 //   Custom             driver, size, focus, camera, homing    → connection → name
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
@@ -10,6 +10,8 @@ import { getState, setState, toast, useStore, type ConnKind } from "../lib/store
 import { addVirtualLaser, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, variantsOf, type CatalogModel } from "../lib/laserCatalog";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
+import { addEntries } from "../lib/libraryActions";
+import { entryId } from "../lib/library";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
@@ -30,7 +32,7 @@ const ico = (d: string) => (
 const PATHS: [Path, string, string, ReactNode][] = [
   ["find", "Find my Laser", "Switch it on, plugged in by USB or on your network. PiLight finds it and reads its settings.", ico("M10.5 10.5m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21M8 10.5h5M10.5 8v5")],
   ["model", "By manufacturer and model", "Pick it from the list of known lasers, such as xTool, or add a maker's .lbvendor file (e.g. Bambu Lab R1).", ico("M4 5h16M4 12h16M4 19h10M18 17l2 2 3-4")],
-  ["lbdev", "Import from LightBurn", "Use a LightBurn device file (.lbdev) or manufacturer file (.lbvendor) from LightBurn or the maker.", ico("M12 3v12M7 10l5 5 5-5M4 17v3h16v-3")],
+  ["lbdev", "Import LightBurn Laser Definitions", "Use a LightBurn device file (.lbdev) or manufacturer file (.lbvendor) from LightBurn or the manufacturer.", ico("M12 3v12M7 10l5 5 5-5M4 17v3h16v-3")],
   ["custom", "Set it up myself", "Choose the controller and enter the work area and features.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
 ];
 
@@ -86,8 +88,18 @@ export function AddLaserWizard() {
     }
     const m: Machine = { ...draft, id: newLaserId(), name: name.trim() };
     saveMachine(m);
+    // a shared laser's material settings come with it, into this laser's library (not yet tested here)
+    const shared = LASER_CATALOG.find((c) => c.maker.toLowerCase() === (draft.maker ?? "").toLowerCase())?.models.find((x) => x.model === draft.model)?.materials ?? [];
+    if (shared.length) {
+      const now = new Date().toISOString();
+      addEntries(shared.map((e) => ({
+        ...e, id: entryId(), machineId: m.id, machineName: m.name, tested: false, source: "shared" as const, created: now, updated: now,
+        notes: [e.notes, `Came with the shared ${draft.maker} ${draft.model}${e.tested ? " (tested on the sender's laser)" : ""}.`].filter(Boolean).join(" "),
+      })));
+    }
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
-    toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
+    if (shared.length) toast(`Added “${m.name}” with ${shared.length} material setting${shared.length === 1 ? "" : "s"} in the Material Library.`);
+    else toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
     if (testAfter && !m.virtualLaser && !m.fileOnly) openLaserTest(m);
   };
   const steps = path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];

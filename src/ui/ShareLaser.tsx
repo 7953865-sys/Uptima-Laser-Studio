@@ -4,8 +4,9 @@
 import { useEffect, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, type UsbLaser } from "../lib/api";
-import { shareLaser } from "../lib/sharedLasers";
-import { toast } from "../lib/store";
+import { shareLaser, shareMaterials } from "../lib/sharedLasers";
+import { toast, useStore } from "../lib/store";
+import { Toggle } from "./fields";
 import type { Machine } from "../lib/types";
 
 export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }) {
@@ -16,13 +17,17 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
   const [usb, setUsb] = useState<UsbLaser | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState("");
+  // this laser's material settings (the library is kept per laser): offered, on by default
+  const library = useStore((s) => s.library.entries);
+  const materials = shareMaterials(library, m.id);
+  const [withMaterials, setWithMaterials] = useState(true);
   // a galvo card on USB: its numbers let Find My Laser recognise this model
   useEffect(() => {
     if (m.controller !== "bjjcz" && m.controller !== "bsl") return;
     api.findUsbLasers().then((l) => setUsb(l.find((u) => u.controller === m.controller) ?? null)).catch(() => {});
   }, [m.controller]);
   const ready = maker.trim() !== "" && model.trim() !== "";
-  const profile = () => shareLaser(m, maker, model, usb ? { vid: usb.vid, pid: usb.pid, maker: usb.maker, product: usb.product } : undefined);
+  const profile = () => shareLaser(m, maker, model, usb ? { vid: usb.vid, pid: usb.pid, maker: usb.maker, product: usb.product } : undefined, withMaterials ? materials : undefined);
   const report = () => ({ profile: profile(), contact: email.trim() || null, note: note.trim() || null });
   const send = async () => {
     setBusy(true);
@@ -84,10 +89,19 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
               <span className="field-label">Your email (optional, kept private)</span>
               <input type="email" value={email} placeholder="Only if PiLight may ask you about it" onChange={(e) => setEmail(e.target.value)} />
             </label>
+            {materials.length > 0 && (
+              <Toggle
+                label={`Include my material settings for this laser (${materials.length})`}
+                value={withMaterials}
+                onChange={setWithMaterials}
+                hint="Speeds, powers and frequencies you've saved in the Material Library for this laser. They come with it for the next person, marked as not yet tested on their laser"
+              />
+            )}
             <div className="share-what muted-text">
               <b>What's sent:</b> the work area, speeds, controller and connection type
               {m.motion === "galvo" ? ", the scan head settings" : ""}, the Laser Settings pages and macros
-              {usb ? `, and the USB card's name (${usb.maker} ${usb.product})` : ""}.{" "}
+              {usb ? `, the USB card's name (${usb.maker} ${usb.product})` : ""}
+              {withMaterials && materials.length ? `, and your ${materials.length} material setting${materials.length === 1 ? "" : "s"}` : ""}.{" "}
               {m.galvo?.cor ? "Its lens corrections and any field calibration you made are included, so the next person's laser comes ready to burn. " : ""}
               Not sent: your computer's connection details or the laser's name. Only the
               manufacturer, model and type appear in public.

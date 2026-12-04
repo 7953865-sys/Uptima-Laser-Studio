@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { rulerSteps, snapPitch, type Units } from "../lib/units";
-import { TOOL_KEYS } from "../lib/shortcuts";
+import { ACTION_KEYS, TOOL_KEYS } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { useThemeSeq } from "../lib/themes";
@@ -19,7 +19,7 @@ import { addItems, commit, getState, pickable, shown, layerFor, newId, preview, 
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { canMeasureHeight, measureMaterial } from "../lib/actions";
 import { imageLook, pruneLooks } from "../lib/imageLook";
-import { addText, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
+import { addText, handleMenu, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
 import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
@@ -917,6 +917,8 @@ export function DesignCanvas() {
       if (getState().view !== "design") return;
       if (e.key === " ") { spaceDown.current = true; e.preventDefault(); return; }
       if (e.metaKey || e.ctrlKey) return;
+      const action = !e.altKey && !e.shiftKey ? ACTION_KEYS[e.key.toLowerCase()] : undefined;
+      if (action) { e.preventDefault(); handleMenu(action.id); return; }
       const toolKey = TOOL_KEYS[e.key.toLowerCase()];
       if (toolKey) { setState({ tool: toolKey }); return; }
       const nodeMode = getState().tool === "node";

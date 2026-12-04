@@ -9,6 +9,10 @@
 // What isn't sent: this computer's connection (address / port), the laser's id and name.
 import type { Machine } from "./types";
 import type { CatalogModel } from "./laserCatalog";
+import type { MaterialEntry } from "./library";
+
+/** A material setting shared with a laser (the sender's library entry without their ids, favourites or dates). */
+export type SharedMaterial = Pick<MaterialEntry, "material" | "thickness" | "operation" | "settings" | "notes" | "tested">;
 
 export interface SharedLaser {
   format: 1;
@@ -21,10 +25,19 @@ export interface SharedLaser {
   usb?: { vid: number; pid: number; maker: string; product: string };
   /** "jcz15.cor, 165 mm field" when the sender had lens corrections loaded (the table itself is in machine.galvo.cor) */
   lensCorrections?: string;
+  /** the sender's material settings for this laser, if they chose to include them */
+  materials?: SharedMaterial[];
+}
+
+/** The material settings of one laser, ready to share. */
+export function shareMaterials(entries: MaterialEntry[], machineId: string): SharedMaterial[] {
+  return entries
+    .filter((e) => e.machineId === machineId)
+    .map(({ material, thickness, operation, settings, notes, tested }) => ({ material, thickness, operation, settings, notes, tested }));
 }
 
 /** The shareable copy of a laser. */
-export function shareLaser(m: Machine, maker: string, model: string, usb?: SharedLaser["usb"]): SharedLaser {
+export function shareLaser(m: Machine, maker: string, model: string, usb?: SharedLaser["usb"], materials?: SharedMaterial[]): SharedLaser {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, name, address, ...rest } = m as Machine & { address?: string };
   const machine: Partial<Machine> = { ...rest, maker: maker.trim(), model: model.trim() };
@@ -36,7 +49,7 @@ export function shareLaser(m: Machine, maker: string, model: string, usb?: Share
     machine.galvo = { ...m.galvo, corFile: "" } as Machine["galvo"];
     if (cor) lensCorrections = `${corFile ? corFile.split(/[\\/]/).pop() + ", " : ""}${Math.round(65536 / cor.unitsPerMm)} mm field`;
   }
-  return { format: 1, maker: maker.trim(), model: model.trim(), powers: m.watts ? [m.watts] : [], machine, ...(usb ? { usb } : {}), ...(lensCorrections ? { lensCorrections } : {}) };
+  return { format: 1, maker: maker.trim(), model: model.trim(), powers: m.watts ? [m.watts] : [], machine, ...(usb ? { usb } : {}), ...(lensCorrections ? { lensCorrections } : {}), ...(materials?.length ? { materials } : {}) };
 }
 
 /** A shared laser as a catalogue model. `base` is a built-in profile on the same controller, so the wizard's
@@ -49,7 +62,8 @@ export function sharedModel(s: SharedLaser): CatalogModel {
     base,
     powers: s.powers,
     patch: s.machine,
-    note: `Shared by a PiLight user.${s.machine.galvo?.cor ? " Comes with its lens corrections" + (s.machine.galvo?.correction ? " and a calibration from the sender's laser" : "") + ": run Field calibration in Laser Settings ▸ Advanced to make it exact for yours." : ""}`,
+    ...(s.materials?.length ? { materials: s.materials } : {}),
+    note: `Shared by a PiLight user.${s.machine.galvo?.cor ? " Comes with its lens corrections" + (s.machine.galvo?.correction ? " and a calibration from the sender's laser" : "") + ": run Field calibration in Laser Settings ▸ Advanced to make it exact for yours." : ""}${s.materials?.length ? ` Comes with ${s.materials.length} material setting${s.materials.length === 1 ? "" : "s"} from the sender.` : ""}`,
   };
 }
 
