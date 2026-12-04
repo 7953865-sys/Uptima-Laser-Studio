@@ -4,7 +4,7 @@ import { MacroButton } from "./Macros";
 import { isGrbl } from "../lib/macros";
 import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
-import { Num, Section, Segmented, Select, Toggle } from "./fields";
+import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { upY } from "../lib/coords";
 
@@ -231,19 +231,16 @@ export function LaserPane() {
         <div className="machine-box">
           <label className="field">
             <span className="field-label">Laser</span>
-            <select
+            <PopSelect
               className="machine-select"
               value={machine?.id ?? ""}
               disabled={connected}
-              onChange={(e) => {
-                setState({ machine: machines.find((m) => m.id === e.target.value) ?? null, output: null });
-              }}
-              title="Your lasers (add one with the + button below)"
-            >
-              {!machines.length && <option value="">No lasers yet</option>}
-              {/* A–Z by name, numbers in order ("Omni 1" before "Omni 10") */}
-              {[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+              placeholder="No lasers yet"
+              onChange={(v) => setState({ machine: machines.find((m) => m.id === v) ?? null, output: null })}
+              hint="Your lasers (add one with the + button below)"
+              // A–Z by name, numbers in order ("Omni 1" before "Omni 10")
+              options={[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => ({ value: m.id, label: m.name }))}
+            />
           </label>
           {machine && (
             <div className="machine-facts">

@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, importJson, importLi
 import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
 import type { Dither } from "../lib/types";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
-import { Num, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
+import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 
 type Scope = "machine" | "all";
 
@@ -145,18 +145,19 @@ export function MaterialLibrary() {
                   <div className="grid2">
                     <label className="field">
                       <span className="field-label">Laser</span>
-                      <select
+                      <PopSelect
                         value={current.machineId}
-                        onChange={(e) => {
-                          const m = machines.find((x) => x.id === e.target.value);
+                        onChange={(v) => {
+                          const m = machines.find((x) => x.id === v);
                           up({ machineId: m?.id ?? "", machineName: m?.name ?? "" });
                         }}
-                        title="The machine these settings were tuned on (Any machine = they suit every laser)"
-                      >
-                        <option value="">Any machine</option>
-                        {[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                        {current.machineId && !machines.some((m) => m.id === current.machineId) && <option value={current.machineId}>{current.machineName || "Unknown machine"}</option>}
-                      </select>
+                        hint="The machine these settings were tuned on (Any machine = they suit every laser)"
+                        options={[
+                          { value: "", label: "Any machine" },
+                          ...[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => ({ value: m.id, label: m.name })),
+                          ...(current.machineId && !machines.some((m) => m.id === current.machineId) ? [{ value: current.machineId, label: current.machineName || "Unknown machine" }] : []),
+                        ]}
+                      />
                     </label>
                     <label className="field">
                       <span className="field-label">Material</span>

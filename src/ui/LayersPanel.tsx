@@ -1,6 +1,6 @@
 import { commit, getState, layerName, makeLayer, setState, toast, updateLayer, useStore } from "../lib/store";
 import type { Layer } from "../lib/types";
-import { Num, Section, Select, Toggle, useSpeedUnit } from "./fields";
+import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
 import { useEffect, useRef, useState } from "react";
 import { differences, isFavorite, summary, thicknessLabel } from "../lib/library";
@@ -508,20 +508,15 @@ function MaterialPicker({ layerId }: { layerId: string }) {
   return (
     <div className="mat-picker">
       <div className="row">
-        <select
+        <PopSelect
           className="preset grow"
           value=""
           disabled={!favs.length}
-          title={favs.length ? "Apply one of this laser's favourite settings to the layer" : "No favourites for this laser yet: star materials in the material library (📚) to list them here"}
-          onChange={(e) => pick(e.target.value)}
-        >
-          <option value="">Favorite Materials</option>
-          {byMaterial(favs).map(([mat, es]) => (
-            <optgroup key={mat} label={mat}>
-              {es.map((e) => <option key={e.id} value={e.id}>{e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}{e.operation} — {summary(e.settings, units, su)}{e.tested ? " ✓" : ""}</option>)}
-            </optgroup>
-          ))}
-        </select>
+          placeholder="Favorite Materials"
+          hint={favs.length ? "Apply one of this laser's favourite settings to the layer" : "No favourites for this laser yet: star materials in the material library (📚) to list them here"}
+          onChange={pick}
+          options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${e.operation} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
+        />
         <button className="icon-btn" title="Open the material library (⇧⌘L)" onClick={() => setState({ libraryOpen: true })}>📚</button>
       </div>
       {layer.material && (

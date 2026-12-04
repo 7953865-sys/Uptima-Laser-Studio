@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PopSelect } from "./fields";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { burnBus, clearBus, getState, useStore } from "../lib/store";
@@ -59,9 +60,7 @@ export function Sim3D() {
     <div className="sim-wrap">
       <div ref={host} className="sim-host" />
       <div className="sim-toolbar">
-        <select value={matKey} onChange={(e) => setMatKey(e.target.value)} title="Material on the bed">
-          {Object.entries(MATERIALS).map(([k, m]) => <option key={k} value={k}>{m.name}</option>)}
-        </select>
+        <PopSelect className="auto" value={matKey} onChange={setMatKey} hint="Material on the bed" options={Object.entries(MATERIALS).map(([k, m]) => ({ value: k, label: m.name }))} />
         <button className="btn small" onClick={() => api.current?.preview()} title="Render the whole job instantly from the generated toolpath">Instant preview</button>
         <button className="btn small" onClick={() => api.current?.clear()}>Fresh material</button>
         <label className="toggle"><input type="checkbox" checked={showTravel} onChange={(e) => setShowTravel(e.target.checked)} /> <span>Show travel moves</span></label>

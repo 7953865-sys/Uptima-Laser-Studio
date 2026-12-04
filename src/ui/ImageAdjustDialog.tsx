@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEven
 import { api } from "../lib/api";
 import { commit, getState, setState, toast, useStore } from "../lib/store";
 import type { Dither, ImageItem, Layer } from "../lib/types";
-import { Num, Segmented, Select, Toggle } from "./fields";
+import { Num, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Preview = Awaited<ReturnType<typeof api.imagePreview>>;
@@ -146,9 +146,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
                 ["dots", "Adjusted only", "Only the adjusted result: the dots the laser burns"],
               ]} />
               <span className="spacer" />
-              <select value={material} onChange={(e) => setMaterial(e.target.value as Material)} title="Show the burn on this kind of material">
-                {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIALS[m].label}</option>)}
-              </select>
+              <PopSelect className="auto" value={material} onChange={(v) => setMaterial(v as Material)} hint="Show the burn on this kind of material" options={(Object.keys(MATERIALS) as Material[]).map((m) => ({ value: m, label: MATERIALS[m].label }))} />
             </div>
             <Viewer prev={prev} orig={orig} mode={mode} material={material} aspect={im.w / im.h} />
             <div className="row imgadj-info">

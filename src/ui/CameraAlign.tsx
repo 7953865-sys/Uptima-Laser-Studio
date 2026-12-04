@@ -4,7 +4,7 @@ import { autoK1, calibrate, markPositions, type CameraCalib } from "../lib/camer
 import { PHOTO, XTOOL_CAM, closeCamera, grabFrame, isStill, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
 import { X1_SURVEY_V, x1CalibAt, x1ModelFromBlobs, x1Place, x1Predict } from "../lib/xcamAlign";
 import { xtoolProfileFor } from "../lib/laserCatalog";
-import { Num } from "./fields";
+import { Num, PopSelect } from "./fields";
 import { setsOwnFocus } from "../lib/actions";
 import { commit, getState, makeLayer, newId, setState, toast, useStore } from "../lib/store";
 import { ellipsePath } from "../lib/geom";
@@ -299,11 +299,13 @@ export function CameraAlign() {
                 <div className="row"><b>Camera:</b>&nbsp;the X1's built-in workspace camera</div>
               ) : (
                 <div className="row">
-                  <select className="grow" value={device} onChange={(e) => useCamera(e.target.value)}>
-                    <option value="">Choose a camera…</option>
-                    {cams.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                    <option value={PHOTO}>Use a photo of the bed…</option>
-                  </select>
+                  <PopSelect
+                    className="grow"
+                    value={device}
+                    placeholder="Choose a camera…"
+                    onChange={useCamera}
+                    options={[...cams.map((c) => ({ value: c.id, label: c.label })), { value: PHOTO, label: "Use a photo of the bed…" }]}
+                  />
                   <button className="btn small" onClick={() => listCameras().then(setCams)}>↻</button>
                 </div>
               )}

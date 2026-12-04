@@ -4,7 +4,7 @@ import { getState, setState, useStore } from "../lib/store";
 import { DEFAULT_PREFS, getPrefs, setPrefs, type Prefs } from "../lib/prefs";
 import { setUnits } from "../lib/actions";
 import type { Units } from "../lib/units";
-import { Num, Segmented, Toggle } from "./fields";
+import { Num, Segmented, Toggle, PopSelect } from "./fields";
 import { FontPicker } from "./FontPicker";
 import { invoke } from "@tauri-apps/api/core";
 import { BUILTIN_THEMES, SYSTEM_THEME, allThemes, applyTheme, loadCustomThemes, resolveTheme, themeFileJson, themeProblems, useThemeSeq } from "../lib/themes";
@@ -154,17 +154,15 @@ function ThemeSection({ value, onChange, onEdit }: { value: string; onChange: (i
       <h3>Appearance</h3>
       <label className="field">
         <span className="field-label">Theme</span>
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value={SYSTEM_THEME}>Match the system (PiLight / PiLight Dark)</option>
-          <optgroup label="Built in">
-            {BUILTIN_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}{t.dark ? " (dark)" : ""}</option>)}
-          </optgroup>
-          {custom.length > 0 && (
-            <optgroup label="Your themes">
-              {custom.map((t) => <option key={t.id} value={t.id}>{t.name}{t.dark ? " (dark)" : ""}</option>)}
-            </optgroup>
-          )}
-        </select>
+        <PopSelect
+          value={value}
+          onChange={onChange}
+          options={[
+            { value: SYSTEM_THEME, label: "Match the system (PiLight / PiLight Dark)" },
+            ...BUILTIN_THEMES.map((t) => ({ value: t.id, label: t.name, detail: t.dark ? "dark" : undefined, group: "Built in" })),
+            ...custom.map((t) => ({ value: t.id, label: t.name, detail: t.dark ? "dark" : undefined, group: "Your themes" })),
+          ]}
+        />
       </label>
       <div className="row theme-actions">
         <button className="btn small primary" onClick={onEdit} title="Change this theme's colours with colour pickers (built-in themes are saved as your own copy). Saves your preferences first.">Edit colours…</button>

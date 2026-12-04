@@ -6,12 +6,13 @@ import { fmtSpeed, type SpeedUnit } from "./units";
 
 export type TestParam = "speed" | "power" | "interval" | "passes" | "frequency";
 
-export const PARAM_INFO: Record<TestParam, { label: string; unit: string; key: keyof Layer; integer?: boolean }> = {
-  speed: { label: "Speed", unit: "mm/s", key: "speed" },
-  power: { label: "Power", unit: "%", key: "powerMax" },
-  interval: { label: "Line interval", unit: "mm", key: "interval" },
-  passes: { label: "Passes", unit: "×", key: "passes", integer: true },
-  frequency: { label: "Frequency", unit: "kHz", key: "frequencyKhz" },
+// `short` goes in front of the value in the test's layer names ("S100 · P50%"); passes read "2×" by themselves
+export const PARAM_INFO: Record<TestParam, { label: string; short: string; unit: string; key: keyof Layer; integer?: boolean }> = {
+  speed: { label: "Speed", short: "S", unit: "mm/s", key: "speed" },
+  power: { label: "Power", short: "P", unit: "%", key: "powerMax" },
+  interval: { label: "Line interval", short: "I", unit: "mm", key: "interval" },
+  passes: { label: "Passes", short: "", unit: "×", key: "passes", integer: true },
+  frequency: { label: "Frequency", short: "F", unit: "kHz", key: "frequencyKhz" },
 };
 
 export interface Axis {
@@ -22,6 +23,8 @@ export interface Axis {
 }
 
 export interface TestSpec {
+  /** what the test is called: its layers and labels layer carry it, and presets are saved under it */
+  name?: string;
   rows: Axis;
   cols: Axis;
   mode: LayerMode;
@@ -90,7 +93,7 @@ export function planTest(s: TestSpec, su: SpeedUnit = "mm/s"): { cells: CellPlan
         x: s.x + j * pitch,
         y: s.y + i * pitch,
         settings,
-        name: `Test ${ri.label.toLowerCase()} ${fmtValue(s.rows.param, r, su)} · ${ci.label.toLowerCase()} ${fmtValue(s.cols.param, c, su)}`,
+        name: `${testName(s)}: ${ri.short}${fmtValue(s.rows.param, r, su)} · ${ci.short}${fmtValue(s.cols.param, c, su)}`,
       });
     }),
   );
@@ -104,6 +107,17 @@ export function planTest(s: TestSpec, su: SpeedUnit = "mm/s"): { cells: CellPlan
     labels.push({ text: `${ri.label} ↓`, x: s.x - h * 4.2, y: s.y - h * 1.8 });
   }
   return { cells, labels, width: cv.length * pitch - s.gap, height: rv.length * pitch - s.gap };
+}
+
+/** The test's name, or "Material test" when it has none. */
+export const testName = (s: { name?: string }) => s.name?.trim() || "Material test";
+
+/** A laser's saved test presets with `spec` saved under its name (replacing one of the same name, any case). */
+export function withPreset(list: TestSpec[], spec: TestSpec): TestSpec[] {
+  const name = testName(spec);
+  const i = list.findIndex((p) => testName(p).toLowerCase() === name.toLowerCase());
+  const saved = { ...spec, name };
+  return i < 0 ? [...list, saved].sort((a, b) => testName(a).localeCompare(testName(b), undefined, { numeric: true, sensitivity: "base" })) : list.map((p, j) => (j === i ? saved : p));
 }
 
 /** Sensible starting ranges for each setting. */

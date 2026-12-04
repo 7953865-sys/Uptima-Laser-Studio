@@ -117,19 +117,31 @@ export function DesignCanvas() {
     const g = geo.current;
     return Math.max(0.05, Math.min((g.w - PAD * 2) / g.bedW, (g.h - PAD * 2) / g.bedH));
   };
+  const clampScale = (s: number) => Math.max(fitScale() * 0.5, Math.min(200, s));
+  // Keep the work area on screen: wholly inside the panel where it fits (anywhere, so zooming stays on the
+  // mouse), its edges no further in than the margin where it's larger.
   const clampView = (v: { scale: number; ox: number; oy: number }) => {
     const g = geo.current;
-    const scale = Math.max(fitScale() * 0.5, Math.min(200, v.scale));
-    const axis = (o: number, panel: number, content: number) =>
-      content <= panel - PAD * 2 ? (panel - content) / 2 : Math.min(PAD, Math.max(panel - content - PAD, o));
+    const scale = clampScale(v.scale);
+    const axis = (o: number, panel: number, content: number) => {
+      const a = PAD, b = panel - content - PAD;
+      return Math.min(Math.max(o, Math.min(a, b)), Math.max(a, b));
+    };
     return { scale, ox: axis(v.ox, g.w, g.bedW * scale), oy: axis(v.oy, g.h, g.bedH * scale) };
   };
+  /** zoom by k about a point on the panel, keeping that point still (k limited to the zoom range) */
+  const zoomAbout = (k: number, mx: number, my: number) =>
+    setView((v) => {
+      const kk = clampScale(v.scale * k) / v.scale;
+      return { scale: v.scale * kk, ox: mx - (mx - v.ox) * kk, oy: my - (my - v.oy) * kk };
+    });
   const setView = (f: (v: { scale: number; ox: number; oy: number }) => { scale: number; ox: number; oy: number }) =>
     setViewRaw((v) => clampView(f(v)));
   const fit = () => {
     userZoomed.current = false;
     const s = fitScale();
-    setView(() => ({ scale: s, ox: 0, oy: 0 }));
+    const g = geo.current;
+    setView(() => ({ scale: s, ox: (g.w - g.bedW * s) / 2, oy: (g.h - g.bedH * s) / 2 }));
   };
 
   useEffect(() => {
@@ -150,7 +162,7 @@ export function DesignCanvas() {
       if (c === "fit") return fit();
       userZoomed.current = true;
       const k = c === "in" ? 1.25 : 0.8;
-      setView((v) => ({ scale: v.scale * k, ox: size.w / 2 - (size.w / 2 - v.ox) * k, oy: size.h / 2 - (size.h / 2 - v.oy) * k }));
+      zoomAbout(k, size.w / 2, size.h / 2);
     };
     zoomBus.add(f);
     return () => void zoomBus.delete(f);
@@ -903,7 +915,7 @@ export function DesignCanvas() {
     if (zoom) {
       const k = Math.exp(-e.deltaY * 0.01 * (pf.invertWheelZoom && !pinch ? -1 : 1));
       userZoomed.current = true;
-      setView((v) => ({ scale: v.scale * k, ox: mx - (mx - v.ox) * k, oy: my - (my - v.oy) * k }));
+      zoomAbout(k, mx, my);
     } else {
       setView((v) => ({ ...v, ox: v.ox - e.deltaX, oy: v.oy - e.deltaY }));
     }

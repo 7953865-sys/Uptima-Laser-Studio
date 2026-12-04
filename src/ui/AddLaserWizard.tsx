@@ -18,7 +18,7 @@ import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
 import type { Controller, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { disconnectLaser, openLaserTest } from "../lib/actions";
-import { Num, Segmented, Toggle } from "./fields";
+import { Num, Segmented, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Path = "find" | "model" | "lbdev" | "custom";
@@ -426,15 +426,11 @@ function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
       <div className="grid2">
         <label className="field">
           <span className="field-label">Manufacturer</span>
-          <select value={maker} onChange={(e) => { setMaker(e.target.value); setMi(0); }}>
-            {makers.map((c) => <option key={c.maker}>{c.maker}</option>)}
-          </select>
+          <PopSelect value={maker} onChange={(v) => { setMaker(v); setMi(0); }} options={makers.map((c) => ({ value: c.maker, label: c.maker }))} />
         </label>
         <label className="field">
           <span className="field-label">Model</span>
-          <select value={Math.min(mi, models.length - 1)} onChange={(e) => setMi(+e.target.value)}>
-            {models.map((x, i) => <option key={`${x.model}-${i}`} value={i}>{x.model}</option>)}
-          </select>
+          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model }))} />
         </label>
       </div>
       {model.powers.length > 1 && (
@@ -512,9 +508,7 @@ function LbdevStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machi
       {devices && devices.length > 1 && (
         <label className="field">
           <span className="field-label">The file has {devices.length} lasers: which one?</span>
-          <select value={pick} onChange={(e) => setPick(+e.target.value)}>
-            {devices.map((x, i) => <option key={i} value={i}>{x.name}</option>)}
-          </select>
+          <PopSelect value={String(pick)} onChange={(v) => setPick(+v)} options={devices.map((x, i) => ({ value: String(i), label: x.name }))} />
         </label>
       )}
       {d && (
@@ -568,13 +562,17 @@ function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; ba
       <p className="wiz-lead">{preset ? "PiLight found it. Tell it a little about the laser." : "Tell PiLight about your laser."}</p>
       <div className="field" hidden={!!preset}>
         <span className="field-label">Controller (driver)</span>
-        <select value={controller} onChange={(e) => setController(e.target.value as Controller)}>
-          <option value="grbl">GRBL / grblHAL / FluidNC (most diode and hobby lasers)</option>
-          <option value="xtool">xTool</option>
-          <option value="ruida">Ruida (CO2; driver planned)</option>
-          <option value="bjjcz">EZCAD / BJJCZ galvo, “JCZFiber” in LightBurn</option>
-          <option value="bsl">BSL galvo, “BSLFiber” in LightBurn (driver planned)</option>
-        </select>
+        <PopSelect
+          value={controller}
+          onChange={(v) => setController(v as Controller)}
+          options={[
+            { value: "grbl", label: "GRBL / grblHAL / FluidNC (most diode and hobby lasers)" },
+            { value: "xtool", label: "xTool" },
+            { value: "ruida", label: "Ruida (CO2; driver planned)" },
+            { value: "bjjcz", label: "EZCAD / BJJCZ galvo, “JCZFiber” in LightBurn" },
+            { value: "bsl", label: "BSL galvo, “BSLFiber” in LightBurn (driver planned)" },
+          ]}
+        />
       </div>
       <div className="field">
         <span className="field-label">Laser type</span>
@@ -734,12 +732,12 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
           <p className="wiz-lead">How is the laser connected?</p>
           <label className="field">
             <span className="field-label">Connection</span>
-            <select value={link ?? ""} onChange={(e) => choose(e.target.value as LinkKind)}>
-              {!link && <option value="">Choose…</option>}
-              {(Object.keys(LINK_LABEL) as LinkKind[]).map((l) => (
-                <option key={l} value={l} disabled={!links[l]}>{LINK_LABEL[l]}{links[l] ? "" : " (not on this laser)"}</option>
-              ))}
-            </select>
+            <PopSelect
+              value={link ?? ""}
+              placeholder="Choose…"
+              onChange={(v) => choose(v as LinkKind)}
+              options={(Object.keys(LINK_LABEL) as LinkKind[]).map((l) => ({ value: l, label: LINK_LABEL[l], disabled: !links[l], detail: links[l] ? undefined : "not on this laser" }))}
+            />
           </label>
         </>
       ) : (
@@ -754,11 +752,16 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
           <label className="field">
             <span className="field-label">USB port</span>
             <div className="row">
-              <select className="grow" value={m.address ?? ""} onChange={(e) => up({ address: e.target.value })}>
-                <option value="">Choose when connecting</option>
-                {ports.map((p) => <option key={p.name} value={p.name}>{p.name}{p.desc ? ` — ${p.desc}` : ""}</option>)}
-                {m.address && !ports.some((p) => p.name === m.address) && <option value={m.address}>{m.address}</option>}
-              </select>
+              <PopSelect
+                className="grow"
+                value={m.address ?? ""}
+                onChange={(v) => up({ address: v })}
+                options={[
+                  { value: "", label: "Choose when connecting" },
+                  ...ports.map((p) => ({ value: p.name, label: p.name, detail: p.desc || undefined })),
+                  ...(m.address && !ports.some((p) => p.name === m.address) ? [{ value: m.address, label: m.address }] : []),
+                ]}
+              />
               <button className="icon-btn" title="Look for ports again" onClick={scan}>↻</button>
             </div>
           </label>

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useStore } from "../lib/store";
 import { displayDigits, fromDisplay, niceStep, defaultSpeedUnit, toDisplay, unitLabel, type SpeedUnit } from "../lib/units";
 
@@ -115,16 +116,7 @@ function NumField(props: NumProps & { precision?: number }) {
 }
 
 export function Select<T extends string>(props: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; hint?: string }) {
-  return (
-    <label className="field" title={props.hint}>
-      <span className="field-label">{props.label}</span>
-      <select value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
-        {props.options.map(([v, l]) => (
-          <option key={v} value={v}>{l}</option>
-        ))}
-      </select>
-    </label>
-  );
+  return <PopSelect label={props.label} value={props.value} hint={props.hint} options={props.options.map(([value, label]) => ({ value, label }))} onChange={(v) => props.onChange(v as T)} />;
 }
 
 export function Toggle(props: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string }) {
@@ -158,5 +150,126 @@ export function Segmented<T extends string>(props: { value: T; options: ([T, str
         <button key={v} className={v === props.value ? "on" : ""} title={tip} onClick={() => props.onChange(v)}>{l}</button>
       ))}
     </div>
+  );
+}
+
+/** A drop-down drawn by PiLight (not the system's pop-up menu): a button showing the choice, and a list over the
+ *  window (portal, so a scrolling dialog doesn't clip it) below the button, or above when it doesn't fit.
+ *  Each option may carry grey detail text on the right. Arrow keys, Enter and Esc work; a click elsewhere closes it. */
+export interface PopOption { value: string; label: string; detail?: string; group?: string; disabled?: boolean }
+
+export function PopSelect(props: {
+  label?: string;
+  value: string;
+  /** `group` starts a titled section where it changes; `disabled` options are shown greyed out */
+  options: PopOption[];
+  placeholder?: string;
+  onChange: (v: string) => void;
+  hint?: string;
+  disabled?: boolean;
+  /** extra class on the button ("auto" = as wide as its text, for toolbars; "grow" in a row) */
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number }>({ left: 0, width: 0, maxHeight: 300 });
+  const cur = props.options.find((o) => o.value === props.value);
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    const want = Math.min(320, props.options.length * 30 + 12);
+    setAt(below >= want || below >= above
+      ? { left: r.left, width: r.width, top: r.bottom + 4, maxHeight: Math.max(80, Math.min(320, below)) }
+      : { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 4, maxHeight: Math.max(80, Math.min(320, above)) });
+  }, [open, props.options.length]);
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!btn.current?.contains(t) && !pop.current?.contains(t)) setOpen(false);
+    };
+    // scrolling what's behind it, or resizing the window, would leave the list away from its button
+    const away = (e: Event) => { if (!pop.current?.contains(e.target as Node)) setOpen(false); };
+    const resize = () => setOpen(false);
+    document.addEventListener("mousedown", f);
+    document.addEventListener("scroll", away, true);
+    window.addEventListener("resize", resize);
+    return () => {
+      document.removeEventListener("mousedown", f);
+      document.removeEventListener("scroll", away, true);
+      window.removeEventListener("resize", resize);
+    };
+  }, [open]);
+  const pick = (v: string) => { setOpen(false); if (v !== props.value) props.onChange(v); btn.current?.focus(); };
+  const usable = (i: number) => !!props.options[i] && !props.options[i].disabled;
+  const show = () => {
+    if (props.disabled) return;
+    const i = props.options.findIndex((o) => o.value === props.value);
+    setHi(usable(i) ? i : Math.max(0, props.options.findIndex((o) => !o.disabled)));
+    setOpen(true);
+  };
+  const button = (
+    <button
+      ref={btn}
+      type="button"
+      className={`pop-select${props.className ? " " + props.className : ""}`}
+      title={props.hint}
+      disabled={props.disabled}
+      onClick={() => (open ? setOpen(false) : show())}
+      onKeyDown={(e) => {
+        if (!open) {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === " " || e.key === "Enter") { e.preventDefault(); show(); }
+          return;
+        }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const d = e.key === "ArrowDown" ? 1 : -1;
+          let n = hi + d;
+          while (n >= 0 && n < props.options.length && !usable(n)) n += d;
+          if (!usable(n)) return;
+          setHi(n);
+          pop.current?.querySelector(`[data-i="${n}"]`)?.scrollIntoView({ block: "nearest" });
+        }
+        if (e.key === "Enter" && usable(hi)) { e.preventDefault(); pick(props.options[hi].value); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+      }}
+    >
+      <span className={cur ? "" : "pop-placeholder"}>{cur ? cur.label : (props.placeholder ?? "Choose…")}</span>
+      {cur?.detail && <span className="pop-detail">{cur.detail}</span>}
+      <span className="caret">▾</span>
+    </button>
+  );
+  return (
+    <>
+      {props.label ? (
+        <div className="field">
+          <span className="field-label">{props.label}</span>
+          {button}
+        </div>
+      ) : button}
+      {open && createPortal(
+        <div ref={pop} className="pop-list" style={{ position: "fixed", left: at.left, minWidth: at.width, top: at.top, bottom: at.bottom, maxHeight: at.maxHeight }}>
+          {props.options.map((o, i) => (
+            <Fragment key={`${o.value}-${i}`}>
+              {o.group != null && o.group !== props.options[i - 1]?.group && <div className="pop-group">{o.group}</div>}
+              <div
+                data-i={i}
+                className={`pop-row${o.value === props.value ? " on" : ""}${i === hi ? " hi" : ""}${o.disabled ? " off" : ""}${o.group != null ? " in-group" : ""}`}
+                onMouseEnter={() => !o.disabled && setHi(i)}
+                onMouseDown={(e) => { e.preventDefault(); if (!o.disabled) pick(o.value); }}
+              >
+                <span className="pop-check">{o.value === props.value ? "✓" : ""}</span>
+                <span className="pop-label">{o.label}</span>
+                {o.detail && <span className="pop-detail">{o.detail}</span>}
+              </div>
+            </Fragment>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

@@ -1,6 +1,7 @@
 // Theme editor: change a theme's colours with colour pickers and watch the
 // whole window follow. Saving writes an ordinary theme file (docs/THEMES.md),
 // so nobody has to touch JSON. It sits at the side without dimming the app.
+import { PopSelect } from "./fields";
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -142,10 +143,7 @@ export function ThemeEditor() {
               <button className={draft.dark ? "on" : ""} onClick={() => { setDraft({ ...draft, dark: true }); setDirty(true); }} title="Text boxes, scroll bars and menus drawn dark">Dark</button>
             </div>
             <span className="spacer" />
-            <select value="" onChange={(e) => startFrom(e.target.value)} title="Replace every colour with a built-in theme's, then adjust">
-              <option value="">Start again from…</option>
-              {BUILTIN_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            <PopSelect className="auto" value="" placeholder="Start again from…" onChange={startFrom} hint="Replace every colour with a built-in theme's, then adjust" options={BUILTIN_THEMES.map((t) => ({ value: t.id, label: t.name }))} />
           </div>
           <div className="muted-text">The whole window shows your colours as you change them.</div>
         </section>

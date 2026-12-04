@@ -50,6 +50,7 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   settings: [
     { id: "app.prefs", title: "Preferences… (⌘,)" },
     { id: "app.settings", title: "Laser Settings… (⇧⌘,): work area, origin, power and speed limits" },
+    { id: "tools.materialTest", title: "Material Test…: a grid of squares at different speeds and powers, to find the right settings" },
   ],
   view: [
     { id: "view.zoomIn", title: "Zoom in (⌘=)" },

@@ -309,6 +309,8 @@ export interface Machine {
   galvo?: GalvoSettings;
   /** the user's macros for this laser (GRBL); unset = the starting list (macros.ts) */
   macros?: import("./macros").Macro[];
+  /** the user's saved material test presets for this laser (Material Test dialog), by name */
+  testPresets?: import("./materialTest").TestSpec[];
   /** values from the maker's own Laser Settings pages (deviceTabs.ts), by page id then field key */
   makerSettings?: Record<string, Record<string, number | string | boolean>>;
   // ---- set up by the Add Laser wizard (the planner doesn't use these)

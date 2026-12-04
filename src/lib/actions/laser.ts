@@ -6,11 +6,11 @@ import { patchMachine } from "../machineSettings";
 import { getPrefs } from "../prefs";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import { rectPath } from "../geom";
+import { rectPath, translate, unionBox } from "../geom";
 import { commit, getState, makeLayer, newId, setState, toast, log } from "../store";
 import { jobStarted, jobStopping } from "../jobLog";
 import { onStart } from "../series";
-import { PARAM_INFO, planTest, type TestSpec } from "../materialTest";
+import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
 import type { Item, Machine, TextSpec } from "../types";
 import { withGroups } from "./arrange";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
@@ -98,7 +98,7 @@ export async function materialTestGrid(spec: TestSpec) {
     items.push({ kind: "vector", id: newId(), layerId: l.id, name: c.name, paths: [rectPath(c.x, c.y, spec.cell, spec.cell)], groupId: gid });
   }
   if (plan.labels.length) {
-    const lab = makeLayer(layers.length, { name: "Test labels", mode: "fill", speed: galvo ? 1000 : Math.max(spec.base.speed, 100), powerMax: 30, interval: galvo ? 0.03 : 0.1, color: "#9aa3ad" });
+    const lab = makeLayer(layers.length, { name: `${testName(spec)} labels`, mode: "fill", speed: galvo ? 1000 : Math.max(spec.base.speed, 100), powerMax: 30, interval: galvo ? 0.03 : 0.1, color: "#9aa3ad" });
     layers.push(lab);
     for (const t of plan.labels) {
       try {
@@ -110,9 +110,12 @@ export async function materialTestGrid(spec: TestSpec) {
       }
     }
   }
-  commit({ ...getState().doc, layers, items: [...getState().doc.items, ...items] }, { selection: items.map((i) => i.id) });
+  // the whole test (squares and labels) goes in the middle of the work area
+  const box = unionBox(items);
+  const placed = box && m ? items.map((it) => translate(it, m.bedW / 2 - (box.minX + box.maxX) / 2, m.bedH / 2 - (box.minY + box.maxY) / 2)) : items;
+  commit({ ...getState().doc, layers, items: [...getState().doc.items, ...placed] }, { selection: placed.map((i) => i.id) });
   const r = PARAM_INFO[spec.rows.param].label.toLowerCase(), c = PARAM_INFO[spec.cols.param].label.toLowerCase();
-  toast(`Added a ${spec.rows.count}×${spec.cols.count} test: rows = ${r}, columns = ${c}${plan.labels.length ? ", labels on their own layer" : ""}.`);
+  toast(`Added “${testName(spec)}”, a ${spec.rows.count}×${spec.cols.count} test: rows = ${r}, columns = ${c}${plan.labels.length ? ", labels on their own layer" : ""}.`);
 }
 
 // ---------------------------------------------------------------- laser

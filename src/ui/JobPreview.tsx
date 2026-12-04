@@ -6,6 +6,7 @@
 // the whole job, faint) is drawn once; a "done" canvas gets segments added as
 // time moves forward (redrawn from the start only when scrubbing back); the
 // visible canvas composites both and adds the head marker.
+import { PopSelect } from "./fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Machine, Output } from "../lib/types";
 import { themeColor, useThemeSeq } from "../lib/themes";
@@ -222,9 +223,7 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
             setT(Number(e.target.value));
           }}
         />
-        <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} title="Playback speed">
-          {SPEEDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        <PopSelect className="auto" value={String(speed)} onChange={(v) => setSpeed(Number(v))} hint="Playback speed" options={SPEEDS.map(([v, l]) => ({ value: String(v), label: l }))} />
         <label className="toggle" title="Show laser-off travel moves">
           <input type="checkbox" checked={showTravel} onChange={(e) => setShowTravel(e.target.checked)} /> Travel
         </label>
