@@ -144,6 +144,11 @@ pub struct GalvoSettings {
     pub red_dot_scale_y: f64,
     /// PiLight's own field calibration (burned grid + photo), applied before the card's units
     pub correction: Option<crate::galvo_cal::FieldCorrection>,
+    /// the lens's full field, mm, which the card's 0…65535 spans (0 = the work area's width). From the
+    /// maker's EZCAD `markcfg` (FIELDSIZE): the Omni 1's 150 mm lens is a 165 mm field
+    pub field_size: f64,
+    /// the maker's lens correction table (EZCAD `.cor`), read in when its settings file is loaded
+    pub cor: Option<crate::jcz::CorTable>,
 }
 
 /// One mirror's direction, scale (%) and distortion corrections (1 = none).
@@ -200,6 +205,8 @@ impl Default for GalvoSettings {
             red_dot_scale_x: 1.0,
             red_dot_scale_y: 1.0,
             correction: None,
+            field_size: 0.0,
+            cor: None,
         }
     }
 }
@@ -514,6 +521,54 @@ pub fn presets() -> Vec<Machine> {
             z_reverse: false,
             gcode: GcodeBlocks::default(),
             galvo: GalvoSettings::default(),
+        },
+        // ComMarker Omni 1: 5 W 355 nm UV galvo on a JCZ (EZCAD, "USBLMCV4", 9588:9899) card, the user's
+        // (2026-12-04); 150 × 150 mm lens (70 mm optional), up to 10000 mm/s, manual focus (two red dots)
+        Machine {
+            id: "commarker-omni1".into(),
+            name: "ComMarker Omni 1 · UV galvo 150×150 lens".into(),
+            kind: LaserKind::Uv,
+            motion: Motion::Galvo,
+            controller: Controller::Bjjcz,
+            bed_w: 150.0,
+            bed_h: 150.0,
+            origin: Origin::Center,
+            s_max: 1000.0,
+            max_rate: 600000.0,
+            accel: 100000.0,
+            spot: 0.02,
+            watts: 5.0,
+            dynamic_power: false,
+            baud: 115200,
+            arc_fitting: true,
+            family: String::new(),
+            maker: String::new(),
+            model: String::new(),
+            home_first: false,
+            rotary: Rotary::default(),
+            start_from: StartFrom::default(),
+            z_axis: false,
+            z_reverse: false,
+            gcode: GcodeBlocks::default(),
+            // as recorded from the maker's software (2026-12-04): frame 3000 mm/s, jumps 4000 mm/s, up to
+            // 40 kHz; which mirror is X and the directions are a first guess (a frame shows them)
+            galvo: GalvoSettings {
+                galvo2_is_x: true,
+                frame_speed: 3000.0,
+                jump_speed: 4000.0,
+                min_freq_khz: 20.0,
+                max_freq_khz: 40.0,
+                q_pulse: true,
+                // delays as sent (µs assumed): on 300, off 100, polygon 10, jump 8, end of a line run 30
+                laser_on_delay: 300.0,
+                laser_off_delay: 100.0,
+                polygon_delay: 10.0,
+                min_jump_delay: 8.0,
+                end_delay: 30.0,
+                // the 150 mm lens reaches 165 mm (the maker's markcfg7 / jcz15.cor)
+                field_size: 165.0,
+                ..GalvoSettings::default()
+            },
         },
         // ComMarker COX: RF CO2 galvo on a BSL card, set up as its manual sets LightBurn (2026-12-02):
         // galvo 2 is X, delays on/off/end/polygon 0/100/50/80 µs, PWM 5–30 kHz; 140 mm lens A

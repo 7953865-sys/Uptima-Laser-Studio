@@ -35,6 +35,8 @@ const p3kin = "Connects over Wi-Fi or USB. Jobs, framing and its camera are stil
 
 const coxNote = "RF CO2 galvo on a BSL card. PiLight's BSL driver isn't written yet: design and preview here; burning comes once its USB connection has been recorded.";
 
+const omniNote = "UV galvo on a JCZ (EZCAD) card. For the best accuracy, load the maker's settings file (markcfg) from its USB stick in Laser Settings ▸ Advanced.";
+
 const CATALOG: CatalogMaker[] = [
   {
     maker: "ComMarker",
@@ -43,6 +45,9 @@ const CATALOG: CatalogMaker[] = [
       // set up as its manual sets LightBurn (2026-12-02): lens A 140 × 140 mm, lens B 200 × 200 mm
       { model: "COX (140 mm lens A)", base: "commarker-cox", powers: [40], patch: { autoFocus: true }, note: coxNote },
       { model: "COX (200 mm lens B)", base: "commarker-cox", powers: [40], patch: { bedW: 200, bedH: 200, autoFocus: true }, note: coxNote },
+      // 5 W UV galvo on a JCZ (EZCAD) card (the user's, 2026-12-04): 150 mm lens, 70 mm optional
+      { model: "Omni 1 (150 mm lens)", base: "commarker-omni1", powers: [5], note: omniNote },
+      { model: "Omni 1 (70 mm lens)", base: "commarker-omni1", powers: [5], patch: { bedW: 70, bedH: 70, galvo: { fieldSize: 80 } as Machine["galvo"] }, note: omniNote },
     ],
   },
   {
@@ -111,7 +116,9 @@ export function fromCatalog(profiles: Machine[], maker: string, model: CatalogMo
   if (!base) return null;
   const w = watts ?? model.patch?.watts ?? base.watts;
   const power = model.powers.length ? ` ${w} W` : "";
-  return { ...base, ...model.patch, watts: w, maker, model: model.model, name: `${maker} ${model.model.split(" / ")[0]}${power}` };
+  // a model may change a few galvo settings (the lens field…) without wiping the rest
+  const galvo = model.patch?.galvo && base.galvo ? { ...base.galvo, ...model.patch.galvo } : (model.patch?.galvo ?? base.galvo);
+  return { ...base, ...model.patch, ...(galvo ? { galvo } : {}), watts: w, maker, model: model.model, name: `${maker} ${model.model.split(" / ")[0]}${power}` };
 }
 
 /** The measured xTool profile for a laser added from the catalogue (by maker and model), if any. */

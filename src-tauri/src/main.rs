@@ -10,6 +10,8 @@ mod probe;
 mod usbscan;
 mod bsl_link;
 mod bsl_session;
+mod jcz_link;
+mod jcz_session;
 mod galvo_cal_cmd;
 mod menu;
 mod menu_images;
@@ -619,6 +621,57 @@ fn reset_main_window(app: AppHandle) {
     let _ = w.center();
 }
 
+/// What loading a maker's EZCAD settings gave: the galvo settings, the work area, what was read, and the
+/// corrections file it names (with where it is, if it's next to it).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MakerGalvo {
+    galvo: pilight_core::machine::GalvoSettings,
+    work_area: Option<(f64, f64)>,
+    found: Vec<String>,
+    cor_name: Option<String>,
+    cor_path: Option<String>,
+}
+
+/// Laser Settings ▸ Advanced ▸ Maker's settings, step 1: read an EZCAD `markcfg` file (from the maker's USB
+/// stick or download) and EZCAD.CFG's work area. The corrections file is step 2 (`jcz_load_cor`): the user
+/// chooses it, PiLight only suggests the one the settings name. Nothing on the laser changes.
+#[tauri::command]
+fn jcz_load_settings(path: String, galvo: pilight_core::machine::GalvoSettings) -> R<MakerGalvo> {
+    use pilight_core::jcz::{workspace, MarkCfg};
+    let p = std::path::Path::new(&path);
+    let bytes = std::fs::read(p).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+    // EZCAD writes these in the Windows code page; the values PiLight needs are plain ASCII
+    let text: String = bytes.iter().map(|&b| b as char).collect();
+    let cfg = MarkCfg::parse(&text)?;
+    let mut found = vec![format!("lens field {} mm", cfg.field_size)];
+    let dirs: Vec<&std::path::Path> = p.ancestors().skip(1).take(3).collect();
+    let cor_path = cfg.cor_name.as_ref().and_then(|name| {
+        dirs.iter().find_map(|d| {
+            std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).find(|f| f.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(name)))
+        })
+    });
+    let work_area = dirs.iter().find_map(|d| std::fs::read(d.join("EZCAD.CFG")).ok()).and_then(|b| workspace(&b.iter().map(|&c| c as char).collect::<String>()));
+    if let Some((w, h)) = work_area {
+        found.push(format!("work area {w} × {h} mm"));
+    }
+    found.push(format!("{}–{} kHz", cfg.min_freq_khz, cfg.max_freq_khz));
+    let mut g = galvo;
+    let keep = g.cor.take();
+    cfg.apply(&mut g, keep);
+    Ok(MakerGalvo { galvo: g, work_area, found, cor_name: cfg.cor_name.clone(), cor_path: cor_path.map(|p| p.display().to_string()) })
+}
+
+/// Step 2: read a lens corrections file (EZCAD `.cor`). Says when it was made for another lens field than
+/// `field_size`, but returns it anyway: the user decides.
+#[tauri::command]
+fn jcz_load_cor(path: String, field_size: f64) -> R<(pilight_core::jcz::CorTable, Option<String>)> {
+    let t = pilight_core::jcz::CorTable::parse(&std::fs::read(&path).map_err(|e| format!("Couldn't read {path}: {e}"))?)?;
+    let warn = (field_size > 0.0 && (t.field_mm() - field_size).abs() > 0.5)
+        .then(|| format!("This corrections file is for a {:.0} mm lens field, but the laser's settings say {field_size} mm. It's used anyway; choose another if that's wrong.", t.field_mm()));
+    Ok((t, warn))
+}
+
 /// Galvo cards plugged in on raw USB (BSL, EZCAD): found by their USB numbers, nothing opened.
 #[tauri::command]
 async fn find_usb_lasers() -> R<Vec<usbscan::UsbLaser>> {
@@ -657,6 +710,7 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
         // found or not; the driver isn't written yet, so "found" is the best answer there is
         let c = if machine.controller == pilight_core::machine::Controller::Bsl { "bsl" } else { "bjjcz" };
         return match usbscan::find_for(c) {
+            Some(u) if c == "bjjcz" => Ok(format!("Found it on USB ✓ ({} {}).", u.maker, u.product).replace("  ", " ")),
             Some(u) => Ok(format!("Found it on USB ✓ ({} {}). Its driver is still being built, so it can't run jobs yet.", u.maker, u.product).replace("  ", " ")),
             None => usb_galvo_status(c),
         };
@@ -786,7 +840,10 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
     stop_session(&state);
     if kind == "usb-galvo" {
         if machine.controller != pilight_core::machine::Controller::Bsl {
-            return usb_galvo_status("bjjcz").map(|_| ());
+            let link = jcz_link::JczLink::open()?;
+            let (tx, rx) = channel();
+            start_session(&state, tx, move || jcz_session::run_jcz(app, link, rx));
+            return Ok(());
         }
         let link = bsl_link::BslLink::open()?;
         let (tx, rx) = channel();
@@ -1030,6 +1087,8 @@ fn main() {
             reset_main_window,
             min_overscan,
             find_usb_lasers,
+            jcz_load_settings,
+            jcz_load_cor,
             machine_presets,
             output_drivers,
             import_image,

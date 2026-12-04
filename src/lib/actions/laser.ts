@@ -270,7 +270,12 @@ export async function frameJob() {
       s.frameMode === "outline" && out.hull && out.hull.length >= 3
         ? out.hull.map(([x, y]) => [x, y] as [number, number])
         : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]];
-    return api.frameXtoolV2([...loop, loop[0]], placedMachine(m), s.materialHeight).catch((e) => toast(String(e), "error"));
+    // galvo lasers (USB cards, xTool galvos) keep tracing until stopped: the Frame button then reads "Framing…"
+    const loops = s.connKind === "usb-galvo" || m.motion === "galvo";
+    return api
+      .frameXtoolV2([...loop, loop[0]], placedMachine(m), s.materialHeight)
+      .then(() => { if (loops) setState({ framing: true }); })
+      .catch((e) => toast(String(e), "error"));
   }
   const tm = (x: number, y: number) => {
     if (m.origin === "frontLeft") return [x, m.bedH - y];
@@ -358,6 +363,7 @@ export async function focusLaser() {
 
 export async function stopLaser() {
   paused = false;
+  setState({ framing: false });
   jobStopping();
   setState({ series: { kind: "idle" } });
   await api.stopJob().catch(() => {});

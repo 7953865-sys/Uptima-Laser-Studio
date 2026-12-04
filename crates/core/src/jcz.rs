@@ -1,0 +1,676 @@
+//! JCZ (BJJCZ "USBLMCV4", 9588:9899; EZCAD-class) galvo cards: commands, job lists and frames,
+//! clean-room from our own USB recording of the maker's software driving the user's ComMarker Omni 1
+//! (2026-12-04, `captures/omni1.pcapng`, notes in `captures/OMNI1-PROTOCOL-NOTES.md`).
+//!
+//! Two kinds of message, both little-endian 16-bit words on bulk OUT 0x02, answers on IN 0x88:
+//! - a **command**: 12 bytes, `op, a, b, c, d, e`, answered with 8 bytes whose last word is the status;
+//! - a **list**: 3072 bytes = 256 list commands of the same 12-byte shape (`0x80xx` ops), padded with
+//!   0x8002. The card runs lists from its queue; one is sent only while status bit 0x20 is set.
+
+use crate::machine::Machine;
+use crate::plan::Job;
+
+/// The field's middle, in card units (both axes 0…65535).
+pub const CENTRE: u16 = 0x8000;
+/// List commands per list.
+pub const LIST_LEN: usize = 256;
+
+/// Status word bits (last word of every answer).
+pub const ST_READY: u16 = 0x20;
+pub const ST_BUSY: u16 = 0x04;
+
+/// Speed words per (mm/s × card units per mm): 500 / 1000 / 3000 / 4000 mm/s went as 279 / 558 /
+/// 1675 / 2233 on the 150 mm lens (436.9 units/mm).
+pub const SPEED_PER_UNIT: f64 = 0.001_277_8;
+
+/// The Q-pulse word the maker's software sent with every burn of the Omni 1 (Q-pulse wasn't varied in
+/// the recording, so how it maps to the setting isn't known yet).
+pub const Q_WORD: u16 = 0x0190;
+
+/// A card's timing values. Generic: they come from the laser's galvo settings, which a maker's
+/// configuration file (EZCAD `markcfg`) will fill; the Omni 1 preset holds what the recording sent.
+pub struct Timing {
+    pub on_delay: u16,
+    pub off_delay: u16,
+    pub polygon_delay: u16,
+    pub jump_delay: u16,
+    pub end_delay: u16,
+}
+
+impl Timing {
+    pub fn of(m: &Machine) -> Timing {
+        let g = &m.galvo;
+        let w = |v: f64| v.round().clamp(0.0, 65535.0) as u16;
+        Timing { on_delay: w(g.laser_on_delay), off_delay: w(g.laser_off_delay), polygon_delay: w(g.polygon_delay), jump_delay: w(g.min_jump_delay), end_delay: w(g.end_delay) }
+    }
+}
+
+/// One 12-byte command or list command.
+pub fn cmd(op: u16, a: [u16; 5]) -> [u8; 12] {
+    let mut b = [0u8; 12];
+    b[..2].copy_from_slice(&op.to_le_bytes());
+    for (i, v) in a.iter().enumerate() {
+        b[2 + i * 2..4 + i * 2].copy_from_slice(&v.to_le_bytes());
+    }
+    b
+}
+
+pub fn c0(op: u16) -> [u8; 12] {
+    cmd(op, [0; 5])
+}
+
+/// The status word of an 8-byte answer.
+pub fn status(reply: &[u8]) -> Option<u16> {
+    (reply.len() >= 8).then(|| u16::from_le_bytes([reply[6], reply[7]]))
+}
+
+/// Position from a 0x0c answer.
+pub fn position(reply: &[u8]) -> Option<(u16, u16)> {
+    (reply.len() >= 8).then(|| (u16::from_le_bytes([reply[2], reply[3]]), u16::from_le_bytes([reply[4], reply[5]])))
+}
+
+// ---- commands (op numbers as recorded)
+pub const OP_START: u16 = 0x05; // run the queued lists
+pub const OP_POS: u16 = 0x0c; // read the position
+pub const OP_GOTO: u16 = 0x0d; // set the position
+pub const OP_RESET_LIST: u16 = 0x12;
+pub const OP_LAST_LIST: u16 = 0x16; // no more lists after these
+pub const OP_STOP: u16 = 0x1f; // stop the running lists (ends the frame)
+pub const OP_LIST_SENT: u16 = 0x19;
+pub const OP_PORT: u16 = 0x21; // output port: 0x0100 = red pointer on
+pub const OP_STATUS: u16 = 0x07; // polled with 0x25 about every 4 ms
+pub const OP_STATUS2: u16 = 0x25;
+pub const RED: u16 = 0x0100;
+
+/// What the maker's software sent on connect (after reading the card's identity), in order.
+pub fn hello() -> Vec<[u8; 12]> {
+    vec![
+        c0(0x09),
+        cmd(0x07, [1, 0, 0, 0, 0]),
+        c0(0x09),
+        c0(0x03),
+        c0(0x07),
+        c0(0x09),
+        c0(0x66),
+        c0(0x66),
+        c0(0x03),
+        cmd(0x40, [1, 0, 0, 0, 0]),
+        c0(0x15),
+        c0(0x04),
+        c0(0x16),
+        cmd(0x1b, [1, 0, 0, 0, 0]),
+        cmd(0x17, [1, 0, 0, 0, 0]),
+        cmd(0x1c, [1, 0, 0, 0, 0]),
+        cmd(0x1d, [0x07d0, 0x14, 1, 0, 0]),
+        cmd(0x1a, [0xc8, 0, 0, 0, 0]),
+        cmd(0x1e, [0xfa, 0, 0, 0, 0]),
+        cmd(0x06, [0xfa, 0, 0, 0, 0]),
+        c0(0x23),
+        cmd(0x2e, [0x0ffb, 1, 0x0199, 0x64, 0]),
+        cmd(0x32, [0, 0x6d, 0x03e8, 0x18, 0]),
+        c0(OP_PORT),
+        c0(0x3a),
+        c0(0x3a),
+        cmd(OP_GOTO, [CENTRE, CENTRE, 0, 0, 0]),
+    ]
+}
+
+/// Before a job's lists: red pointer on (frame) or off (burn), new list, set the position to where
+/// the card says it is, plus one (as recorded).
+pub fn before_lists(red: bool) -> Vec<[u8; 12]> {
+    vec![cmd(OP_PORT, [if red { RED } else { 0 }, 0, 0, 0, 0]), c0(OP_RESET_LIST), c0(OP_POS)]
+}
+
+pub fn goto_after(pos: (u16, u16)) -> [u8; 12] {
+    cmd(OP_GOTO, [pos.0.wrapping_add(1), pos.1.wrapping_add(1), 0, 0, 0])
+}
+
+/// After a burn finished, as recorded.
+pub fn after_burn() -> Vec<[u8; 12]> {
+    vec![cmd(0x1d, [0x07d0, 0x14, 1, 0, 0]), c0(OP_PORT), c0(OP_PORT)]
+}
+
+/// Card units per mm: 65536 over the lens's field (`field_size`, else the work area's width).
+pub fn units_per_mm(m: &Machine) -> f64 {
+    let f = if m.galvo.field_size > 0.0 { m.galvo.field_size } else { m.bed_w };
+    65536.0 / f.max(1.0)
+}
+
+/// Design point (mm) → card units: PiLight's mapping (offset, turn, which mirror, directions, scale,
+/// PiLight's own field calibration), then the maker's lens correction table if loaded.
+pub fn to_units(f: &crate::bsl::Field, m: &Machine, p: (f64, f64)) -> (u16, u16) {
+    let (x, y) = f.units(p.0, p.1);
+    let (x, y) = match &m.galvo.cor {
+        Some(c) => c.apply(x as f64, y as f64),
+        None => (x as f64, y as f64),
+    };
+    (x.round().clamp(0.0, 65535.0) as u16, y.round().clamp(0.0, 65535.0) as u16)
+}
+
+pub fn speed_word(mm_s: f64, k: f64) -> u16 {
+    (mm_s * k * SPEED_PER_UNIT).round().clamp(1.0, 65535.0) as u16
+}
+
+/// Pulse period in 0.1 µs: 30 kHz → 333, 40 kHz → 250.
+pub fn period_word(khz: f64) -> u16 {
+    (1e4 / khz.max(0.1)).round().clamp(1.0, 65535.0) as u16
+}
+
+fn dist(a: (u16, u16), b: (u16, u16)) -> u16 {
+    let (dx, dy) = (a.0 as f64 - b.0 as f64, a.1 as f64 - b.1 as f64);
+    (dx.hypot(dy)).floor().min(65535.0) as u16
+}
+
+/// List commands, kept with where the beam ends and the µs they take.
+pub struct Lists {
+    pub cmds: Vec<[u8; 12]>,
+    /// µs of motion per list command (0 for settings)
+    pub us: Vec<u32>,
+}
+
+impl Lists {
+    fn push(&mut self, c: [u8; 12], us: f64) {
+        self.cmds.push(c);
+        self.us.push(us.round().max(0.0) as u32);
+    }
+
+    /// Cut into 3072-byte lists (the last padded with 0x8002), with the µs in each.
+    pub fn packed(&self) -> Vec<(Vec<u8>, u64)> {
+        let mut out = Vec::new();
+        for (cs, ts) in self.cmds.chunks(LIST_LEN).zip(self.us.chunks(LIST_LEN)) {
+            let mut b = Vec::with_capacity(LIST_LEN * 12);
+            for c in cs {
+                b.extend_from_slice(c);
+            }
+            while b.len() < LIST_LEN * 12 {
+                b.extend_from_slice(&cmd(0x8002, [0; 5]));
+            }
+            out.push((b, ts.iter().map(|&t| t as u64).sum()));
+        }
+        out
+    }
+
+    /// Full lists only (256 commands each, no padding), taken from the front; the rest stays for later.
+    /// Frames need this: the card ends a job at the padding (0x8002), so a padded frame list stopped the
+    /// frame after one list (seen on the Omni 1, 2026-12-04).
+    pub fn take_full(&mut self) -> Vec<Vec<u8>> {
+        let n = self.cmds.len() / LIST_LEN * LIST_LEN;
+        let out = self.cmds[..n].chunks(LIST_LEN).map(|cs| cs.concat()).collect();
+        self.cmds.drain(..n);
+        self.us.drain(..n);
+        out
+    }
+
+    pub fn total_us(&self) -> u64 {
+        self.us.iter().map(|&t| t as u64).sum()
+    }
+}
+
+/// The settings sent at the start of a burn and again when a layer's speed or frequency changes.
+fn settings(l: &mut Lists, t: &Timing, khz: f64, mark_speed: u16, jump_speed: u16) {
+    let p = period_word(khz);
+    // the second word pair: a fifth of the period both times (333 → 67, 250 → 50)
+    let w = ((p as f64) * 0.2).round() as u16;
+    l.push(cmd(0x800a, [p, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x801e, [w, w, 0, 0, 0]), 0.0);
+    l.push(cmd(0x800b, [Q_WORD, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x8006, [jump_speed, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x800c, [mark_speed, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x8007, [t.on_delay, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x8008, [t.off_delay, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x800f, [t.polygon_delay, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x800d, [t.jump_delay, 0, 0, 0, 0]), 0.0);
+}
+
+/// Longest single move, card units (the length word is 16 bits; with a field calibration lines are
+/// cut finer so they bend with it).
+fn max_piece(m: &Machine, k: f64) -> f64 {
+    if m.galvo.correction.is_some() || m.galvo.cor.is_some() { k } else { 30000.0 }
+}
+
+/// A burn: one setting block per layer (speed and frequency; this card has no power), jumps and marks
+/// as the maker's software wrote them, then back to the middle.
+pub fn encode_job(job: &Job, m: &Machine) -> Lists {
+    let f = crate::bsl::Field::with_units_per_mm(m, units_per_mm(m));
+    let k = units_per_mm(m);
+    let g = &m.galvo;
+    let t = Timing::of(m);
+    let jump = speed_word(g.jump_speed, k);
+    let jump_mm_s = g.jump_speed.max(1.0);
+    let mut l = Lists { cmds: vec![], us: vec![] };
+    l.push(cmd(0x8051, [0; 5]), 0.0);
+    let mut at = (CENTRE, CENTRE);
+    let mut at_mm = (m.bed_w / 2.0, m.bed_h / 2.0);
+    let mut marking = false;
+    let mut last_set: Option<(u16, u16)> = None;
+    let unit = |p: (f64, f64)| to_units(&f, m, p);
+    for s in &job.sections {
+        if !s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0) {
+            continue;
+        }
+        let khz = s.layer.frequency_khz.clamp(g.min_freq_khz.max(1.0), g.max_freq_khz.max(g.min_freq_khz).max(1.0));
+        for mv in &s.moves {
+            let to_mm = (mv.x, mv.y);
+            let d_mm = (to_mm.0 - at_mm.0).hypot(to_mm.1 - at_mm.1);
+            if d_mm < 1e-6 {
+                continue;
+            }
+            let burn = !mv.rapid && mv.power > 0.0;
+            if burn {
+                let speed = (mv.feed / 60.0).max(0.1);
+                let set = (period_word(khz), speed_word(speed, k));
+                if last_set != Some(set) {
+                    if marking {
+                        l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64);
+                        marking = false;
+                    }
+                    settings(&mut l, &t, khz, set.1, jump);
+                    last_set = Some(set);
+                }
+                let pieces = (d_mm * k / max_piece(m, k)).ceil().max(1.0) as usize;
+                for i in 1..=pieces {
+                    let r = i as f64 / pieces as f64;
+                    let p = unit((at_mm.0 + (to_mm.0 - at_mm.0) * r, at_mm.1 + (to_mm.1 - at_mm.1) * r));
+                    let flag = if marking { 0x8000 } else { 0 };
+                    l.push(cmd(0x8005, [p.0, p.1, flag, dist(at, p), 0]), d_mm / pieces as f64 / speed * 1e6);
+                    at = p;
+                    marking = true;
+                }
+            } else {
+                if last_set.is_none() {
+                    // the settings go first, with the speed of this layer's first burned line
+                    let speed = s.moves.iter().find(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.feed / 60.0).unwrap_or(s.layer.speed).max(0.1);
+                    settings(&mut l, &t, khz, speed_word(speed, k), jump);
+                    last_set = Some((period_word(khz), speed_word(speed, k)));
+                }
+                if marking {
+                    l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64);
+                    marking = false;
+                }
+                let p = unit(to_mm);
+                for (q, us) in jumps(at, p, jump_mm_s, k) {
+                    l.push(cmd(0x8001, [q.0, q.1, 0, dist(at, q), 0]), us);
+                    at = q;
+                }
+            }
+            at_mm = to_mm;
+        }
+    }
+    if marking {
+        l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64);
+    }
+    for (q, us) in jumps(at, (CENTRE, CENTRE), jump_mm_s, k) {
+        l.push(cmd(0x8001, [q.0, q.1, 0, dist(at, q), 0]), us);
+        at = q;
+    }
+    l
+}
+
+/// A jump cut into pieces the 16-bit length word can carry.
+fn jumps(from: (u16, u16), to: (u16, u16), mm_s: f64, k: f64) -> Vec<((u16, u16), f64)> {
+    let d = dist(from, to) as f64;
+    let n = (d / 30000.0).ceil().max(1.0) as usize;
+    (1..=n)
+        .map(|i| {
+            let r = i as f64 / n as f64;
+            let q = ((from.0 as f64 + (to.0 as f64 - from.0 as f64) * r).round() as u16, (from.1 as f64 + (to.1 as f64 - from.1 as f64) * r).round() as u16);
+            (q, d / n as f64 / k / mm_s * 1e6)
+        })
+        .collect()
+}
+
+/// The frame (red light, or the laser at low power on the Omni 1): the header, then the closed path traced with jumps, `loops` times.
+pub fn frame_header(m: &Machine) -> Lists {
+    let s = speed_word(m.galvo.frame_speed, units_per_mm(m));
+    let mut l = Lists { cmds: vec![], us: vec![] };
+    l.push(cmd(0x8051, [0; 5]), 0.0);
+    l.push(cmd(0x8006, [s, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x800c, [s, 0, 0, 0, 0]), 0.0);
+    for op in [0x8007, 0x8008, 0x800f, 0x800d] {
+        l.push(cmd(op, [0; 5]), 0.0);
+    }
+    l
+}
+
+/// `loops` turns of the frame path from `from` (where the beam is), as jump list commands; returns
+/// them and where the beam ends.
+pub fn frame_loops(l: &mut Lists, path: &[(f64, f64)], m: &Machine, from: (u16, u16), loops: usize) -> (u16, u16) {
+    let f = crate::bsl::Field::with_units_per_mm(m, units_per_mm(m));
+    let k = units_per_mm(m);
+    let mm_s = m.galvo.frame_speed.max(1.0);
+    let mut at = from;
+    let pts: Vec<(u16, u16)> = path
+        .iter()
+        .map(|&p| to_units(&f, m, p))
+        .collect();
+    for _ in 0..loops.max(1) {
+        for &p in &pts {
+            if p == at {
+                continue;
+            }
+            for (q, us) in jumps(at, p, mm_s, k) {
+                l.push(cmd(0x8001, [q.0, q.1, 0, dist(at, q), 0]), us);
+                at = q;
+            }
+        }
+    }
+    at
+}
+
+/// The list that ends a frame: back to the middle at the frame speed.
+pub fn frame_end(m: &Machine, from: (u16, u16)) -> Lists {
+    let s = speed_word(m.galvo.frame_speed, units_per_mm(m));
+    let mut l = Lists { cmds: vec![], us: vec![] };
+    l.push(cmd(0x8051, [0; 5]), 0.0);
+    l.push(cmd(0x8006, [s, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x800d, [0x20, 0, 0, 0, 0]), 0.0);
+    l.push(cmd(0x8001, [CENTRE, CENTRE, 0, dist(from, (CENTRE, CENTRE)), 0]), 0.0);
+    l
+}
+
+// ---- the maker's files (EZCAD): `markcfg<N>` settings and the `.cor` lens correction
+
+/// A lens correction table ("JCZ_COR_2_1"): the units per mm it was made for, then 65 × 65 offsets
+/// (card units) on a grid every 1024 units over the whole 0…65535 range; the first number moves the
+/// first word, along each row. Applied by adding the offset, interpolated between grid points.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CorTable {
+    pub units_per_mm: f64,
+    pub dx: Vec<i32>,
+    pub dy: Vec<i32>,
+}
+
+pub const COR_N: usize = 65;
+
+impl CorTable {
+    pub fn parse(b: &[u8]) -> Result<CorTable, String> {
+        if b.len() < 0x24 + COR_N * COR_N * 8 || !b.starts_with(b"JCZ_COR_2") {
+            return Err("This isn't an EZCAD lens correction file (.cor) PiLight knows.".into());
+        }
+        let k = f64::from_le_bytes(b[0x1c..0x24].try_into().unwrap());
+        let (mut dx, mut dy) = (Vec::with_capacity(COR_N * COR_N), Vec::with_capacity(COR_N * COR_N));
+        for i in 0..COR_N * COR_N {
+            let o = 0x24 + i * 8;
+            dx.push(i32::from_le_bytes(b[o..o + 4].try_into().unwrap()));
+            dy.push(i32::from_le_bytes(b[o + 4..o + 8].try_into().unwrap()));
+        }
+        if !(k.is_finite() && k > 1.0) {
+            return Err("The lens correction file's scale doesn't make sense.".into());
+        }
+        Ok(CorTable { units_per_mm: k, dx, dy })
+    }
+
+    /// The lens field this table was made for, mm.
+    pub fn field_mm(&self) -> f64 {
+        65536.0 / self.units_per_mm
+    }
+
+    /// Card units with the correction added (bilinear between the grid's points).
+    pub fn apply(&self, u: f64, v: f64) -> (f64, f64) {
+        let step = 65536.0 / (COR_N - 1) as f64;
+        let (fu, fv) = ((u / step).clamp(0.0, (COR_N - 1) as f64), (v / step).clamp(0.0, (COR_N - 1) as f64));
+        let (i, j) = ((fu.floor() as usize).min(COR_N - 2), (fv.floor() as usize).min(COR_N - 2));
+        let (a, b) = (fu - i as f64, fv - j as f64);
+        let at = |t: &Vec<i32>, i: usize, j: usize| t[j * COR_N + i] as f64;
+        let lerp = |t: &Vec<i32>| {
+            at(t, i, j) * (1.0 - a) * (1.0 - b) + at(t, i + 1, j) * a * (1.0 - b) + at(t, i, j + 1) * (1.0 - a) * b + at(t, i + 1, j + 1) * a * b
+        };
+        (u + lerp(&self.dx), v + lerp(&self.dy))
+    }
+}
+
+/// What PiLight takes from a maker's `markcfg` file (`[LMC_CFG]`, INI text).
+#[derive(Clone, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkCfg {
+    pub field_size: f64,
+    pub offset_x: f64,
+    pub offset_y: f64,
+    pub angle: f64,
+    /// GALVOX: 1 = the second mirror moves X
+    pub galvo2_is_x: bool,
+    pub reverse: [bool; 2],
+    pub scale: [f64; 2],
+    pub bulge: [f64; 2],
+    pub skew: [f64; 2],
+    pub trapezoid: [f64; 2],
+    pub min_freq_khz: f64,
+    pub max_freq_khz: f64,
+    pub red_speed: f64,
+    pub red_offset: (f64, f64),
+    pub red_scale: (f64, f64),
+    pub max_speed: f64,
+    pub tickle: bool,
+    pub fpk: bool,
+    /// the correction file it names (just the file name; makers' paths are their own computers')
+    pub cor_name: Option<String>,
+}
+
+impl MarkCfg {
+    pub fn parse(text: &str) -> Result<MarkCfg, String> {
+        let mut kv = std::collections::HashMap::new();
+        for line in text.lines() {
+            if let Some((k, v)) = line.trim().split_once('=') {
+                kv.insert(k.trim().to_ascii_uppercase(), v.trim().to_string());
+            }
+        }
+        let num = |k: &str| kv.get(k).and_then(|v| v.parse::<f64>().ok());
+        let f = num("FIELDSIZE").filter(|v| *v > 0.0).ok_or("This doesn't look like an EZCAD markcfg file (no FIELDSIZE).")?;
+        let flag = |k: &str| num(k).map(|v| v != 0.0).unwrap_or(false);
+        let two = |k: &str, d: f64| [num(&format!("{k}0")).unwrap_or(d), num(&format!("{k}1")).unwrap_or(d)];
+        let cor_name = if flag("ENABLECORFILE") {
+            kv.get("CORFILE").map(|p| p.rsplit(['/', '\\']).next().unwrap_or("").to_string()).filter(|n| !n.is_empty())
+        } else {
+            None
+        };
+        Ok(MarkCfg {
+            field_size: f,
+            offset_x: num("FIELDOFFSETX").unwrap_or(0.0),
+            offset_y: num("FIELDOFFSETY").unwrap_or(0.0),
+            angle: num("FIELDANGLE").unwrap_or(0.0),
+            galvo2_is_x: num("GALVOX").unwrap_or(0.0) == 1.0,
+            reverse: [flag("GALVONEGATE0"), flag("GALVONEGATE1")],
+            scale: two("GALVOASPECT", 100.0),
+            bulge: two("GALVODISTOR", 1.0),
+            skew: two("GALVOHORVER", 1.0),
+            trapezoid: two("GALVOTRAPEDISTOR", 1.0),
+            min_freq_khz: num("MINPWMFREQ").unwrap_or(1000.0) / 1000.0,
+            max_freq_khz: num("MAXPWMFREQ").unwrap_or(40000.0) / 1000.0,
+            red_speed: num("REDLIGHTSPEED").unwrap_or(3000.0),
+            red_offset: (num("REDLIGHTOFFSETX").unwrap_or(0.0), num("REDLIGHTOFFSETY").unwrap_or(0.0)),
+            red_scale: (num("REDLIGHTSCALE").unwrap_or(1.0), num("REDLIGHTSCALEY").unwrap_or(1.0)),
+            max_speed: num("MAXSPEED").unwrap_or(10000.0),
+            tickle: flag("ENPWMTICK"),
+            fpk: flag("ENFPK"),
+            cor_name,
+        })
+    }
+
+    /// Put these into a laser's galvo settings (and the correction table, if read).
+    pub fn apply(&self, g: &mut crate::machine::GalvoSettings, cor: Option<CorTable>) {
+        g.field_size = self.field_size;
+        g.offset_x = self.offset_x;
+        g.offset_y = self.offset_y;
+        g.angle = self.angle;
+        g.galvo2_is_x = self.galvo2_is_x;
+        for (i, a) in [&mut g.galvo1, &mut g.galvo2].into_iter().enumerate() {
+            a.reverse = self.reverse[i];
+            a.scale = self.scale[i];
+            a.bulge = self.bulge[i];
+            a.skew = self.skew[i];
+            a.trapezoid = self.trapezoid[i];
+        }
+        g.min_freq_khz = self.min_freq_khz;
+        g.max_freq_khz = self.max_freq_khz;
+        g.frame_speed = self.red_speed;
+        g.max_speed = self.max_speed;
+        g.red_dot_offset_x = self.red_offset.0;
+        g.red_dot_offset_y = self.red_offset.1;
+        g.red_dot_scale_x = self.red_scale.0;
+        g.red_dot_scale_y = self.red_scale.1;
+        g.tickle = self.tickle;
+        g.fpk = self.fpk;
+        g.cor = cor;
+    }
+}
+
+/// EZCAD.CFG's work area (WORKSPACEWIDTH / HEIGHT), if it has one.
+pub fn workspace(ezcad_cfg: &str) -> Option<(f64, f64)> {
+    let get = |k: &str| ezcad_cfg.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|v| v.trim().parse::<f64>().ok()));
+    Some((get("WORKSPACEWIDTH=")?, get("WORKSPACEHEIGHT=")?)).filter(|(w, h)| *w > 0.0 && *h > 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::machine::{presets, GalvoSettings};
+    use crate::plan::{Job, Mv, Section};
+
+    /// The Omni 1 as the EZCAD used for the recording had it: a 150 mm field, no lens correction (the
+    /// maker's own file says 165 mm for that lens; the preset has that).
+    fn omni() -> Machine {
+        let mut m = presets().into_iter().find(|m| m.id == "commarker-omni1").unwrap();
+        assert_eq!(m.galvo.field_size, 165.0);
+        m.galvo.field_size = 150.0;
+        m
+    }
+
+    fn hex(c: &[u8]) -> String {
+        c.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn words_as_recorded() {
+        let k = 65536.0 / 150.0;
+        assert_eq!([500.0, 1000.0, 3000.0, 4000.0].map(|s| speed_word(s, k)), [279, 558, 1675, 2233]);
+        assert_eq!(period_word(30.0), 333);
+        assert_eq!(period_word(40.0), 250);
+        assert_eq!(hex(&cmd(0x1d, [0x07d0, 0x14, 1, 0, 0])), "1d00d0071400010000000000");
+        assert_eq!(status(&[0, 0, 0x20, 0x8c, 9, 0, 0x20, 2]), Some(0x0220));
+        assert_eq!(position(&[0, 0, 0xef, 0x6e, 0xf8, 0x72, 0x20, 2]), Some((0x6eef, 0x72f8)));
+        assert_eq!(hex(&goto_after((0x6eef, 0x72f8))), "0d00f06ef972000000000000");
+    }
+
+    /// The recorded 20 mm square at 500 mm/s, 30 kHz: the same list, command for command, once the
+    /// field puts the square's corners where the software did (word 2 = X, as the preset has it).
+    #[test]
+    fn square_burn_as_recorded() {
+        let m = omni();
+        // a 20 mm square in the middle of the 150 mm field, traced the way the recording went
+        let (a, b) = (65.0, 85.0);
+        let pts = [(a, a), (a, b), (b, b), (b, a), (a, a)];
+        let mut moves = vec![Mv { x: pts[0].0, y: pts[0].1, rapid: true, power: 0.0, feed: 30000.0 }];
+        for p in &pts[1..] {
+            moves.push(Mv { x: p.0, y: p.1, rapid: false, power: 0.5, feed: 500.0 * 60.0 });
+        }
+        let mut layer = crate::model::Layer::default();
+        layer.frequency_khz = 30.0;
+        let job = Job { sections: vec![Section { layer, moves, depth: 0.0 }], ..Default::default() };
+        let l = encode_job(&job, &m);
+        let got: Vec<String> = l.cmds.iter().map(|c| hex(c)).collect();
+        let want = [
+            "518000000000000000000000",
+            "0a804d010000000000000000",
+            "1e8043004300000000000000",
+            "0b8090010000000000000000",
+            "0680b9080000000000000000",
+            "0c8017010000000000000000",
+            "07802c010000000000000000",
+            "088064000000000000000000",
+            "0f800a000000000000000000",
+            "0d8008000000000000000000",
+        ];
+        assert_eq!(&got[..want.len()], &want);
+        // then a jump to one corner, four marks (the first without the "continuing" flag), the end
+        // delay and the jump home
+        let tail = &got[want.len()..];
+        assert_eq!(tail.len(), 7, "{tail:?}");
+        assert!(tail[0].starts_with("0180") && tail[0].ends_with("22180000"), "{}", tail[0]);
+        assert!(tail[1].starts_with("0580") && tail[1].ends_with("000022220000"), "{}", tail[1]);
+        for t in &tail[2..5] {
+            assert!(t.starts_with("0580") && t.ends_with("008022220000"), "{t}");
+        }
+        assert_eq!(tail[5], "04801e000000000000000000");
+        assert_eq!(tail[6], "018000800080000022180000");
+        // the corners are the recorded ones (0x6eef / 0x9111)
+        let corners: std::collections::BTreeSet<String> = tail[1..5].iter().map(|t| t[4..12].to_string()).collect();
+        assert_eq!(corners.into_iter().collect::<Vec<_>>(), ["11911191", "1191ef6e", "ef6e1191", "ef6eef6e"]);
+        // packed into one padded 3072-byte list
+        let p = l.packed();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].0.len(), 3072);
+        assert_eq!(hex(&p[0].0[3060..]), "028000000000000000000000");
+        let _ = GalvoSettings::default();
+    }
+
+    #[test]
+    fn frame_as_recorded() {
+        let m = omni();
+        let mut l = frame_header(&m);
+        let at = frame_loops(&mut l, &[(65.0, 65.0), (65.0, 85.0), (85.0, 85.0), (85.0, 65.0), (65.0, 65.0)], &m, (CENTRE, CENTRE), 2);
+        let got: Vec<String> = l.cmds.iter().map(|c| hex(c)).collect();
+        assert_eq!(got[0], "518000000000000000000000");
+        assert_eq!(got[1], "06808b060000000000000000");
+        assert_eq!(got[2], "0c808b060000000000000000");
+        assert_eq!(got[3..7], ["078000000000000000000000", "088000000000000000000000", "0f8000000000000000000000", "0d8000000000000000000000"]);
+        assert!(got[7].ends_with("000022180000"), "{}", got[7]);
+        assert!(got[8..].iter().all(|g| g.starts_with("0180") && g.ends_with("000022220000")), "{got:?}");
+        let e = frame_end(&m, at);
+        assert_eq!(hex(&e.cmds[2]), "0d8020000000000000000000");
+        // frames go out as full lists only, never padded
+        let mut l = frame_header(&m);
+        while l.cmds.len() < 600 {
+            frame_loops(&mut l, &[(65.0, 65.0), (65.0, 85.0), (85.0, 85.0)], &m, (CENTRE, CENTRE), 10);
+        }
+        let n = l.cmds.len();
+        let full = l.take_full();
+        assert_eq!(full.len(), n / LIST_LEN);
+        assert!(full.iter().all(|b| b.len() == 3072 && !b.chunks(12).any(|c| c[..2] == [0x02, 0x80])));
+        assert_eq!(l.cmds.len(), n % LIST_LEN);
+    }
+
+    #[test]
+    fn reads_a_markcfg_and_a_cor() {
+        let text = "[LMC_CFG]\r\nFIELDSIZE=1.650000e+002\r\nGALVOX=1\r\nGALVONEGATE0=0\r\nGALVONEGATE1=1\r\nGALVOASPECT0=1.000000e+002\r\nMAXPWMFREQ=40000\r\nMINPWMFREQ=1000\r\nREDLIGHTSPEED=3.000000e+003\r\nENABLECORFILE=1\r\nCORFILE=E:\\Omni 1\\software15\\jcz15.cor\r\n";
+        let c = MarkCfg::parse(text).unwrap();
+        assert_eq!(c.field_size, 165.0);
+        assert!(c.galvo2_is_x && !c.reverse[0] && c.reverse[1]);
+        assert_eq!((c.min_freq_khz, c.max_freq_khz, c.red_speed), (1.0, 40.0, 3000.0));
+        assert_eq!(c.cor_name.as_deref(), Some("jcz15.cor"));
+        assert!(MarkCfg::parse("[X]\nA=1").is_err());
+        // a made-up table: zero in the middle, +100 / −50 units at the right-hand column
+        let mut b = b"JCZ_COR_2_1".to_vec();
+        b.resize(0x1c, 0);
+        b.extend_from_slice(&(65536.0f64 / 165.0).to_le_bytes());
+        for j in 0..COR_N {
+            for i in 0..COR_N {
+                let (x, y) = if i == COR_N - 1 { (100i32, -50i32) } else { (0, 0) };
+                let _ = j;
+                b.extend_from_slice(&x.to_le_bytes());
+                b.extend_from_slice(&y.to_le_bytes());
+            }
+        }
+        b.extend_from_slice(&[0; 4]);
+        let t = CorTable::parse(&b).unwrap();
+        assert!((t.field_mm() - 165.0).abs() < 1e-9);
+        assert_eq!(t.apply(32768.0, 32768.0), (32768.0, 32768.0));
+        assert_eq!(t.apply(65536.0, 1000.0), (65636.0, 950.0));
+        // halfway into the last grid cell: half the offset
+        let (u, v) = t.apply(65536.0 - 512.0, 0.0);
+        assert!((u - (65024.0 + 50.0)).abs() < 1e-9 && (v + 25.0).abs() < 1e-9, "{u} {v}");
+        // a laser with the 165 mm field: 397.2 units per mm, a 20 mm square ±3972 units
+        let mut m = omni();
+        c.apply(&mut m.galvo, None);
+        assert!((units_per_mm(&m) - 397.18).abs() < 0.01);
+        assert_eq!(workspace("X=1\r\nWORKSPACEWIDTH=1.500000e+002\r\nWORKSPACEHEIGHT=1.500000e+002\r\n"), Some((150.0, 150.0)));
+    }
+
+    /// `PILIGHT_COR=<file.cor> cargo test -p pilight-core read_a_real_cor -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn read_a_real_cor() {
+        let t = CorTable::parse(&std::fs::read(std::env::var("PILIGHT_COR").unwrap()).unwrap()).unwrap();
+        println!("field {:.3} mm; middle {:?}; corners {:?}", t.field_mm(), t.apply(32768.0, 32768.0), [t.apply(0.0, 0.0), t.apply(65536.0, 65536.0)]);
+    }
+}

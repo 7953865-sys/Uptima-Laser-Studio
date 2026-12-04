@@ -58,6 +58,8 @@ export interface AppState {
   cutSelected: boolean;
   /** Frame traces the bounding box, or the outline round what burns */
   frameMode: "box" | "outline";
+  /** a frame that loops until stopped is running (galvo lasers): the Frame button reads "Framing…" and stops it */
+  framing: boolean;
   /** material height (mm) for lasers that set their own focus (xTool X1 …) */
   materialHeight: number;
   /** a red-dot height measurement is running */
@@ -235,6 +237,7 @@ let state: AppState = {
   simSpeed: 10,
   cutSelected: getPrefs().cutSelectedDefault,
   frameMode: "box",
+  framing: false,
   materialHeight: (() => {
     try {
       const v = Number(localStorage.getItem("pilight.materialHeight"));

@@ -133,6 +133,11 @@ impl Field {
         Field { w: m.bed_w, h: m.bed_h, k, g: m.galvo.clone() }
     }
 
+    /// The same mapping for another card, with its own units per mm (JCZ: 65536 over the lens).
+    pub fn with_units_per_mm(m: &Machine, k: f64) -> Field {
+        Field { w: m.bed_w, h: m.bed_h, k, g: m.galvo.clone() }
+    }
+
     /// Field units (first, second) for design point x, y (mm).
     pub fn units(&self, x: f64, y: f64) -> (u32, u32) {
         let g = &self.g;

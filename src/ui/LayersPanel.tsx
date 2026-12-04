@@ -202,7 +202,7 @@ export function LayersPanel() {
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
               <div className="layer-sub">
-                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{l.mode} · {fmtSpeed(l.speed, su)} · {l.powerMax}%{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
+                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{l.mode} · {fmtSpeed(l.speed, su)} · {machine?.fixedPower ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`}{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
               </div>
             </div>
             <button
@@ -275,7 +275,7 @@ export function LayersPanel() {
           <MaterialPicker layerId={layer.id} />
           <div className="grid2">
             <Num label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} />
-            <Num label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />
+            {!machine?.fixedPower && <Num label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />}
             <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
               <OverscanField layer={layer} up={up} />
@@ -373,7 +373,12 @@ export function LayersPanel() {
                   <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
                   {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
                   {(machine?.kind === "mopa" || (machine?.kind === "uv" && machine?.controller !== "xtool")) && (
-                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
+                    machine?.controller === "bjjcz" && machine?.kind === "uv" ? (
+                      /* EZCAD's name for it; on a UV laser it changes little (the user, on the Omni 1) */
+                      <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="Pulse length. Frequency and speed matter far more on a UV laser" />
+                    ) : (
+                      <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
+                    )
                   )}
                 </div>
               )}

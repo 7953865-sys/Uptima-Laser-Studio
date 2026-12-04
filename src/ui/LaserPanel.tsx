@@ -464,6 +464,7 @@ export function JobPane() {
   const connected = useStore((s) => s.connected);
   const progress = useStore((s) => s.progress);
   const frameMode = useStore((s) => s.frameMode);
+  const framing = useStore((s) => s.framing);
   const hasVar = useStore((s) => hasVariableText(s.doc));
   const [paused, setPaused] = useState(false);
   const running = !!progress?.running;
@@ -501,15 +502,22 @@ export function JobPane() {
             </button>
           )}
           <span className="frame-split">
-            <button className="btn" disabled={!connected || running} onClick={frameJob} title={frameMode === "outline" ? "Trace the outline round everything that burns, laser off" : "Trace the job's bounding box, laser off"}>
-              Frame
-            </button>
+            {/* outline / box choice on the left of Frame (the user, 2026-12-04) */}
             <button
               className="btn frame-mode"
               title={frameMode === "outline" ? "Framing the outline (rubber band) — click for the box" : "Framing the box — click to frame the outline round what burns (rubber band)"}
               onClick={() => setState({ frameMode: frameMode === "outline" ? "box" : "outline" })}
             >
               {frameMode === "outline" ? "⬠" : "▭"}
+            </button>
+            {/* a looping frame: the same button stops it (Stop works too) */}
+            <button
+              className={`btn${framing ? " on" : ""}`}
+              disabled={!connected || (running && !framing)}
+              onClick={framing ? stopLaser : frameJob}
+              title={framing ? "Stop framing" : frameMode === "outline" ? "Trace the outline round everything that burns" : "Trace the job's bounding box"}
+            >
+              {framing ? "Framing…" : "Frame"}
             </button>
           </span>
           <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />Sending…</> : "Start"}</button>

@@ -164,13 +164,14 @@ export default function App() {
         // the laser has the job and waits for its button: say so where people look
         if (m.dir === "info" && m.text.startsWith("Ready ✓")) showToast(m.text, "info");
       }),
-      events.status((status) => setState({ status })),
+      // a looping frame ends when the laser goes idle again (stopped, or it ended by itself)
+      events.status((status) => setState(status?.state === "Idle" ? { status, framing: false } : { status })),
       events.progress((progress) => {
         setState({ progress });
         jobProgress(progress);
       }),
       events.burns((b) => burnBus.forEach((f) => f(b))),
-      events.closed(() => setState({ connected: false, status: null, measuring: false, heightPicking: false, laserModel: "", upload: null })),
+      events.closed(() => setState({ connected: false, status: null, framing: false, measuring: false, heightPicking: false, laserModel: "", upload: null })),
       events.upload((u) =>
         setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null }),
       ),

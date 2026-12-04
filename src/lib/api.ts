@@ -53,6 +53,12 @@ export const api = {
   findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
   /** galvo cards on raw USB (BSL, EZCAD), by their USB numbers; nothing is opened */
   findUsbLasers: () => invoke<UsbLaser[]>("find_usb_lasers"),
+  /** a maker's EZCAD markcfg (+ EZCAD.CFG's work area) → galvo settings; reads files only */
+  jczLoadSettings: (path: string, galvo: import("./types").GalvoSettings) =>
+    invoke<{ galvo: import("./types").GalvoSettings; workArea: [number, number] | null; found: string[]; corName: string | null; corPath: string | null }>("jcz_load_settings", { path, galvo }),
+  /** a lens corrections file (.cor): the table, and a warning if it's for another lens field */
+  jczLoadCor: (path: string, fieldSize: number) =>
+    invoke<[NonNullable<import("./types").GalvoSettings["cor"]>, string | null]>("jcz_load_cor", { path, fieldSize }),
   /** laser test: record the maker's app talking to the laser (Mac; the system asks for the password) */
   /** `host`: the laser's IP, or its USB port for way "serial". `ports`: the laser's ports (xTool's when left out).
    *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1), "serial" (the same, passed on to USB)

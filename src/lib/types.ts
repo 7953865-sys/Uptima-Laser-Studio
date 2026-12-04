@@ -220,6 +220,10 @@ export interface GalvoSettings {
   galvo1: GalvoAxis;
   galvo2: GalvoAxis;
   corFile: string;
+  /** the lens's full field, mm (0 = the work area's width); from the maker's EZCAD markcfg */
+  fieldSize?: number;
+  /** the maker's lens correction table (EZCAD .cor), read in by Rust; PiLight only checks it's there */
+  cor?: { unitsPerMm: number; dx: number[]; dy: number[] } | null;
   frameSpeed: number;
   maxSpeed: number;
   jumpSpeed: number;
@@ -315,6 +319,8 @@ export interface Machine {
   maxHeight?: number;
   autoFocus?: boolean;
   camera?: boolean;
+  /** the laser's power can't be set (ComMarker Omni 1: speed, frequency and Q-pulse only): no Power field */
+  fixedPower?: boolean;
   /** home the head as soon as PiLight connects */
   homeOnConnect?: boolean;
   /** a virtual laser ("Add a virtual laser"): it shows its jobs burning in the Virtual Laser window, nothing else */

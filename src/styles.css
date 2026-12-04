@@ -64,6 +64,8 @@ textarea { width: 100%; resize: vertical; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primary { background: var(--sel); border-color: var(--sel-line); color: var(--sel-text); }
 .btn.go { background: var(--go-bg); border-color: var(--go); color: var(--on-strong); font-weight: 600; }
+/* a button whose action is running (Framing…): laser-coloured edge, click again to stop */
+.btn.on { border-color: var(--laser); color: var(--laser); font-weight: 600; }
 .btn.danger { background: var(--danger-bg); border-color: var(--danger); color: var(--on-strong); }
 .btn.ghost { background: none; }
 .btn.small { padding: 4px 9px; font-size: 12px; }
@@ -562,9 +564,9 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 
 /* ---- Frame mode */
 .frame-split { display: flex; min-width: 0; }
-.frame-split .btn:first-child { flex: 1; min-width: 0; }
-.frame-split .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.job-buttons .frame-mode { flex: none; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; padding: 7px 8px; }
+.frame-split .btn:last-child { flex: 1; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+/* the outline / box choice sits left of Frame, its icon large enough to read */
+.job-buttons .frame-mode { flex: none; border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 0; padding: 2px 9px; font-size: 20px; line-height: 1; }
 
 /* ---- Help windows */
 .keys-dialog { width: 640px; }

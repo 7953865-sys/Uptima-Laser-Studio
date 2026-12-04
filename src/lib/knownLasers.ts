@@ -7,6 +7,8 @@ import type { Machine } from "./types";
 const KNOWN: { maker: string; model: RegExp; facts: Partial<Machine> }[] = [
   // a 55 W CO2 laser (the user, 2026-12-03); Bambu's file only calls it "Laser 55W"
   { maker: "Bambu Lab", model: /^R1\b/i, facts: { kind: "co2" } },
+  // a 5 W UV galvo with no power setting: speed, frequency and Q-pulse only (the user, 2026-12-04)
+  { maker: "ComMarker", model: /^Omni 1\b/i, facts: { kind: "uv", fixedPower: true } },
 ];
 
 /** What's known about this maker and model that its file doesn't say (nothing if it's not listed). */
