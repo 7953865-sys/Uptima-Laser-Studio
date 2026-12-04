@@ -136,7 +136,7 @@ export function AddLaserWizard() {
             <div className="wiz-form">
               <p className="wiz-lead">Which laser? PiLight walks you through connecting, framing and a tiny test burn.</p>
               <div className="wiz-trouble">
-                {machines.filter((x) => !x.virtualLaser && !x.fileOnly).map((x) => (
+                {machines.filter((x) => !x.virtualLaser && !x.fileOnly).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((x) => (
                   <button key={x.id} className="btn" onClick={() => { setState({ addLaserOpen: false }); openLaserTest(x); }}>{x.name}</button>
                 ))}
                 <button className="btn" onClick={() => { setTestAfter(true); setPath("model"); go("model"); }}>It isn't added yet: add it first</button>

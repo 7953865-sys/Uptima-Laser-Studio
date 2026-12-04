@@ -154,7 +154,7 @@ export function MaterialLibrary() {
                         title="The machine these settings were tuned on (Any machine = they suit every laser)"
                       >
                         <option value="">Any machine</option>
-                        {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        {[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                         {current.machineId && !machines.some((m) => m.id === current.machineId) && <option value={current.machineId}>{current.machineName || "Unknown machine"}</option>}
                       </select>
                     </label>

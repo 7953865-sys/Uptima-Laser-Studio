@@ -241,7 +241,8 @@ export function LaserPane() {
               title="Your lasers (add one with the + button below)"
             >
               {!machines.length && <option value="">No lasers yet</option>}
-              {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {/* A–Z by name, numbers in order ("Omni 1" before "Omni 10") */}
+              {[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </label>
           {machine && (
