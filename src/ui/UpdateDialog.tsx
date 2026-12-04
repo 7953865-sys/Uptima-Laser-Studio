@@ -1,7 +1,7 @@
 // Help ▸ Check for Updates: the newest PiLight on GitHub, what's new in it, and Install and Restart.
 // The repo is private, so PiLight needs a GitHub token that can read it (Rust: updater.rs).
 import { useEffect, useState } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, type UpdateInfo } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
 import { getState, setState, useStore } from "../lib/store";
@@ -11,7 +11,18 @@ let found: UpdateInfo | null = null;
 
 /** At start-up (if that's switched on): quietly ask GitHub, and open the dialog only for a newer PiLight. */
 export function checkAtStart() {
-  if (!inTauri || !getPrefs().checkUpdatesOnStart) return;
+  if (!inTauri) return;
+  // the last update couldn't swap the app (macOS refused): say how to finish it by hand
+  api.updateFailed().then((mnt) => {
+    if (mnt == null) return;
+    void message(
+      mnt
+        ? "PiLight couldn't replace itself in Applications: macOS didn't allow it. The new version is open in a Finder window: drag PiLight onto the Applications folder there, choose Replace, then open PiLight again."
+        : "PiLight couldn't replace itself in Applications: macOS didn't allow it. Download the new version from the release page and drag PiLight onto Applications, choosing Replace.",
+      { title: "Update not finished", kind: "warning" },
+    );
+  }).catch(() => {});
+  if (!getPrefs().checkUpdatesOnStart) return;
   setTimeout(async () => {
     try {
       if (!(await api.updateTokenStatus()).source) return;

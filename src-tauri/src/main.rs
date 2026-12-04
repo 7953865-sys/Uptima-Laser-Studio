@@ -1106,6 +1106,7 @@ fn main() {
             updater::update_set_token,
             updater::update_check,
             updater::update_install,
+            updater::update_failed,
             galvo_cal_cmd::galvo_cal_card,
             galvo_cal_cmd::galvo_cal_sheet,
             galvo_cal_cmd::galvo_cal_photo,

@@ -18,6 +18,8 @@ export const api = {
   updateSetToken: (token: string) => invoke<void>("update_set_token", { token }),
   updateCheck: () => invoke<UpdateInfo>("update_check"),
   updateInstall: (assetId: number, name: string) => invoke<void>("update_install", { assetId, name }),
+  /** the last update couldn't replace the app: where the new version is open ("" if gone), else null */
+  updateFailed: () => invoke<string | null>("update_failed"),
   onUpdateProgress: (cb: (p: { done: number; total: number }) => void): Promise<UnlistenFn> => listen<{ done: number; total: number }>("update-progress", (e) => cb(e.payload)),
   presets: () => invoke<Machine[]>("machine_presets"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),

@@ -183,6 +183,20 @@ pub async fn update_check(app: AppHandle) -> R<UpdateInfo> {
     .map_err(|e| e.to_string())?
 }
 
+/// Left in the app-data folder when the Mac app couldn't be replaced (holds where the new version is open).
+const FAILED_MARKER: &str = "update-failed";
+
+/// After a restart: did the last update fail to replace the app? Returns the folder the new version is open
+/// in (empty if that's gone), once: the note is removed.
+#[tauri::command]
+pub fn update_failed(app: AppHandle) -> Option<String> {
+    let f = app.path().app_data_dir().ok()?.join(FAILED_MARKER);
+    let s = std::fs::read_to_string(&f).ok()?;
+    let _ = std::fs::remove_file(&f);
+    let mnt = s.trim().to_string();
+    Some(if std::path::Path::new(&mnt).exists() { mnt } else { String::new() })
+}
+
 #[derive(Serialize, Clone)]
 struct Progress {
     done: u64,
@@ -257,15 +271,41 @@ fn hand_over(app: &AppHandle, dmg: &std::path::Path) -> R<()> {
         let _ = Command::new("hdiutil").args(["detach", "-quiet"]).arg(&mnt).status();
         return Err("The disk image has no PiLight.app in it.".into());
     };
-    // once PiLight has quit: swap the app (putting the old one back if the copy fails), close the image, restart
+    // once PiLight has quit: swap the app (putting the old one back if that fails), close the image, restart.
+    // Every step goes to update.log. If macOS won't let the app be replaced (seen 2026-12-04: 0.6.0 came back
+    // with no message; PiLight isn't signed, so macOS's App Management may count the new copy as another app),
+    // the new version stays open in a Finder window and PiLight says, when it reopens, to drag it to Applications.
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let _ = std::fs::create_dir_all(&data);
+    let log = data.join("update.log");
+    let failed = data.join(FAILED_MARKER);
+    let _ = std::fs::remove_file(&failed);
     let script = r#"
-pid="$1"; new="$2"; app="$3"; mnt="$4"; dl="$5"
+pid="$1"; new="$2"; app="$3"; mnt="$4"; dl="$5"; log="$6"; failed="$7"
+exec >>"$log" 2>&1
+echo "== $(date) replacing $app with $new"
 while kill -0 "$pid" 2>/dev/null; do sleep 0.3; done
 rm -rf "$app.old"
-if mv "$app" "$app.old" && ditto "$new" "$app"; then rm -rf "$app.old"; else rm -rf "$app"; mv "$app.old" "$app"; fi
-hdiutil detach -quiet "$mnt"
-rm -rf "$dl"
-xattr -dr com.apple.quarantine "$app" 2>/dev/null
+ok=""
+if mv "$app" "$app.old"; then
+  if ditto "$new" "$app"; then
+    rm -rf "$app.old"; ok=1
+  else
+    echo "couldn't copy the new version in; putting the old one back"
+    rm -rf "$app"; mv "$app.old" "$app"
+  fi
+else
+  echo "couldn't move the old version aside"
+fi
+if [ -n "$ok" ]; then
+  hdiutil detach -quiet "$mnt"
+  rm -rf "$dl"
+  xattr -dr com.apple.quarantine "$app" 2>/dev/null
+  echo "done: $(defaults read "$app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null)"
+else
+  printf '%s\n' "$mnt" > "$failed"
+  open "$mnt"
+fi
 open "$app"
 "#;
     Command::new("/bin/sh")
@@ -278,6 +318,8 @@ open "$app"
         .arg(&mnt)
         // the download's own folder (pilight-update-<pid> in the temp folder)
         .arg(dmg.parent().unwrap_or(&mnt))
+        .arg(&log)
+        .arg(&failed)
         .spawn()
         .map_err(|e| format!("Couldn't start the update: {e}"))?;
     app.exit(0);
