@@ -81,6 +81,11 @@ export function LayersPanel() {
   };
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
+  // the list scrolls past six layers: keep the active one in view
+  const activeIdx = layer ? layers.indexOf(layer) : -1;
+  useEffect(() => {
+    listRef.current?.querySelectorAll<HTMLElement>(".layer-row")[activeIdx]?.scrollIntoView({ block: "nearest" });
+  }, [activeIdx, layers.length]);
   const [dropAt, setDropAt] = useState<number | null>(null); // insertion index while dragging
   const dragging = useRef<{ id: string; y0: number; moved: boolean; at: number | null } | null>(null);
   const swallowClick = useRef(false);

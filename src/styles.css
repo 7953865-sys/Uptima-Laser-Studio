@@ -123,10 +123,15 @@ input.tiny { width: 54px; }
 .sub-box { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: rgba(0, 0, 0, 0.12); }
 
 /* layers */
-.layer-list { display: flex; flex-direction: column; gap: 1px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+/* always six rows tall: fewer leave space below, more scroll (rows 24 px, 1 px apart, 3 px padding, 1 px border) */
+.layer-list {
+  --layer-row-h: 24px;
+  display: flex; flex-direction: column; gap: 1px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; padding: 3px;
+  flex: none; height: calc(6 * var(--layer-row-h) + 5px + 8px); overflow-y: auto; overscroll-behavior: contain;
+}
 .layer-row {
   display: flex; align-items: center; gap: 7px; padding: 2px 6px; border-radius: 6px; cursor: pointer;
-  border: 1px solid transparent; min-height: 24px;
+  border: 1px solid transparent; height: var(--layer-row-h, 24px); flex: none;
 }
 .layer-row:hover { background: var(--panel-2); }
 .layer-row.active { background: var(--panel-2); border-color: var(--line); }
