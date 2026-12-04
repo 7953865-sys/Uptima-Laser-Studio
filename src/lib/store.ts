@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Output, Progress } from "./types";
-import { LAYER_COLORS } from "./materials";
+import { freeLayerColor, NEW_LAYER_ORDER, withUniqueColors } from "./layerColors";
 import { getPrefs } from "./prefs";
 
 // The app was called SME-Burn: carry its saved preferences over to the new names, once.
@@ -138,11 +138,14 @@ export interface AppState {
 let uid = Date.now() % 100000;
 export const newId = (p = "i") => `${p}${(uid++).toString(36)}`;
 
+/** "Layer 01", "Layer 02"… for the `i`th layer (counting from 0). */
+export const layerName = (i: number) => `Layer ${String(i + 1).padStart(2, "0")}`;
+
 export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
   return {
     id: newId("L"),
-    name: `Layer ${i + 1}`,
-    color: LAYER_COLORS[i % LAYER_COLORS.length],
+    name: layerName(i),
+    color: NEW_LAYER_ORDER[i % NEW_LAYER_ORDER.length],
     mode: "line",
     speed: 10,
     powerMax: 80,
@@ -197,9 +200,8 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
 export function defaultDoc(): Doc {
   return {
     layers: [
-      makeLayer(0, { name: "Cut", mode: "line", speed: 5, powerMax: 100, passes: 1 }),
-      makeLayer(1, { name: "Engrave", mode: "fill", speed: 120, powerMax: 40, interval: 0.1 }),
-      makeLayer(2, { name: "Image", mode: "image", speed: 150, powerMax: 50, interval: 0.1, dither: "jarvis" }),
+      // one layer to start; the user renames it or adds more
+      makeLayer(0),
     ],
     items: [],
   };
@@ -317,6 +319,7 @@ const redoStack: Doc[] = [];
 
 /** Replace the document, recording undo history. */
 export function commit(doc: Doc, extra: Partial<AppState> = {}) {
+  doc = withUniqueColors(doc); // no two layers on a page share a colour
   undoStack.push(state.doc);
   if (undoStack.length > 200) undoStack.shift();
   redoStack.length = 0;
@@ -384,7 +387,7 @@ export function addPage(name: string, doc: Doc) {
   const id = newPageId();
   const pages = allPages();
   const at = pages.findIndex((p) => p.id === state.pageId) + 1;
-  pages.splice(at, 0, { id, name, doc });
+  pages.splice(at, 0, { id, name, doc: withUniqueColors(doc) });
   setState({ pages, dirty: true });
   switchPage(id);
 }
@@ -405,6 +408,7 @@ export function removePage(id: string) {
 
 /** Replace all pages (a new or opened project). History is reset by the caller. */
 export function setPages(pages: Page[], activeId: string) {
+  pages = pages.map((p) => ({ ...p, doc: withUniqueColors(p.doc) }));
   const active = pages.find((p) => p.id === activeId) ?? pages[0];
   histories.clear();
   setState({ pages, pageId: active.id, doc: active.doc, selection: [], nodeSel: [], activeLayerId: active.doc.layers[0]?.id ?? "", output: null });
@@ -446,14 +450,14 @@ export function layerFor(mode: "line" | "fill" | "image"): string {
     if (active?.mode === "image") return active.id;
     const l = state.doc.layers.find((x) => x.mode === "image");
     if (l) return l.id;
-    const nl = makeLayer(state.doc.layers.length, { name: "Image", mode: "image", speed: 150, powerMax: 50 });
+    const nl = makeLayer(state.doc.layers.length, { name: "Image", mode: "image", speed: 150, powerMax: 50, color: freeLayerColor(state.doc.layers) });
     setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
     return nl.id;
   }
   if (active && active.mode !== "image") return active.id;
   const l = state.doc.layers.find((x) => x.mode !== "image");
   if (l) return l.id;
-  const nl = makeLayer(state.doc.layers.length);
+  const nl = makeLayer(state.doc.layers.length, { color: freeLayerColor(state.doc.layers) });
   setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
   return nl.id;
 }

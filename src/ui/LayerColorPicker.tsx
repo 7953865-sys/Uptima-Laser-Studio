@@ -1,0 +1,75 @@
+// The layer colour picker. No two layers on a page may share a colour, so colours another layer
+// already has are shown crossed out and can't be picked (a custom colour that's taken is refused).
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Layer } from "../lib/types";
+import { toast } from "../lib/store";
+import { layerWithColor, normColor, PICKER_COLORS } from "../lib/layerColors";
+import "./LayerColorPicker.css";
+
+export function LayerColorPicker({ layer, layers, onPick }: { layer: Layer; layers: Layer[]; onPick: (color: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const mine = normColor(layer.color);
+
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const w = 248;
+    setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: r.bottom + 4 });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("pointerdown", down, true); window.removeEventListener("keydown", key); };
+  }, [open]);
+
+  /** Use `c` unless another layer has it. */
+  const pick = (c: string, close: boolean) => {
+    const other = layerWithColor(layers, c, layer.id);
+    if (other) return toast(`“${other.name}” already uses that colour. Each layer needs a colour of its own.`, "error");
+    onPick(normColor(c));
+    if (close) setOpen(false);
+  };
+
+  return (
+    <>
+      <button ref={btn} className="lcp-button" style={{ background: layer.color }} title="Layer colour" onClick={() => setOpen((o) => !o)} />
+      {open && at && createPortal(
+        <div ref={pop} className="lcp-pop" style={{ left: at.left, top: at.top }}>
+          <div className="lcp-grid">
+            {PICKER_COLORS.map((c) => {
+              const other = layerWithColor(layers, c, layer.id);
+              return (
+                <button
+                  key={c}
+                  className={`lcp-swatch ${c === mine ? "on" : ""} ${other ? "taken" : ""}`}
+                  style={{ background: c }}
+                  disabled={!!other}
+                  aria-disabled={!!other}
+                  title={other ? `Used by “${other.name}”` : c === mine ? "This layer's colour" : c}
+                  onClick={() => pick(c, true)}
+                />
+              );
+            })}
+          </div>
+          <label className="lcp-custom" title="Any other colour (one no other layer uses)">
+            <input type="color" value={layer.color} onChange={(e) => pick(e.target.value, false)} />
+            <span>Custom colour…</span>
+          </label>
+          <div className="lcp-note">Crossed-out colours are used by other layers on this page.</div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}

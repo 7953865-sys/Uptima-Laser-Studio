@@ -3,6 +3,7 @@
 // corner sits at (0, 0), plus the pictures they use, so they can be dropped
 // anywhere. Kept in artlib.json in the app data folder.
 import type { Item, Layer } from "./types";
+import { freeLayerColor } from "./layerColors";
 
 export interface ArtEntry {
   id: string;
@@ -46,7 +47,7 @@ export function placeEntry(
     if (match) layerMap.set(l.id, match.id);
     else {
       const { id: _id, ...settings } = l;
-      const added = makeLayer(layers.length, settings);
+      const added = makeLayer(layers.length, { ...settings, color: freeLayerColor(layers, settings.color) });
       layers.push(added);
       layerMap.set(l.id, added.id);
     }

@@ -9,19 +9,23 @@ import type { Doc, ImageItem, Item, Layer, Pt, VectorItem } from "../types";
 import { translate } from "../geom";
 import { cacheImage } from "./importing";
 import { clearAutosave } from "./project";
+import { freeLayerColor } from "../layerColors";
 
 export const isLightBurnFile = (path: string) => /\.lbrn2?$/i.test(path);
 
 /** LightBurn's layers as PiLight layers (in LightBurn's order), keyed by LightBurn's layer number. */
-function layersOf(p: LbProject, firstIndex: number): Map<number, Layer> {
+function layersOf(p: LbProject, existing: Layer[]): Map<number, Layer> {
+  const firstIndex = existing.length;
   const out = new Map<number, Layer>();
+  // each layer gets a colour no other layer on the page has (LightBurn's own when it's free)
+  const free = (c?: string) => freeLayerColor([...existing, ...out.values()], c);
   const sorted = [...p.layers].sort((a, b) => a.priority - b.priority || a.index - b.index);
-  for (const l of sorted) if (!out.has(l.index)) out.set(l.index, makeLayer(firstIndex + out.size, l.settings));
+  for (const l of sorted) if (!out.has(l.index)) out.set(l.index, makeLayer(firstIndex + out.size, { ...l.settings, color: free(l.settings.color) }));
   // shapes on a layer the file has no settings for (LightBurn's defaults aren't saved)
   for (const it of p.items) {
     if (out.has(it.cut)) continue;
     const mode = it.kind === "image" ? "image" : "line";
-    out.set(it.cut, makeLayer(firstIndex + out.size, { name: `C${String(it.cut).padStart(2, "0")}`, color: LB_COLORS[it.cut % LB_COLORS.length], mode }));
+    out.set(it.cut, makeLayer(firstIndex + out.size, { name: `C${String(it.cut).padStart(2, "0")}`, color: free(LB_COLORS[it.cut % LB_COLORS.length]), mode }));
   }
   return out;
 }
@@ -84,7 +88,7 @@ export async function openLightBurn(path: string) {
   try {
     if (getState().dirty && getState().doc.items.length && !(await ask("Discard unsaved changes?", { title: "Open LightBurn Project", kind: "warning" }))) return;
     const { name, p } = await read(path);
-    const layers = layersOf(p, 0);
+    const layers = layersOf(p, []);
     const at = placing(p);
     const items = await itemsOf(p, layers, at);
     const doc: Doc = { layers: layers.size ? [...layers.values()] : [makeLayer(0, { name: "Cut" })], items };
@@ -104,7 +108,7 @@ export async function importLightBurn(path: string) {
   try {
     const { name, p } = await read(path);
     const doc = getState().doc;
-    const layers = layersOf(p, doc.layers.length);
+    const layers = layersOf(p, doc.layers);
     const at = placing(p);
     const items = await itemsOf(p, layers, at);
     if (!items.length) return toast(`${name} has nothing PiLight can place. ${p.warnings.join(" · ")}`, "error");

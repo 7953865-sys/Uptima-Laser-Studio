@@ -1,4 +1,4 @@
-import { commit, getState, makeLayer, setState, toast, updateLayer, useStore } from "../lib/store";
+import { commit, getState, layerName, makeLayer, setState, toast, updateLayer, useStore } from "../lib/store";
 import type { Layer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
@@ -8,6 +8,8 @@ import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/lay
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
 import { fitsLayer } from "../lib/actions";
 import { api } from "../lib/api";
+import { freeLayerColor } from "../lib/layerColors";
+import { LayerColorPicker } from "./LayerColorPicker";
 
 /** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100). Some lasers' drivers set
  * a shortest run-up for a speed (the maker's own: xTool Studio's on the X1 and P3,
@@ -61,12 +63,21 @@ export function LayersPanel() {
   items.forEach((i) => counts.set(i.layerId, (counts.get(i.layerId) ?? 0) + 1));
 
   const addLayer = () => {
-    const l = makeLayer(layers.length, { name: `Layer ${layers.length + 1}` });
+    const l = makeLayer(layers.length, { name: layerName(layers.length), color: freeLayerColor(layers) });
     commit({ ...getState().doc, layers: [...layers, l] }, { activeLayerId: l.id });
   };
+  // the − button deletes the selected layer: never the last one, nor one that has objects on it
+  const cantRemove = (id: string | undefined) =>
+    !id ? "No layer selected"
+    : layers.length < 2 ? "A design needs at least one layer"
+    : counts.get(id) ? "This layer has objects on it: move or delete them first"
+    : null;
   const removeLayer = (id: string) => {
-    if (counts.get(id)) return;
-    commit({ ...getState().doc, layers: layers.filter((l) => l.id !== id) }, { activeLayerId: layers.find((l) => l.id !== id)?.id ?? "" });
+    if (cantRemove(id)) return;
+    const at = layers.findIndex((l) => l.id === id);
+    const rest = layers.filter((l) => l.id !== id);
+    // the layer below takes its place as the selected one (or the one above, at the bottom)
+    commit({ ...getState().doc, layers: rest }, { activeLayerId: rest[Math.min(at, rest.length - 1)]?.id ?? "" });
   };
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
@@ -140,7 +151,26 @@ export function LayersPanel() {
 
   return (
     <Section
-      right={<button className="icon-btn" title="Add layer" onClick={addLayer}>＋</button>}
+      right={<div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 2 }}>
+        <button
+          className="icon-btn"
+          title={cantRemove(layer?.id) ? `Delete the selected layer (${cantRemove(layer?.id)!.toLowerCase()})` : "Delete the selected layer"}
+          aria-label="Delete layer"
+          disabled={!!cantRemove(layer?.id)}
+          onClick={() => layer && removeLayer(layer.id)}
+          style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <path d="M2.5 8h11" />
+          </svg>
+        </button>
+        <button className="icon-btn" title="Add layer" aria-label="Add layer" onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>
+          {/* drawn, so it's the size of the panel's other icons (the ＋ character came out small) */}
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <path d="M8 2.5v11M2.5 8h11" />
+          </svg>
+        </button>
+      </div>}
     >
       <div className="layer-list" ref={listRef} title="Layers run from the top down. Drag a layer to change the order">
         {layers.map((l, i) => (
@@ -218,9 +248,8 @@ export function LayersPanel() {
           <div className="field">
             <span className="field-label">Layer</span>
             <div className="row">
-              <input type="color" value={layer.color} onChange={(e) => up({ color: e.target.value })} title="Layer colour" />
+              <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />
               <input className="name-input" value={layer.name} placeholder="Layer Name" onChange={(e) => up({ name: e.target.value })} />
-              <button className="icon-btn" disabled={!!counts.get(layer.id)} title={counts.get(layer.id) ? "Layer has objects" : "Delete layer"} onClick={() => removeLayer(layer.id)}>🗑</button>
             </div>
           </div>
           <Select<ModeChoice>

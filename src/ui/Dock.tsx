@@ -122,14 +122,6 @@ function DockGroup({ where, grow, minHeight }: { where: Where; grow: number; min
         ))}
         {dropping && drag?.index === g.tabs.length && <span className="dock-caret" />}
         <span className="spacer" />
-        {g.active && (
-          <button className="dock-btn" title="Float this pane" onClick={(e) => {
-            const r = (e.currentTarget.closest(".dock-group") as HTMLElement).getBoundingClientRect();
-            floatPane(g.active!, Math.max(8, r.left - 340), r.top);
-          }}>
-            ⧉
-          </button>
-        )}
         <button className="dock-btn" title="Show another pane here" onClick={() => addMenu(where)}>＋</button>
       </div>
       {g.tabs.length ? (
