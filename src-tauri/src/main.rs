@@ -14,6 +14,7 @@ mod galvo_cal_cmd;
 mod menu;
 mod menu_images;
 mod session;
+mod updater;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -1016,6 +1017,10 @@ fn main() {
             let _ = app.emit("menu", event.id().0.clone());
         })
         .invoke_handler(tauri::generate_handler![
+            updater::update_token_status,
+            updater::update_set_token,
+            updater::update_check,
+            updater::update_install,
             galvo_cal_cmd::galvo_cal_card,
             galvo_cal_cmd::galvo_cal_sheet,
             galvo_cal_cmd::galvo_cal_photo,

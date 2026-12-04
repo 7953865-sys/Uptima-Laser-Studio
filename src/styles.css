@@ -820,6 +820,16 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .tb-lead .brand.brand-click:hover { opacity: 0.8; }
 /* About box */
 .about-dialog { width: 340px; padding: 26px 24px 22px; align-items: center; text-align: center; gap: 6px; position: relative; }
+.update-dialog { width: min(560px, calc(100vw - 40px)); }
+.update-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.update-body p { margin: 0; }
+.update-notes { margin: 0; max-height: 260px; overflow: auto; white-space: pre-wrap; font: inherit; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.update-progress { display: flex; flex-direction: column; gap: 4px; }
+.update-progress progress { width: 100%; }
+.update-error { color: var(--danger, #d33); }
+.update-token summary { cursor: pointer; }
+.update-token .row { display: flex; gap: 6px; margin-top: 6px; }
+.update-token input { flex: 1; }
 .about-x { position: absolute; top: 8px; right: 8px; }
 .about-logo { width: 96px; height: auto; margin-bottom: 6px; }
 .about-name { font-size: 24px; }

@@ -191,7 +191,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "help.report", "Report a Problem…", None)?)
         .item(&item(app, "help.suggest", "Suggest a Feature…", None)?);
     if !mac {
-        help = help.separator().item(&item(app, "app.about", "About PiLight", None)?);
+        help = help
+            .separator()
+            .item(&item(app, "app.updates", "Check for Updates…", None)?)
+            .item(&item(app, "app.about", "About PiLight", None)?);
     }
     let help = help.build()?;
 
@@ -200,6 +203,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         menus.push(
             SubmenuBuilder::new(app, "PiLight")
                 .item(&item(app, "app.about", "About PiLight", None)?)
+                .item(&item(app, "app.updates", "Check for Updates…", None)?)
                 .separator()
                 .item(&item(app, "app.prefs", "Preferences…", Some("Cmd+,"))?)
                 .item(&item(app, "app.settings", "Laser Settings…", Some("Cmd+Shift+,"))?)

@@ -85,6 +85,8 @@ export interface AppState {
   prefsOpen: boolean;
   /** About box */
   aboutOpen: boolean;
+  /** Help ▸ Check for Updates (or a new version found at start-up) */
+  updateOpen: boolean;
   /** Add Laser wizard */
   addLaserOpen: boolean;
   /** theme id open in the theme editor (null = closed) */
@@ -286,6 +288,7 @@ let state: AppState = {
   snapObjects: getPrefs().snapObjectsDefault,
   prefsOpen: false,
   aboutOpen: false,
+  updateOpen: false,
   addLaserOpen: false,
   themeEditor: null,
 };

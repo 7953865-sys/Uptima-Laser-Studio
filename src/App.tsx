@@ -17,6 +17,7 @@ import { MenuIcon } from "./ui/MenuIcon";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
 import { AboutDialog } from "./ui/AboutDialog";
+import { UpdateDialog, checkAtStart } from "./ui/UpdateDialog";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
@@ -126,6 +127,7 @@ export default function App() {
       requestClose();
     });
     api.drivers().then((drivers) => setState({ drivers }));
+    checkAtStart();
     initLibrary();
     loadJobs();
     const unSeries = initSeries();
@@ -313,6 +315,7 @@ export default function App() {
       <ShortcutsDialog />
       <PreferencesDialog />
       <AboutDialog />
+      <UpdateDialog />
       <AddLaserWizard />
       <PairingPrompt />
       <ThemeEditor />

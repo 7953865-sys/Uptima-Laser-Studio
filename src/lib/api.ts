@@ -10,7 +10,15 @@ export interface UsbLaser { controller: "bsl" | "bjjcz"; name: string; maker: st
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** The newest release on GitHub, from `updater.rs`. */
+export interface UpdateInfo { current: string; latest: string; newer: boolean; notes: string; page: string; assetId: number | null; assetName: string | null; assetSize: number }
+
 export const api = {
+  updateTokenStatus: () => invoke<{ source: "saved" | "environment" | "gh" | null }>("update_token_status"),
+  updateSetToken: (token: string) => invoke<void>("update_set_token", { token }),
+  updateCheck: () => invoke<UpdateInfo>("update_check"),
+  updateInstall: (assetId: number, name: string) => invoke<void>("update_install", { assetId, name }),
+  onUpdateProgress: (cb: (p: { done: number; total: number }) => void): Promise<UnlistenFn> => listen<{ done: number; total: number }>("update-progress", (e) => cb(e.payload)),
   presets: () => invoke<Machine[]>("machine_presets"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   osVersion: () => invoke<string>("os_version"),

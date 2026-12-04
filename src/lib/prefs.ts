@@ -19,6 +19,8 @@ export interface Prefs {
   welcomeEveryLaunch: boolean;
   /** connect to the last-used laser when PiLight starts */
   connectOnStart: boolean;
+  /** look for a newer PiLight on GitHub when it starts */
+  checkUpdatesOnStart: boolean;
   // units & grid
   showGrid: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
@@ -46,6 +48,7 @@ export const DEFAULT_PREFS: Prefs = {
   cutSelectedDefault: false,
   welcomeEveryLaunch: false,
   connectOnStart: true,
+  checkUpdatesOnStart: true,
   showGrid: true,
   snapGridDefault: true,
   snapObjectsDefault: true,
