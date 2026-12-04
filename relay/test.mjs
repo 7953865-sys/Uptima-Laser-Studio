@@ -56,4 +56,21 @@ assert(pub.body.body.includes("Fetched from the laser"), "public issue doesn't m
 // refused: not PiLight, wrong shape
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", body: "{}" }), env)).status === 400, "no header accepted");
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: "{}" }), env)).status === 400, "bad shape accepted");
+// 4. Share This Laser
+calls.length = 0;
+const shared = {
+  kind: "laser-profile", pilight: "0.5.0", computer: "Windows 11", contact: "maker@example.com", note: "set up from the USB stick @all",
+  profile: { format: 1, maker: "Acme", model: "Fibre 30", powers: [30], usb: { vid: 0x9588, pid: 0x9899, maker: "BJJCZ", product: "USBLMCV4" }, lensCorrections: "jcz11.cor, 110 mm field", machine: { controller: "bjjcz", kind: "fiber", motion: "galvo", watts: 30, bedW: 110, bedH: 110, connKind: "usb-galvo", galvo: { fieldSize: 120 } } },
+};
+const res2 = await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.5.0" }, body: JSON.stringify({ report: shared }) }), env);
+const out2 = await res2.json();
+assert(res2.status === 200 && out2.number === 7, "laser share failed: " + JSON.stringify(out2));
+const lpub = calls.find((c) => c.path.endsWith("/PiLight-issues/issues"));
+assert(lpub.body.title === "New laser: Acme Fibre 30", "laser title: " + lpub.body.title);
+assert(!JSON.stringify(lpub.body).includes("maker@example.com") && !JSON.stringify(lpub.body).includes("fieldSize"), "private things in the public laser issue");
+assert(lpub.body.body.includes("9588:9899") && !/@all/.test(lpub.body.body), "laser body");
+const lfile = calls.find((c) => c.path.includes("/PiLight-reports/contents/lasers/") && c.path.endsWith("laser.json"));
+assert(lfile && JSON.parse(Buffer.from(lfile.body.content, "base64").toString()).machine.galvo.fieldSize === 120, "laser file not stored privately");
+assert(calls.find((c) => c.path.endsWith("/PiLight-reports/issues")).body.body.includes("maker@example.com"), "contact missing from the private laser issue");
+assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "laser-profile" } }) }), env)).status === 400, "empty laser accepted");
 console.log("ALL OK");

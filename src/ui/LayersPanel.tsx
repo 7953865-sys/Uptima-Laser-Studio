@@ -55,6 +55,8 @@ export function LayersPanel() {
   const units = useStore((s) => s.units);
   const galvo = machine?.motion === "galvo";
   // lasers with two sources (xTool F2 Ultra: MOPA + diode) pick one per layer
+  /** JCZ (EZCAD) cards: frequency and Q-pulse sit with speed, before Scan angle */
+  const jcz = machine?.controller === "bjjcz";
   const twoSources = machine?.controller === "xtool" && machine?.family === "xtool-v2" && machine?.motion === "galvo" && machine?.kind === "mopa";
   // xTool network lasers set the air assist strength per layer
   const airLevels = machine?.controller === "xtool" && machine?.family === "xtool-v2" && machine?.motion === "gantry";
@@ -277,15 +279,25 @@ export function LayersPanel() {
             <Num label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} />
             {!machine?.fixedPower && <Num label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />}
             <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
-            {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
-              <OverscanField layer={layer} up={up} />
-            )}
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
               <div className="grid2 grid-row">
                 <Num label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
                   onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint="Lines (and dots) per inch: the same setting as the line interval" />
                 <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
+              </div>
+            )}
+            {/* JCZ (EZCAD) lasers: the source's settings matter most, so they come right before Scan angle (the user) */}
+            {jcz && (
+              <>
+                <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={machine?.galvo?.minFreqKhz || 1} max={machine?.galvo?.maxFreqKhz || undefined} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} hint={machine?.galvo?.maxFreqKhz ? `This laser takes ${machine.galvo.minFreqKhz || 1}–${machine.galvo.maxFreqKhz} kHz` : undefined} />
+                <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint={machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for colour marking)"} />
+              </>
+            )}
+            {/* Overscan starts its own line, on the left, with Scan angle beside it (the user, 2026-12-04) */}
+            {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
+              <div className="grid-left">
+                <OverscanField layer={layer} up={up} />
               </div>
             )}
             {layer.mode === "fill" && !layer.offsetFill && <Num label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
@@ -320,20 +332,15 @@ export function LayersPanel() {
               )}
             </div>
           )}
-          {layer.mode === "fill" && (
-            <>
-              <Toggle label="Outline after fill" value={layer.outline} onChange={(outline) => up({ outline })} hint="Fill + Line: trace the shapes' edges after engraving them, for a crisp border" />
-              {layer.outline && (
-                <div className="grid2">
-                  <Num label="Outline speed" unit="mm/s" value={layer.outlineSpeed} min={0.1} step={1} onChange={(outlineSpeed) => up({ outlineSpeed })} />
-                  <Num label="Outline power" unit="%" value={layer.outlinePower} min={0} max={100} step={1} onChange={(outlinePower) => up({ outlinePower })} />
-                </div>
-              )}
-            </>
+          {/* Bi-directional and Ramp on one line (the user, 2026-12-04); Outline after fill is down with the toggles */}
+          {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
+            <div className="grid2 toggle-pair">
+              <Toggle label="Bi-directional" value={layer.bidir} onChange={(bidir) => up({ bidir })} />
+              {layer.mode === "fill" && <Toggle label="Ramp" value={layer.ramp} onChange={(ramp) => up({ ramp })} hint="Power fades in from the edges — sloped walls for rubber stamps and stronger raised detail" />}
+            </div>
           )}
           {layer.mode === "fill" && !layer.offsetFill && (
             <>
-              <Toggle label="Ramp" value={layer.ramp} onChange={(ramp) => up({ ramp })} hint="Power fades in from the edges — sloped walls for rubber stamps and stronger raised detail" />
               {layer.ramp && (
                 <div className="grid2">
                   <Num label="Ramp length" unit="mm" value={layer.rampLength} min={0.1} step={0.25} onChange={(rampLength) => up({ rampLength })} hint="How far in from the edge power reaches full" />
@@ -368,17 +375,12 @@ export function LayersPanel() {
                   hint="Which of the laser's two sources burns this layer"
                 />
               )}
-              {!(twoSources && layer.laserSource === "diode") && (
+              {!jcz && !(twoSources && layer.laserSource === "diode") && (
                 <div className="grid2">
                   <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
                   {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
                   {(machine?.kind === "mopa" || (machine?.kind === "uv" && machine?.controller !== "xtool")) && (
-                    machine?.controller === "bjjcz" && machine?.kind === "uv" ? (
-                      /* EZCAD's name for it; on a UV laser it changes little (the user, on the Omni 1) */
-                      <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="Pulse length. Frequency and speed matter far more on a UV laser" />
-                    ) : (
-                      <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
-                    )
+                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
                   )}
                 </div>
               )}
@@ -436,11 +438,18 @@ export function LayersPanel() {
               )}
             </div>
           )}
-          <div className="toggles">
+          {/* two columns, so Outline after fill lines up under Ramp */}
+          <div className={layer.mode === "fill" ? "grid2 toggle-pair" : "toggles"}>
             {layer.mode === "fill" && <Toggle label="Fill shapes individually" value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint="Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out" />}
+            {layer.mode === "fill" && <Toggle label="Outline after fill" value={layer.outline} onChange={(outline) => up({ outline })} hint="Fill + Line: trace the shapes' edges after engraving them, for a crisp border" />}
             {layer.mode === "fill" && !layer.offsetFill && <Toggle label="Crosshatch" value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
-            {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && <Toggle label="Bi-directional" value={layer.bidir} onChange={(bidir) => up({ bidir })} />}
           </div>
+          {layer.mode === "fill" && layer.outline && (
+            <div className="grid2">
+              <Num label="Outline speed" unit="mm/s" value={layer.outlineSpeed} min={0.1} step={1} onChange={(outlineSpeed) => up({ outlineSpeed })} />
+              {!machine?.fixedPower && <Num label="Outline power" unit="%" value={layer.outlinePower} min={0} max={100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
+            </div>
+          )}
           {airLevels && layer.airAssist && (
             <Num label="Air strength" unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint="How hard the air assist blows for this layer. Lower it if light pieces get blown around" />
           )}

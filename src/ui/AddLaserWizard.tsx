@@ -8,7 +8,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
-import { LASER_CATALOG, catalogWith, fromCatalog, type CatalogModel } from "../lib/laserCatalog";
+import { LASER_CATALOG, catalogWith, fromCatalog, variantsOf, type CatalogModel } from "../lib/laserCatalog";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
@@ -48,9 +48,11 @@ export function AddLaserWizard() {
   /** Find my Laser found an xTool that isn't in the list: the custom step starts from what was found */
   const [preset, setPreset] = useState<Partial<Machine> | null>(null);
   const [tested, setTested] = useState<boolean | null>(null);
+  /** other versions of the picked laser (its other lenses…) to add as well */
+  const [alsoAdd, setAlsoAdd] = useState<string[]>([]);
   const machines = useStore((s) => s.machines);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setPreset(null); setTested(null); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setPreset(null); setTested(null); setAlsoAdd([]); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -70,12 +72,21 @@ export function AddLaserWizard() {
     setState({ addLaserOpen: false, connKind: "virtual", address: "", connected: false });
     toast(`Added “${m.name}”: its jobs burn in the Virtual Laser window.`);
   };
+  const variants = draft ? variantsOf(LASER_CATALOG, draft.maker, draft.model) : [];
   const finish = () => {
     if (!draft || !name.trim()) return;
+    // the other versions first (same connection), so the one set up here ends up selected
+    const extra: string[] = [];
+    for (const v of variants.filter((x) => alsoAdd.includes(x.model))) {
+      const vm = fromCatalog(catalogue(), draft.maker ?? "", v, draft.watts);
+      if (!vm) continue;
+      saveMachine({ ...vm, id: newLaserId(), connKind: draft.connKind, address: draft.address, link: draft.link, baud: draft.baud });
+      extra.push(vm.name);
+    }
     const m: Machine = { ...draft, id: newLaserId(), name: name.trim() };
     saveMachine(m);
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
-    toast(`Added “${m.name}”. It's now the selected laser.`);
+    toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
     if (testAfter && !m.virtualLaser && !m.fileOnly) openLaserTest(m);
   };
   const steps = path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
@@ -149,6 +160,19 @@ export function AddLaserWizard() {
                   <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />
                   <span>Test it step by step after adding (recommended if it's new to PiLight or won't connect)</span>
                 </label>
+              )}
+              {variants.length > 0 && (
+                <div className="wiz-variants">
+                  <div className="field-label">
+                    The {variants[0].group} also comes {variants.length === 1 ? `with a ${variants[0].variant ?? variants[0].model}` : "in other versions"}. Add {variants.length === 1 ? "that" : "them"} as {variants.length === 1 ? "a laser" : "lasers"} too, so you can switch in the Laser panel?
+                  </div>
+                  {variants.map((v) => (
+                    <label key={v.model} className="toggle">
+                      <input type="checkbox" checked={alsoAdd.includes(v.model)} onChange={(e) => setAlsoAdd(e.target.checked ? [...alsoAdd, v.model] : alsoAdd.filter((x) => x !== v.model))} />
+                      <span>Also add {draft.maker} {v.model}</span>
+                    </label>
+                  ))}
+                </div>
               )}
               <Summary m={draft} />
             </div>
@@ -227,7 +251,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
   };
   // catalogue lasers that use this galvo card (ComMarker COX for BSL…)
   const galvoModels = (c: UsbLaser) =>
-    LASER_CATALOG.flatMap((mk) => mk.models.filter((x) => catalogue().find((p) => p.id === x.base)?.controller === c.controller).map((x) => ({ maker: mk.maker, model: x })));
+    LASER_CATALOG.flatMap((mk) => mk.models.filter((x) => (x.patch?.controller ?? catalogue().find((p) => p.id === x.base)?.controller) === c.controller).map((x) => ({ maker: mk.maker, model: x })));
   const useGalvo = (c: UsbLaser, pick?: { maker: string; model: CatalogModel }) => {
     if (!pick) {
       const ms = galvoModels(c);
@@ -249,7 +273,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
     });
   };
   const xtoolModels = (family: string): CatalogModel[] =>
-    (LASER_CATALOG.find((c) => c.maker === "xTool")?.models ?? []).filter((x) => catalogue().find((p) => p.id === x.base)?.family === family);
+    (LASER_CATALOG.find((c) => c.maker === "xTool")?.models ?? []).filter((x) => (x.patch?.family ?? catalogue().find((p) => p.id === x.base)?.family) === family);
   const link = (n: NetLaser) => (n.usb ? "usb" : "wifi") as LinkKind;
   const useNet = (n: NetLaser, model?: CatalogModel) => {
     if (n.connKind === "tcp") {

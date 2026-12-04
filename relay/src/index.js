@@ -2,7 +2,7 @@
 // "PiLight Reports" GitHub App, so testers need no GitHub account. The public issue (PiLight-issues) gets
 // the summary; the full log and the tester's email go only into the private repo (PiLight-reports).
 // Free Cloudflare Workers plan; nothing is stored here. Setup: relay/README.md.
-import { labels, privateBody, publicBody, title } from "./issue.js";
+import { labels, laserBody, laserLabels, laserTitle, privateBody, publicBody, title } from "./issue.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const GH = "https://api.github.com";
@@ -39,6 +39,16 @@ export default {
       return json({ error: "The report wasn't readable." }, 400);
     }
     const r = body?.report;
+    // Share This Laser: a configured laser's settings, for the Manufacturer / Model list
+    if (r?.kind === "laser-profile") {
+      if (!r.profile || typeof r.profile !== "object" || !r.profile.machine) return json({ error: "That isn't a PiLight laser." }, 400);
+      try {
+        return json(await fileLaser(env, r));
+      } catch (e) {
+        console.log("relay failed", String(e));
+        return json({ error: `The laser couldn't be sent: ${e.message ?? e}` }, 502);
+      }
+    }
     if (!r || r.kind !== "laser-test" || !Array.isArray(r.steps) || typeof body.log !== "string") {
       return json({ error: "That isn't a PiLight laser test report." }, 400);
     }
@@ -85,6 +95,22 @@ async function file(env, r, log, recording, job) {
     method: "POST",
     body: { title: `${title(r)} (#${pub.number})`, body: privateBody(r, pub.html_url, files.map((f) => `${folder}/${f}`)) },
   });
+  return { issue: pub.html_url, number: pub.number, id };
+}
+
+/** A shared laser: its settings file privately (ready to drop into PiLight's catalogue folder), a public
+ *  "New laser" issue with only the maker, model and type, and a private issue with the contact. */
+async function fileLaser(env, r) {
+  const token = await installationToken(env);
+  const gh = (path, init = {}) => github(token, path, init);
+  const { OWNER, PUBLIC_REPO, PRIVATE_REPO } = env;
+  const id = `${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}`;
+  const dir = `lasers/${id}`;
+  await gh(`/repos/${OWNER}/${PRIVATE_REPO}/contents/${dir}/laser.json`, { method: "PUT", body: { message: `Shared laser ${id}`, content: b64(JSON.stringify(r.profile, null, 2)) } });
+  const file = `https://github.com/${OWNER}/${PRIVATE_REPO}/blob/HEAD/${dir}/laser.json`;
+  const pub = await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues`, { method: "POST", body: { title: laserTitle(r), body: laserBody(r, `[${id}](${file})`) } });
+  await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${pub.number}/labels`, { method: "POST", body: { labels: laserLabels(r) } }).catch(() => {});
+  await gh(`/repos/${OWNER}/${PRIVATE_REPO}/issues`, { method: "POST", body: { title: `${laserTitle(r)} (#${pub.number})`, body: privateBody(r, pub.html_url, [file]) } });
   return { issue: pub.html_url, number: pub.number, id };
 }
 

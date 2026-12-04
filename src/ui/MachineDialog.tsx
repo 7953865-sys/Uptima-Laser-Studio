@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
+import { ShareLaserDialog } from "./ShareLaser";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
@@ -26,6 +27,7 @@ export function MachineDialog() {
   const draft = useStore((s) => s.machineDraft);
   const [m, setM] = useState<Machine | null>(draft);
   const [tab, setTab] = useState("machine");
+  const [sharing, setSharing] = useState(false);
   useEffect(() => setM(draft), [draft]);
   if (!draft || !m) return null;
   const close = () => setState({ machineDraft: null });
@@ -63,6 +65,12 @@ export function MachineDialog() {
               Duplicate
             </button>
           )}
+          {!m.virtualLaser && (
+            <button className="btn" onClick={() => setSharing(true)} title="Send these settings to PiLight, so this laser can be added to the Manufacturer / Model list for everyone">
+              Share This Laser…
+            </button>
+          )}
+          {sharing && <ShareLaserDialog m={m} close={() => setSharing(false)} />}
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
           <button

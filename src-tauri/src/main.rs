@@ -804,6 +804,19 @@ fn save_test_report(app: AppHandle, path: String, report: serde_json::Value) -> 
     std::fs::write(&path, zip).map_err(|e| format!("Couldn't save the report: {e}"))
 }
 
+/// Share This Laser: send its settings to PiLight (see `connlog::send_laser_share`).
+#[tauri::command]
+async fn send_laser_share(app: AppHandle, report: serde_json::Value) -> R<String> {
+    tauri::async_runtime::spawn_blocking(move || connlog::send_laser_share(&app, &report)).await.map_err(|e| e.to_string())?
+}
+
+/// Share This Laser: save its settings as a file instead (to email or post by hand).
+#[tauri::command]
+fn save_laser_share(path: String, report: serde_json::Value) -> R<()> {
+    let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| format!("Couldn't save it: {e}"))
+}
+
 #[tauri::command]
 fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
     connlog::start(&app, "Connect", &machine, &kind, &address);
@@ -1089,6 +1102,8 @@ fn main() {
             find_usb_lasers,
             jcz_load_settings,
             jcz_load_cor,
+            send_laser_share,
+            save_laser_share,
             machine_presets,
             output_drivers,
             import_image,

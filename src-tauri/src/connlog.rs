@@ -185,6 +185,33 @@ pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, Strin
     Ok(issue)
 }
 
+/// Share This Laser: send a configured laser's settings to PiLight's report service, which keeps the
+/// settings private (PiLight-reports) and opens a public "New laser" issue with only the maker, model
+/// and type. The email, if given, stays private. Returns the public issue's address.
+pub fn send_laser_share(app: &AppHandle, report: &Value) -> Result<String, String> {
+    let url = relay_url();
+    if url.is_empty() {
+        return Err("Sending isn't set up in this copy of PiLight yet.".into());
+    }
+    let mut r = report.clone();
+    r["kind"] = Value::String("laser-profile".into());
+    r["pilight"] = Value::String(app.package_info().version.to_string());
+    r["computer"] = Value::String(crate::os_version());
+    let resp = ureq::post(&url)
+        .set("x-pilight", &app.package_info().version.to_string())
+        .timeout(std::time::Duration::from_secs(60))
+        .send_json(serde_json::json!({ "report": r }));
+    let v: Value = match resp {
+        Ok(r) => r.into_json().map_err(|e| format!("The service's answer wasn't readable: {e}"))?,
+        Err(ureq::Error::Status(code, r)) => {
+            let why = r.into_json::<Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_default();
+            return Err(if why.is_empty() { format!("The laser wasn't accepted (error {code}).") } else { why });
+        }
+        Err(e) => return Err(format!("Couldn't reach PiLight's report service: {e}. Check the internet connection, or save it as a file instead.")),
+    };
+    v["issue"].as_str().map(str::to_string).ok_or_else(|| "The service didn't say where it went.".to_string())
+}
+
 fn list_logs(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "log")).collect())

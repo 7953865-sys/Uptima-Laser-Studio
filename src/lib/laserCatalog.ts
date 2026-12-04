@@ -4,6 +4,8 @@
 import type { Machine } from "./types";
 import type { Vendor } from "./lbvendor";
 import { X1_PROFILE, type XtoolProfile } from "./xcamAlign";
+import { CONTRIBUTED } from "./contributed";
+import { sharedModel } from "./sharedLasers";
 
 export interface CatalogModel {
   model: string;
@@ -15,6 +17,10 @@ export interface CatalogModel {
   patch?: Partial<Machine>;
   /** a short note shown when it's picked */
   note?: string;
+  /** versions of one laser (e.g. its lenses) share a group: adding one offers to add the others too */
+  group?: string;
+  /** what tells this version apart within its group ("150 mm lens") */
+  variant?: string;
   /** xTool V2 models measured on a real machine: camera targets, red dot, Measure */
   xtool?: XtoolProfile;
   /** the maker's own Laser Settings pages (deviceTabs.ts) */
@@ -43,11 +49,11 @@ const CATALOG: CatalogMaker[] = [
     app: "ComMarker Studio",
     models: [
       // set up as its manual sets LightBurn (2026-12-02): lens A 140 × 140 mm, lens B 200 × 200 mm
-      { model: "COX (140 mm lens A)", base: "commarker-cox", powers: [40], patch: { autoFocus: true }, note: coxNote },
-      { model: "COX (200 mm lens B)", base: "commarker-cox", powers: [40], patch: { bedW: 200, bedH: 200, autoFocus: true }, note: coxNote },
+      { model: "COX (140 mm lens A)", base: "commarker-cox", powers: [40], patch: { autoFocus: true }, note: coxNote, group: "COX", variant: "140 mm lens A" },
+      { model: "COX (200 mm lens B)", base: "commarker-cox", powers: [40], patch: { bedW: 200, bedH: 200, autoFocus: true }, note: coxNote, group: "COX", variant: "200 mm lens B" },
       // 5 W UV galvo on a JCZ (EZCAD) card (the user's, 2026-12-04): 150 mm lens, 70 mm optional
-      { model: "Omni 1 (150 mm lens)", base: "commarker-omni1", powers: [5], note: omniNote },
-      { model: "Omni 1 (70 mm lens)", base: "commarker-omni1", powers: [5], patch: { bedW: 70, bedH: 70, galvo: { fieldSize: 80 } as Machine["galvo"] }, note: omniNote },
+      { model: "Omni 1 (150 mm lens)", base: "commarker-omni1", powers: [5], note: omniNote, group: "Omni 1", variant: "150 mm lens" },
+      { model: "Omni 1 (70 mm lens)", base: "commarker-omni1", powers: [5], patch: { bedW: 70, bedH: 70, galvo: { fieldSize: 80 } as Machine["galvo"] }, note: omniNote, group: "Omni 1", variant: "70 mm lens" },
     ],
   },
   {
@@ -83,6 +89,16 @@ const CATALOG: CatalogMaker[] = [
   },
 ];
 
+// lasers shared by PiLight users (src/lib/contributed/*.json), under their maker
+for (const s of CONTRIBUTED) {
+  const model = sharedModel(s);
+  const same = CATALOG.find((c) => c.maker.toLowerCase() === s.maker.toLowerCase());
+  if (same) {
+    if (!same.models.some((x) => x.model.toLowerCase() === model.model.toLowerCase())) same.models.push(model);
+  } else CATALOG.push({ maker: s.maker, models: [model] });
+}
+CATALOG.sort((a, b) => a.maker.localeCompare(b.maker, undefined, { sensitivity: "base" }));
+
 /** The catalogue with each maker's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). */
 export const LASER_CATALOG: CatalogMaker[] = CATALOG.map((c) => ({
   ...c,
@@ -108,6 +124,14 @@ export function catalogWith(vendors: Vendor[]): CatalogMaker[] {
   // manufacturers A→Z
   list.sort((a, b) => a.maker.localeCompare(b.maker, undefined, { sensitivity: "base" }));
   return list;
+}
+
+/** The other versions of a catalogue laser (same maker and group, e.g. its other lenses). */
+export function variantsOf(catalog: CatalogMaker[], maker?: string, model?: string): CatalogModel[] {
+  const mk = catalog.find((c) => c.maker.toLowerCase() === (maker ?? "").toLowerCase());
+  const me = mk?.models.find((x) => x.model === model);
+  if (!mk || !me?.group) return [];
+  return mk.models.filter((x) => x !== me && x.group === me.group);
 }
 
 /** The laser a catalogue pick describes (a new entry, not yet saved). */

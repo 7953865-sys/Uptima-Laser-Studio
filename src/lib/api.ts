@@ -78,6 +78,9 @@ export const api = {
   connlogEnd: () => invoke<void>("connlog_end"),
   saveTestReport: (path: string, report: unknown) => invoke<void>("save_test_report", { path, report }),
   sendTestReport: (report: unknown) => invoke<string>("send_test_report", { report }),
+  /** Share This Laser: send a configured laser's settings (returns the public issue's address) or save them */
+  sendLaserShare: (report: unknown) => invoke<string>("send_laser_share", { report }),
+  saveLaserShare: (path: string, report: unknown) => invoke<void>("save_laser_share", { path, report }),
   canSendReports: () => invoke<boolean>("can_send_reports"),
   imagePreview: (item: ImageItem, layer: Layer, maxDots: number, adjustedPx: number) =>
     invoke<{ dots: string; cols: number; rows: number; realCols: number; realRows: number; adjusted: string; aw: number; ah: number; histSource: number[]; histAdjusted: number[] }>(

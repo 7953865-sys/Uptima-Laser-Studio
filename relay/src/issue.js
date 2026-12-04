@@ -88,3 +88,49 @@ export function privateBody(r, publicUrl, files) {
     r.note ? `\nAnything else:\n> ${clean(r.note, 4000)}` : "",
   ].join("\n");
 }
+
+// ------------------------------------------------------------------ Share This Laser
+
+function sharedName(r) {
+  const p = r.profile ?? {};
+  return clean([p.maker, p.model].filter(Boolean).join(" ") || "Unknown laser", 120);
+}
+
+export function laserTitle(r) {
+  return `New laser: ${sharedName(r)}`;
+}
+
+export function laserLabels(r) {
+  const m = r.profile?.machine ?? {};
+  const out = ["laser-profile"];
+  if (m.controller === "xtool") out.push("xtool");
+  if (m.controller === "grbl") out.push("grbl");
+  const os = String(r.computer ?? "");
+  if (os.startsWith("macOS")) out.push("mac");
+  else if (os.startsWith("Windows")) out.push("windows");
+  else if (os) out.push("linux");
+  return out;
+}
+
+/** The public issue: what the laser is, never its settings file or the sender's email. */
+export function laserBody(r, privateRef) {
+  const p = r.profile ?? {};
+  const m = p.machine ?? {};
+  const usb = p.usb ? `${clean(p.usb.maker, 40)} ${clean(p.usb.product, 40)} (${Number(p.usb.vid).toString(16).padStart(4, "0")}:${Number(p.usb.pid).toString(16).padStart(4, "0")})` : null;
+  const out = [
+    `**A laser shared** from PiLight ${clean(r.pilight, 20)} on ${clean(r.computer, 60)}, to add to the Manufacturer / Model list.`,
+    "",
+    "| | |",
+    "|---|---|",
+    `| Laser | ${sharedName(r)} |`,
+    `| Type | ${clean([m.kind, m.motion, m.watts ? `${m.watts} W` : ""].filter(Boolean).join(", "), 100)} |`,
+    `| Work area | ${m.bedW && m.bedH ? `${clean(m.bedW, 10)} × ${clean(m.bedH, 10)} mm` : "—"} |`,
+    `| Controller | ${clean(m.controller, 30)}${m.family ? ` / ${clean(m.family, 30)}` : ""} |`,
+    `| Connection | ${clean(m.connKind, 30)} |`,
+    usb ? `| On USB | ${usb} |` : null,
+    p.lensCorrections ? `| Lens corrections | ${clean(p.lensCorrections, 80)} (the maker's file, not included) |` : null,
+  ].filter((x) => x !== null);
+  if (r.note) out.push("", "### Notes from the sender", "", `> ${clean(r.note, 4000)}`);
+  out.push("", "---", `The settings file${r.contact ? " and the sender's contact details are" : " is"} in a private report (${privateRef}) that only PiLight's developer can open.`);
+  return out.join("\n");
+}
