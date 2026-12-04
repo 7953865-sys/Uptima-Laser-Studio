@@ -62,7 +62,7 @@ export async function showCanvasMenu(hit: Item | null) {
       { text: "Select All", accelerator: "CmdOrCtrl+A", action: run("edit.selectAll"), ...ic("edit.selectAll") },
       SEP,
       { text: "Import Artwork…", accelerator: "CmdOrCtrl+I", action: run("file.import"), ...ic("file.import") },
-      { text: "Art Library…", action: run("tools.artLibrary"), ...ic("tools.artLibrary") },
+      { text: "Insert from Art Library…", action: run("tools.artLibrary"), ...ic("tools.artLibrary") },
       { text: "QR Code / Barcode…", action: run("tools.barcode"), ...ic("tools.barcode") },
       SEP,
       { text: "Zoom to Work Area", accelerator: "CmdOrCtrl+0", action: run("view.zoomFit"), ...ic("view.zoomFit") },
@@ -155,7 +155,12 @@ export async function showCanvasMenu(hit: Item | null) {
         action: () => moveSelectionToLayer(l.id),
       })),
     });
-    items.push(SEP, { text: "Save to Art Library…", action: () => setState({ artLibraryOpen: true }) });
+    // the Art Library window does both: saves the selection, or adds a saved design
+    items.push(
+      SEP,
+      { text: "Save to Art Library…", action: () => setState({ artLibraryOpen: true }) },
+      { text: "Insert from Art Library…", action: run("tools.artLibrary"), ...ic("tools.artLibrary") },
+    );
   }
   const menu = await Menu.new({ items });
   await menu.popup();

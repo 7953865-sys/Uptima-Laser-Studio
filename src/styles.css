@@ -68,7 +68,8 @@ textarea { width: 100%; resize: vertical; }
 .btn.ghost { background: none; }
 .btn.small { padding: 4px 9px; font-size: 12px; }
 .btn.wide, input.wide { width: 100%; }
-.icon-btn { background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; padding: 2px 7px; color: var(--muted); }
+/* glyph buttons (✕ close, ↻ …): a 28 px target and a glyph big enough to see */
+.icon-btn { background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; padding: 2px 6px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; font-size: 16px; line-height: 1; }
 .icon-btn:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
 .icon-btn:disabled { opacity: 0.3; }
 .chip { background: var(--sel); color: var(--sel-text); border: 0; border-radius: 10px; font-size: 11px; padding: 2px 8px; cursor: pointer; }
@@ -141,7 +142,7 @@ input.tiny { width: 54px; }
 .layer-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .layer-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; max-width: 55%; }
 .layer-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-.eye { background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 13px; }
+.eye { background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1; padding: 0 3px; }
 .eye.on { color: var(--go); }
 .air { background: none; border: 0; cursor: pointer; color: var(--muted); opacity: 0.5; padding: 0 2px; display: flex; align-items: center; }
 .air.on { color: var(--air); opacity: 1; }
@@ -481,7 +482,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .macro-name { white-space: nowrap; }
 .macro-fire { color: var(--laser); font-size: 11px; }
 .macro-cmds { flex: 1; text-align: right; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.macro-edit { visibility: hidden; }
+.macro-edit { visibility: hidden; min-width: 22px; min-height: 22px; font-size: 14px; }
 .macro-item:hover .macro-edit { visibility: visible; }
 .macro-empty, .macro-why { padding: 6px 8px; }
 .macro-add { padding: 7px 8px; margin-top: 2px; border-top: 1px solid var(--line); color: var(--accent); cursor: pointer; border-radius: 0 0 6px 6px; }
@@ -527,7 +528,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .font-sep { height: 1px; background: var(--line); margin: 4px 0; }
 
 /* ---- Layer show / lock */
-.layer-flag { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 3px; opacity: 0.55; }
+.layer-flag { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 3px; min-width: 20px; opacity: 0.55; }
 .layer-flag:hover { opacity: 1; }
 .layer-flag.set { opacity: 1; color: var(--accent-2); }
 
@@ -621,6 +622,8 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 /* a pane that doesn't apply to this laser (Move on a galvo): shown, but greyed and inactive */
 .pane-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .pane-off .pane-fieldset { opacity: 0.4; pointer-events: none; }
+.cam-none { margin-bottom: 6px; }
+.cam-none .link-btn { padding: 0; }
 .float-pane {
   position: fixed; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line);
   border-radius: 9px; box-shadow: 0 14px 40px var(--shadow); overflow: hidden;

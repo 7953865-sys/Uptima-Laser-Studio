@@ -72,12 +72,33 @@ const PAN_ICON = (
   </svg>
 );
 
+// a pen whose tip trails a freeform line
+const PEN_ICON = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M8.2 16.3 L18.3 6.2 a1.9 1.9 0 0 0-2.7-2.7 L5.5 13.6 Z" />
+    <path d="M5.5 13.6 L4.6 17.2 L8.2 16.3" />
+    <path d="M14.3 4.8 l2.7 2.7" />
+    <path d="M4.6 17.2 C3.2 18.6 2.6 20.6 4.4 20.6 C6.6 20.6 7.6 18.4 10 18.6 C12.4 18.8 12.6 20.8 15 20.8 C17.2 20.8 18.6 19.4 21 19.2" />
+  </svg>
+);
+
+// a sharpened pencil whose lead draws a straight line
+const LINE_ICON = (
+  <svg width="20" height="20" viewBox="0 -1 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9.4 15.4 L20.2 4.6 L17.4 1.8 L6.6 12.6" />
+    <path d="M6.6 12.6 L4.2 18.4 L9.4 15.4" />
+    <path d="M5 16.5 L4.2 18.4 L6.1 17.6 Z" fill="currentColor" />
+    <path d="M15.8 3.4 L18.6 6.2" />
+    <path d="M4.2 19.6 H21" />
+  </svg>
+);
+
 // Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES)
 const TOOLS: { id: Tool; icon: ReactNode; label: string; key: string }[] = [
   { id: "select", icon: POINTER_ICON, label: "Select & move", key: "V" },
   { id: "node", icon: NODE_ICON, label: "Edit nodes (or double-click a shape)", key: "N" },
-  { id: "pen", icon: "✒", label: "Pen — click for corners, drag for curves", key: "B" },
-  { id: "line", icon: "✎", label: "Line / polyline", key: "L" },
+  { id: "pen", icon: PEN_ICON, label: "Pen — click for corners, drag for curves", key: "B" },
+  { id: "line", icon: LINE_ICON, label: "Line / polyline", key: "L" },
   { id: "text", icon: "T", label: "Text", key: "T" },
   { id: "measure", icon: "⟷", label: "Measure — drag between two points", key: "M" },
   { id: "pan", icon: PAN_ICON, label: "Pan", key: "H" },

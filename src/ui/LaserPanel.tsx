@@ -267,17 +267,6 @@ export function LaserPane() {
             </>
           )}
           {xt === "xtool-s1" && <div className="muted-text">S1 over USB is experimental: the start sequence comes from xTool's LightBurn setup. Try a low-power test first.</div>}
-          {machine?.controller === "grbl" && (
-            <label className="toggle" title="Send curves as G2/G3 arcs instead of many short lines — smaller files and smoother motion. Turn off for controllers that don't support arcs.">
-              <input
-                type="checkbox"
-                checked={machine.arcFitting}
-                disabled={connected && !!progress?.running}
-                onChange={(e) => patchMachine({ arcFitting: e.target.checked })}
-              />
-              <span>Arc output (G2/G3)</span>
-            </label>
-          )}
           <div className="row machine-actions">
             <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Laser settings: work area, origin, max power, speed… (⇧⌘,)">
               <MenuIcon id="app.settings" size={14} />

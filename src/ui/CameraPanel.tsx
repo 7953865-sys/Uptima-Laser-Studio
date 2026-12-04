@@ -26,6 +26,9 @@ export function CameraPanel() {
     if (calib?.x1) updateOverlay();
   }, [materialHeight]);
   const calib = machine ? calibs[machine.id] : undefined;
+  // a camera to use: the driver's own (xTool factory cameras, the X1's), one the laser's settings say it has
+  // (built-in or an add-on webcam), or one already set up for it; otherwise the panel is greyed out
+  const hasCamera = !!machine && (fieldCam || !!xtoolProfileFor(machine) || !!machine.camera || !!calib);
 
   // when the machine changes, reconnect its saved camera
   useEffect(() => {
@@ -56,10 +59,17 @@ export function CameraPanel() {
   };
 
   return (
-    <Section title="Camera" right={<>
+    <Section title="Camera" className={hasCamera ? "" : "pane-off"} right={hasCamera && <>
       {headCamOk && <button className="btn small" onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title="Close-ups from the camera on the laser head">Head camera…</button>}
       {!fieldCam && <button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{calib ? "Re-align…" : "Align…"}</button>}
     </>}>
+      {!hasCamera && (
+        <div className="muted-text cam-none">
+          {machine ? <>{machine.name} has no camera. If you've added one, turn on Camera in </> : "Pick a laser to use its camera."}
+          {machine && <button className="link-btn" onClick={() => setState({ machineDraft: machine })}>Laser Settings</button>}
+        </div>
+      )}
+      <fieldset disabled={!hasCamera} className="pane-fieldset">
       {!calib && fieldCam ? (
         <>
           <div className="muted-text">Show the material under your design with the laser's own camera. It's calibrated at the factory, so there's nothing to align.</div>
@@ -108,6 +118,7 @@ export function CameraPanel() {
           </div>
         </>
       )}
+      </fieldset>
     </Section>
   );
 }
