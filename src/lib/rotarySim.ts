@@ -29,15 +29,20 @@ export function surfaceFrom(m: Machine, designY: number, a: number, y0 = 0): num
 
 export const circumference = (m: Machine) => Math.PI * m.rotary.objectDiameter;
 
-/** Cylinder rotation about its axis (radians) for surface position s. */
-export const angleFor = (m: Machine, s: number) => s / (m.rotary.objectDiameter / 2);
+/**
+ * Cylinder rotation about its axis (radians, three.js rotation.x) for surface position s. Negative: the top of
+ * the cylinder turns away from the front, so lines already burned move to the back and later ones are burned
+ * nearer the front, as on the flat bed (design top = back). The other way round mirrored the text (2026-12-04).
+ */
+export const angleFor = (m: Machine, s: number) => -s / (m.rotary.objectDiameter / 2);
 
 /**
  * Where surface position s lands on the cylinder's texture, as a fraction
  * 0..1 around it. three.js' CylinderGeometry (axis laid along X) puts u = 0.75
- * at the top before any rotation; turning by φ brings u = 0.75 − φ/2π to the top.
+ * at the top before any rotation, u growing towards the front; turning by −φ (angleFor) brings
+ * u = 0.75 + φ/2π to the top.
  */
 export function aroundFraction(m: Machine, s: number): number {
-  const f = 0.75 - s / circumference(m);
+  const f = 0.75 + s / circumference(m);
   return f - Math.floor(f);
 }

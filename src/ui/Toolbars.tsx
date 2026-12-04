@@ -2,6 +2,7 @@
 // shape tools), Position & Size, and Text. Each has a grip on its left: drag
 // it to reorder, move it to another row, or start a new row. Right-click the
 // toolbar area to show or hide toolbars.
+import { loadAnchor, saveAnchor, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
 import { addPage, getState, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useStore, type View } from "../lib/store";
@@ -311,18 +312,6 @@ function ShapeBar() {
 
 // ---------------------------------------------------------------- position & size
 
-type Anchor = [number, number]; // 0 / 0.5 / 1 across, 0 / 0.5 / 1 down
-const ANCHOR_KEY = "pilight.anchor";
-function loadAnchor(): Anchor {
-  try {
-    const a = JSON.parse(localStorage.getItem(ANCHOR_KEY) ?? "null");
-    if (Array.isArray(a) && a.length === 2) return [a[0], a[1]];
-  } catch {
-    /* default */
-  }
-  return [0, 0];
-}
-
 function PropsBar() {
   const sel = useStore((s) => s.selection);
   useStore((s) => s.doc);
@@ -331,7 +320,7 @@ function PropsBar() {
   const [rot, setRot] = useState("0");
   const setAnchor = (a: Anchor) => {
     setAnchorState(a);
-    try { localStorage.setItem(ANCHOR_KEY, JSON.stringify(a)); } catch { /* fine */ }
+    saveAnchor(a);
   };
   const items = selectedItems();
   const b = unionBox(items);

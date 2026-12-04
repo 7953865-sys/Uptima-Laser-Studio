@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PopSelect } from "./fields";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { burnBus, clearBus, getState, useStore } from "../lib/store";
+import { burnBus, clearBus, getState, subscribeStore, useStore } from "../lib/store";
 import { generateNow } from "../lib/actions";
 import { isSimWindow, requestPreview } from "../lib/simLink";
 import { angleFor, aroundFraction, circumference, rotaryOn, surfaceFrom } from "../lib/rotarySim";
@@ -44,13 +44,18 @@ export function Sim3D() {
     if (machine) setMatKey(machine.motion === "galvo" ? "stainless" : "plywood");
   }, [machine?.id]);
 
+  // rebuilt when anything it draws from changes (turning the rotary on or off, its sizes, the work area…),
+  // not just when another laser is picked; a rebuild starts on fresh material
+  const sceneKey = machine
+    ? JSON.stringify([machine.id, machine.bedW, machine.bedH, machine.kind, machine.motion, machine.origin, machine.spot, machine.watts, machine.rotary])
+    : "";
   useEffect(() => {
     if (!machine || !host.current) return;
     const s = build(host.current, machine, MATERIALS[matKey]);
     api.current = s;
     s.setTravel(showTravel);
     return s.dispose;
-  }, [machine?.id, matKey]);
+  }, [sceneKey, matKey]);
 
   useEffect(() => api.current?.setTravel(showTravel), [showTravel]);
   const themeSeq = useThemeSeq();
@@ -319,7 +324,8 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
 
   // ---- travel overlay
   const travelGroup = new THREE.Group();
-  scene.add(travelGroup);
+  // rotary: travel lies on the cylinder and turns with it
+  (cyl ?? scene).add(travelGroup);
 
   // ---- state
   const cur = new THREE.Vector2();
@@ -430,6 +436,8 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   const preview = async () => {
     const out = await (isSimWindow() ? requestPreview() : generateNow());
     if (!out) return;
+    // each Instant preview shows the job on fresh material (drawing over the last one only made it darker)
+    paintBase();
     const speeds = new Map(getState().doc.layers.map((l) => [l.id, l.speed * 60]));
     const feeds = out.layerIds.map((id) => speeds.get(id) ?? 600);
     drawSegs(out.preview, (s) => feeds[s[5]] ?? 600);
@@ -443,17 +451,46 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     travelGroup.clear();
     if (!travelOn) return;
     const pos: number[] = [];
-    if (rot) return; // travel lines aren't meaningful on a cylinder
-    for (const s of segs) if (s[4] < 0) pos.push(wx(s[0]), 0.3, wz(s[1]), wx(s[2]), 0.3, wz(s[3]));
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    travelGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x36d1ff, transparent: true, opacity: 0.6 })));
+    if (rot) {
+      // on the cylinder, in its own frame (before it turns): around = the texture's u, along = X;
+      // long moves round it are cut into short pieces so they follow the curve
+      const r = m.rotary.objectDiameter / 2 + 0.4;
+      const at = (x: number, sAt: number) => {
+        const th = aroundFraction(m, sAt) * Math.PI * 2;
+        return [wx(x), -r * Math.sin(th), r * Math.cos(th)];
+      };
+      for (const g of segs) {
+        if (g[4] >= 0) continue;
+        const n = Math.max(1, Math.ceil(Math.abs(g[3] - g[1]) / 2));
+        let a = at(g[0], g[1]);
+        for (let i = 1; i <= n; i++) {
+          const t = i / n;
+          const b = at(g[0] + (g[2] - g[0]) * t, g[1] + (g[3] - g[1]) * t);
+          pos.push(...a, ...b);
+          a = b;
+        }
+      }
+    } else {
+      for (const g of segs) if (g[4] < 0) pos.push(wx(g[0]), 0.3, wz(g[1]), wx(g[2]), 0.3, wz(g[3]));
+    }
+    if (!pos.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    travelGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x36d1ff, transparent: true, opacity: 0.85 })));
   };
   const setTravel = (b: boolean) => {
     travelOn = b;
-    if (travelSegs) buildTravel(travelSegs);
-    else if (b && getState().output) buildTravel(getState().output!.preview);
+    const out = getState().output;
+    buildTravel(out ? out.preview : travelSegs ?? []);
   };
+  // follow the current job: a newly generated one replaces the travel shown
+  let lastOut = getState().output;
+  const stopFollow = subscribeStore(() => {
+    const out = getState().output;
+    if (out === lastOut) return;
+    lastOut = out;
+    if (out) buildTravel(out.preview);
+  });
 
   // ---- loop
   let raf = 0;
@@ -524,6 +561,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
       ro.disconnect();
       burnBus.delete(onBurns);
       clearBus.delete(clear);
+      stopFollow();
       controls.dispose();
       renderer.dispose();
       renderer.domElement.remove();

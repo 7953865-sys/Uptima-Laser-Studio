@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { rulerSteps, snapPitch, type Units } from "../lib/units";
 import { ACTION_KEYS, TOOL_KEYS } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
+import { fixedAlong, loadAnchor } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
@@ -29,7 +30,7 @@ import type { BBox, CurveNode, Doc, Item, Pt, ShapeSpec, ShapeType, VectorItem }
 type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   | { kind: "move"; start: Pt; before: Doc; ids: string[]; moved: boolean }
-  | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[] }
+  | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number] }
   | { kind: "marquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
   | { kind: "rotate"; center: Pt; a0: number; before: Doc; ids: string[]; deg: number }
@@ -738,7 +739,7 @@ export function DesignCanvas() {
     }
     if (h >= 0) {
       const b = unionBox(doc.items.filter((i) => sel.includes(i.id)))!;
-      drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel };
+      drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel, anchor: loadAnchor() };
       return;
     }
     const hit = pickAt(p);
@@ -793,10 +794,14 @@ export function DesignCanvas() {
       // handles: 0 tl,1 t,2 tr,3 r,4 br,5 b,6 bl,7 l
       const left = [0, 6, 7].includes(h), right = [2, 3, 4].includes(h);
       const top = [0, 1, 2].includes(h), bottom = [4, 5, 6].includes(h);
-      const ax = left ? b.maxX : b.minX, ay = top ? b.maxY : b.minY;
-      const w = b.maxX - b.minX || 1, hh = b.maxY - b.minY || 1;
-      let sx = left || right ? (left ? ax - p.x : p.x - ax) / w : 1;
-      let sy = top || bottom ? (top ? ay - p.y : p.y - ay) / hh : 1;
+      // what stays put: the Position & Size anchor (centre anchor = resize from the middle), or the opposite
+      // side when the anchor is on the side being dragged
+      const ax = fixedAlong(b.minX, b.maxX, d.anchor[0], left ? "lo" : "hi");
+      const ay = fixedAlong(b.minY, b.maxY, d.anchor[1], top ? "lo" : "hi");
+      const hx = left ? b.minX : b.maxX, hy = top ? b.minY : b.maxY; // the dragged edges
+      const rx = hx - ax || 1, ry = hy - ay || 1;
+      let sx = left || right ? (p.x - ax) / rx : 1;
+      let sy = top || bottom ? (p.y - ay) / ry : 1;
       const corner = h % 2 === 0;
       if (corner && !e.shiftKey) { const k = Math.max(sx, sy); sx = k; sy = k; }
       sx = Math.max(sx, 0.01); sy = Math.max(sy, 0.01);
