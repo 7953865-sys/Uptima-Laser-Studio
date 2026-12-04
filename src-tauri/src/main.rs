@@ -818,13 +818,14 @@ fn save_laser_share(path: String, report: serde_json::Value) -> R<()> {
 }
 
 #[tauri::command]
-fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
+fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<u64> {
     connlog::start(&app, "Connect", &machine, &kind, &address);
     let r = connect_inner(app, state, kind, address, machine);
     if let Err(e) = &r {
         connlog::line("·", &format!("Connect failed: {e}"));
     }
-    r
+    // the new connection's number: "laser-closed" from any older one is ignored by the UI
+    r.map(|_| session::SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst))
 }
 
 /// End the running laser session and wait (briefly) until it has: its "laser-closed" must
@@ -841,7 +842,9 @@ fn stop_session(state: &State<AppState>) {
 /// Run a laser session on its own thread, as the current one.
 fn start_session(state: &State<AppState>, tx: Sender<Cmd>, run: impl FnOnce() + Send + 'static) {
     let (done_tx, done_rx) = channel();
+    let gen = session::SESSION_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
+        session::THIS_SESSION.with(|g| g.set(gen));
         run();
         let _ = done_tx.send(());
     });

@@ -60,6 +60,8 @@ export interface AppState {
   frameMode: "box" | "outline";
   /** a frame that loops until stopped is running (galvo lasers): the Frame button reads "Framing…" and stops it */
   framing: boolean;
+  /** the current connection's number (from connect); an older one closing doesn't disconnect the UI */
+  session: number;
   /** material height (mm) for lasers that set their own focus (xTool X1 …) */
   materialHeight: number;
   /** a red-dot height measurement is running */
@@ -238,6 +240,7 @@ let state: AppState = {
   cutSelected: getPrefs().cutSelectedDefault,
   frameMode: "box",
   framing: false,
+  session: 0,
   materialHeight: (() => {
     try {
       const v = Number(localStorage.getItem("pilight.materialHeight"));

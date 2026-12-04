@@ -559,12 +559,16 @@ pub fn presets() -> Vec<Machine> {
                 min_freq_khz: 20.0,
                 max_freq_khz: 40.0,
                 q_pulse: true,
-                // delays as sent (µs assumed): on 300, off 100, polygon 10, jump 8, end of a line run 30
+                // LightBurn's JCZFiber defaults for it (the user's screenshot, 2026-12-04), which the recording
+                // sent: laser on / off 300 / 100 µs, end 300, polygon 100, jumps 10 / 85 µs over 10 mm, max 7000 mm/s
                 laser_on_delay: 300.0,
                 laser_off_delay: 100.0,
-                polygon_delay: 10.0,
-                min_jump_delay: 8.0,
-                end_delay: 30.0,
+                polygon_delay: 100.0,
+                end_delay: 300.0,
+                min_jump_delay: 10.0,
+                max_jump_delay: 85.0,
+                jump_distance_limit: 10.0,
+                max_speed: 7000.0,
                 // the 150 mm lens reaches 165 mm (the maker's markcfg7 / jcz15.cor)
                 field_size: 165.0,
                 ..GalvoSettings::default()

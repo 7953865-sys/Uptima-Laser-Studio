@@ -43,7 +43,16 @@ export function fillMachine(m: Machine): Machine {
     ...(simulator && rest.virtualLaser === undefined ? { virtualLaser: true } : {}),
     // what its maker's file left out (the Bambu Lab R1 is CO2, not the diode PiLight guessed)
     ...knownFacts(rest),
+    ...jczDelays(rest),
   };
+}
+
+/** JCZ lasers saved on 2026-12-04 before the delays were in µs: the Omni 1's recorded words (polygon 10, end 30,
+ *  jump 8) become LightBurn's µs values they stood for (100, 300, 10 / 85). */
+function jczDelays(m: Machine): Partial<Machine> {
+  const g = m.galvo;
+  if (m.controller !== "bjjcz" || !g || g.polygonDelay !== 10 || g.endDelay !== 30 || g.minJumpDelay !== 8) return {};
+  return { galvo: { ...g, polygonDelay: 100, endDelay: 300, minJumpDelay: 10, maxJumpDelay: 85, jumpDistanceLimit: 10 } };
 }
 
 /** A machine as the user has it: preset + their changes. */

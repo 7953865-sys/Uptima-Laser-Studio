@@ -38,10 +38,20 @@ pub struct Timing {
 }
 
 impl Timing {
+    /// The words for the laser's delays (µs in its settings). Laser on / off go in µs; polygon, end and jump
+    /// delays in 10 µs steps (LightBurn's defaults for the Omni 1, 300 / 100 / 100 / 300 / 85 µs, went out as
+    /// 300 / 100 / 10 / 30 / 8). One jump delay per list: the long one, as recorded.
     pub fn of(m: &Machine) -> Timing {
         let g = &m.galvo;
         let w = |v: f64| v.round().clamp(0.0, 65535.0) as u16;
-        Timing { on_delay: w(g.laser_on_delay), off_delay: w(g.laser_off_delay), polygon_delay: w(g.polygon_delay), jump_delay: w(g.min_jump_delay), end_delay: w(g.end_delay) }
+        let tens = |v: f64| (v / 10.0).floor().clamp(0.0, 65535.0) as u16;
+        Timing {
+            on_delay: w(g.laser_on_delay),
+            off_delay: w(g.laser_off_delay),
+            polygon_delay: tens(g.polygon_delay),
+            jump_delay: tens(g.max_jump_delay.max(g.min_jump_delay)),
+            end_delay: tens(g.end_delay),
+        }
     }
 }
 
@@ -140,6 +150,9 @@ pub fn units_per_mm(m: &Machine) -> f64 {
 /// PiLight's own field calibration), then the maker's lens correction table if loaded.
 pub fn to_units(f: &crate::bsl::Field, m: &Machine, p: (f64, f64)) -> (u16, u16) {
     let (x, y) = f.units(p.0, p.1);
+    // the maker's table, in the card's mirror order, its offsets taken away (how LightBurn reads it: worked out
+    // 2026-12-04 from the same 140 mm square burned with no table, PiLight's earlier readings and LightBurn's,
+    // which this matches within 1 mm; added, or in X / Y order, it bent the square instead of straightening it)
     let (x, y) = match &m.galvo.cor {
         Some(c) => c.apply(x as f64, y as f64),
         None => (x as f64, y as f64),
@@ -261,7 +274,7 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
                 let set = (period_word(khz), speed_word(speed, k));
                 if last_set != Some(set) {
                     if marking {
-                        l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64);
+                        l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64 * 10.0);
                         marking = false;
                     }
                     settings(&mut l, &t, khz, set.1, jump);
@@ -284,7 +297,7 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
                     last_set = Some((period_word(khz), speed_word(speed, k)));
                 }
                 if marking {
-                    l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64);
+                    l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64 * 10.0);
                     marking = false;
                 }
                 let p = unit(to_mm);
@@ -297,7 +310,7 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
         }
     }
     if marking {
-        l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64);
+        l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64 * 10.0);
     }
     for (q, us) in jumps(at, (CENTRE, CENTRE), jump_mm_s, k) {
         l.push(cmd(0x8001, [q.0, q.1, 0, dist(at, q), 0]), us);
@@ -371,8 +384,8 @@ pub fn frame_end(m: &Machine, from: (u16, u16)) -> Lists {
 // ---- the maker's files (EZCAD): `markcfg<N>` settings and the `.cor` lens correction
 
 /// A lens correction table ("JCZ_COR_2_1"): the units per mm it was made for, then 65 × 65 offsets
-/// (card units) on a grid every 1024 units over the whole 0…65535 range; the first number moves the
-/// first word, along each row. Applied by adding the offset, interpolated between grid points.
+/// (card units) on a grid every 1024 units over the whole 0…65535 range, in the card's mirror order (first number
+/// = first mirror's word, along each row). Applied by taking the offset away, as LightBurn does.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CorTable {
@@ -406,7 +419,8 @@ impl CorTable {
         65536.0 / self.units_per_mm
     }
 
-    /// Card units with the correction added (bilinear between the grid's points).
+    /// Card units with the correction applied: the table's offsets (bilinear between the grid's points) taken
+    /// away, first number from the first mirror's word.
     pub fn apply(&self, u: f64, v: f64) -> (f64, f64) {
         let step = 65536.0 / (COR_N - 1) as f64;
         let (fu, fv) = ((u / step).clamp(0.0, (COR_N - 1) as f64), (v / step).clamp(0.0, (COR_N - 1) as f64));
@@ -416,7 +430,7 @@ impl CorTable {
         let lerp = |t: &Vec<i32>| {
             at(t, i, j) * (1.0 - a) * (1.0 - b) + at(t, i + 1, j) * a * (1.0 - b) + at(t, i, j + 1) * (1.0 - a) * b + at(t, i + 1, j + 1) * a * b
         };
-        (u + lerp(&self.dx), v + lerp(&self.dy))
+        (u - lerp(&self.dx), v - lerp(&self.dy))
     }
 }
 
@@ -655,15 +669,32 @@ mod tests {
         let t = CorTable::parse(&b).unwrap();
         assert!((t.field_mm() - 165.0).abs() < 1e-9);
         assert_eq!(t.apply(32768.0, 32768.0), (32768.0, 32768.0));
-        assert_eq!(t.apply(65536.0, 1000.0), (65636.0, 950.0));
+        assert_eq!(t.apply(65536.0, 1000.0), (65436.0, 1050.0));
         // halfway into the last grid cell: half the offset
         let (u, v) = t.apply(65536.0 - 512.0, 0.0);
-        assert!((u - (65024.0 + 50.0)).abs() < 1e-9 && (v + 25.0).abs() < 1e-9, "{u} {v}");
+        assert!((u - (65024.0 - 50.0)).abs() < 1e-9 && (v - 25.0).abs() < 1e-9, "{u} {v}");
         // a laser with the 165 mm field: 397.2 units per mm, a 20 mm square ±3972 units
         let mut m = omni();
         c.apply(&mut m.galvo, None);
         assert!((units_per_mm(&m) - 397.18).abs() < 0.01);
         assert_eq!(workspace("X=1\r\nWORKSPACEWIDTH=1.500000e+002\r\nWORKSPACEHEIGHT=1.500000e+002\r\n"), Some((150.0, 150.0)));
+    }
+
+    #[test]
+    fn corrections_follow_the_mirrors_and_are_taken_away() {
+        // a table that says the first mirror throws everything +100 units: the correction sends it 100 short
+        let t = CorTable { units_per_mm: 65536.0 / 150.0, dx: vec![100; COR_N * COR_N], dy: vec![0; COR_N * COR_N] };
+        let mut m = omni();
+        m.galvo.correction = None;
+        let at = |m: &Machine| to_units(&crate::bsl::Field::with_units_per_mm(m, units_per_mm(m)), m, (75.0, 75.0));
+        for g2x in [true, false] {
+            m.galvo.galvo2_is_x = g2x;
+            m.galvo.cor = None;
+            let a = at(&m);
+            m.galvo.cor = Some(t.clone());
+            let b = at(&m);
+            assert_eq!((b.0 as i32 - a.0 as i32, b.1 as i32 - a.1 as i32), (-100, 0), "galvo2_is_x {g2x}");
+        }
     }
 
     /// `PILIGHT_COR=<file.cor> cargo test -p pilight-core read_a_real_cor -- --ignored --nocapture`

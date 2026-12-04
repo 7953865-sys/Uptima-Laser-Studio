@@ -9,11 +9,12 @@ import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, variantsOf, type CatalogModel } from "../lib/laserCatalog";
+import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import { parseLbdev, type LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
-import type { Controller, LaserKind, Machine } from "../lib/types";
+import type { Controller, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { disconnectLaser, openLaserTest } from "../lib/actions";
 import { Num, Segmented, Toggle } from "./fields";
 import { fmtLen, fmtSizeU } from "../lib/units";
@@ -528,13 +529,25 @@ function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; ba
   const [autoFocus, setAutoFocus] = useState(false);
   const [camera, setCamera] = useState(false);
   const [home, setHome] = useState(false);
+  /** JCZ: what the manufacturer's settings file (and its lens corrections) gave */
+  const [maker, setMaker] = useState<{ galvo: GalvoSettings; found: string[] } | null>(null);
   useEffect(() => { if (galvo) { setW(110); setH(110); } else if (w === 110) { setW(400); setH(400); } }, [galvo]);
+  // a JCZ card drives a galvo: start from fiber
+  useEffect(() => { if (controller === "bjjcz" && !galvo) setKind("fiber"); }, [controller]);
+  const readMaker = async () => {
+    const b = base(KIND_BASE[kind]);
+    const r = await chooseManufacturerSettings({ ...(b.galvo ?? {}), ...(maker?.galvo ?? {}) } as GalvoSettings);
+    if (!r) return;
+    setMaker({ galvo: r.galvo, found: r.found });
+    if (r.workArea) { setW(r.workArea[0]); setH(r.workArea[1]); }
+  };
   const next = () => {
     const b = base(KIND_BASE[kind]);
     onPick({
       // an xTool's connection kind is found by Test link (it looks for both and switches); start with the older one
       ...b, controller, family: preset?.family ?? (controller === "xtool" ? "xtool-d" : ""), kind, watts, bedW: w, bedH: h,
       maxHeight: z, zAxis: b.zAxis, autoFocus, camera, homeOnConnect: home,
+      ...(controller === "bjjcz" && maker ? { galvo: maker.galvo } : {}),
       name: `My ${kind === "co2" ? "CO2" : kind === "uv" ? "UV" : kind === "mopa" ? "MOPA" : kind[0].toUpperCase() + kind.slice(1)} laser`,
     });
   };
@@ -547,7 +560,7 @@ function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; ba
           <option value="grbl">GRBL / grblHAL / FluidNC (most diode and hobby lasers)</option>
           <option value="xtool">xTool</option>
           <option value="ruida">Ruida (CO2; driver planned)</option>
-          <option value="bjjcz">EZCAD / BJJCZ galvo (driver planned)</option>
+          <option value="bjjcz">EZCAD / BJJCZ galvo, “JCZFiber” in LightBurn</option>
           <option value="bsl">BSL galvo, “BSLFiber” in LightBurn (driver planned)</option>
         </select>
       </div>
@@ -562,6 +575,18 @@ function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; ba
         <Num label={galvo ? "Field depth" : "Work area depth"} unit="mm" value={h} min={1} step={10} onChange={setH} />
         <Num label="Max height (optional)" unit="mm" value={z} min={0} step={5} onChange={setZ} hint="Tallest object that fits under the head; 0 if it doesn't matter" />
       </div>
+      {controller === "bjjcz" && (
+        /* own JCZ laser: the manufacturer's files from its USB stick or download set the scan head up */
+        <div className="field">
+          <span className="field-label">Manufacturer's settings</span>
+          <div className="row">
+            <span className="muted-text" style={{ flex: 1 }}>
+              {maker ? `Read: ${maker.found.join(", ")}${maker.galvo.cor ? ", lens corrections" : ", no lens corrections"}` : "The markcfg file from the laser's USB stick or the manufacturer's download (markcfg7 is for a 70 mm lens, and so on)"}
+            </span>
+            <button className="btn small" onClick={readMaker}>{maker ? "Choose Again…" : "Choose…"}</button>
+          </div>
+        </div>
+      )}
       <div className="wiz-toggles">
         <Toggle label="Auto focus" value={autoFocus} onChange={setAutoFocus} hint="The laser can measure and set its own focus" />
         <Toggle label="Camera" value={camera} onChange={setCamera} hint="It has a built-in or add-on camera for placing designs" />

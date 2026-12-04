@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
+import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
@@ -395,37 +396,11 @@ function GalvoTab({ m, up }: DeviceTabProps) {
     );
   };
   const jcz = m.controller === "bjjcz";
-  // JCZ (EZCAD) lasers: step 1 the maker's settings file (markcfg7 = 70 mm lens…), step 2 its corrections file
-  const loadCor = async (gal: GalvoSettings, suggest?: { name: string | null; path: string | null }) => {
-    const f = await openFile({
-      multiple: false,
-      title: suggest?.name ? `Now choose the lens corrections file (the settings name ${suggest.name})` : "Choose the lens corrections file (.cor)",
-      defaultPath: suggest?.path ?? undefined,
-      filters: [{ name: "Lens corrections", extensions: ["cor", "COR"] }],
-    });
-    if (typeof f !== "string") {
-      if (suggest) toast("No lens corrections file: you can choose one later, or make your own with Field calibration.");
-      return;
-    }
-    try {
-      const [cor, warn] = await api.jczLoadCor(f, gal.fieldSize ?? 0);
-      up({ galvo: { ...gal, cor } });
-      toast(warn ?? `Lens corrections loaded (${f.split(/[\\/]/).pop()}).`, warn ? "error" : "info");
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
-  const loadMaker = async () => {
-    const f = await openFile({ multiple: false, title: "Choose the laser maker's settings file (markcfg…)" });
-    if (typeof f !== "string") return;
-    try {
-      const r = await api.jczLoadSettings(f, g);
-      up({ galvo: r.galvo, ...(r.workArea ? { bedW: r.workArea[0], bedH: r.workArea[1] } : {}) });
-      toast(`Maker's settings loaded: ${r.found.join(", ")}.`);
-      await loadCor(r.galvo, { name: r.corName, path: r.corPath });
-    } catch (e) {
-      toast(String(e), "error");
-    }
+  // JCZ (EZCAD) lasers: only the lens corrections are chosen here; the manufacturer's settings file is read
+  // when the laser is added (Add Laser, own laser), or comes with a catalogue model
+  const loadCor = async () => {
+    const next = await chooseCor(g);
+    if (next) set({ cor: next.cor, fieldSize: next.fieldSize });
   };
   const pickCor = async () => {
     const f = await openFile({ multiple: false, filters: [{ name: "Lens correction", extensions: ["cor"] }] });
@@ -452,21 +427,21 @@ function GalvoTab({ m, up }: DeviceTabProps) {
           {jcz && (
             <>
               <div className="field">
-                <span className="field-label">Maker's settings</span>
-                <div className="row">
-                  <span className="muted-text" style={{ flex: 1 }}>The markcfg file from the laser's USB stick or download</span>
-                  <button className="btn small" onClick={loadMaker} title="markcfg7 is for a 70 mm lens, and so on. PiLight then asks for the lens corrections file">Load…</button>
-                </div>
-              </div>
-              <div className="field">
                 <span className="field-label">Lens corrections</span>
                 <div className="row">
                   <span className="muted-text" style={{ flex: 1 }}>{g.cor ? `Loaded (for a ${Math.round(65536 / g.cor.unitsPerMm)} mm field)` : "None"}</span>
-                  <button className="btn small" onClick={() => loadCor(g)}>Choose…</button>
+                  <button className="btn small" onClick={loadCor} title="The .cor file from the laser's USB stick or the manufacturer's download">Choose…</button>
                   {g.cor && <button className="btn small" onClick={() => set({ cor: null })}>Remove</button>}
                 </div>
               </div>
-              <Num label="Lens field" unit="mm" value={g.fieldSize ?? 0} min={0} step={1} onChange={(fieldSize) => set({ fieldSize })} hint="The lens's full reach, which can be bigger than the work area (the Omni 1's 150 mm lens: 165). 0 = the work area's width" />
+              {g.cor ? (
+                <div className="field">
+                  <span className="field-label">Lens field</span>
+                  <span className="muted-text">{Math.round((65536 / g.cor.unitsPerMm) * 100) / 100} mm, set by the lens corrections file (as in LightBurn)</span>
+                </div>
+              ) : (
+                <Num label="Lens field" unit="mm" value={g.fieldSize ?? 0} min={0} step={1} onChange={(fieldSize) => set({ fieldSize })} hint="The lens's full reach, which can be bigger than the work area (the Omni 1's 150 mm lens: 165). 0 = the work area's width" />
+              )}
             </>
           )}
           {!jcz && <div className="field">

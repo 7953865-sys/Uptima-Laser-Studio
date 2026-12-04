@@ -13,6 +13,19 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::link::Link;
 
 mod grbl;
+
+/// Each connection gets a number; its session thread knows it. "laser-closed" carries it, so the UI can
+/// ignore an old connection closing after a new one is already up (the ComMarker Omni connects in ~10 ms,
+/// and the old one's "closed" then arrived after the new "connected": the UI showed disconnected, 2026-12-04).
+pub static SESSION_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+thread_local! {
+    pub static THIS_SESSION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Tell the UI this thread's connection has closed.
+pub fn closed(app: &AppHandle) {
+    let _ = app.emit("laser-closed", THIS_SESSION.with(|g| g.get()));
+}
 mod xtool_d;
 mod xtool_v2;
 

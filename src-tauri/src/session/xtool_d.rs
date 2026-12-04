@@ -12,7 +12,7 @@ pub fn run_xtool_http(app: AppHandle, client: xtool::XtoolD, rx: Receiver<Cmd>) 
         Ok(t) => console("info", format!("Connected to {t} at {}", client.addr)),
         Err(e) => {
             console("error", format!("Could not reach the xTool at {}: {e}", client.addr));
-            let _ = app.emit("laser-closed", ());
+            crate::session::closed(&app);
             return;
         }
     }
@@ -121,6 +121,6 @@ pub fn run_xtool_http(app: AppHandle, client: xtool::XtoolD, rx: Receiver<Cmd>) 
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = app.emit("laser-closed", ());
+    crate::session::closed(&app);
     console("info", "Disconnected.".into());
 }

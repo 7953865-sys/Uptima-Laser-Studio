@@ -42,13 +42,13 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         Ok(()) => console("info", format!("Connected to the xTool at {host}. Pairing…")),
         Err(e) => {
             console("error", format!("Reached {host} but it did not answer a ping: {e}"));
-            let _ = app.emit("laser-closed", ());
+            crate::session::closed(&app);
             return;
         }
     }
     let _ = app.emit("laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
     if let Paired::Quit = v2_pair(&app, &mut client, &host, &pair_key, &rx) {
-        let _ = app.emit("laser-closed", ());
+        crate::session::closed(&app);
         console("info", "Disconnected.".into());
         return;
     }
@@ -382,7 +382,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                                     Ok(Cmd::Stop) => break Err("Photo cancelled.".into()),
                                     Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => {
                                         prompt("done");
-                                        let _ = app.emit("laser-closed", ());
+                                        crate::session::closed(&app);
                                         console("info", "Disconnected.".into());
                                         return;
                                     }
@@ -772,6 +772,6 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
             console("error", "The laser didn't confirm the job, so it probably didn't accept the file. Nothing will run.".into());
         }
     }
-    let _ = app.emit("laser-closed", ());
+    crate::session::closed(&app);
     console("info", "Disconnected.".into());
 }

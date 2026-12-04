@@ -37,7 +37,12 @@ export function calBasis(m: Machine): string {
   const r = (v: number) => Math.round(v * 1000) / 1000;
   const ax = (a: { reverse: boolean; scale: number; bulge: number; skew: number; trapezoid: number }) =>
     [a.reverse ? 1 : 0, r(a.scale), r(a.bulge), r(a.skew), r(a.trapezoid)].join(",");
-  return [r(m.bedW), r(m.bedH), r(g.offsetX), r(g.offsetY), r(g.angle), g.galvo2IsX ? 1 : 0, ax(g.galvo1), ax(g.galvo2)].join("|");
+  const parts = [r(m.bedW), r(m.bedH), r(g.offsetX), r(g.offsetY), r(g.angle), g.galvo2IsX ? 1 : 0, ax(g.galvo1), ax(g.galvo2)];
+  // JCZ lasers: the lens field and the maker's lens corrections change where everything lands too (added
+  // only when set, so calibrations made before keep matching)
+  // "cor2": the table read as LightBurn does (2026-12-04); calibrations made over the earlier reading need redoing
+  if (g.fieldSize || g.cor) parts.push(`field ${r(g.fieldSize ?? 0)}`, `cor2 ${g.cor ? r(g.cor.unitsPerMm) + ":" + g.cor.dx.length : "none"}`);
+  return parts.join("|");
 }
 
 /** A saved calibration made with other settings than the laser has now. */

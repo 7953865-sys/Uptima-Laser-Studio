@@ -171,7 +171,11 @@ export default function App() {
         jobProgress(progress);
       }),
       events.burns((b) => burnBus.forEach((f) => f(b))),
-      events.closed(() => setState({ connected: false, status: null, framing: false, measuring: false, heightPicking: false, laserModel: "", upload: null })),
+      // an older connection closing (after a new one is up) mustn't disconnect the UI
+      events.closed((session) => {
+        if (session && session < getState().session) return;
+        setState({ connected: false, status: null, framing: false, measuring: false, heightPicking: false, laserModel: "", upload: null });
+      }),
       events.upload((u) =>
         setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null }),
       ),

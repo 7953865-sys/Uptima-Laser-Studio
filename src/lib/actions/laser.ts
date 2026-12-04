@@ -143,8 +143,8 @@ export async function connectLaser() {
       }
     }
     await api.setSimSpeed(s.simSpeed);
-    await api.connect(s.connKind, address, s.machine);
-    setState({ connected: true, status: null, progress: null });
+    const session = await api.connect(s.connKind, address, s.machine);
+    setState({ connected: true, status: null, progress: null, session });
     // the virtual laser is watched in the Virtual Laser window
     if (s.connKind === "virtual") openSimWindow().catch(() => {});
     // lasers set to home when connected (not the virtual one, unless asked)
@@ -168,8 +168,8 @@ export async function autoConnect() {
     const address = k === "serial" ? await findSerialPort(m.address ?? "") : m.address ?? "";
     if (address !== (m.address ?? "")) { setState({ address }); patchMachine({ address }); }
     await api.setSimSpeed(s.simSpeed);
-    await api.connect(k, address, m);
-    setState({ connected: true, status: null, progress: null });
+    const session = await api.connect(k, address, m);
+    setState({ connected: true, status: null, progress: null, session });
     if (k === "virtual") openSimWindow().catch(() => {});
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
     if (m.homeOnConnect && k !== "virtual") home();

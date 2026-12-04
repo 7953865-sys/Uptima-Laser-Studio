@@ -47,14 +47,14 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
     for p in bsl::hello() {
         if let Err(e) = link.status(&p) {
             console("error", format!("The laser's USB card didn't answer: {e}"));
-            let _ = app.emit("laser-closed", ());
+            crate::session::closed(&app);
             return;
         }
     }
     for p in bsl::pack(&[bsl::hello_jump()], &mut seq, MAX_BODY) {
         if let Err(e) = link.command(&p) {
             console("error", format!("The laser's USB card didn't take a command: {e}"));
-            let _ = app.emit("laser-closed", ());
+            crate::session::closed(&app);
             return;
         }
     }
@@ -243,7 +243,7 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
         }
         std::thread::sleep(Duration::from_millis(if run.is_some() { 2 } else { 20 }));
     }
-    let _ = app.emit("laser-closed", ());
+    crate::session::closed(&app);
     console("info", "Disconnected.".into());
 }
 

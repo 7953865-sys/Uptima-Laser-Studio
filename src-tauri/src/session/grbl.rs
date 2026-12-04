@@ -187,7 +187,7 @@ pub fn run_grbl(app: AppHandle, mut link: Box<dyn Link>, machine: Machine, rx: R
             last_prog = Instant::now();
         }
     }
-    let _ = app.emit("laser-closed", ());
+    crate::session::closed(&app);
     console("info", "Disconnected.".into());
 }
 

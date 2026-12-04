@@ -6,6 +6,8 @@ import type { Vendor } from "./lbvendor";
 import { X1_PROFILE, type XtoolProfile } from "./xcamAlign";
 import { CONTRIBUTED } from "./contributed";
 import { sharedModel } from "./sharedLasers";
+import omni150 from "./lensFiles/commarker-omni1-150.json";
+import omni70 from "./lensFiles/commarker-omni1-70.json";
 
 export interface CatalogModel {
   model: string;
@@ -41,7 +43,11 @@ const p3kin = "Connects over Wi-Fi or USB. Jobs, framing and its camera are stil
 
 const coxNote = "RF CO2 galvo on a BSL card. PiLight's BSL driver isn't written yet: design and preview here; burning comes once its USB connection has been recorded.";
 
-const omniNote = "UV galvo on a JCZ (EZCAD) card. For the best accuracy, load the maker's settings file (markcfg) from its USB stick in Laser Settings ▸ Advanced.";
+const omniNote = "UV galvo on a JCZ (EZCAD) card. Comes set up with ComMarker's lens corrections. Run Field calibration in Laser Settings ▸ Advanced to make it exact for your laser.";
+const omni150Note = "UV galvo on a JCZ (EZCAD) card. Comes set up with ComMarker's lens corrections and a calibration measured on an Omni 1, so it's within about a millimetre from the start. Run Field calibration in Laser Settings ▸ Advanced to make it exact for your laser.";
+/** what ships with each lens: the manufacturer's lens corrections (+ a calibration measured over them) */
+const lens = (f: { fieldSize: number; cor: unknown; correction?: unknown }) =>
+  ({ fieldSize: f.fieldSize, cor: f.cor, ...(f.correction ? { correction: f.correction } : {}) }) as unknown as Machine["galvo"];
 
 const CATALOG: CatalogMaker[] = [
   {
@@ -52,8 +58,8 @@ const CATALOG: CatalogMaker[] = [
       { model: "COX (140 mm lens A)", base: "commarker-cox", powers: [40], patch: { autoFocus: true }, note: coxNote, group: "COX", variant: "140 mm lens A" },
       { model: "COX (200 mm lens B)", base: "commarker-cox", powers: [40], patch: { bedW: 200, bedH: 200, autoFocus: true }, note: coxNote, group: "COX", variant: "200 mm lens B" },
       // 5 W UV galvo on a JCZ (EZCAD) card (the user's, 2026-12-04): 150 mm lens, 70 mm optional
-      { model: "Omni 1 (150 mm lens)", base: "commarker-omni1", powers: [5], note: omniNote, group: "Omni 1", variant: "150 mm lens" },
-      { model: "Omni 1 (70 mm lens)", base: "commarker-omni1", powers: [5], patch: { bedW: 70, bedH: 70, galvo: { fieldSize: 80 } as Machine["galvo"] }, note: omniNote, group: "Omni 1", variant: "70 mm lens" },
+      { model: "Omni 1 (150 mm lens)", base: "commarker-omni1", powers: [5], patch: { galvo: lens(omni150) }, note: omni150Note, group: "Omni 1", variant: "150 mm lens" },
+      { model: "Omni 1 (70 mm lens)", base: "commarker-omni1", powers: [5], patch: { bedW: 70, bedH: 70, galvo: lens(omni70) }, note: omniNote, group: "Omni 1", variant: "70 mm lens" },
     ],
   },
   {

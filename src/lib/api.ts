@@ -87,7 +87,8 @@ export const api = {
       "image_preview", { item, layer, maxDots, adjustedPx }),
   imageAutoLevels: (imageId: string) => invoke<[number, number]>("image_auto_levels", { imageId }),
   findLasers: () => invoke<{ port: string; desc: string; baud: number; firmware: string; lines: string[] }[]>("find_lasers"),
-  connect: (kind: string, address: string, machine: Machine) => invoke<void>("connect", { kind, address, machine }),
+  /** returns the new connection's number ("laser-closed" from older ones is ignored) */
+  connect: (kind: string, address: string, machine: Machine) => invoke<number>("connect", { kind, address, machine }),
   disconnect: () => invoke<void>("disconnect"),
   sendLine: (line: string) => invoke<void>("send_line", { line }),
   realtime: (byte: number) => invoke<void>("realtime", { byte }),
@@ -116,7 +117,8 @@ export const events = {
   status: (f: (s: LaserStatus) => void) => listen<LaserStatus>("laser-status", (e) => f(e.payload)),
   progress: (f: (p: Progress) => void) => listen<Progress>("laser-progress", (e) => f(e.payload)),
   burns: (f: (b: number[][]) => void) => listen<number[][]>("laser-burns", (e) => f(e.payload)),
-  closed: (f: () => void) => listen("laser-closed", () => f()),
+  /** a connection closed: its number (0 = not known) */
+  closed: (f: (session: number) => void) => listen<number>("laser-closed", (e) => f(typeof e.payload === "number" ? e.payload : 0)),
   /** a job file going to the laser: "sending" (with its size), then "done" or "failed" */
   upload: (f: (u: { state: "sending" | "done" | "failed"; kb: number }) => void) =>
     listen<{ state: "sending" | "done" | "failed"; kb: number }>("laser-upload", (e) => f(e.payload)),

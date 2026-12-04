@@ -88,8 +88,8 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
               <b>What's sent:</b> the work area, speeds, controller and connection type
               {m.motion === "galvo" ? ", the scan head settings" : ""}, the Laser Settings pages and macros
               {usb ? `, and the USB card's name (${usb.maker} ${usb.product})` : ""}.{" "}
-              {p.lensCorrections ? "Your lens corrections file isn't sent (it's the maker's), only its name. " : ""}
-              Not sent: your computer's connection details, the laser's name, and any field calibration you made. Only the
+              {m.galvo?.cor ? "Its lens corrections and any field calibration you made are included, so the next person's laser comes ready to burn. " : ""}
+              Not sent: your computer's connection details or the laser's name. Only the
               manufacturer, model and type appear in public.
             </div>
             <div className="row">

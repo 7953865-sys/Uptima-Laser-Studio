@@ -3,9 +3,10 @@
 //
 // What's shared: everything that describes the model (work area, speeds, controller, connection kind,
 // galvo settings, the maker's pages, macros), plus how Find My Laser can recognise it (USB numbers).
-// What isn't: this computer's connection (address / port), the laser's id and name, PiLight's own field
-// calibration (it belongs to one unit, not the model) and the maker's lens corrections table (the maker's
-// file: only its name and field size are mentioned, people load it from the maker's USB stick).
+// Galvo lasers also send their lens corrections table (the manufacturer's .cor as loaded) and PiLight Field
+// calibration made over it, so a model added from a share comes ready to burn (the user, 2026-12-04: whoever
+// picks it from the list shouldn't need the manufacturer's files; the calibration is from one unit, a close start).
+// What isn't sent: this computer's connection (address / port), the laser's id and name.
 import type { Machine } from "./types";
 import type { CatalogModel } from "./laserCatalog";
 
@@ -18,7 +19,7 @@ export interface SharedLaser {
   machine: Partial<Machine>;
   /** the controller card on USB, for Find My Laser */
   usb?: { vid: number; pid: number; maker: string; product: string };
-  /** "jcz15.cor, 165 mm field" when the sender had the maker's lens corrections loaded */
+  /** "jcz15.cor, 165 mm field" when the sender had lens corrections loaded (the table itself is in machine.galvo.cor) */
   lensCorrections?: string;
 }
 
@@ -31,10 +32,9 @@ export function shareLaser(m: Machine, maker: string, model: string, usb?: Share
   delete (machine as Record<string, unknown>).simulator;
   let lensCorrections: string | undefined;
   if (m.galvo) {
-    const { correction, cor, corFile, ...g } = m.galvo as NonNullable<Machine["galvo"]> & { correction?: unknown };
-    machine.galvo = { ...g, corFile: "" } as Machine["galvo"];
+    const { cor, corFile } = m.galvo;
+    machine.galvo = { ...m.galvo, corFile: "" } as Machine["galvo"];
     if (cor) lensCorrections = `${corFile ? corFile.split(/[\\/]/).pop() + ", " : ""}${Math.round(65536 / cor.unitsPerMm)} mm field`;
-    void correction;
   }
   return { format: 1, maker: maker.trim(), model: model.trim(), powers: m.watts ? [m.watts] : [], machine, ...(usb ? { usb } : {}), ...(lensCorrections ? { lensCorrections } : {}) };
 }
@@ -49,7 +49,7 @@ export function sharedModel(s: SharedLaser): CatalogModel {
     base,
     powers: s.powers,
     patch: s.machine,
-    note: `Shared by a PiLight user.${s.lensCorrections ? " Load the maker's settings and lens corrections from its USB stick in Laser Settings ▸ Advanced." : ""}`,
+    note: `Shared by a PiLight user.${s.machine.galvo?.cor ? " Comes with its lens corrections" + (s.machine.galvo?.correction ? " and a calibration from the sender's laser" : "") + ": run Field calibration in Laser Settings ▸ Advanced to make it exact for yours." : ""}`,
   };
 }
 

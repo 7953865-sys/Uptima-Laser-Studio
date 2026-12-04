@@ -48,7 +48,7 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
     for c in jcz::hello() {
         if let Err(e) = link.command(&c) {
             console("error", format!("The laser's USB card didn't answer: {e}"));
-            let _ = app.emit("laser-closed", ());
+            crate::session::closed(&app);
             return;
         }
     }
@@ -268,7 +268,7 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
     // frame light off and lists stopped, whatever was going on
     let _ = link.command(&jcz::c0(jcz::OP_STOP));
     let _ = link.command(&jcz::c0(jcz::OP_PORT));
-    let _ = app.emit("laser-closed", ());
+    crate::session::closed(&app);
     console("info", "Disconnected.".into());
 }
 
