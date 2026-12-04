@@ -246,6 +246,7 @@ fn set_menu_theme<R: tauri::Runtime>(app: &tauri::AppHandle<R>, dark: bool) {
     if let Ok(m) = menu::build(app) {
         let _ = app.set_menu(m);
         let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+        let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
     }
 }
 
@@ -1029,6 +1030,8 @@ fn migrate_old_data(app: &AppHandle) {
 fn main() {
     // macOS 27+: keep the menu icons (it hides them otherwise)
     menu_images::force_visible();
+    // no Start Dictation / Emoji & Symbols in the Edit menu
+    menu_images::hide_dictation_and_emoji();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         // windows reopen where they were, at the size they were (saved in the app data folder on close);
@@ -1059,6 +1062,15 @@ fn main() {
                 }
             }
             let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+            // macOS adds AutoFill etc. to the Edit menu once the app has started: take them out then too
+            let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
+            let later = app.handle().clone();
+            std::thread::spawn(move || {
+                for wait in [1, 4] {
+                    std::thread::sleep(std::time::Duration::from_secs(wait));
+                    let _ = later.run_on_main_thread(menu_images::tidy_edit_menu);
+                }
+            });
             // read the installed fonts in the background straight away
             std::thread::spawn(|| {
                 font_names();
