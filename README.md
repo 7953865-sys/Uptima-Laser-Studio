@@ -34,6 +34,12 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.7.1
+
+- **Update window.** Release notes are shown formatted (headings, lists, links) instead of raw text, and each release
+  now starts with what's new in it.
+- The README lists PiLight's highlights, the lasers it supports and the work still to do.
+
 ### 0.7.0
 
 - **Preferences in tabs.** General (themes, saving, units, start-up, AI assistant) and Canvas (grid and snapping,
@@ -51,8 +57,8 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   right-click Shape Tools menu.
 - **Virtual Laser.** Index marks on rotary material, so you can see it turn.
 - **AI assistants.** Assistants that speak MCP can work in PiLight (Preferences ▸ General ▸ AI Assistant).
-- **Updates.** The update window shows the release notes formatted, and installing an update on a Mac now works in
-  place (if macOS ever refuses, the new version is left open in Finder to drag over).
+- **Updates.** Installing an update on a Mac works in place (if macOS ever refuses, the new version is left open in
+  Finder to drag over).
 - American spelling throughout.
 
 ## Supported lasers
