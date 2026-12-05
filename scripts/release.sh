@@ -70,8 +70,22 @@ It's added to this page a little after the release appears.
    click **More info → Run anyway**.
 3. It installs for your user account (no administrator needed) and adds PiLight to the Start menu.
 
+## Installing on Linux (preview)
+
+The Linux packages are a preview: they build and run on Ubuntu 26.04, but haven't been tried with a laser on Linux
+yet. They're added to this page a little after the release appears. If you try one, **Help ▸ Send Feedback…** and
+tell us how it went.
+
+- **Ubuntu, Debian, Mint:** download **PiLight_${version}_amd64.deb** and install it with
+  \`sudo apt install ./PiLight_${version}_amd64.deb\`.
+- **Other distributions:** download **PiLight_${version}_amd64.AppImage**, make it executable
+  (\`chmod +x PiLight_${version}_amd64.AppImage\`) and run it.
+- To use a USB laser, add yourself to the \`dialout\` group once (\`sudo usermod -aG dialout \$USER\`), then log out
+  and back in.
+
 EOF
 gh release create "$tag" "$dmg" --title "PiLight $version" --notes-file "$notes" --generate-notes
 rm -f "$notes"
 echo "Released $tag: $(gh release view "$tag" --json url --jq .url)"
 echo "Next: build the Windows installer on the Windows VM (npx tauri build --bundles nsis) and add it: gh release upload $tag PiLight_${version}_x64-setup.exe"
+echo "Then the Linux packages on the Linux VM (npx tauri build --bundles deb,appimage) and add them: gh release upload $tag PiLight_${version}_amd64.deb PiLight_${version}_amd64.AppImage"
