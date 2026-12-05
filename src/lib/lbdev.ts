@@ -69,13 +69,19 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   // from the maker's own computer, so they're left out
   const macros: NonNullable<Machine["macros"]> = [];
   let privateMacros = 0;
-  for (let i = 0; i < 10; i++) {
-    const gcode = String(s[`Macro${i}_Content`] ?? "").replace(/\r\n?/g, "\n").trim();
-    const label = String(s[`Macro${i}_Label`] ?? "").trim();
-    if (!gcode) continue;
-    if (/password|ssid|\bsta\//i.test(gcode)) { privateMacros++; continue; }
+  // older files keep them as Settings ▸ MacroN_Content / MacroN_Label, newer ones as a "Macros" list of
+  // { Content, Label } beside the settings (Acmer's X1 package, 2026-12-05)
+  const listed = Array.isArray(d.Macros) ? (d.Macros as Record<string, unknown>[]) : [];
+  const raw = listed.length
+    ? listed.map((m) => [m?.Content, m?.Label])
+    : Array.from({ length: 10 }, (_, i) => [s[`Macro${i}_Content`], s[`Macro${i}_Label`]]);
+  raw.forEach(([content, title], i) => {
+    const gcode = String(content ?? "").replace(/\r\n?/g, "\n").trim();
+    const label = String(title ?? "").trim();
+    if (!gcode) return;
+    if (/password|ssid|\bsta\//i.test(gcode)) { privateMacros++; return; }
     macros.push({ id: `lb${i}`, name: label || `Macro ${i + 1}`, gcode });
-  }
+  });
   if (macros.length) {
     patch.macros = macros;
     found.push(`${macros.length} macro${macros.length > 1 ? "s" : ""} (${macros.map((m) => m.name).join(", ")})`);
@@ -132,6 +138,8 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   const watts = /(\d+(?:\.\d+)?)\s*w(?:att)?s?\b/i.exec(name);
   if (watts) patch.watts = +watts[1];
   if (d.EnableProcessOffset === true) notes.push("Its laser / pointer offset isn't carried over.");
+  if (d.ReverseIntervalCompensation === true && Array.isArray(d.ReverseIntervals) && d.ReverseIntervals.length)
+    notes.push("Its scan offset table (lining up back-and-forth engraving) isn't used yet.");
   return { name, patch, found, notes };
 }
 

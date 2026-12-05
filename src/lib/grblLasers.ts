@@ -24,6 +24,11 @@ const ROWS: Record<string, Row[]> = {
     ["P2", 420, 400, [10, 33]],
     ["P3", 400, 400, [24]],
     ["P3 (48 W, double laser)", 400, 390, [48]],
+    ["P3 2 W IR", 400, 400, [2], "A 1064 nm infrared module, for metal and plastics."],
+    ["P3 2-in-1", 400, 390, [], "Two laser modules: PiLight drives the one LightBurn calls the main laser."],
+    ["X1", 800, 800, []],
+    ["X1 Plus", 1250, 1250, []],
+    ["X1 Ultra", 1250, 2450, []],
   ],
   AlgoLaser: [
     ["DIY Kit Mini", 300, 315, []],
@@ -116,6 +121,7 @@ const ROWS: Record<string, Row[]> = {
   Longer: [
     ["B1", 450, 440, [20, 30, 40]],
     ["Nano / Nano Pro", 100, 100, [6, 12], "Its USB speed is 921600 baud (PiLight sets that)."],
+    ["Nano Duo", 160, 140, [], "Two lasers, blue (450 nm) and infrared (1064 nm): the Console macros switch between them. Its USB speed is 921600 baud (PiLight sets that)."],
     ["Ray5", 400, 400, [5, 10]],
     ["Ray5 (ESP32 board)", 395, 385, [5, 40]],
     ["Ray5 20 W", 400, 365, [20]],
@@ -211,13 +217,32 @@ const ROWS: Record<string, Row[]> = {
 const GRBL_NOTE = "GRBL laser. PiLight reads its work area from the laser when it connects.";
 
 /** Models whose USB speed isn't the usual 115200 (the user's Longer Nano: 921600, from Longer's LightBurn file, 2026-12-05). */
-const BAUD: Record<string, number> = { "Longer Nano / Nano Pro": 921600 };
+const BAUD: Record<string, number> = { "Longer Nano / Nano Pro": 921600, "Longer Nano Duo": 921600 };
 
 /** Run on a real laser with PiLight (no "unverified" label): the user's Longer Nano Pro, 2026-12-05. */
 const VERIFIED = new Set(["Longer Nano / Nano Pro"]);
 
+/** Acmer's X1 macros (their LightBurn files, the user's, 2026-12-05): probe the bed for focus, and the work light. */
+const ACMER_FOCUS = (depth: number) => `$X\n$HZ\nG21G90\nG38.2Z-${depth}F1000\nG91\nG0Z8.5\nG90`;
+const ACMER_LIGHT = [
+  { id: "acmer-led-on", name: "LED Open", gcode: "M145" },
+  { id: "acmer-led-off", name: "LED Close", gcode: "M146" },
+];
+
 /** Makers' own starting macros (from their LightBurn files; Wi-Fi ones with network details left out). */
 const MACROS: Record<string, NonNullable<CatalogModel["patch"]>["macros"]> = {
+  "Acmer X1": [{ id: "acmer-focus", name: "Autofocus", gcode: ACMER_FOCUS(60) }],
+  // Longer's Nano Duo file (LightBurn forum, 2026-12-05): pick the laser, then the work mode
+  "Longer Nano Duo": [
+    { id: "longer-ir", name: "IR 1064nm", gcode: "T1M6" },
+    { id: "longer-blue", name: "BL 450nm", gcode: "T0M6" },
+    { id: "longer-delay", name: "Laser Switch Delay", gcode: "G4D125" },
+    { id: "longer-galvo", name: "Galvo Engraving Mode", gcode: "$nano/work/mode=1" },
+    { id: "longer-single", name: "Single-Axis Mode", gcode: "$nano/work/mode=3\n$nano/work/workpiece=10.0" },
+    { id: "longer-dual", name: "Dual-Axis Mode", gcode: "$nano/work/mode=4" },
+  ],
+  "Acmer X1 Plus": [{ id: "acmer-focus", name: "Autofocus", gcode: ACMER_FOCUS(90) }, ...ACMER_LIGHT],
+  "Acmer X1 Ultra": [{ id: "acmer-focus", name: "Autofocus", gcode: ACMER_FOCUS(90) }, ...ACMER_LIGHT],
   // Longer's LightBurn file for the Nano Pro (the user's, 2026-12-05)
   "Longer Nano / Nano Pro": [
     { id: "longer-carve", name: "Switch carving mode", gcode: "$nano/work/mode=1" },
@@ -225,6 +250,12 @@ const MACROS: Record<string, NonNullable<CatalogModel["patch"]>["macros"]> = {
     { id: "longer-slide", name: "Switch Slide Extension", gcode: "$nano/work/mode=4" },
     { id: "longer-wifi", name: "Wifi reset", gcode: "$radio/mode=ap\n$wifi/begin" },
   ],
+};
+
+/** Anything else a model's own LightBurn file sets: the Acmer X1 has a motorized Z (its file, 2026-12-05). */
+const EXTRA: Record<string, Partial<NonNullable<CatalogModel["patch"]>>> = {
+  "Acmer X1": { zAxis: true, zReverse: true },
+  "Longer Nano Duo": { zAxis: true, zReverse: true },
 };
 
 /** The GRBL makers and models (on the generic GRBL diode profile). */
@@ -238,6 +269,7 @@ export const GRBL_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, row
       bedW: w, bedH: h,
       ...(BAUD[`${maker} ${model}`] ? { baud: BAUD[`${maker} ${model}`] } : {}),
       ...(MACROS[`${maker} ${model}`] ? { macros: MACROS[`${maker} ${model}`] } : {}),
+      ...EXTRA[`${maker} ${model}`],
     },
     note: note ? `${GRBL_NOTE} ${note}` : GRBL_NOTE,
     ...(VERIFIED.has(`${maker} ${model}`) ? { verified: true } : {}),
