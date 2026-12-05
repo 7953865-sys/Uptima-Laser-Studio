@@ -46,6 +46,15 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.8.1
+
+- **Send Feedback.** Help ▸ Send Feedback… sends a note to PiLight's developer: what you like, what's awkward, what
+  you'd want. No account needed; your email is optional, for a reply.
+- **Test OK.** The *Unverified laser* note in Laser Settings has a **Test OK…** button any time, not just after a job.
+  Add comments if you like; they and your email stay private.
+- **More lasers.** Acmer P3 2 W IR, P3 2-in-1, X1, X1 Plus and X1 Ultra (with the X1 family's focus and light
+  macros), and the Longer Nano Duo. LightBurn `.lbdev` files' macro lists are read too.
+
 ### 0.8.0
 
 - **Many more lasers.** About 160 GRBL diode lasers from 25 makers, and 37 fiber, MOPA and UV galvos on JCZ and BSL
