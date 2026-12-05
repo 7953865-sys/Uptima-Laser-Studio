@@ -135,3 +135,35 @@ export function laserBody(r, privateRef) {
   out.push("", "---", `The settings file${r.contact ? " and the sender's contact details are" : " is"} in a private report (${privateRef}) that only PiLight's developer can open.`);
   return out.join("\n");
 }
+
+// ------------------------------------------------------------------ "This laser works"
+
+/** One public issue per model: "Works: Maker Model". */
+export function worksTitle(r) {
+  return `Works: ${clean([r.maker, r.model].filter(Boolean).join(" ") || "Unknown laser", 120)}`;
+}
+
+export function worksLabels(r) {
+  const out = ["laser-works"];
+  if (r.controller === "xtool") out.push("xtool");
+  if (r.controller === "grbl") out.push("grbl");
+  return out;
+}
+
+/** One confirmation: who (no one: nothing personal is sent), on what, over which connection. */
+export function worksLine(r) {
+  const conn = [r.connection, r.link].filter(Boolean).map((x) => clean(x, 30)).join(" / ");
+  return `✅ Works for a PiLight ${clean(r.pilight, 20)} user on ${clean(r.computer, 60)}${conn ? `, connected by ${conn}` : ""}.`;
+}
+
+export function worksBody(r) {
+  return [
+    `**${clean([r.maker, r.model].filter(Boolean).join(" "), 120)}** was confirmed working by its owner from PiLight's Laser Settings ("It works").`,
+    `Type: ${clean([r.kind, r.controller].filter(Boolean).join(", "), 80) || "—"}.`,
+    "",
+    worksLine(r),
+    "",
+    "---",
+    "Further confirmations are added below as comments. Once it's confirmed, mark the model `verified` in PiLight's catalog.",
+  ].join("\n");
+}

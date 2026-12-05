@@ -20,6 +20,8 @@ export interface CatalogModel {
   patch?: Partial<Machine>;
   /** a short note shown when it's picked */
   note?: string;
+  /** run on a real laser of this model with PiLight (jobs burned). Others show as "unverified" until someone says it works. */
+  verified?: boolean;
   /** material settings that come with it (a shared laser's), added to the library when it's added */
   materials?: import("./sharedLasers").SharedMaterial[];
   /** versions of one laser (e.g. its lenses) share a group: adding one offers to add the others too */
@@ -58,10 +60,10 @@ const CATALOG: CatalogMaker[] = [
     app: "ComMarker Studio",
     models: [
       // set up as its manual sets LightBurn (2026-12-02): lens A 140 × 140 mm, lens B 200 × 200 mm
-      { model: "COX (140 mm lens A)", base: "commarker-cox", powers: [40], patch: { autoFocus: true }, note: coxNote, group: "COX", variant: "140 mm lens A" },
+      { verified: true, model: "COX (140 mm lens A)", base: "commarker-cox", powers: [40], patch: { autoFocus: true }, note: coxNote, group: "COX", variant: "140 mm lens A" },
       { model: "COX (200 mm lens B)", base: "commarker-cox", powers: [40], patch: { bedW: 200, bedH: 200, autoFocus: true }, note: coxNote, group: "COX", variant: "200 mm lens B" },
       // 5 W UV galvo on a JCZ (EZCAD) card (the user's, 2026-12-04): 150 mm lens, 70 mm optional
-      { model: "Omni 1 (150 mm lens)", base: "commarker-omni1", powers: [5], patch: { galvo: lens(omni150) }, note: omni150Note, group: "Omni 1", variant: "150 mm lens" },
+      { verified: true, model: "Omni 1 (150 mm lens)", base: "commarker-omni1", powers: [5], patch: { galvo: lens(omni150) }, note: omni150Note, group: "Omni 1", variant: "150 mm lens" },
       { model: "Omni 1 (70 mm lens)", base: "commarker-omni1", powers: [5], patch: { bedW: 70, bedH: 70, galvo: lens(omni70) }, note: omniNote, group: "Omni 1", variant: "70 mm lens" },
     ],
   },
@@ -73,15 +75,15 @@ const CATALOG: CatalogMaker[] = [
       { model: "S1", base: "xtool-s1", powers: [10, 20, 40], note: "USB support is experimental: try a low-power test first." },
       { model: "F1 / F1 Ultra", base: "xtool-f1", powers: [10, 20], note: v2 },
       { model: "F2", base: "xtool-f2", powers: [15], note: `Set up here with its 15 W blue diode (it also has a 5 W infrared laser). ${v2}` },
-      { model: "F2 Ultra", base: "xtool-f2ultra", powers: [60], note: `Set up here with its 60 W MOPA laser (it also has a 40 W diode). ${v2}` },
-      { model: "F2 Ultra UV", base: "xtool-f2ultra-uv", powers: [5], note: v2 },
+      { verified: true, model: "F2 Ultra", base: "xtool-f2ultra", powers: [60], note: `Set up here with its 60 W MOPA laser (it also has a 40 W diode). ${v2}` },
+      { verified: true, model: "F2 Ultra UV", base: "xtool-f2ultra-uv", powers: [5], note: v2 },
       // P2, P2S and P3 work the same way (the user, 2026-12-02): the F2 Ultra's request set over the V2 connection,
       // their own camera; whatever is learnt from the P3 applies to all three
       { model: "P2 / P2S", base: "xtool-p2", powers: [55], patch: { camera: true }, note: "Connects over Wi-Fi or USB. Jobs and its overview camera are new and not yet tried on a real P2 or P2S." },
-      { model: "P3", base: "xtool-p2", powers: [80], patch: { bedW: 915, bedH: 458, camera: true, autoFocus: true }, note: p3kin },
+      { verified: true, model: "P3", base: "xtool-p2", powers: [80], patch: { bedW: 915, bedH: 458, camera: true, autoFocus: true }, note: p3kin },
       { model: "M1 / M1 Ultra", base: "xtool-m1", powers: [5, 10, 20], note: v2 },
       { model: "M2", base: "xtool-m2", powers: [10, 20], note: `Set up here with its blue diode (it also takes a 3 W infrared module). ${v2}` },
-      { model: "X1", base: "xtool-x1", powers: [55], note: "Set up here with its CO2 module. Connects over Wi-Fi; its camera lines itself up from the bed targets.", xtool: X1_PROFILE },
+      { verified: true, model: "X1", base: "xtool-x1", powers: [55], note: "Set up here with its CO2 module. Connects over Wi-Fi; its camera lines itself up from the bed targets.", xtool: X1_PROFILE },
     ],
   },
   {
@@ -89,6 +91,7 @@ const CATALOG: CatalogMaker[] = [
     models: [
       {
         model: "Aufero 2 S2",
+        verified: true,
         base: "diode-10w",
         powers: [10, 20],
         patch: { bedW: 390, bedH: 390, maxRate: 10200, accel: 1800, zAxis: true, maxHeight: 50 },
@@ -199,3 +202,14 @@ export function guessMaker(makers: CatalogMaker[], said: string): string | undef
   for (const [re, maker] of MAKER_HINTS) if (re.test(said) && makers.some((c) => c.maker === maker)) return maker;
   return undefined;
 }
+
+/** A catalog laser nobody has confirmed works with PiLight yet (lasers set up by hand or from a file aren't in the catalog: null). */
+export function unverifiedModel(m: { maker?: string; model?: string } | null | undefined, list: CatalogMaker[] = LASER_CATALOG): boolean {
+  if (!m?.maker || !m.model) return false;
+  const x = list.find((c) => c.maker.toLowerCase() === m.maker!.toLowerCase())?.models.find((y) => y.model === m.model);
+  return !!x && !x.imported && !x.verified;
+}
+
+/** The wording shown beside an unverified laser and under the list. */
+export const UNVERIFIED = "unverified";
+export const UNVERIFIED_NOTE = "Unverified: nobody has told PiLight yet that this exact laser works with it. It uses PiLight's standard driver for its kind and should work; once you've run a job, Laser Settings lets you say how it went.";

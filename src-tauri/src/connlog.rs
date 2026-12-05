@@ -189,12 +189,30 @@ pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, Strin
 /// settings private (PiLight-reports) and opens a public "New laser" issue with only the maker, model
 /// and type. The email, if given, stays private. Returns the public issue's address.
 pub fn send_laser_share(app: &AppHandle, report: &Value) -> Result<String, String> {
+    send_kind(app, report, "laser-profile", "The laser wasn't accepted")
+}
+
+/// "This laser works": an unverified catalog laser confirmed by its owner. Only the maker, model, kind,
+/// controller and connection kind are sent (plus PiLight's version and the system); the relay adds it to one
+/// public "Works: Maker Model" issue per model. Returns that issue's address.
+pub fn send_works_report(app: &AppHandle, report: &Value) -> Result<String, String> {
+    let mut r = serde_json::json!({});
+    for k in ["maker", "model", "kind", "controller", "connection", "link"] {
+        if let Some(v) = report.get(k).filter(|v| v.is_string()) {
+            r[k] = v.clone();
+        }
+    }
+    send_kind(app, &r, "laser-works", "The report wasn't accepted")
+}
+
+/// Post one report of a kind to PiLight's report service; returns the public issue's address.
+fn send_kind(app: &AppHandle, report: &Value, kind: &str, refused: &str) -> Result<String, String> {
     let url = relay_url();
     if url.is_empty() {
         return Err("Sending isn't set up in this copy of PiLight yet.".into());
     }
     let mut r = report.clone();
-    r["kind"] = Value::String("laser-profile".into());
+    r["kind"] = Value::String(kind.into());
     r["pilight"] = Value::String(app.package_info().version.to_string());
     r["computer"] = Value::String(crate::os_version());
     let resp = ureq::post(&url)
@@ -205,7 +223,7 @@ pub fn send_laser_share(app: &AppHandle, report: &Value) -> Result<String, Strin
         Ok(r) => r.into_json().map_err(|e| format!("The service's answer wasn't readable: {e}"))?,
         Err(ureq::Error::Status(code, r)) => {
             let why = r.into_json::<Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_default();
-            return Err(if why.is_empty() { format!("The laser wasn't accepted (error {code}).") } else { why });
+            return Err(if why.is_empty() { format!("{refused} (error {code}).") } else { why });
         }
         Err(e) => return Err(format!("Couldn't reach PiLight's report service: {e}. Check the internet connection, or save it as a file instead.")),
     };

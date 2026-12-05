@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
+import { unverifiedModel } from "../lib/laserCatalog";
+import { sendWorks } from "../lib/verifyLaser";
+import { openLaserTest } from "../lib/actions";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
@@ -45,6 +48,7 @@ export function MachineDialog() {
           <h2>{isNew ? "New laser" : "Laser Settings"}</h2>
           <button className="icon-btn" onClick={close}>✕</button>
         </header>
+        {!isNew && unverifiedModel(m) && !m.worksSent && <VerifyBanner m={m} set={setM} close={close} />}
         <div className="prefs-panel">
           <nav className="prefs-tabs">
             {tabs.map((t) => (
@@ -86,6 +90,36 @@ export function MachineDialog() {
             {isNew ? "Add machine" : "Save"}
           </button>
         </footer>
+      </div>
+    </div>
+  );
+}
+
+/** An unverified catalog laser: once a job has finished on it, ask whether it works. */
+function VerifyBanner({ m, set, close }: { m: Machine; set: (m: Machine) => void; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const works = async () => {
+    setBusy(true);
+    try {
+      set(await sendWorks(m));
+      toast("Thanks! PiLight's developer has been told this laser works.");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="verify-banner">
+      <div>
+        <b>Unverified laser.</b>{" "}
+        {m.jobDone
+          ? `Nobody has told PiLight yet that the ${m.maker} ${m.model} works with it. Did your jobs go well?`
+          : `Nobody has told PiLight yet that the ${m.maker} ${m.model} works with it. Once you've run a job, you can say how it went here.`}
+      </div>
+      <div className="row">
+        {m.jobDone && <button className="btn primary" disabled={busy} onClick={works} title="Sends the maker, model, PiLight version, system and connection kind. Nothing else.">{busy ? "Sending…" : "It works"}</button>}
+        <button className="btn" onClick={() => { close(); openLaserTest(m); }} title="A step-by-step test that sends PiLight a report of what happened">Something's wrong…</button>
       </div>
     </div>
   );

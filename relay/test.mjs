@@ -73,4 +73,25 @@ const lfile = calls.find((c) => c.path.includes("/PiLight-reports/contents/laser
 assert(lfile && JSON.parse(Buffer.from(lfile.body.content, "base64").toString()).machine.galvo.fieldSize === 120, "laser file not stored privately");
 assert(calls.find((c) => c.path.endsWith("/PiLight-reports/issues")).body.body.includes("maker@example.com"), "contact missing from the private laser issue");
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "laser-profile" } }) }), env)).status === 400, "empty laser accepted");
+// 5. "This laser works": a new model opens one issue; the next confirmation of it is a comment
+calls.length = 0;
+const works = { kind: "laser-works", pilight: "0.8.0", computer: "macOS 27.2", maker: "Sculpfun", model: "S30 / S30 Pro", kind2: "x", controller: "grbl", connection: "serial", link: "usb", email: "nobody@example.com" };
+const send = () => worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.8.0" }, body: JSON.stringify({ report: works }) }), env);
+const res3 = await send();
+assert(res3.status === 200 && (await res3.json()).number === 7, "works report failed");
+const wpub = calls.find((c) => c.path.endsWith("/PiLight-issues/issues") && c.method === "POST");
+assert(wpub.body.title === "Works: Sculpfun S30 / S30 Pro", "works title: " + wpub.body.title);
+assert(wpub.body.body.includes("connected by serial / usb") && !JSON.stringify(wpub.body).includes("nobody@example.com"), "works body");
+assert(calls.every((c) => !c.path.includes("PiLight-reports")), "works report touched the private repo");
+const fake = globalThis.fetch;
+calls.length = 0;
+globalThis.fetch = async (url, init) => {
+  if (url.includes("labels=laser-works")) return new Response(JSON.stringify([{ number: 9, title: "Works: Sculpfun S30 / S30 Pro", html_url: "https://github.com/x/PiLight-issues/issues/9" }]), { status: 200 });
+  return fake(url, init);
+};
+const out4 = await (await send()).json();
+assert(out4.number === 9, "second confirmation didn't go to the same issue");
+assert(calls.some((c) => c.path.endsWith("/issues/9/comments")) && !calls.some((c) => c.path.endsWith("/PiLight-issues/issues") && c.method === "POST"), "second confirmation opened a new issue");
+globalThis.fetch = fake;
+assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "laser-works" } }) }), env)).status === 400, "works without a model accepted");
 console.log("ALL OK");

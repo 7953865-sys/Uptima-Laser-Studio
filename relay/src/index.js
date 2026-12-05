@@ -2,7 +2,7 @@
 // "PiLight Reports" GitHub App, so testers need no GitHub account. The public issue (PiLight-issues) gets
 // the summary; the full log and the tester's email go only into the private repo (PiLight-reports).
 // Free Cloudflare Workers plan; nothing is stored here. Setup: relay/README.md.
-import { labels, laserBody, laserLabels, laserTitle, privateBody, publicBody, title } from "./issue.js";
+import { labels, laserBody, laserLabels, laserTitle, privateBody, publicBody, title, worksBody, worksLabels, worksLine, worksTitle } from "./issue.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const GH = "https://api.github.com";
@@ -39,6 +39,16 @@ export default {
       return json({ error: "The report wasn't readable." }, 400);
     }
     const r = body?.report;
+    // "This laser works": an unverified catalog laser confirmed by its owner
+    if (r?.kind === "laser-works") {
+      if (typeof r.maker !== "string" || typeof r.model !== "string" || !r.maker || !r.model) return json({ error: "Which laser works?" }, 400);
+      try {
+        return json(await fileWorks(env, r));
+      } catch (e) {
+        console.log("relay failed", String(e));
+        return json({ error: `The report couldn't be sent: ${e.message ?? e}` }, 502);
+      }
+    }
     // Share This Laser: a configured laser's settings, for the Manufacturer / Model list
     if (r?.kind === "laser-profile") {
       if (!r.profile || typeof r.profile !== "object" || !r.profile.machine) return json({ error: "That isn't a PiLight laser." }, 400);
@@ -112,6 +122,23 @@ async function fileLaser(env, r) {
   await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${pub.number}/labels`, { method: "POST", body: { labels: laserLabels(r) } }).catch(() => {});
   await gh(`/repos/${OWNER}/${PRIVATE_REPO}/issues`, { method: "POST", body: { title: `${laserTitle(r)} (#${pub.number})`, body: privateBody(r, pub.html_url, [file]) } });
   return { issue: pub.html_url, number: pub.number, id };
+}
+
+/** "This laser works": one public issue per model; later confirmations become comments on it. */
+async function fileWorks(env, r) {
+  const token = await installationToken(env);
+  const gh = (path, init = {}) => github(token, path, init);
+  const { OWNER, PUBLIC_REPO } = env;
+  const t = worksTitle(r);
+  const open = await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues?labels=laser-works&state=all&per_page=100`);
+  const same = Array.isArray(open) ? open.find((i) => i.title === t && !i.pull_request) : null;
+  if (same) {
+    await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${same.number}/comments`, { method: "POST", body: { body: worksLine(r) } });
+    return { issue: same.html_url, number: same.number };
+  }
+  const pub = await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues`, { method: "POST", body: { title: t, body: worksBody(r) } });
+  await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${pub.number}/labels`, { method: "POST", body: { labels: worksLabels(r) } }).catch(() => {});
+  return { issue: pub.html_url, number: pub.number };
 }
 
 // ------------------------------------------------------------------ GitHub App sign-in

@@ -317,6 +317,10 @@ export interface Machine {
   testPresets?: import("./materialTest").TestSpec[];
   /** values from the maker's own Laser Settings pages (deviceTabs.ts), by page id then field key */
   makerSettings?: Record<string, Record<string, number | string | boolean>>;
+  /** a job has finished on this laser in PiLight (an unverified catalog laser then asks whether it works) */
+  jobDone?: boolean;
+  /** the user told PiLight this laser works (sent once; hides the question) */
+  worksSent?: boolean;
   // ---- set up by the Add Laser wizard (the planner doesn't use these)
   /** maker and model, when it came from the catalog */
   maker?: string;

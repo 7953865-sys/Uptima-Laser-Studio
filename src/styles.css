@@ -1147,3 +1147,9 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .galvo-cal-pic .box { fill: none; stroke: #bbb; stroke-width: 0.6; stroke-dasharray: 3 3; }
 .galvo-cal-text ol .row { margin: 4px 0; gap: 8px; }
 .galvo-cal-note { margin: 0; font-size: 12px; color: var(--muted); border-left: 3px solid var(--accent); padding: 2px 0 2px 8px; }
+
+/* Laser Settings: an unverified catalog laser asks whether it works */
+.verify-banner { display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 8px 10px; border-radius: 7px; font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.verify-banner > div:first-child { flex: 1; }
+.verify-banner .row { flex: none; gap: 6px; }

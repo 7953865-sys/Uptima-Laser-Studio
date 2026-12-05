@@ -8,7 +8,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
-import { LASER_CATALOG, catalogWith, fromCatalog, grblCatalog, guessMaker, variantsOf, type CatalogModel } from "../lib/laserCatalog";
+import { LASER_CATALOG, catalogWith, fromCatalog, grblCatalog, guessMaker, variantsOf, UNVERIFIED, UNVERIFIED_NOTE, type CatalogModel } from "../lib/laserCatalog";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addEntries } from "../lib/libraryActions";
 import { entryId } from "../lib/library";
@@ -427,9 +427,10 @@ function GrblWhich({ said, where, onPick, onBack }: {
         </label>
         <label className="field">
           <span className="field-label">Model</span>
-          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model }))} />
+          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model, detail: !x.verified && !x.imported ? UNVERIFIED : undefined }))} />
         </label>
       </div>
+      {model && !model.verified && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
       {model && model.powers.length > 1 && (
         <div className="field">
           <span className="field-label">Laser power</span>
@@ -491,7 +492,7 @@ function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
         </label>
         <label className="field">
           <span className="field-label">Model</span>
-          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model }))} />
+          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model, detail: !x.verified && !x.imported ? UNVERIFIED : undefined }))} />
         </label>
       </div>
       {model.powers.length > 1 && (
@@ -514,6 +515,7 @@ function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
         </div>
       )}
       {model.note && <div className="warning">{model.note}</div>}
+      {!model.verified && !imp && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
       {m && <Summary m={m} />}
       <div className="row">
         <button className="btn" onClick={importFile} title="A LightBurn manufacturer file (.lbvendor), such as Bambu Lab's for the R1, adds that maker's lasers to this list">

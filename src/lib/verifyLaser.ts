@@ -1,0 +1,39 @@
+// Unverified lasers: catalog models nobody has confirmed with PiLight yet. After a job finishes on one, PiLight asks
+// once (a note, and a banner in Laser Settings) whether it works; "It works" sends a one-line report to PiLight's
+// report service (maker, model, PiLight version, system, connection: nothing personal, no settings).
+import { api } from "./api";
+import { getState, setState, toast } from "./store";
+import { rememberMachine } from "./machineSettings";
+import { onJobEnd } from "./jobLog";
+import { unverifiedModel } from "./laserCatalog";
+import type { Machine } from "./types";
+
+/** store a change to a saved laser without touching the planned job */
+function keep(next: Machine) {
+  setState((s) => ({ machine: s.machine?.id === next.id ? next : s.machine, machines: s.machines.map((x) => (x.id === next.id ? next : x)) }));
+  rememberMachine(next);
+}
+
+/** Watch for the first finished job on an unverified laser (called once at start). */
+export function watchFirstJobs() {
+  return onJobEnd((r) => {
+    if (r !== "finished") return;
+    const m = getState().machine;
+    if (!m || m.jobDone || m.virtualLaser) return;
+    keep({ ...m, jobDone: true });
+    if (unverifiedModel(m) && !m.worksSent)
+      toast(`First job done on the ${m.maker} ${m.model}. This model isn't verified with PiLight yet: if it went well, say so in Laser Settings.`);
+  });
+}
+
+/** The user says this laser works: tell PiLight's developer, and stop asking. */
+export async function sendWorks(m: Machine): Promise<Machine> {
+  const s = getState();
+  await api.sendWorksReport({
+    maker: m.maker, model: m.model, kind: m.kind, controller: m.controller,
+    connection: m.id === s.machine?.id ? s.connKind : m.connKind, link: m.link,
+  });
+  const next = { ...m, worksSent: true };
+  if (s.machines.some((x) => x.id === m.id)) keep(next);
+  return next;
+}

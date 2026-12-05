@@ -48,6 +48,7 @@ import { lastMachineId, loadMachineSettings, machineList, patchMachine, remember
 import { RailSpinner } from "./ui/RailSpinner";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
+import { watchFirstJobs } from "./lib/verifyLaser";
 import { autoConnect, canRound, radiusOf, setCornerRadius, setMaterialHeight } from "./lib/actions";
 import { showFieldMenu } from "./ui/contextMenu";
 
@@ -127,6 +128,9 @@ export default function App() {
   const dirty = useStore((s) => s.dirty);
   const path = useStore((s) => s.projectPath);
   const sides = useStore((s) => s.polygonSides);
+
+  // an unverified laser's first finished job asks whether it works (verifyLaser.ts)
+  useEffect(() => watchFirstJobs(), []);
 
   // bootstrap + backend events
   useEffect(() => {
