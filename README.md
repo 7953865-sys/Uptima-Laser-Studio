@@ -112,7 +112,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 | ComMarker COX (BSL galvo) | USB | ✓ Jobs, framing, auto focus |
 | ComMarker Omni 1 (JCZ / EZCAD galvo) | USB | ✓ Jobs, framing, lens corrections, field calibration |
 | Fiber, MOPA and UV galvos on JCZ (EZCAD2) or BSL cards: ComMarker, Monport, Cloudray, OMTech, Thunder Laser, Gweike, AtomStack M4 | USB | Connect and frame. UV models burn; fiber and MOPA burning waits for a recording of their power control |
-| GRBL diode lasers: about 160 models from Atomstack, Creality, Longer, NEJE, Ortur, Sculpfun, TwoTrees and others | USB, network | ✓ (Ortur Aufero 2, Longer Nano, Sculpfun S30); the rest use the same GRBL driver |
+| GRBL diode lasers: about 160 models from Atomstack, Creality, Longer, NEJE, Ortur, Sculpfun, TwoTrees and others | USB, network | ✓ (Ortur Aufero 2, Longer Nano, Sculpfun); the rest use the same GRBL driver |
 | Ruida | — | Not yet |
 | xTool D1 / D1 Pro, S1 | Wi-Fi, USB | Built; not yet tried on the laser |
 | xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs, framing, camera, auto focus |

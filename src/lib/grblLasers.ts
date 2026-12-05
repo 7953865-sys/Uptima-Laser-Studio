@@ -219,8 +219,10 @@ const GRBL_NOTE = "GRBL laser. PiLight reads its work area from the laser when i
 /** Models whose USB speed isn't the usual 115200 (the user's Longer Nano: 921600, from Longer's LightBurn file, 2026-12-05). */
 const BAUD: Record<string, number> = { "Longer Nano / Nano Pro": 921600, "Longer Nano Duo": 921600 };
 
-/** Run on a real laser with PiLight (no "unverified" label): the user's Longer Nano Pro and Sculpfun S30, 2026-12-05. */
-const VERIFIED = new Set(["Longer Nano / Nano Pro", "Sculpfun S30 / S30 Pro"]);
+/** Run on a real laser with PiLight (no "unverified" label): the user's Longer Nano Pro, 2026-12-05. */
+const VERIFIED = new Set(["Longer Nano / Nano Pro"]);
+/** Families verified by one model: the user's Sculpfun S30 covers all of Sculpfun's diode lasers (the user, 2026-12-05). */
+const verified = (maker: string, model: string) => VERIFIED.has(`${maker} ${model}`) || maker === "Sculpfun";
 
 /** Acmer's X1 macros (their LightBurn files, the user's, 2026-12-05): probe the bed for focus, and the work light. */
 const ACMER_FOCUS = (depth: number) => `$X\n$HZ\nG21G90\nG38.2Z-${depth}F1000\nG91\nG0Z8.5\nG90`;
@@ -272,7 +274,7 @@ export const GRBL_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, row
       ...EXTRA[`${maker} ${model}`],
     },
     note: note ? `${GRBL_NOTE} ${note}` : GRBL_NOTE,
-    ...(VERIFIED.has(`${maker} ${model}`) ? { verified: true } : {}),
+    ...(verified(maker, model) ? { verified: true } : {}),
   })),
 }));
 
