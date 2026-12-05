@@ -5,6 +5,7 @@ import { ask, message } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, type UpdateInfo } from "../lib/api";
 import { getPrefs } from "../lib/prefs";
 import { getState, setState, useStore } from "../lib/store";
+import { Markdown } from "./Markdown";
 
 /** what a start-up check found, so the dialog opens on it without asking GitHub again */
 let found: UpdateInfo | null = null;
@@ -119,7 +120,7 @@ export function UpdateDialog() {
           {info?.newer && (
             <>
               <p><b>PiLight {info.latest}</b> is out. You have {info.current}.</p>
-              {info.notes && <pre className="update-notes">{info.notes}</pre>}
+              {info.notes && <Markdown className="update-notes" text={info.notes} />}
               {linux && <p className="muted-text">There's no Linux package to install yet: update from the source as usual.</p>}
             </>
           )}
