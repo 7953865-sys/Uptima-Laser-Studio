@@ -51,9 +51,6 @@ export function RotaryPanel() {
             Fits {fmtLenU(circ, units, units === "in" ? 2 : 1)} of design height once round · 1 {units} on the surface = {(r.axis === "y" ? k : units === "in" ? k * 25.4 : k).toFixed(4)} {r.axis === "y" ? `${units} of Y travel` : "°"}.
             {r.kind === "roller" ? " With rollers only the roller size sets the scale; the object size sets how much fits." : ""}
           </div>
-          <div className="muted-text">
-            Design flat as usual — the design's height wraps round the object. Feeds are adjusted so the layer speeds are the speed on the surface. Frame first to check the start line.
-          </div>
         </>
       )}
     </Section>

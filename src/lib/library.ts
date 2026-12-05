@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { MATERIALS } from "./materials";
 import type { Dither, Layer, LayerMode, Machine } from "./types";
+import { fromOperation, modeLabel } from "./layerMode";
 import { defaultSpeedUnit, fmtSpeed, type SpeedUnit, type Units } from "./units";
 
 /** The parts of a layer a library entry stores (everything but identity). */
@@ -11,7 +12,7 @@ export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled">;
 export const SETTING_KEYS: (keyof CutSettings)[] = [
   "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanPct", "overscanAuto",
   "airAssist", "airLevel", "frequencyKhz", "pulseNs", "laserSource", "wobble", "wobbleSize", "wobbleStep",
-  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "offsetFill", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
+  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "offsetFill", "score", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
 ];
 
 export interface MaterialEntry {
@@ -19,8 +20,12 @@ export interface MaterialEntry {
   material: string;
   /** mm; null when thickness doesn't matter (e.g. engraving) */
   thickness: number | null;
-  /** what this setting does: Cut, Engrave, Score, Image, Mark… */
-  operation: string;
+  /** optional short name telling apart settings of the same material and type ("Blue", "Deep"); the type itself
+   *  (Score, Cut, Engrave, Offset Engrave, Image) comes from the settings */
+  name: string;
+  /** older libraries and shares: a free-text operation ("Cut", "Score", "color blue"). Read once by normalizeEntry
+   *  and written alongside the name so older PiLight versions can still read the file. */
+  operation?: string;
   /** machine the settings were tuned on ("" = any) */
   machineId: string;
   machineName: string;
@@ -59,19 +64,39 @@ export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
   return SETTING_KEYS.filter((k) => {
     const a = l[k], b = e.settings[k];
     if (b === undefined) return false; // entry saved before this setting existed
+    if (typeof b === "boolean") return !!a !== b; // a layer from before the setting existed reads as off
     return typeof a === "number" && typeof b === "number" ? Math.abs(a - b) > 1e-9 : a !== b;
   });
 }
 
-export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "operation">, u: Units = "mm") =>
-  `${e.material}${e.thickness != null ? ` · ${thicknessLabel(e.thickness, u)}` : ""} · ${e.operation}`;
+/** "Score", "Engrave · Blue": the type and, when there is one, the short name. */
+export const typeAndName = (e: Pick<MaterialEntry, "name" | "settings">) => `${modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`;
+
+export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings">, u: Units = "mm") =>
+  `${e.material}${e.thickness != null ? ` · ${thicknessLabel(e.thickness, u)}` : ""} · ${typeAndName(e)}`;
+
+/** An entry from an older library, file or share (free-text operation, no name) in today's shape: a line setting
+ *  whose operation says score becomes a Score, and words beyond the type ("Deep engrave", "color blue") become its
+ *  name. Entries already in today's shape pass through unchanged. */
+export function normalizeEntry<T extends Partial<MaterialEntry> & { settings: CutSettings }>(e: T): T & { name: string } {
+  if (typeof e.name === "string") return e as T & { name: string };
+  const { score, name } = fromOperation(e.operation, e.settings.mode);
+  const rest = { ...e };
+  delete rest.operation;
+  // older entries never had `score` (any value there is a default filled in on load): the operation decides
+  return { ...rest, name, settings: { ...e.settings, score } };
+}
+
+/** What older PiLight versions read as the operation. */
+const legacy = (e: MaterialEntry): MaterialEntry => ({ ...e, operation: typeAndName(e) });
 
 /** "3 mm" / "0.118 in" */
 export const thicknessLabel = (mm: number, u: Units = "mm") => (u === "in" ? `${(mm / 25.4).toFixed(3)} in` : `${mm} mm`);
 
 export function summary(s: Partial<CutSettings>, u: Units = "mm", su: SpeedUnit = defaultSpeedUnit(u)): string {
   const sp = s.speed == null ? "?" : fmtSpeed(s.speed, su);
-  const parts = [s.mode ?? "line", sp, `${s.powerMax ?? "?"}%`];
+  // the type (Cut, Engrave…) is shown beside it, so it isn't repeated here
+  const parts = [sp, `${s.powerMax ?? "?"}%`];
   if (s.passes && s.passes > 1) parts.push(`×${s.passes}`);
   if (s.mode && s.mode !== "line" && s.interval) parts.push(u === "in" ? `${(s.interval / 25.4).toFixed(4)} in` : `${s.interval} mm`);
   return parts.join(" · ");
@@ -84,7 +109,7 @@ export async function loadLibrary(): Promise<Library> {
   if (!raw.trim()) return emptyLibrary();
   const v = JSON.parse(raw) as Library;
   if (!Array.isArray(v.entries)) throw new Error("materials.json is not a material library");
-  return { version: 1, entries: v.entries };
+  return { version: 1, entries: v.entries.map((e) => normalizeEntry({ ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings } })) };
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -96,7 +121,7 @@ export function saveLibrary(lib: Library, onError: (e: string) => void) {
   saveTimer = setTimeout(() => {
     const l = pending!;
     pending = null;
-    invoke<string>("library_save", { json: JSON.stringify(l, null, 1) }).catch((e) => onError(String(e)));
+    invoke<string>("library_save", { json: JSON.stringify({ ...l, entries: l.entries.map(legacy) }, null, 1) }).catch((e) => onError(String(e)));
   }, 300);
 }
 
@@ -107,14 +132,17 @@ export function starters(m: Machine | null): MaterialEntry[] {
   return MATERIALS.filter((p) => !m || p.kinds.includes(m.kind)).map((p, i) => {
     const [mat, op] = p.name.split(" — ");
     const th = mat.match(/(\d+(?:\.\d+)?)\s*mm/);
+    const settings = { ...DEFAULT_SETTINGS, ...p.settings } as CutSettings;
+    const t = fromOperation(op?.replace(/\s*\(.*\)\s*$/, ""), settings.mode);
+    settings.score = t.score;
     return {
       id: `starter-${i}`,
       material: mat.replace(/\s*\d+(?:\.\d+)?\s*mm/, "").trim(),
       thickness: th ? parseFloat(th[1]) : null,
-      operation: op ? op[0].toUpperCase() + op.slice(1) : "Setting",
+      name: t.name,
       machineId: "",
       machineName: "Starter (any " + p.kinds.join("/") + ")",
-      settings: { ...DEFAULT_SETTINGS, ...p.settings } as CutSettings,
+      settings,
       notes: "Starting point only — run a material test.",
       tested: false,
       source: "user",
@@ -127,13 +155,13 @@ export function starters(m: Machine | null): MaterialEntry[] {
 export const DEFAULT_SETTINGS: CutSettings = {
   mode: "line", speed: 10, powerMax: 50, powerMin: 0, passes: 1, interval: 0.1, scanAngle: 0, dither: "jarvis",
   bidir: true, overscan: 2.5, overscanPct: 2.5, airAssist: true, airLevel: 100, frequencyKhz: 30, pulseNs: 200, laserSource: "", wobble: false, wobbleSize: 0.3, wobbleStep: 0.1,
-  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
+  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, score: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
 };
 
 // ---------------------------------------------------------------- import / export
 
 export function exportJson(entries: MaterialEntry[]): string {
-  return JSON.stringify({ app: "PiLight", kind: "material-library", version: 1, entries }, null, 1);
+  return JSON.stringify({ app: "PiLight", kind: "material-library", version: 1, entries: entries.map(legacy) }, null, 1);
 }
 
 export function importJson(text: string): MaterialEntry[] {
@@ -141,7 +169,7 @@ export function importJson(text: string): MaterialEntry[] {
   const list: MaterialEntry[] = Array.isArray(v) ? v : v.entries;
   if (!Array.isArray(list)) throw new Error("No material entries found in that file.");
   const now = new Date().toISOString();
-  return list.map((e) => ({ ...e, id: entryId(), source: "import" as const, created: e.created || now, updated: now, settings: { ...DEFAULT_SETTINGS, ...e.settings } }));
+  return list.map((e) => normalizeEntry({ ...e, id: entryId(), source: "import" as const, created: e.created || now, updated: now, settings: { ...DEFAULT_SETTINGS, ...e.settings } }));
 }
 
 /**
@@ -187,6 +215,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
       const settings: CutSettings = {
         ...DEFAULT_SETTINGS,
         mode,
+        offsetFill: type.includes("offset"),
         speed: num("speed", 10),
         powerMax: num("maxpower", 50),
         powerMin: num("minpower", 0),
@@ -203,11 +232,13 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         frequencyKhz: v["frequency"] ? num("frequency", 30000) / 1000 : 30,
         pulseNs: num("qpulsewidth", 200),
       };
+      const t = fromOperation(desc, settings.mode);
+      settings.score = t.score;
       out.push({
         id: entryId(),
         material,
         thickness,
-        operation: desc,
+        name: t.name,
         machineId: machine?.id ?? "",
         machineName: machine?.name ?? "",
         settings,

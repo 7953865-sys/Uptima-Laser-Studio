@@ -593,14 +593,16 @@
         "name": {
           "type": "string"
         },
-        "mode": {
+        "type": {
           "type": "string",
           "enum": [
-            "line",
-            "fill",
+            "score",
+            "cut",
+            "engrave",
+            "offset_engrave",
             "image"
           ],
-          "description": "line = cut or score along the outlines; fill = engrave the inside; image = engrave pictures"
+          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside, scanning back and forth; offset_engrave = fill the inside by tracing the outline inward; image = engrave pictures"
         },
         "speed": {
           "type": "number",
@@ -677,14 +679,16 @@
         "name": {
           "type": "string"
         },
-        "mode": {
+        "type": {
           "type": "string",
           "enum": [
-            "line",
-            "fill",
+            "score",
+            "cut",
+            "engrave",
+            "offset_engrave",
             "image"
           ],
-          "description": "line = cut or score along the outlines; fill = engrave the inside; image = engrave pictures"
+          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside, scanning back and forth; offset_engrave = fill the inside by tracing the outline inward; image = engrave pictures"
         },
         "speed": {
           "type": "number",

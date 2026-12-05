@@ -1,5 +1,5 @@
 import { commit, getState, setState, toast } from "./store";
-import { entryId, entryLabel, isFavorite, loadLibrary, saveLibrary, settingsOf, type MaterialEntry } from "./library";
+import { entryId, entryLabel, isFavorite, loadLibrary, normalizeEntry, saveLibrary, settingsOf, type MaterialEntry } from "./library";
 
 let loaded = false;
 
@@ -22,8 +22,9 @@ function setEntries(entries: MaterialEntry[]) {
 
 export const libraryEntries = () => getState().library.entries;
 
-export function addEntries(list: MaterialEntry[]) {
-  setEntries([...libraryEntries(), ...list]);
+/** Add entries; ones from older files or shares (free-text operation) are brought up to date on the way in. */
+export function addEntries(list: (Omit<MaterialEntry, "name"> & { name?: string })[]) {
+  setEntries([...libraryEntries(), ...list.map(normalizeEntry)]);
 }
 
 export function updateEntry(id: string, patch: Partial<MaterialEntry>) {
@@ -58,7 +59,7 @@ export function duplicateEntry(id: string) {
   const e = libraryEntries().find((x) => x.id === id);
   if (!e) return;
   const now = new Date().toISOString();
-  addEntries([{ ...e, id: entryId(), operation: `${e.operation} (copy)`, tested: false, favoriteFor: [], created: now, updated: now }]);
+  addEntries([{ ...e, id: entryId(), name: e.name ? `${e.name} (copy)` : "Copy", tested: false, favoriteFor: [], created: now, updated: now }]);
 }
 
 /** Copy an entry's settings onto a layer (and remember the link). */
@@ -77,7 +78,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
 }
 
 /** Save a layer's current settings as a new library entry. */
-export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; operation: string; notes: string; tested: boolean }) {
+export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string; tested: boolean }) {
   const l = getState().doc.layers.find((x) => x.id === layerId);
   const m = getState().machine;
   if (!l) return;

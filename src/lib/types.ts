@@ -46,6 +46,9 @@ export interface Layer {
   /** fill mode: a second pass at 90° */
   crosshatch: boolean;
   /** fill mode: trace inward outlines instead of scan lines */
+  /** line mode: the setting is a score (marks along the lines) rather than a cut; only a label, both run the same.
+   *  Missing in older projects = a cut. */
+  score?: boolean;
   offsetFill: boolean;
   /** fill: turn the scan angle this many degrees on each further pass */
   angleStep: number;

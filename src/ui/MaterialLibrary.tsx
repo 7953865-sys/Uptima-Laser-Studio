@@ -2,11 +2,13 @@ import { useMemo, useState } from "react";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
-import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, importJson, importLightBurn, isFavorite, summary, thicknessLabel, type MaterialEntry } from "../lib/library";
+import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, importJson, importLightBurn, isFavorite, summary, thicknessLabel, typeAndName, type MaterialEntry } from "../lib/library";
 import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
 import type { Dither } from "../lib/types";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
 import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
+
+const ORDER = MODE_CHOICES.map(([c]) => c);
 
 type Scope = "machine" | "all";
 
@@ -27,8 +29,10 @@ export function MaterialLibrary() {
     const src = scope === "machine" ? entries.filter((e) => !e.machineId || e.machineId === machine?.id) : entries;
     const needle = q.trim().toLowerCase();
     return src
-      .filter((e) => !needle || `${e.material} ${e.operation} ${e.notes} ${e.machineName}`.toLowerCase().includes(needle))
-      .sort((a, b) => a.material.localeCompare(b.material) || (a.thickness ?? 0) - (b.thickness ?? 0) || a.operation.localeCompare(b.operation));
+      .filter((e) => !needle || `${e.material} ${typeAndName(e)} ${e.notes} ${e.machineName}`.toLowerCase().includes(needle))
+      .sort((a, b) =>
+        a.material.localeCompare(b.material) || (a.thickness ?? 0) - (b.thickness ?? 0) ||
+        ORDER.indexOf(modeChoice(a.settings)) - ORDER.indexOf(modeChoice(b.settings)) || a.name.localeCompare(b.name));
   }, [entries, scope, q, machine]);
   const groups = useMemo(() => {
     const m = new Map<string, MaterialEntry[]>();
@@ -69,7 +73,7 @@ export function MaterialLibrary() {
   const addNew = () => {
     const now = new Date().toISOString();
     const e: MaterialEntry = {
-      id: entryId(), material: "New material", thickness: null, operation: "Cut",
+      id: entryId(), material: "New material", thickness: null, name: "",
       machineId: machine?.id ?? "", machineName: machine?.name ?? "",
       settings: { ...DEFAULT_SETTINGS }, notes: "", tested: false,
       favoriteFor: machine ? [machine.id] : [], source: "user", created: now, updated: now,
@@ -118,7 +122,7 @@ export function MaterialLibrary() {
                       {isFavorite(e, machine?.id) ? "★" : "☆"}
                     </button>
                     <span className="lib-op">
-                      {e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}{e.operation}
+                      {e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}{typeAndName(e)}
                       {e.tested && <em className="tested" title="Confirmed on a real cut">✓ tested</em>}
                     </span>
                     <span className="lib-sum">{summary(e.settings, units, su)}</span>
@@ -167,9 +171,18 @@ export function MaterialLibrary() {
                   <datalist id="mat-names">{[...new Set(entries.map((e) => e.material).filter(Boolean))].sort().map((n) => <option key={n} value={n} />)}</datalist>
                   <div className="grid2">
                     <Num label="Thickness" unit="mm" value={current.thickness ?? 0} min={0} step={0.5} onChange={(v) => up({ thickness: v > 0 ? v : null })} hint="0 = doesn't matter" />
-                    <label className="field"><span className="field-label">Operation</span><input list="ops" value={current.operation} onChange={(e) => up({ operation: e.target.value })} /></label>
+                    <Select<ModeChoice>
+                      label="Type"
+                      value={modeChoice(current.settings)}
+                      onChange={(c) => upS(modePatch(c))}
+                      options={MODE_CHOICES.filter(([c]) => c !== "tool").map(([v, label]) => [v, label] as [ModeChoice, string])}
+                      hint={MODE_CHOICES.find(([v]) => v === modeChoice(current.settings))?.[2]}
+                    />
                   </div>
-                  <Segmented<ModeChoice> value={modeChoice(current.settings)} onChange={(c) => upS(modePatch(c))} options={MODE_CHOICES.filter(([c]) => c !== "tool")} />
+                  <label className="field">
+                    <span className="field-label">Name (optional)</span>
+                    <input value={current.name} onChange={(e) => up({ name: e.target.value })} placeholder="Tells apart settings of the same type, e.g. Deep, Blue, Fast" />
+                  </label>
                   <div className="grid3">
                     <Num label="Speed" unit="mm/s" value={current.settings.speed} min={0.1} onChange={(speed) => upS({ speed })} />
                     <Num label="Power" unit="%" value={current.settings.powerMax} min={0} max={100} onChange={(powerMax) => upS({ powerMax })} />
@@ -191,7 +204,6 @@ export function MaterialLibrary() {
                     <textarea rows={2} value={current.notes} onChange={(e) => up({ notes: e.target.value })} placeholder="Focus, air, supplier, what to watch for…" />
                   </label>
                 </fieldset>
-                <datalist id="ops">{["Cut", "Score", "Engrave", "Image", "Mark", "Deep engrave", "Clean"].map((o) => <option key={o} value={o} />)}</datalist>
                 <div className="row lib-actions">
                   {(
                     <>

@@ -65,8 +65,8 @@ export function BoxMaker() {
               onChange={(v) => up({ inside: v === "inside" })}
             />
             <div className="grid3">
-              <Num label="Width" unit="mm" value={p.width} min={10} step={1} onChange={(width) => up({ width })} />
-              <Num label="Depth" unit="mm" value={p.depth} min={10} step={1} onChange={(depth) => up({ depth })} />
+              <Num label="Length" unit="mm" value={p.width} min={10} step={1} onChange={(width) => up({ width })} />
+              <Num label="Width" unit="mm" value={p.depth} min={10} step={1} onChange={(depth) => up({ depth })} />
               <Num label="Height" unit="mm" value={p.height} min={10} step={1} onChange={(height) => up({ height })} />
             </div>
             <div className="grid3">
@@ -75,8 +75,8 @@ export function BoxMaker() {
               <Num label="Kerf" unit="mm" value={p.kerf} min={0} step={0.01} onChange={(kerf) => up({ kerf })} hint="Width of material the beam removes. Tabs grow and slots shrink by half of it, for a snug press fit" />
             </div>
             <div className="grid3">
-              <Num label="Dividers front→back" value={p.dividersX} min={0} max={12} step={1} onChange={(v) => up({ dividersX: Math.round(v), colWidths: undefined })} hint="Walls running front to back — they split the width into columns. Tabs go into the floor and the front/back walls" />
-              <Num label="Dividers left→right" value={p.dividersY} min={0} max={12} step={1} onChange={(v) => up({ dividersY: Math.round(v), rowDepths: undefined })} hint="Walls running side to side — they split the depth into rows. Tabs go into the floor and the side walls. Where the two sets cross they slot together egg-crate style" />
+              <Num label="Dividers front→back" value={p.dividersX} min={0} max={12} step={1} onChange={(v) => up({ dividersX: Math.round(v), colWidths: undefined })} hint="Walls running front to back — they split the length into columns. Tabs go into the floor and the front/back walls" />
+              <Num label="Dividers left→right" value={p.dividersY} min={0} max={12} step={1} onChange={(v) => up({ dividersY: Math.round(v), rowDepths: undefined })} hint="Walls running side to side — they split the width into rows. Tabs go into the floor and the side walls. Where the two sets cross they slot together egg-crate style" />
               <div className="cells-fact"><em>Compartments</em><b>{(p.dividersX + 1) * (p.dividersY + 1)}</b></div>
             </div>
             {(p.dividersX > 0 || p.dividersY > 0) && (

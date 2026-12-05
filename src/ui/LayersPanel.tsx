@@ -3,8 +3,8 @@ import type { Layer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
 import { useEffect, useRef, useState } from "react";
-import { differences, isFavorite, summary, thicknessLabel } from "../lib/library";
-import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
+import { differences, isFavorite, summary, thicknessLabel, typeAndName } from "../lib/library";
+import { MODE_CHOICES, modeChoice, modeLabel, modePatch, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
 import { fitsLayer } from "../lib/actions";
 import { api } from "../lib/api";
@@ -204,7 +204,7 @@ export function LayersPanel() {
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
               <div className="layer-sub">
-                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{l.mode} · {fmtSpeed(l.speed, su)} · {machine?.fixedPower ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`}{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
+                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{modeLabel(l).toLowerCase()} · {fmtSpeed(l.speed, su)} · {machine?.fixedPower ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`}{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
               </div>
             </div>
             <button
@@ -440,8 +440,8 @@ export function LayersPanel() {
           )}
           {/* two columns, so Outline after fill lines up under Ramp */}
           <div className={layer.mode === "fill" ? "grid2 toggle-pair" : "toggles"}>
-            {layer.mode === "fill" && <Toggle label="Fill shapes individually" value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint="Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out" />}
-            {layer.mode === "fill" && <Toggle label="Outline after fill" value={layer.outline} onChange={(outline) => up({ outline })} hint="Fill + Line: trace the shapes' edges after engraving them, for a crisp border" />}
+            {layer.mode === "fill" && <Toggle label="Engrave shapes individually" value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint="Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out" />}
+            {layer.mode === "fill" && <Toggle label="Outline after engraving" value={layer.outline} onChange={(outline) => up({ outline })} hint="Trace the shapes' edges after engraving them, for a crisp border" />}
             {layer.mode === "fill" && !layer.offsetFill && <Toggle label="Crosshatch" value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
           </div>
           {layer.mode === "fill" && layer.outline && (
@@ -477,11 +477,11 @@ export function LayersPanel() {
 }
 
 const LABELS: Record<string, string> = {
-  mode: "mode", speed: "speed", powerMax: "power", powerMin: "min power", passes: "passes", interval: "interval", scanAngle: "angle",
+  mode: "type", speed: "speed", powerMax: "power", powerMin: "min power", passes: "passes", interval: "interval", scanAngle: "angle",
   dither: "image mode", bidir: "bi-directional", overscan: "overscan", airAssist: "air", frequencyKhz: "frequency", pulseNs: "pulse",
   wobble: "wobble", wobbleSize: "wobble size", wobbleStep: "wobble step",
   tabs: "tabs", tabCount: "tab count", tabSize: "tab width", tabsSkipInner: "skip inner tabs", crosshatch: "crosshatch",
-  startAtCorners: "start at corners", cutDirection: "cut direction", leadIn: "lead-in", leadOut: "lead-out", offsetFill: "offset fill", angleStep: "angle per pass", fillIndividually: "fill individually", zOffset: "focus offset", zStep: "Z step", outline: "outline", outlineSpeed: "outline speed", outlinePower: "outline power", ramp: "ramp", rampLength: "ramp length", rampMin: "ramp start power", dotWidth: "dot width", halftoneCell: "dot size", halftoneAngle: "screen angle", overcut: "overcut", perforate: "perforation", perfCut: "dash", perfSkip: "dash gap",
+  startAtCorners: "start at corners", cutDirection: "cut direction", leadIn: "lead-in", leadOut: "lead-out", offsetFill: "type", score: "type", angleStep: "angle per pass", fillIndividually: "fill individually", zOffset: "focus offset", zStep: "Z step", outline: "outline", outlineSpeed: "outline speed", outlinePower: "outline power", ramp: "ramp", rampLength: "ramp length", rampMin: "ramp start power", dotWidth: "dot width", halftoneCell: "dot size", halftoneAngle: "screen angle", overcut: "overcut", perforate: "perforation", perfCut: "dash", perfSkip: "dash gap",
 };
 
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */
@@ -515,7 +515,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           placeholder="Favorite Materials"
           hint={favs.length ? "Apply one of this laser's favorite settings to the layer" : "No favorites for this laser yet: star materials in the material library (📚) to list them here"}
           onChange={pick}
-          options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${e.operation} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
+          options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
         />
         <button className="icon-btn" title="Open the material library (⇧⌘L)" onClick={() => setState({ libraryOpen: true })}>📚</button>
       </div>
@@ -526,7 +526,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
             <em>(entry deleted)</em>
           ) : diff.length ? (
             <>
-              <em title={diff.map((k) => LABELS[k] ?? k).join(", ")}>changed: {diff.slice(0, 3).map((k) => LABELS[k] ?? k).join(", ")}{diff.length > 3 ? "…" : ""}</em>
+              <em title={[...new Set(diff.map((k) => LABELS[k] ?? k))].join(", ")}>changed: {[...new Set(diff.map((k) => LABELS[k] ?? k))].slice(0, 3).join(", ")}{new Set(diff.map((k) => LABELS[k] ?? k)).size > 3 ? "…" : ""}</em>
               <button className="link-btn" onClick={() => updateEntryFromLayer(linked.id, layerId)}>Update entry</button>
               <button className="link-btn" onClick={() => applyEntry(layerId, linked)}>Revert</button>
             </>
@@ -548,33 +548,31 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
   const entries = useStore((s) => s.library.entries);
   const layer = useStore((s) => s.doc.layers.find((l) => l.id === layerId))!;
   const machine = useStore((s) => s.machine);
-  const guessOp = layer.mode === "tool" ? "Tool" : layer.mode === "image" ? "Image" : layer.mode === "fill" ? (machine?.motion === "galvo" ? "Mark" : "Engrave") : "Cut";
   const [material, setMaterial] = useState("");
-  const [thickness, setThickness] = useState(layer.mode === "line" ? 3 : 0);
-  const [operation, setOperation] = useState(guessOp);
+  const [thickness, setThickness] = useState(layer.mode === "line" && !layer.score ? 3 : 0);
+  const [name, setName] = useState("");
   const [tested, setTested] = useState(true);
   const [notes, setNotes] = useState("");
   const materials = [...new Set(entries.map((e) => e.material))].sort();
   return (
     <div className="sub-box">
-      <div className="mini-title">Save to library · {machine?.name}</div>
+      <div className="mini-title">Save to library · {machine?.name} · {modeLabel(layer)}</div>
       <div className="grid2">
         <label className="field"><span className="field-label">Material</span><input list="lib-mats" autoFocus value={material} placeholder="e.g. Birch plywood" onChange={(e) => setMaterial(e.target.value)} /></label>
-        <label className="field"><span className="field-label">Operation</span><input list="lib-ops" value={operation} onChange={(e) => setOperation(e.target.value)} /></label>
+        <label className="field"><span className="field-label">Name (optional)</span><input value={name} placeholder="e.g. Deep, Blue" onChange={(e) => setName(e.target.value)} /></label>
         <Num label="Thickness" unit="mm" value={thickness} min={0} step={0.5} onChange={setThickness} hint="0 = doesn't matter (engraving)" />
         <div style={{ paddingTop: 18 }}><Toggle label="Tested on a real cut" value={tested} onChange={setTested} /></div>
       </div>
       <input placeholder="Notes (optional) — focus, air, supplier…" value={notes} onChange={(e) => setNotes(e.target.value)} />
       <datalist id="lib-mats">{materials.map((m) => <option key={m} value={m} />)}</datalist>
-      <datalist id="lib-ops">{["Cut", "Score", "Engrave", "Image", "Mark", "Deep engrave", "Clean"].map((o) => <option key={o} value={o} />)}</datalist>
       <div className="row">
         <button className="btn small" onClick={onDone}>Cancel</button>
         <span className="spacer" />
         <button
           className="btn small primary"
-          disabled={!material.trim() || !operation.trim()}
+          disabled={!material.trim()}
           onClick={() => {
-            saveLayerAsEntry(layerId, { material: material.trim(), thickness: thickness > 0 ? thickness : null, operation: operation.trim(), notes, tested });
+            saveLayerAsEntry(layerId, { material: material.trim(), thickness: thickness > 0 ? thickness : null, name: name.trim(), notes, tested });
             onDone();
           }}
         >

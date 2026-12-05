@@ -12,7 +12,8 @@ import { addItems, commit, getState, layerFor, makeLayer, newId, redo, setState,
 import { itemBox, rotateAbout, scaleAbout, shapePaths, translate, unionBox } from "./geom";
 import { parseSvg } from "./svg";
 import { freeLayerColor } from "./layerColors";
-import { entryLabel, summary } from "./library";
+import { entryLabel, summary, typeAndName } from "./library";
+import { modeChoice, modePatch, type ModeChoice } from "./layerMode";
 import { applyEntry } from "./libraryActions";
 import { systemFonts } from "../ui/FontPicker";
 import {
@@ -106,7 +107,7 @@ function findLayer(id: unknown): Layer {
 function layerForNew(id: unknown, mode: "line" | "fill"): string {
   if (id == null) return layerFor(mode);
   const l = findLayer(id);
-  if (l.mode === "image") throw new Error(`Layer ${l.name} is for pictures; pick a line or fill layer.`);
+  if (l.mode === "image") throw new Error(`Layer ${l.name} is for pictures; pick a score, cut or engrave layer.`);
   return l.id;
 }
 
@@ -152,14 +153,24 @@ async function onSelection(ids: string[], f: () => unknown): Promise<string> {
 }
 
 const LAYER_KEYS: Record<string, keyof Layer> = {
-  name: "name", mode: "mode", speed: "speed", power_max: "powerMax", power_min: "powerMin", passes: "passes",
+  name: "name", speed: "speed", power_max: "powerMax", power_min: "powerMin", passes: "passes",
   interval: "interval", scan_angle: "scanAngle", crosshatch: "crosshatch", bidirectional: "bidir", dither: "dither",
   air_assist: "airAssist", enabled: "enabled", hidden: "hidden", locked: "locked",
 };
 
+/** The layer types as the assistant names them (score, cut, engrave, offset_engrave, image), and the app's. */
+const TYPES: Record<string, ModeChoice> = { score: "score", cut: "cut", engrave: "fill", offset_engrave: "offset", image: "image", line: "cut", fill: "fill" };
+const typeName = (l: Pick<Layer, "mode" | "offsetFill" | "score">) => Object.keys(TYPES).find((k) => TYPES[k] === modeChoice(l)) ?? l.mode;
+
 function layerPatch(a: Args): Partial<Layer> {
   const p: Record<string, unknown> = {};
   for (const [k, key] of Object.entries(LAYER_KEYS)) if (a[k] !== undefined) p[key] = a[k];
+  const t = a.type ?? a.mode;
+  if (t !== undefined) {
+    const c = TYPES[String(t)];
+    if (!c) throw new Error("type must be score, cut, engrave, offset_engrave or image.");
+    Object.assign(p, modePatch(c));
+  }
   if (p.speed !== undefined && !(num(p.speed, "speed") > 0)) throw new Error("speed must be above 0 mm/s.");
   for (const k of ["powerMax", "powerMin"]) if (p[k] !== undefined) p[k] = Math.max(0, Math.min(100, num(p[k], k)));
   if (p.passes !== undefined) p.passes = Math.max(1, Math.round(num(p.passes, "passes")));
@@ -169,7 +180,7 @@ function layerPatch(a: Args): Partial<Layer> {
 
 function layerOut(l: Layer, count: number) {
   return {
-    id: l.id, name: l.name, color: l.color, mode: l.mode, speed_mm_s: l.speed, power_max: l.powerMax, power_min: l.powerMin,
+    id: l.id, name: l.name, color: l.color, type: typeName(l), speed_mm_s: l.speed, power_max: l.powerMax, power_min: l.powerMin,
     passes: l.passes, ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}),
     output: l.enabled, ...(l.hidden ? { hidden: true } : {}), ...(l.locked ? { locked: true } : {}),
     ...(l.material ? { material: l.material.label } : {}), objects: count,
@@ -310,12 +321,12 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   list_materials: (a) => {
     const q = String(a.search ?? "").toLowerCase();
     const u = getState().units;
-    const list = getState().library.entries.filter((e) => !q || `${e.material} ${e.operation}`.toLowerCase().includes(q));
+    const list = getState().library.entries.filter((e) => !q || `${e.material} ${typeAndName(e)}`.toLowerCase().includes(q));
     return {
       count: list.length,
       entries: list.slice(0, 200).map((e) => ({
         id: e.id, label: entryLabel(e), machine: e.machineName || "any", tested: e.tested,
-        mode: e.settings.mode, speed_mm_s: e.settings.speed, power_max: e.settings.powerMax, passes: e.settings.passes,
+        type: typeName(e.settings), speed_mm_s: e.settings.speed, power_max: e.settings.powerMax, passes: e.settings.passes,
         summary: summary(e.settings, u),
       })),
     };
@@ -413,7 +424,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (a.layer_id) {
       const l = findLayer(a.layer_id);
       const bad = list.find((it) => !fitsLayer(it, l));
-      if (bad) throw new Error(`${bad.name} can't go on layer ${l.name} (pictures go on image layers, outlines on line / fill layers).`);
+      if (bad) throw new Error(`${bad.name} can't go on layer ${l.name} (pictures go on image layers, outlines on score, cut or engrave layers).`);
       list = list.map((it) => ({ ...it, layerId: l.id }));
     }
     if (a.name !== undefined) {

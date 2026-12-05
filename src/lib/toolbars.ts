@@ -20,12 +20,12 @@ const HIDDEN_BY_DEFAULT: ToolbarId[] = ["view"];
 
 /** `known`: toolbars the saved layout has heard of; newer ones get added to it */
 export type ToolbarLayout = { rows: ToolbarId[][]; known?: ToolbarId[] };
-/** The toolbars on a first start (and after a reset): the user's own arrangement, 2026-12-03
+/** The toolbars on a first start (and after a reset): the user's own arrangement, 2026-12-05
  * (Zoom hidden; right-click the toolbar area to show it). Text settings are on the badge by a selected text. */
 export const DEFAULT_TOOLBARS: ToolbarLayout = {
   rows: [
-    ["file", "edit", "settings", "shape", "arrange"],
-    ["props", "modes"],
+    ["file", "edit", "settings", "modes", "shape"],
+    ["props", "arrange"],
   ],
 };
 

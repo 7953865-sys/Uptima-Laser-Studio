@@ -82,7 +82,7 @@ export function BarcodeDialog() {
               Add to design
             </button>
           </div>
-          <div className="muted-text">Put it on a Fill layer. Engrave a test first: scanners need crisp edges, so dial in power so modules don't bleed together.</div>
+          <div className="muted-text">Put it on an Engrave layer. Engrave a test first: scanners need crisp edges, so dial in power so modules don't bleed together.</div>
         </div>
       </div>
     </div>
