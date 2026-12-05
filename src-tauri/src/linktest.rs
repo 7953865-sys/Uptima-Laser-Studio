@@ -247,13 +247,18 @@ fn serial(port: &str, machine: &Machine) -> Result<String, String> {
     if port.is_empty() {
         return Err("Choose the laser's USB port first.".into());
     }
-    if let Some(lines) = crate::probe::ask(port, machine.baud) {
+    // the laser's own speed first, then the other usual ones (the wizard switches to the one that answers)
+    if let Some((baud, lines)) = crate::probe::find_baud(port, machine.baud) {
         let fw = lines
             .iter()
             .find(|l| l.to_lowercase().starts_with("grbl") || l.starts_with("[VER:"))
             .cloned()
             .unwrap_or_else(|| "a GRBL controller".into());
-        return Ok(format!("The laser answered on {port}: {fw}."));
+        return Ok(if baud == machine.baud {
+            format!("The laser answered on {port}: {fw}.")
+        } else {
+            format!("The laser answered on {port} at {baud} baud: {fw}.")
+        });
     }
     // nothing laser-like answered: does the port at least open?
     match serialport::new(port, machine.baud).timeout(Duration::from_millis(50)).open() {
@@ -261,9 +266,7 @@ fn serial(port: &str, machine: &Machine) -> Result<String, String> {
             Ok(format!("{port} opens. xTool lasers don't answer the GRBL check, so connect to be sure."))
         }
         Ok(_) => Err(format!(
-            "{port} opens, but nothing answered as a laser at {} baud. Is the laser switched on? \
-             If it is, try another baud rate in Laser Settings.",
-            machine.baud
+            "{port} opens, but no laser answered at any usual speed. Is the laser switched on, and is it a GRBL laser?"
         )),
         Err(e) => Err(format!("Couldn't open {port}: {e}. Is another program (LightBurn, the maker's app) using it?")),
     }

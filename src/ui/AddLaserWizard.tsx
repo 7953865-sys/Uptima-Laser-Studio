@@ -233,7 +233,10 @@ function Summary({ m }: { m: Machine }) {
 
 // ---------------------------------------------------------------- Find my Laser
 
-function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; onCustom: (preset: Partial<Machine>) => void; base: Machine }) {
+function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => void; onCustom: (preset: Partial<Machine>) => void; base: Machine }) {
+  // the maker's LightBurn file, if the user has one: its settings on top of what was found (not the connection)
+  const [dev, setDev] = useState<LbDevice | null>(null);
+  const onPick = (m: Machine) => done(withLbdev(m, dev, true));
   const connected = useStore((s) => s.connected);
   const machines = useStore((s) => s.machines);
   const [busy, setBusy] = useState(false);
@@ -357,6 +360,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
   return (
     <div className="wiz-form">
       <p className="wiz-lead">Switch the laser on. PiLight looks on the USB ports and on this computer's network.</p>
+      <LbdevButton dev={dev} set={setDev} />
       <div className="row">
         <button className="btn primary" disabled={busy} onClick={scan}>{busy ? "Looking…" : "Look again"}</button>
         {busy && <span className="muted-text">Checking USB ports and the network; this takes a few seconds. Nothing moves.</span>}
@@ -449,9 +453,51 @@ function GrblWhich({ said, where, onPick, onBack, makers = grblCatalog(catalog()
   );
 }
 
+/** A laser picked in the wizard, with the settings from the maker's LightBurn file on top (its own name stays).
+ *  `keepConnection`: the laser was found, so how it was reached (and its USB speed) stays as found. */
+export function withLbdev(m: Machine, d: LbDevice | null, keepConnection: boolean): Machine {
+  if (!d) return m;
+  const { connKind, address, ...p } = d.patch;
+  void address;
+  return {
+    ...m, ...p,
+    ...(keepConnection ? { baud: m.connKind === "serial" ? m.baud : (p.baud ?? m.baud) } : connKind ? { connKind } : {}),
+    name: m.name,
+  };
+}
+
+/** "Have the maker's LightBurn file?": load an .lbdev, whose settings go on top of the laser picked. */
+function LbdevButton({ dev, set }: { dev: LbDevice | null; set: (d: LbDevice | null) => void }) {
+  const load = async () => {
+    const p = await openFile({ filters: [{ name: "LightBurn device file", extensions: ["lbdev"] }] });
+    if (!p || Array.isArray(p)) return;
+    try {
+      const list = parseLbdev(await api.readText(p));
+      set(list[0]);
+      if (list.length > 1) toast(`That file has ${list.length} lasers: PiLight used the first, “${list[0].name}”.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    }
+  };
+  return dev ? (
+    <div className="wiz-summary">
+      <div><span>From {dev.name}</span>{dev.found.join(" · ")}</div>
+      {dev.notes.map((n) => <div key={n} className="muted-text">{n}</div>)}
+      <div className="row"><button className="btn" onClick={() => set(null)}>Don't use this file</button></div>
+    </div>
+  ) : (
+    <div className="row">
+      <button className="btn" onClick={load}>Use a LightBurn device file (.lbdev)…</button>
+      <span className="muted-text">Optional: if you have one from the maker or LightBurn, its settings are used.</span>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- by model
 
-function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
+function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
+  const [dev, setDev] = useState<LbDevice | null>(null);
+  const onPick = (m: Machine) => done(withLbdev(m, dev, false));
   const [vendors, setVendors] = useState<Vendor[]>([]);
   useEffect(() => { loadVendors().then(setVendors); }, []);
   const makers = catalogWith(vendors);
@@ -518,6 +564,7 @@ function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
         </div>
       )}
       {model.note && <div className="warning">{model.note}</div>}
+      <LbdevButton dev={dev} set={setDev} />
       {!model.verified && !imp && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
       {m && <Summary m={m} />}
       <div className="row">
@@ -753,7 +800,14 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
   const runTest = async () => {
     setTest({ busy: true, text: usbNet ? "Looking for the laser on USB…" : link === "usb" ? "Asking the laser on " + m.address + "…" : "Looking for the laser at " + ip + "…" });
     try {
-      setTest({ ok: true, text: await api.testLink(m.connKind!, m.address ?? "", m) });
+      // a GRBL laser on USB: find the speed it answers at, and use that (the Longer Nano is 57600)
+      let mm = m;
+      if (m.connKind === "serial" && m.controller === "grbl" && m.address) {
+        const b = await api.serialBaud(m.address, m.baud).catch(() => null);
+        if (b && b !== m.baud) { mm = { ...m, baud: b }; up({ baud: b }); }
+      }
+      const text = await api.testLink(mm.connKind!, mm.address ?? "", mm);
+      setTest({ ok: true, text: mm.baud !== m.baud ? `${text} PiLight will use ${mm.baud.toLocaleString()} baud.` : text });
     } catch (e) {
       const err = String(e);
       if (link === "usb" || /disconnect it first/i.test(err)) return setTest({ ok: false, text: err });
@@ -831,7 +885,17 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
               <button className="icon-btn" title="Look for ports again" onClick={scan}>↻</button>
             </div>
           </label>
-          <div className="muted-text">Plug the laser in and switch it on to see its port. Baud rate {m.baud.toLocaleString()} (change it in Laser Settings if needed).</div>
+          {m.controller !== "xtool" && (
+            <label className="field">
+              <span className="field-label">Speed (baud)</span>
+              <PopSelect
+                value={String(m.baud)}
+                onChange={(v) => up({ baud: +v })}
+                options={[...new Set([115200, 57600, 230400, 250000, 921600, 500000, 9600, m.baud])].map((b) => ({ value: String(b), label: b.toLocaleString(), detail: b === 115200 ? "most lasers" : undefined }))}
+              />
+            </label>
+          )}
+          <div className="muted-text">Plug the laser in and switch it on to see its port. Test link tries the other speeds by itself if the laser doesn't answer.</div>
         </>
       )}
       {link && link !== "usb" && (

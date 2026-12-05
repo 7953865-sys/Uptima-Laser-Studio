@@ -47,3 +47,21 @@ export function machineFromDollars(d: Record<number, number>): GrblReading {
   if (d[22] === 1 && d[130] === undefined) warnings.push("Homing is on but no work area was reported.");
   return { patch, found, warnings };
 }
+
+/** What the connected controller says that differs from the laser's saved settings: the controller describes the
+ *  real machine, so these replace the saved ones (on connect, without asking; the user, 2026-12-05). Only what the
+ *  controller reports is touched. `changed` lists them in words (speeds in mm/s, as people read them). */
+export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" | "accel" | "sMax">, d: Record<number, number>): { patch: Partial<Machine>; changed: string[] } {
+  const r = machineFromDollars(d).patch;
+  const patch: Partial<Machine> = {};
+  const changed: string[] = [];
+  const differs = (a: number | undefined, b: number | undefined) => a !== undefined && a > 0 && Math.abs(a - (b ?? 0)) > 1e-6 * Math.max(1, a);
+  if (differs(r.bedW, m.bedW) || differs(r.bedH, m.bedH)) {
+    patch.bedW = r.bedW; patch.bedH = r.bedH;
+    changed.push(`work area ${r.bedW} × ${r.bedH} mm`);
+  }
+  if (differs(r.maxRate, m.maxRate)) { patch.maxRate = r.maxRate; changed.push(`max speed ${+(r.maxRate! / 60).toFixed(1)} mm/s`); }
+  if (differs(r.accel, m.accel)) { patch.accel = r.accel; changed.push(`acceleration ${r.accel} mm/s²`); }
+  if (differs(r.sMax, m.sMax)) { patch.sMax = r.sMax; changed.push(`max power S${r.sMax}`); }
+  return { patch, changed };
+}

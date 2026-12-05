@@ -6,11 +6,11 @@ import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
-import { openLaserTest } from "../lib/actions";
+import { openLaserTest, readDollars } from "../lib/actions";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
-import { machineFromDollars, parseDollars } from "../lib/grblSettings";
+import { machineFromDollars } from "../lib/grblSettings";
 import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
 import { GalvoCalibrate } from "./GalvoCalibrate";
@@ -18,14 +18,6 @@ import { calStale } from "../lib/galvoCal";
 import { defaultSpeedUnit, fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
 
-/** Ask the connected GRBL controller for `$$` and collect the replies for a moment. */
-async function readDollars(): Promise<Record<number, number>> {
-  const before = getState().console.length;
-  await api.sendLine("$$");
-  await new Promise((r) => setTimeout(r, 1200));
-  const lines = getState().console.slice(before).filter((m) => m.dir === "rx").map((m) => m.text);
-  return parseDollars(lines);
-}
 
 export function MachineDialog() {
   const draft = useStore((s) => s.machineDraft);

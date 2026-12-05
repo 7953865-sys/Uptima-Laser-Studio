@@ -21,7 +21,13 @@ pub struct Found {
 }
 
 /// Speeds lasers commonly use, most common first.
-const BAUDS: [u32; 5] = [115200, 230400, 921600, 250000, 500000];
+/// USB speeds GRBL lasers use, most common first (921600: the Longer Nano; 57600 and 9600: older boards)
+pub const BAUDS: [u32; 7] = [115200, 57600, 230400, 250000, 921600, 500000, 9600];
+
+/// The speed a laser on this port answers at: `first` (the laser's setting), then the usual ones.
+pub fn find_baud(port: &str, first: u32) -> Option<(u32, Vec<String>)> {
+    std::iter::once(first).chain(BAUDS.into_iter().filter(|&b| b != first)).find_map(|b| ask(port, b).map(|l| (b, l)))
+}
 
 fn usb_ports() -> Vec<(String, String)> {
     serialport::available_ports()

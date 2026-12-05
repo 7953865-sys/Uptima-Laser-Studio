@@ -115,7 +115,7 @@ const ROWS: Record<string, Row[]> = {
   ],
   Longer: [
     ["B1", 450, 440, [20, 30, 40]],
-    ["Nano / Nano Pro", 100, 100, [6, 12]],
+    ["Nano / Nano Pro", 100, 100, [6, 12], "Its USB speed is 921600 baud (PiLight sets that)."],
     ["Ray5", 400, 400, [5, 10]],
     ["Ray5 (ESP32 board)", 395, 385, [5, 40]],
     ["Ray5 20 W", 400, 365, [20]],
@@ -210,6 +210,23 @@ const ROWS: Record<string, Row[]> = {
 
 const GRBL_NOTE = "GRBL laser. PiLight reads its work area from the laser when it connects.";
 
+/** Models whose USB speed isn't the usual 115200 (the user's Longer Nano: 921600, from Longer's LightBurn file, 2026-12-05). */
+const BAUD: Record<string, number> = { "Longer Nano / Nano Pro": 921600 };
+
+/** Run on a real laser with PiLight (no "unverified" label): the user's Longer Nano Pro, 2026-12-05. */
+const VERIFIED = new Set(["Longer Nano / Nano Pro"]);
+
+/** Makers' own starting macros (from their LightBurn files; Wi-Fi ones with network details left out). */
+const MACROS: Record<string, NonNullable<CatalogModel["patch"]>["macros"]> = {
+  // Longer's LightBurn file for the Nano Pro (the user's, 2026-12-05)
+  "Longer Nano / Nano Pro": [
+    { id: "longer-carve", name: "Switch carving mode", gcode: "$nano/work/mode=1" },
+    { id: "longer-rotary", name: "Switch Rotary Extension", gcode: "$nano/work/workpiece=10\n$nano/work/mode=3" },
+    { id: "longer-slide", name: "Switch Slide Extension", gcode: "$nano/work/mode=4" },
+    { id: "longer-wifi", name: "Wifi reset", gcode: "$radio/mode=ap\n$wifi/begin" },
+  ],
+};
+
 /** The GRBL makers and models (on the generic GRBL diode profile). */
 export const GRBL_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, rows]) => ({
   maker,
@@ -217,8 +234,13 @@ export const GRBL_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, row
     model,
     base: "diode-10w",
     powers,
-    patch: { bedW: w, bedH: h },
+    patch: {
+      bedW: w, bedH: h,
+      ...(BAUD[`${maker} ${model}`] ? { baud: BAUD[`${maker} ${model}`] } : {}),
+      ...(MACROS[`${maker} ${model}`] ? { macros: MACROS[`${maker} ${model}`] } : {}),
+    },
     note: note ? `${GRBL_NOTE} ${note}` : GRBL_NOTE,
+    ...(VERIFIED.has(`${maker} ${model}`) ? { verified: true } : {}),
   })),
 }));
 

@@ -709,11 +709,10 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
         return Err("PiLight is connected to a laser over USB: disconnect it first, then test.".into());
     }
     if kind == "usb-galvo" {
-        // found or not; the driver isn't written yet, so "found" is the best answer there is
+        // found on USB or not (the card is opened only when connecting)
         let c = if machine.controller == pilight_core::machine::Controller::Bsl { "bsl" } else { "bjjcz" };
         return match usbscan::find_for(c) {
-            Some(u) if c == "bjjcz" => Ok(format!("Found it on USB ✓ ({} {}).", u.maker, u.product).replace("  ", " ")),
-            Some(u) => Ok(format!("Found it on USB ✓ ({} {}). Its driver is still being built, so it can't run jobs yet.", u.maker, u.product).replace("  ", " ")),
+            Some(u) => Ok(format!("Found it on USB ✓ ({} {}).", u.maker, u.product).replace("  ", " ")),
             None => usb_galvo_status(c),
         };
     }
@@ -724,6 +723,15 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
         Err(e) => connlog::line("·", &format!("Test link failed: {e}")),
     }
     r
+}
+
+/// The USB speed a GRBL laser answers at on this port (its setting first, then the usual ones), if any.
+#[tauri::command]
+async fn serial_baud(state: State<'_, AppState>, port: String, baud: u32) -> R<Option<u32>> {
+    if state.session.lock().unwrap().is_some() {
+        return Ok(None);
+    }
+    Ok(tauri::async_runtime::spawn_blocking(move || probe::find_baud(&port, baud).map(|(b, _)| b)).await.map_err(|e| e.to_string())?)
 }
 
 /// Find my Laser: lasers on this computer's networks (read-only; a few seconds).
@@ -1135,6 +1143,7 @@ fn main() {
             jcz_load_cor,
             send_laser_share,
             send_works_report,
+            serial_baud,
             save_laser_share,
             machine_presets,
             output_drivers,

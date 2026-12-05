@@ -12,6 +12,7 @@ import { jobStarted, jobStopping } from "../jobLog";
 import { onStart } from "../series";
 import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
 import type { Item, Machine, TextSpec } from "../types";
+import { controllerChanges, parseDollars } from "../grblSettings";
 import { withGroups } from "./arrange";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { textToPaths } from "./text";
@@ -132,6 +133,38 @@ async function findSerialPort(saved: string): Promise<string> {
   return port.name;
 }
 
+/** Ask the connected GRBL controller for `$$` and collect the replies for a moment. */
+export async function readDollars(): Promise<Record<number, number>> {
+  const before = getState().console.length;
+  await api.sendLine("$$");
+  await new Promise((r) => setTimeout(r, 1200));
+  const lines = getState().console.slice(before).filter((m) => m.dir === "rx").map((m) => m.text);
+  return parseDollars(lines);
+}
+
+/** Right after connecting a GRBL laser: read its own settings and use them where the saved ones differ (work area,
+ *  max speed, acceleration, max power), with a line in the Console (no pop-up: the user, 2026-12-05). Many boards restart when the port opens, so it waits a
+ *  moment and asks twice if the first gets no answer. The virtual laser is skipped (it's set from PiLight). */
+async function syncFromController(session: number) {
+  const m0 = getState().machine;
+  if (!m0 || m0.controller !== "grbl" || getState().connKind === "virtual") return;
+  for (const wait of [1500, 2500]) {
+    await new Promise((r) => setTimeout(r, wait));
+    const s = getState();
+    if (!s.connected || s.session !== session || s.progress?.running) return;
+    const d = await readDollars().catch(() => ({}) as Record<number, number>);
+    if (!Object.keys(d).length) continue;
+    const m = getState().machine;
+    if (!m || m.id !== m0.id) return;
+    const { patch, changed } = controllerChanges(m, d);
+    if (changed.length) {
+      patchMachine(patch);
+      log({ dir: "info", text: `Updated from the laser: ${changed.join(", ")}.` });
+    }
+    return;
+  }
+}
+
 export async function connectLaser() {
   const s = getState();
   if (!s.machine) return;
@@ -148,6 +181,7 @@ export async function connectLaser() {
     await api.setSimSpeed(s.simSpeed);
     const session = await api.connect(s.connKind, address, s.machine);
     setState({ connected: true, status: null, progress: null, session });
+    void syncFromController(session);
     // the virtual laser is watched in the Virtual Laser window
     if (s.connKind === "virtual") openSimWindow().catch(() => {});
     // lasers set to home when connected (not the virtual one, unless asked)
@@ -173,6 +207,7 @@ export async function autoConnect() {
     await api.setSimSpeed(s.simSpeed);
     const session = await api.connect(k, address, m);
     setState({ connected: true, status: null, progress: null, session });
+    void syncFromController(session);
     if (k === "virtual") openSimWindow().catch(() => {});
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
     if (m.homeOnConnect && k !== "virtual") home();

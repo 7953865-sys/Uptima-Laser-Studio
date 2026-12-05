@@ -57,6 +57,8 @@ export const api = {
   listPorts: () => invoke<{ name: string; desc: string }[]>("list_ports"),
   /** Find my Laser: USB ports with a laser controller on them, and what it said */
   testLink: (kind: string, address: string, machine: Machine) => invoke<string>("test_link", { kind, address, machine }),
+  /** the USB speed a GRBL laser answers at on this port (its setting first, then the usual ones) */
+  serialBaud: (port: string, baud: number) => invoke<number | null>("serial_baud", { port, baud }),
   /** Find my Laser on the network (read-only scan of this computer's networks; a few seconds) */
   findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
   /** galvo cards on raw USB (BSL, EZCAD), by their USB numbers; nothing is opened */

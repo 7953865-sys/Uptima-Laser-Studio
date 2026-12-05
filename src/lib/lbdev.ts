@@ -65,6 +65,22 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.baud = baud;
     found.push(`baud rate ${baud.toLocaleString()}`);
   }
+  // the maker's macros (LightBurn's Macro0…Macro9); ones that set up Wi-Fi carry a network name and password
+  // from the maker's own computer, so they're left out
+  const macros: NonNullable<Machine["macros"]> = [];
+  let privateMacros = 0;
+  for (let i = 0; i < 10; i++) {
+    const gcode = String(s[`Macro${i}_Content`] ?? "").replace(/\r\n?/g, "\n").trim();
+    const label = String(s[`Macro${i}_Label`] ?? "").trim();
+    if (!gcode) continue;
+    if (/password|ssid|\bsta\//i.test(gcode)) { privateMacros++; continue; }
+    macros.push({ id: `lb${i}`, name: label || `Macro ${i + 1}`, gcode });
+  }
+  if (macros.length) {
+    patch.macros = macros;
+    found.push(`${macros.length} macro${macros.length > 1 ? "s" : ""} (${macros.map((m) => m.name).join(", ")})`);
+  }
+  if (privateMacros) notes.push(`Left out ${privateMacros === 1 ? "a macro" : `${privateMacros} macros`} with Wi-Fi network details.`);
   // the maker's own G-code (LightBurn "Custom GCode" devices such as the Bambu Lab R1)
   const blocks = readBlocks(s.GCodeBlocks);
   if (blocks) {
@@ -95,16 +111,13 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.sMax = sMax;
     found.push(`max power S${sMax}`);
   }
+  // LightBurn's preview settings (Sim_…), only for its time estimates: not the laser's real limits. Used until a GRBL
+  // laser connects and reports its own ($110 / $120, `syncFromController` in actions/laser.ts)
   const speed = num(s.Sim_MaxSpeedX) ?? num(s.Sim_RapidSpeed);
-  if (speed) {
-    patch.maxRate = Math.round(speed * 60); // LightBurn: mm/s; PiLight: mm/min
-    found.push(`max speed ${speed} mm/s`);
-  }
   const acc = num(s.Sim_MaxAccelX);
-  if (acc) {
-    patch.accel = acc;
-    found.push(`acceleration ${acc} mm/s²`);
-  }
+  if (speed) patch.maxRate = Math.round(speed * 60); // LightBurn: mm/s; PiLight: mm/min
+  if (acc) patch.accel = acc;
+  if (speed || acc) notes.push(`Speed and acceleration (${[speed && `${speed} mm/s`, acc && `${acc} mm/s²`].filter(Boolean).join(", ")}) are LightBurn's time-estimate settings, used until the laser reports its own when it connects.`);
   if (s.EnableZ === true) {
     patch.zAxis = true;
     // LightBurn's "negative Z" = deeper is −Z (PiLight's normal direction)
