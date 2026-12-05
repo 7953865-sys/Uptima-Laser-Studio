@@ -8,7 +8,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
-import { LASER_CATALOG, catalogWith, fromCatalog, grblCatalog, guessMaker, variantsOf, UNVERIFIED, UNVERIFIED_NOTE, type CatalogModel } from "../lib/laserCatalog";
+import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addEntries } from "../lib/libraryActions";
 import { entryId } from "../lib/library";
@@ -268,13 +268,13 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
   // catalog lasers that use this galvo card (ComMarker COX for BSL…)
   const galvoModels = (c: UsbLaser) =>
     LASER_CATALOG.flatMap((mk) => mk.models.filter((x) => (x.patch?.controller ?? catalog().find((p) => p.id === x.base)?.controller) === c.controller).map((x) => ({ maker: mk.maker, model: x })));
-  const useGalvo = (c: UsbLaser, pick?: { maker: string; model: CatalogModel }) => {
+  const useGalvo = (c: UsbLaser, pick?: { maker: string; model: CatalogModel; watts?: number }) => {
     if (!pick) {
       const ms = galvoModels(c);
       if (ms.length !== 1) return setWhichGalvo(c);
       pick = ms[0];
     }
-    const m = fromCatalog(catalog(), pick.maker, pick.model, pick.model.powers[0]);
+    const m = fromCatalog(catalog(), pick.maker, pick.model, pick.watts ?? pick.model.powers[0]);
     if (m) onPick({ ...m, connKind: "usb-galvo", link: "usb", address: USB_ADDRESS });
   };
   useEffect(() => { scan(); }, []);
@@ -326,16 +326,18 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
     return <GrblWhich said={said} where={f ? `USB ${f.port.split("/").pop()}` : n!.address} onPick={done} onBack={() => setWhichGrbl(null)} />;
   }
   if (whichGalvo) {
-    const ms = galvoModels(whichGalvo);
+    const c = whichGalvo;
     return (
-      <div className="wiz-form">
-        <p className="wiz-lead">Which laser has this {whichGalvo.name}?</p>
-        <div className="muted-text">The card says who made it ({[whichGalvo.maker, whichGalvo.product].filter(Boolean).join(" ")}), not which laser it's in. Pick it once and PiLight remembers.</div>
-        <div className="wiz-trouble">
-          {ms.map((x) => <button key={`${x.maker} ${x.model.model}`} className="btn" onClick={() => useGalvo(whichGalvo, x)}>{x.maker} {x.model.model}</button>)}
-          <button className="btn" onClick={() => onCustom({ controller: whichGalvo.controller, motion: "galvo", origin: "center", connKind: "usb-galvo", link: "usb", address: USB_ADDRESS })}>It's not in the list</button>
-        </div>
-      </div>
+      <GrblWhich
+        said={`${c.maker} ${c.product}`}
+        where={`the ${c.name}`}
+        makers={catalogOn(catalog(), c.controller)}
+        lead={`The card says who made it (${[c.maker, c.product].filter(Boolean).join(" ")}), not which laser it's in. Pick it once and PiLight remembers.`}
+        onPick={(pick) => pick
+          ? useGalvo(c, pick)
+          : onCustom({ controller: c.controller, motion: "galvo", origin: "center", connKind: "usb-galvo", link: "usb", address: USB_ADDRESS })}
+        onBack={() => setWhichGalvo(null)}
+      />
     );
   }
   if (which) {
@@ -385,7 +387,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
         <button key={`${c.vid}:${c.pid}`} className="wiz-found" onClick={() => useGalvo(c)}>
           <b>{c.name}</b>
           <span>On USB · {[c.maker, c.product].filter(Boolean).join(" ")}</span>
-          <span className="muted-text">Galvo laser: its driver is still being built, so it can't run jobs yet</span>
+          <span className="muted-text">Galvo laser on a {c.controller === "bsl" ? "BSL" : "JCZ (EZCAD)"} card</span>
         </button>
       ))}
       {net && net.map((n) => {
@@ -404,11 +406,12 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
 
 /** Find my Laser found a GRBL controller: which laser is it? A GRBL board doesn't say, so PiLight guesses the
  *  maker from what it reports (its name, $I) and asks. The controller's own settings ($130/$131…) still win. */
-function GrblWhich({ said, where, onPick, onBack }: {
+function GrblWhich({ said, where, onPick, onBack, makers = grblCatalog(catalog()), lead }: {
   said: string; where: string;
   onPick: (pick?: { maker: string; model: CatalogModel; watts?: number }) => void; onBack: () => void;
+  /** the lasers to pick from (GRBL ones by default) and what to say about the find */
+  makers?: CatalogMaker[]; lead?: string;
 }) {
-  const makers = grblCatalog(catalog());
   const guess = guessMaker(makers, said);
   const [maker, setMaker] = useState(guess ?? makers[0]?.maker ?? "");
   const models = makers.find((c) => c.maker === maker)?.models ?? [];
@@ -419,7 +422,7 @@ function GrblWhich({ said, where, onPick, onBack }: {
   return (
     <div className="wiz-form">
       <p className="wiz-lead">Which laser is on {where}?</p>
-      <div className="muted-text">It's a GRBL laser, but GRBL doesn't say which model it is. Pick it once and PiLight remembers. The work area the laser reports is used either way.</div>
+      <div className="muted-text">{lead ?? "It's a GRBL laser, but GRBL doesn't say which model it is. Pick it once and PiLight remembers. The work area the laser reports is used either way."}</div>
       <div className="grid2">
         <label className="field">
           <span className="field-label">Manufacturer</span>

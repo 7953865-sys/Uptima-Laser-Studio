@@ -643,6 +643,29 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
 }
 
 impl Machine {
+    /// Galvo cards whose power control PiLight hasn't learned for this laser source refuse to burn
+    /// (the user, 2026-12-05): the JCZ driver sends no power at all (right only for fixed-power UV sources,
+    /// the Omni 1), and the BSL power mapping was worked out on the ComMarker COX's RF CO2 tube. A fiber or
+    /// MOPA source on either card would burn at an unknown power. Framing (red light) is unaffected.
+    /// Returns why, or None when burning is allowed. Lift a case only after recording its maker's software
+    /// changing power on that card.
+    pub fn power_unknown(&self) -> Option<String> {
+        let known = match self.controller {
+            Controller::Bjjcz => self.kind == LaserKind::Uv,
+            Controller::Bsl => self.kind == LaserKind::Co2,
+            _ => true,
+        };
+        if known {
+            return None;
+        }
+        let card = if self.controller == Controller::Bsl { "BSL" } else { "JCZ (EZCAD)" };
+        Some(format!(
+            "PiLight doesn't know how this laser's {card} card sets the power of its {} source yet, so it won't burn with it: \
+             framing works. Help ▸ Test My Laser can record the maker's software setting the power, so PiLight can learn it.",
+            match self.kind { LaserKind::Fiber => "fiber", LaserKind::Mopa => "MOPA", LaserKind::Uv => "UV", LaserKind::Co2 => "CO2", LaserKind::Diode => "diode" }
+        ))
+    }
+
     /// Design (top-left, Y down) → machine coordinates.
     pub fn to_machine(&self, x: f64, y: f64) -> (f64, f64) {
         match self.origin {
@@ -658,5 +681,22 @@ impl Machine {
             Origin::RearLeft => (x, y),
             Origin::Center => (x + self.bed_w / 2.0, self.bed_h / 2.0 - y),
         }
+    }
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::*;
+    #[test]
+    fn galvo_power_known_only_where_recorded() {
+        let ps = presets();
+        let get = |id: &str| ps.iter().find(|m| m.id == id).unwrap().clone();
+        assert!(get("commarker-omni1").power_unknown().is_none());
+        assert!(get("commarker-cox").power_unknown().is_none());
+        assert!(get("diode-10w").power_unknown().is_none());
+        assert!(get("fiber-30w").power_unknown().is_some());
+        let mut bsl_fiber = get("commarker-cox");
+        bsl_fiber.kind = LaserKind::Fiber;
+        assert!(bsl_fiber.power_unknown().unwrap().contains("BSL"));
     }
 }

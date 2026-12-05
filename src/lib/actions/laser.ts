@@ -191,11 +191,21 @@ export async function disconnectLaser() {
 /** Lasers that take the whole job as a file (xTool over the network): Start uploads it first. */
 const UPLOADS = new Set(["xtool-v2", "xtool-wifi"]);
 
+/** Galvo cards whose power control PiLight hasn't learned for this source (mirrors Rust `Machine::power_unknown`):
+ *  JCZ sends no power (only right for fixed-power UV), BSL's mapping is the COX's RF CO2. */
+export function galvoPowerUnknown(m: Pick<Machine, "controller" | "kind">): boolean {
+  if (m.controller === "bjjcz") return m.kind !== "uv";
+  if (m.controller === "bsl") return m.kind !== "co2";
+  return false;
+}
+
 export async function startJob() {
   const s = getState();
   if (s.upload) return toast("The job is still on its way to the laser.", "info");
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
+  if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
+    return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the maker's software setting the power.`, "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"

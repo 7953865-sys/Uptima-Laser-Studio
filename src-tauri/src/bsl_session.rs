@@ -93,6 +93,10 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
                         console("error", "The laser is still busy; stop it or wait for it to finish.".into());
                         continue;
                     }
+                    if let Some(why) = machine.power_unknown() {
+                        console("error", why);
+                        continue;
+                    }
                     let recs = bsl::encode_job(&job, &machine);
                     if recs.moves.is_empty() {
                         console("error", "Nothing to burn.".into());

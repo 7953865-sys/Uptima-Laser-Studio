@@ -1,0 +1,97 @@
+// Galvo lasers on the two USB cards PiLight drives: JCZ (EZCAD2, LightBurn "JCZFiber") and BSL ("BSLFiber").
+// Model names and lens sizes from Bernie's catalog (2026-12-05, with the user's OK) and makers' / LightBurn pages;
+// each laser's card was checked from makers' manuals and LightBurn forum reports. Left out: EZCAD3 cards (Thunder
+// Aurora 8 PRO), and lasers whose card couldn't be found (WorldStarTech MOPA, AtomStack P2, ComMarker Omni X / Titan 2).
+//
+// Burning: PiLight knows the power control only of a fixed-power UV source on JCZ (Omni 1) and an RF CO2 on BSL
+// (COX). The fiber and MOPA lasers here connect and frame, but refuse to burn until someone records the maker's
+// software setting the power (Rust `Machine::power_unknown`). Lens sizes not all confirmed: Field calibration
+// (Laser Settings ▸ Advanced) corrects them, and a manufacturer's EZCAD files load in Add Laser.
+import type { CatalogMaker, CatalogModel } from "./laserCatalog";
+import type { LaserKind } from "./types";
+
+type Card = "jcz" | "bsl";
+/** [model, card, source, powers (W), lens field mm, lens label for multi-lens models?] */
+type Row = [string, Card, LaserKind, number[], number, string?];
+
+const BASE: Record<Card, Record<string, string>> = {
+  jcz: { fiber: "fiber-30w", mopa: "mopa-60w", uv: "commarker-omni1" },
+  bsl: { fiber: "commarker-cox", mopa: "commarker-cox", uv: "commarker-cox" },
+};
+
+const BLOCKED = "Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).";
+const UV_NOTE = "UV galvo on a JCZ (EZCAD) card, driven like the ComMarker Omni 1. Run Field calibration in Laser Settings ▸ Advanced to make it exact.";
+
+const ROWS: Record<string, Row[]> = {
+  ComMarker: [
+    ["B4 (110 mm lens)", "jcz", "fiber", [20, 30, 50, 60, 100], 110, "110 mm lens"],
+    ["B4 (200 mm lens)", "jcz", "fiber", [20, 30, 50, 60, 100], 200, "200 mm lens"],
+    ["B4 MOPA (110 mm lens)", "jcz", "mopa", [20, 30, 60, 100], 110, "110 mm lens"],
+    ["B4 MOPA (200 mm lens)", "jcz", "mopa", [20, 30, 60, 100], 200, "200 mm lens"],
+    ["B6 MOPA (110 mm lens)", "jcz", "mopa", [20, 30], 110, "110 mm lens"],
+    ["B6 MOPA (150 mm lens)", "jcz", "mopa", [60], 150, "150 mm lens"],
+    ["Titan 1 (110 mm lens)", "jcz", "mopa", [60, 100, 200], 110, "110 mm lens"],
+    ["Titan 1 (200 mm lens)", "jcz", "mopa", [60, 100, 200], 200, "200 mm lens"],
+    ["Titan 1 (300 mm lens)", "jcz", "mopa", [60, 100, 200], 300, "300 mm lens"],
+  ],
+  Monport: [
+    ["GP20", "jcz", "fiber", [20], 110],
+    ["GP30", "jcz", "fiber", [30], 150],
+    ["GP50", "jcz", "fiber", [50], 200],
+    ["GI20 MOPA", "jcz", "mopa", [20], 110],
+    ["GI30 MOPA", "jcz", "mopa", [30], 150],
+    ["GI60 MOPA", "jcz", "mopa", [60], 200],
+    ["GA MOPA (GA30 / GA60 / GA100)", "bsl", "mopa", [30, 60, 100], 175],
+    ["GM Pro MOPA (GM30 / GM60 Pro)", "bsl", "mopa", [30, 60], 110],
+  ],
+  Cloudray: [
+    ["QS-30", "jcz", "fiber", [30], 110],
+    ["MP-60 MOPA", "jcz", "mopa", [60], 300],
+    ["UV-5", "jcz", "uv", [5, 3], 110],
+  ],
+  OMTech: [
+    ["Galvo 20 W (autofocus)", "jcz", "fiber", [20], 110],
+    ["Galvo 30 W / 50 W (autofocus)", "jcz", "fiber", [30, 50], 150],
+    ["MOPA 60 W (autofocus)", "jcz", "mopa", [60], 150],
+  ],
+  "Thunder Laser": [
+    ["Aurora 8 Fiber (110 mm lens)", "jcz", "fiber", [20, 50], 110, "110 mm lens"],
+    ["Aurora 8 Fiber (150 mm lens)", "jcz", "fiber", [20, 50], 150, "150 mm lens"],
+    ["Aurora 8 MOPA (110 mm lens)", "jcz", "mopa", [60, 100], 110, "110 mm lens"],
+    ["Aurora 8 MOPA (150 mm lens)", "jcz", "mopa", [60, 100], 150, "150 mm lens"],
+    ["Aurora Lite", "jcz", "fiber", [50], 150],
+    ["Aurora UV (110 mm lens)", "jcz", "uv", [5], 110, "110 mm lens"],
+    ["Aurora UV (150 mm lens)", "jcz", "uv", [5], 150, "150 mm lens"],
+  ],
+  Gweike: [
+    ["G2 / G2 Pro (110 mm lens)", "bsl", "fiber", [20, 30, 50], 110, "110 mm lens"],
+    ["G2 / G2 Pro (150 mm lens)", "bsl", "fiber", [20, 30, 50], 150, "150 mm lens"],
+  ],
+  Atomstack: [["M4", "bsl", "fiber", [20], 70]],
+};
+
+const NOTES: Partial<Record<string, string>> = {
+  "Thunder Laser": "Not the Aurora 8 PRO: that one has an EZCAD3 card, which PiLight can't drive.",
+};
+
+/** The JCZ and BSL galvo lasers, ready to merge into the catalog. */
+export const GALVO_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, rows]) => ({
+  maker,
+  models: rows.map(([model, card, kind, powers, field, variant]): CatalogModel => {
+    const what = `${kind === "mopa" ? "MOPA" : kind === "uv" ? "UV" : "Fiber"} galvo on a ${card === "bsl" ? "BSL" : "JCZ (EZCAD)"} card.`;
+    const note = [kind === "uv" ? UV_NOTE : `${what} ${BLOCKED}`, NOTES[maker]].filter(Boolean).join(" ");
+    return {
+      model,
+      base: BASE[card][kind],
+      powers,
+      patch: {
+        kind, bedW: field, bedH: field,
+        ...(kind === "uv" ? { fixedPower: true } : {}),
+        // the base's lens corrections and calibration are the Omni 1's own: not for another laser
+        galvo: { fieldSize: field, ...(card === "bsl" ? { pwm: false } : {}), cor: undefined, correction: undefined } as never,
+      },
+      note,
+      ...(variant ? { group: model.replace(/ \(\d+ mm lens\)$/, ""), variant } : {}),
+    };
+  }),
+}));

@@ -7,6 +7,7 @@ import { X1_PROFILE, type XtoolProfile } from "./xcamAlign";
 import { CONTRIBUTED } from "./contributed";
 import { sharedModel } from "./sharedLasers";
 import { GRBL_LASERS, K40_GRBL } from "./grblLasers";
+import { GALVO_LASERS } from "./galvoLasers";
 import omni150 from "./lensFiles/commarker-omni1-150.json";
 import omni70 from "./lensFiles/commarker-omni1-70.json";
 
@@ -101,8 +102,8 @@ const CATALOG: CatalogMaker[] = [
   },
 ];
 
-// GRBL lasers (grblLasers.ts), under their maker; a model already listed keeps its own entry
-for (const g of [...GRBL_LASERS, K40_GRBL]) {
+// GRBL lasers (grblLasers.ts) and JCZ / BSL galvos (galvoLasers.ts), under their maker; a model already listed keeps its own entry
+for (const g of [...GRBL_LASERS, K40_GRBL, ...GALVO_LASERS]) {
   const same = CATALOG.find((c) => c.maker.toLowerCase() === g.maker.toLowerCase());
   if (!same) { CATALOG.push({ maker: g.maker, models: [...g.models] }); continue; }
   for (const m of g.models) if (!same.models.some((x) => x.model.toLowerCase() === m.model.toLowerCase())) same.models.push(m);
@@ -179,8 +180,13 @@ export function makerAppFor(m: { maker?: string; controller?: string } | null | 
 
 /** The makers and models that use a GRBL controller (for Find my Laser: a GRBL board doesn't say which laser it's in). */
 export function grblCatalog(profiles: Pick<Machine, "id" | "controller">[], list: CatalogMaker[] = LASER_CATALOG): CatalogMaker[] {
+  return catalogOn(profiles, "grbl", list);
+}
+
+/** The makers and models on one controller (a GRBL board, a BSL or JCZ galvo card…). */
+export function catalogOn(profiles: Pick<Machine, "id" | "controller">[], controller: string, list: CatalogMaker[] = LASER_CATALOG): CatalogMaker[] {
   const ctl = (x: CatalogModel) => x.patch?.controller ?? profiles.find((p) => p.id === x.base)?.controller;
-  return list.map((c) => ({ ...c, models: c.models.filter((x) => ctl(x) === "grbl") })).filter((c) => c.models.length > 0);
+  return list.map((c) => ({ ...c, models: c.models.filter((x) => ctl(x) === controller) })).filter((c) => c.models.length > 0);
 }
 
 // words some GRBL lasers report (their USB name, $I build info) that name the maker without saying it

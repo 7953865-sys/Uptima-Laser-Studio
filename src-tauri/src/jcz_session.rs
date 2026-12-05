@@ -82,6 +82,10 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
                         console("error", "The laser is still busy; stop it or wait for it to finish.".into());
                         continue;
                     }
+                    if let Some(why) = machine.power_unknown() {
+                        console("error", why);
+                        continue;
+                    }
                     let lists = jcz::encode_job(&job, &machine);
                     let m2 = machine.clone();
                     if !lists.cmds.iter().any(|c| c[0] == 0x05 && c[1] == 0x80) {
