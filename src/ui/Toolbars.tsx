@@ -74,7 +74,6 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "arrange.alignBottom", title: "Align bottom edges", needs: "two" },
     { id: "arrange.distH", title: "Space evenly across", needs: "three" },
     { id: "arrange.distV", title: "Space evenly down", needs: "three" },
-    { id: "arrange.centerBed", title: "Center on the work area", needs: "sel" },
   ],
 };
 

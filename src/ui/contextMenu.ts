@@ -101,23 +101,27 @@ export async function showCanvasMenu(hit: Item | null) {
       const im = images[0];
       items.push({ text: "Remove Mask", action: () => removeMask(im.id) });
     }
-    if (vectors.length >= 2) {
+    // Shape Tools: the outline operations together, Combine beside its opposite Break Apart (the user, 2026-12-05).
+    // Text isn't broken apart (its letters would lose their settings); Offset is on the toolbar.
+    const breakable = vectors.some((v) => !(v.kind === "vector" && v.text));
+    const two = vectors.length >= 2;
+    if (two || breakable) {
       items.push({
         text: "Shape Tools",
         items: [
-          { text: "Weld / Union", action: run("tools.union"), ...ic("tools.union") },
-          { text: "Subtract", action: run("tools.subtract"), ...ic("tools.subtract") },
-          { text: "Intersect", action: run("tools.intersect"), ...ic("tools.intersect") },
-          { text: "Exclude", action: run("tools.exclude"), ...ic("tools.exclude") },
+          { text: "Weld / Union", action: run("tools.union"), ...ic("tools.union"), enabled: two },
+          { text: "Subtract", action: run("tools.subtract"), ...ic("tools.subtract"), enabled: two },
+          { text: "Intersect", action: run("tools.intersect"), ...ic("tools.intersect"), enabled: two },
+          { text: "Exclude", action: run("tools.exclude"), ...ic("tools.exclude"), enabled: two },
           SEP,
-          { text: "Combine", action: run("arrange.combine"), ...ic("arrange.combine") },
+          { text: "Combine", action: run("arrange.combine"), ...ic("arrange.combine"), enabled: two },
+          { text: "Break Apart", action: run("arrange.breakApart"), ...ic("arrange.breakApart"), enabled: breakable },
+          SEP,
           { text: "Auto-join", action: run("tools.join"), ...ic("tools.join") },
           { text: "Delete Duplicates", action: run("tools.dedupe"), ...ic("tools.dedupe") },
         ],
       });
     }
-    // text isn't broken apart (its letters would lose their settings); Offset is on the toolbar
-    if (vectors.some((v) => !(v.kind === "vector" && v.text))) items.push({ text: "Break Apart", action: run("arrange.breakApart"), ...ic("arrange.breakApart") });
     if (editable) items.push({ text: "Convert to Path", action: run("arrange.toPath"), ...ic("arrange.toPath") });
     if (vectors.length) items.push({ text: "Convert to Bitmap", action: () => convertToBitmap() });
     items.push(SEP);
