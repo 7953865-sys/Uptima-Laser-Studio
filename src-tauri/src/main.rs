@@ -606,21 +606,40 @@ fn hide_sim_window(app: AppHandle) {
     }
 }
 
-/// Preferences ▸ Reset to Defaults: the main window back to its first-start size (tauri.conf.json, 1560 × 980,
-/// smaller if the screen is), centered. The window-state plugin saves it like any other size when it closes.
+/// The main window's first-start size (the user, 2026-12-05): 1280 × 1240 (also in tauri.conf.json), or as much
+/// as the screen has room for, whichever is less.
+const DEFAULT_WINDOW: (f64, f64) = (1280.0, 1240.0);
+
+/// The main window at its default size, fitted to the screen it's on (its usable area, less the title bar and
+/// borders), and centered.
+fn fit_default_window(w: &tauri::WebviewWindow) {
+    let (mut width, mut height) = DEFAULT_WINDOW;
+    if let Ok(Some(m)) = w.current_monitor() {
+        let k = m.scale_factor();
+        let area = m.work_area().size.to_logical::<f64>(k);
+        // room the title bar and borders take: the outer size less the inner one
+        let (dw, dh) = match (w.outer_size(), w.inner_size()) {
+            (Ok(o), Ok(i)) => {
+                let (o, i) = (o.to_logical::<f64>(k), i.to_logical::<f64>(k));
+                ((o.width - i.width).max(0.0), (o.height - i.height).max(0.0))
+            }
+            _ => (0.0, 0.0),
+        };
+        width = width.min(area.width - dw);
+        height = height.min(area.height - dh);
+    }
+    let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    let _ = w.center();
+}
+
+/// Preferences ▸ Reset to Defaults: the main window back to its first-start size, centered. The window-state
+/// plugin saves it like any other size when it closes.
 #[tauri::command]
 fn reset_main_window(app: AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     let _ = w.set_fullscreen(false);
     let _ = w.unmaximize();
-    let (mut width, mut height) = (1560.0_f64, 980.0_f64);
-    if let Ok(Some(m)) = w.current_monitor() {
-        let s = m.size().to_logical::<f64>(m.scale_factor());
-        width = width.min(s.width * 0.95);
-        height = height.min(s.height * 0.9);
-    }
-    let _ = w.set_size(tauri::LogicalSize::new(width, height));
-    let _ = w.center();
+    fit_default_window(&w);
 }
 
 /// What loading a maker's EZCAD settings gave: the galvo settings, the work area, what was read, and the
@@ -1076,6 +1095,13 @@ fn main() {
                 }
             });
             app.listen_any("laser-closed", |_| connlog::line("·", "connection closed"));
+            // first start (no size saved yet): the default size, but never bigger than the screen
+            let saved = app.path().app_config_dir().ok().and_then(|d| std::fs::read_to_string(d.join(".window-state.json")).ok());
+            if !saved.is_some_and(|s| s.contains("\"main\"")) {
+                if let Some(w) = app.get_webview_window("main") {
+                    fit_default_window(&w);
+                }
+            }
             // menu icons drawn to suit the system's light / dark appearance
             if let Some(w) = app.get_webview_window("main") {
                 if let Ok(t) = w.theme() {
