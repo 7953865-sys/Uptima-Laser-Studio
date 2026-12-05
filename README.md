@@ -1,7 +1,19 @@
 # PiLight
 
-Laser design and control for diode, CO2, fiber, MOPA and UV lasers — a cleaner, faster alternative to LightBurn.
+Laser design and control for diode, CO2, fiber, MOPA and UV lasers — a cleaner, faster alternative to other tools like Lightburn.
+
+It offers some huge advantages:
+- The goal from the start was to offer a simpler user experience
+- Adding lasers is more helpful and finding your laser actually works
+- There is a virtual diode laser you can add if you just want to play around
+- For galvo laser users, there is an advanced smart alignment tool that looks 81 points and require you to take and photo and only two measurements
+- There is lots of advanced capability, but it is kept out of the way until you need it. 
+- Best of all PiLight is free and open source
+
 Rust core, native desktop app (Tauri 2) for macOS, Windows and Linux.
+
+## Run
+
 
 ## Run
 
