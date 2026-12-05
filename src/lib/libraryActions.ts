@@ -1,5 +1,5 @@
 import { commit, getState, setState, toast } from "./store";
-import { entryId, entryLabel, isFavorite, loadLibrary, normalizeEntry, saveLibrary, settingsOf, type MaterialEntry } from "./library";
+import { entryId, entryLabel, isFavorite, loadLibrary, normalizeEntry, saveLibrary, settingsOf, settingsToApply, type MaterialEntry } from "./library";
 
 let loaded = false;
 
@@ -70,7 +70,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
   commit({
     ...doc,
     layers: doc.layers.map((l) =>
-      l.id === layerId ? { ...l, ...e.settings, material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } } : l,
+      l.id === layerId ? { ...l, ...settingsToApply(e.settings), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } } : l,
     ),
   });
   if (!isStarter && e.machineId && m && e.machineId !== m.id)

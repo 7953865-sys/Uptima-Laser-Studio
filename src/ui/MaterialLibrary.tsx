@@ -31,14 +31,24 @@ export function MaterialLibrary() {
     return src
       .filter((e) => !needle || `${e.material} ${typeAndName(e)} ${e.notes} ${e.machineName}`.toLowerCase().includes(needle))
       .sort((a, b) =>
-        a.material.localeCompare(b.material) || (a.thickness ?? 0) - (b.thickness ?? 0) ||
-        ORDER.indexOf(modeChoice(a.settings)) - ORDER.indexOf(modeChoice(b.settings)) || a.name.localeCompare(b.name));
+        a.material.localeCompare(b.material) || ORDER.indexOf(modeChoice(a.settings)) - ORDER.indexOf(modeChoice(b.settings)) ||
+        (a.thickness ?? 0) - (b.thickness ?? 0) || a.name.localeCompare(b.name));
   }, [entries, scope, q, machine]);
+  /** The tree: material ▸ type (Score, Cut, Engrave, Image) ▸ settings. */
   const groups = useMemo(() => {
-    const m = new Map<string, MaterialEntry[]>();
-    list.forEach((e) => m.set(e.material, [...(m.get(e.material) ?? []), e]));
-    return [...m.entries()];
+    const m = new Map<string, Map<ModeChoice, MaterialEntry[]>>();
+    list.forEach((e) => {
+      const byType = m.get(e.material) ?? new Map<ModeChoice, MaterialEntry[]>();
+      const t = modeChoice(e.settings);
+      byType.set(t, [...(byType.get(t) ?? []), e]);
+      m.set(e.material, byType);
+    });
+    return [...m.entries()].map(([mat, byType]) => [mat, [...byType.entries()]] as const);
   }, [list]);
+  /** Collapsed branches ("material" or "material\ttype"); a search shows everything. */
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const isOpen = (key: string) => !!q.trim() || !closed.has(key);
+  const flip = (key: string) => setClosed((c) => { const n = new Set(c); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   if (!openState) return null;
   const current = list.find((e) => e.id === sel) ?? null;
   const close = () => setState({ libraryOpen: false });
@@ -79,6 +89,7 @@ export function MaterialLibrary() {
       favoriteFor: machine ? [machine.id] : [], source: "user", created: now, updated: now,
     };
     addEntries([e]);
+    setClosed((c) => { const n = new Set(c); n.delete(e.material); n.delete(`${e.material}\tcut`); return n; });
     setQ("");
     setSel(e.id);
     setJustAdded(e.id);
@@ -92,7 +103,7 @@ export function MaterialLibrary() {
       <div className="modal library">
         <header>
           <h2>Material Library</h2>
-          <Segmented<Scope> value={scope} onChange={(s) => { setScope(s); setSel(null); }} options={[["machine", "This machine"], ["all", "All machines"]]} />
+          <Segmented<Scope> value={scope} onChange={(s) => { setScope(s); setSel(null); }} options={[["machine", "This laser"], ["all", "All lasers"]]} />
           <button className="btn small primary" onClick={addNew} title="Add a material setting by hand">＋ New</button>
           <input className="lib-search" placeholder="Search materials…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn small" onClick={doImport} title="PiLight JSON or LightBurn .clb">Import…</button>
@@ -104,31 +115,45 @@ export function MaterialLibrary() {
             {!groups.length && (
               <div className="muted-text lib-empty">
                 {scope === "machine"
-                  ? "No saved settings for this machine yet. Use “Save to library” on a layer after a good test cut, or import a LightBurn .clb."
+                  ? "No saved settings for this laser yet. Use “Save to library” on a layer after a good test cut, or import a LightBurn .clb."
                   : "Nothing here."}
               </div>
             )}
-            {groups.map(([mat, es]) => (
+            {groups.map(([mat, types]) => (
               <div key={mat} className="lib-group">
-                <div className="lib-mat">{mat}</div>
-                {es.map((e) => (
-                  <div key={e.id} role="button" className={`lib-row ${e.id === sel ? "on" : ""} ${isFavorite(e, machine?.id) ? "fav" : ""}`} onClick={() => setSel(e.id)} onDoubleClick={() => activeLayer && applyEntry(activeLayer.id, e)}>
-                    <button
-                      className="lib-star"
-                      title={isFavorite(e, machine?.id) ? `Favorite on ${machine?.name}: click to remove it from the layer pulldown` : `Add to ${machine?.name ?? "this laser"}'s Favorite Materials`}
-                      onClick={(ev) => { ev.stopPropagation(); toggleFavorite(e.id); }}
-                      onDoubleClick={(ev) => ev.stopPropagation()}
-                    >
-                      {isFavorite(e, machine?.id) ? "★" : "☆"}
-                    </button>
-                    <span className="lib-op">
-                      {e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}{typeAndName(e)}
-                      {e.tested && <em className="tested" title="Confirmed on a real cut">✓ tested</em>}
-                    </span>
-                    <span className="lib-sum">{summary(e.settings, units, su)}</span>
-                    {scope === "all" && <span className="lib-mach">{e.machineName || "any machine"}</span>}
-                  </div>
-                ))}
+                <button className="lib-mat" onClick={() => flip(mat)} aria-expanded={isOpen(mat)}>
+                  <span className="lib-chev">{isOpen(mat) ? "▾" : "▸"}</span>{mat}
+                  {!isOpen(mat) && <span className="lib-count">{types.reduce((n, [, es]) => n + es.length, 0)}</span>}
+                </button>
+                {isOpen(mat) && types.map(([t, es]) => {
+                  const key = `${mat}\t${t}`;
+                  return (
+                    <div key={t} className="lib-branch">
+                      <button className="lib-type" onClick={() => flip(key)} aria-expanded={isOpen(key)}>
+                        <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{MODE_CHOICES.find(([c]) => c === t)?.[1] ?? t}
+                        <span className="lib-count">{es.length}</span>
+                      </button>
+                      {isOpen(key) && es.map((e) => (
+                        <div key={e.id} role="button" className={`lib-row ${e.id === sel ? "on" : ""} ${isFavorite(e, machine?.id) ? "fav" : ""}`} onClick={() => setSel(e.id)} onDoubleClick={() => activeLayer && applyEntry(activeLayer.id, e)}>
+                          <button
+                            className="lib-star"
+                            title={isFavorite(e, machine?.id) ? `Favorite on ${machine?.name}: click to remove it from the layer pulldown` : `Add to ${machine?.name ?? "this laser"}'s Favorite Materials`}
+                            onClick={(ev) => { ev.stopPropagation(); toggleFavorite(e.id); }}
+                            onDoubleClick={(ev) => ev.stopPropagation()}
+                          >
+                            {isFavorite(e, machine?.id) ? "★" : "☆"}
+                          </button>
+                          <span className="lib-op">
+                            {[e.thickness != null ? thicknessLabel(e.thickness, units) : "", e.name].filter(Boolean).join(" · ") || "Any thickness"}
+                            {e.tested && <em className="tested" title="Confirmed on a real cut">✓ tested</em>}
+                          </span>
+                          <span className="lib-sum">{summary(e.settings, units, su)}</span>
+                          {scope === "all" && <span className="lib-mach">{e.machineName || "any laser"}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </div>
@@ -155,11 +180,11 @@ export function MaterialLibrary() {
                           const m = machines.find((x) => x.id === v);
                           up({ machineId: m?.id ?? "", machineName: m?.name ?? "" });
                         }}
-                        hint="The machine these settings were tuned on (Any machine = they suit every laser)"
+                        hint="The laser these settings were tuned on (Any laser = they suit every laser)"
                         options={[
-                          { value: "", label: "Any machine" },
+                          { value: "", label: "Any laser" },
                           ...[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => ({ value: m.id, label: m.name })),
-                          ...(current.machineId && !machines.some((m) => m.id === current.machineId) ? [{ value: current.machineId, label: current.machineName || "Unknown machine" }] : []),
+                          ...(current.machineId && !machines.some((m) => m.id === current.machineId) ? [{ value: current.machineId, label: current.machineName || "Unknown laser" }] : []),
                         ]}
                       />
                     </label>

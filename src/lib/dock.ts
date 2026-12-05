@@ -31,7 +31,7 @@ export const DEFAULT_LAYOUT: DockLayout = {
   top: { tabs: ["layers", "console"], active: "layers" },
   bottom: { tabs: ["laser", "job", "camera", "move", "rotary", "history"], active: "laser" },
   floating: [],
-  split: 0.62, // the top half gets about three fifths
+  split: 0.74, // the top group gets about three quarters
   width: 560,
 };
 

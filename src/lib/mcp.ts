@@ -155,12 +155,12 @@ async function onSelection(ids: string[], f: () => unknown): Promise<string> {
 const LAYER_KEYS: Record<string, keyof Layer> = {
   name: "name", speed: "speed", power_max: "powerMax", power_min: "powerMin", passes: "passes",
   interval: "interval", scan_angle: "scanAngle", crosshatch: "crosshatch", bidirectional: "bidir", dither: "dither",
-  air_assist: "airAssist", enabled: "enabled", hidden: "hidden", locked: "locked",
+  air_assist: "airAssist", offset_pattern: "offsetFill", enabled: "enabled", hidden: "hidden", locked: "locked",
 };
 
 /** The layer types as the assistant names them (score, cut, engrave, offset_engrave, image), and the app's. */
-const TYPES: Record<string, ModeChoice> = { score: "score", cut: "cut", engrave: "fill", offset_engrave: "offset", image: "image", line: "cut", fill: "fill" };
-const typeName = (l: Pick<Layer, "mode" | "offsetFill" | "score">) => Object.keys(TYPES).find((k) => TYPES[k] === modeChoice(l)) ?? l.mode;
+const TYPES: Record<string, ModeChoice> = { score: "score", cut: "cut", engrave: "fill", image: "image", line: "cut", fill: "fill" };
+const typeName = (l: Pick<Layer, "mode" | "score">) => Object.keys(TYPES).find((k) => TYPES[k] === modeChoice(l)) ?? l.mode;
 
 function layerPatch(a: Args): Partial<Layer> {
   const p: Record<string, unknown> = {};
@@ -168,7 +168,7 @@ function layerPatch(a: Args): Partial<Layer> {
   const t = a.type ?? a.mode;
   if (t !== undefined) {
     const c = TYPES[String(t)];
-    if (!c) throw new Error("type must be score, cut, engrave, offset_engrave or image.");
+    if (!c) throw new Error("type must be score, cut, engrave or image.");
     Object.assign(p, modePatch(c));
   }
   if (p.speed !== undefined && !(num(p.speed, "speed") > 0)) throw new Error("speed must be above 0 mm/s.");
@@ -181,7 +181,7 @@ function layerPatch(a: Args): Partial<Layer> {
 function layerOut(l: Layer, count: number) {
   return {
     id: l.id, name: l.name, color: l.color, type: typeName(l), speed_mm_s: l.speed, power_max: l.powerMax, power_min: l.powerMin,
-    passes: l.passes, ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}),
+    passes: l.passes, ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}), ...(l.mode === "fill" ? { offset_pattern: !!l.offsetFill } : {}),
     output: l.enabled, ...(l.hidden ? { hidden: true } : {}), ...(l.locked ? { locked: true } : {}),
     ...(l.material ? { material: l.material.label } : {}), objects: count,
   };

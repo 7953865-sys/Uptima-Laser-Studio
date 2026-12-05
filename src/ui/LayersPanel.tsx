@@ -442,6 +442,7 @@ export function LayersPanel() {
           <div className={layer.mode === "fill" ? "grid2 toggle-pair" : "toggles"}>
             {layer.mode === "fill" && <Toggle label="Engrave shapes individually" value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint="Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out" />}
             {layer.mode === "fill" && <Toggle label="Outline after engraving" value={layer.outline} onChange={(outline) => up({ outline })} hint="Trace the shapes' edges after engraving them, for a crisp border" />}
+            {layer.mode === "fill" && <Toggle label="Use offset pattern" value={layer.offsetFill} onChange={(offsetFill) => up({ offsetFill })} hint="Trace each shape's outline inward ring by ring instead of scanning back and forth: crisp edges, and fast on galvos" />}
             {layer.mode === "fill" && !layer.offsetFill && <Toggle label="Crosshatch" value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
           </div>
           {layer.mode === "fill" && layer.outline && (
@@ -481,7 +482,7 @@ const LABELS: Record<string, string> = {
   dither: "image mode", bidir: "bi-directional", overscan: "overscan", airAssist: "air", frequencyKhz: "frequency", pulseNs: "pulse",
   wobble: "wobble", wobbleSize: "wobble size", wobbleStep: "wobble step",
   tabs: "tabs", tabCount: "tab count", tabSize: "tab width", tabsSkipInner: "skip inner tabs", crosshatch: "crosshatch",
-  startAtCorners: "start at corners", cutDirection: "cut direction", leadIn: "lead-in", leadOut: "lead-out", offsetFill: "type", score: "type", angleStep: "angle per pass", fillIndividually: "fill individually", zOffset: "focus offset", zStep: "Z step", outline: "outline", outlineSpeed: "outline speed", outlinePower: "outline power", ramp: "ramp", rampLength: "ramp length", rampMin: "ramp start power", dotWidth: "dot width", halftoneCell: "dot size", halftoneAngle: "screen angle", overcut: "overcut", perforate: "perforation", perfCut: "dash", perfSkip: "dash gap",
+  startAtCorners: "start at corners", cutDirection: "cut direction", leadIn: "lead-in", leadOut: "lead-out", score: "type", angleStep: "angle per pass", fillIndividually: "fill individually", zOffset: "focus offset", zStep: "Z step", outline: "outline", outlineSpeed: "outline speed", outlinePower: "outline power", ramp: "ramp", rampLength: "ramp length", rampMin: "ramp start power", dotWidth: "dot width", halftoneCell: "dot size", halftoneAngle: "screen angle", overcut: "overcut", perforate: "perforation", perfCut: "dash", perfSkip: "dash gap",
 };
 
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */

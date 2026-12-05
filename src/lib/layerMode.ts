@@ -1,33 +1,29 @@
-// The layer types people pick from, named like xTool Studio's (the user, 2026-12-05): Score, Cut, Engrave,
-// Offset Engrave, Image, plus Tool. Underneath, Score and Cut are both line mode (they differ only in power,
-// speed and passes; `score` just says which one the setting is for), Engrave is fill mode and Offset Engrave is
-// fill mode with offsetFill on. The same names are used on layers and in the material library.
+// The layer types people pick from, named like xTool Studio's (the user, 2026-12-05): Score, Cut, Engrave, Image,
+// plus Tool. Underneath, Score and Cut are both line mode (they differ only in power, speed and passes; `score` just
+// says which one the setting is for) and Engrave is fill mode. The offset pattern (offsetFill: tracing the outline
+// inward instead of scanning) is an Engrave layer option, not a type: it's how the area is filled, not a material
+// setting, so the library neither stores nor applies it. The same names are used on layers and in the library.
 import type { Layer } from "./types";
 
-export type ModeChoice = "score" | "cut" | "fill" | "offset" | "image" | "tool";
+export type ModeChoice = "score" | "cut" | "fill" | "image" | "tool";
 
 export const MODE_CHOICES: [ModeChoice, string, string][] = [
   ["score", "Score", "Mark along the lines without cutting through: fold lines, outlines, detail"],
   ["cut", "Cut", "Cut through the material along the lines"],
-  ["fill", "Engrave", "Engrave the inside of closed shapes, scanning back and forth"],
-  ["offset", "Offset Engrave", "Engrave the inside of closed shapes by tracing the outline inward ring by ring: crisp edges, fast on galvos"],
+  ["fill", "Engrave", "Engrave the inside of closed shapes"],
   ["image", "Image", "Engrave a picture"],
   ["tool", "Tool", "Shown on the design (guides, jigs, notes) but never burned"],
 ];
 
-type ModeFields = Pick<Layer, "mode" | "offsetFill"> & { score?: boolean };
+type ModeFields = Pick<Layer, "mode"> & { score?: boolean };
 
-export const modeChoice = (l: ModeFields): ModeChoice =>
-  l.mode === "line" ? (l.score ? "score" : "cut") : l.mode === "fill" && l.offsetFill ? "offset" : l.mode;
+export const modeChoice = (l: ModeFields): ModeChoice => (l.mode === "line" ? (l.score ? "score" : "cut") : l.mode);
 
-export const modePatch = (c: ModeChoice): Pick<Layer, "mode" | "offsetFill" | "score"> =>
-  c === "score" || c === "cut"
-    ? { mode: "line", offsetFill: false, score: c === "score" }
-    : c === "offset"
-      ? { mode: "fill", offsetFill: true, score: false }
-      : { mode: c, offsetFill: false, score: false };
+/** The fields a type sets on a layer (the offset pattern stays as it is). */
+export const modePatch = (c: ModeChoice): Pick<Layer, "mode" | "score"> =>
+  c === "score" || c === "cut" ? { mode: "line", score: c === "score" } : { mode: c, score: false };
 
-/** "Cut", "Offset Engrave"… for a layer or a library entry's settings. */
+/** "Cut", "Engrave"… for a layer or a library entry's settings. */
 export const modeLabel = (l: ModeFields) => MODE_CHOICES.find(([c]) => c === modeChoice(l))![1];
 
 /** Words that only name the type, taken out of an old free-text operation. */

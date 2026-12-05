@@ -12,7 +12,7 @@ export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled">;
 export const SETTING_KEYS: (keyof CutSettings)[] = [
   "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanPct", "overscanAuto",
   "airAssist", "airLevel", "frequencyKhz", "pulseNs", "laserSource", "wobble", "wobbleSize", "wobbleStep",
-  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "offsetFill", "score", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
+  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "score", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
 ];
 
 export interface MaterialEntry {
@@ -52,6 +52,14 @@ let seq = Date.now() % 1e6;
 export const isFavorite = (e: Pick<MaterialEntry, "favoriteFor">, machineId: string | undefined) => !!machineId && !!e.favoriteFor?.includes(machineId);
 
 export const entryId = () => `m${(seq++).toString(36)}`;
+
+/** What applying an entry puts on a layer: only today's material settings, so an older entry's offset pattern
+ *  (no longer a material setting) leaves the layer's own alone. */
+export function settingsToApply(s: Partial<CutSettings>): Partial<CutSettings> {
+  const out: Record<string, unknown> = {};
+  for (const k of SETTING_KEYS) if (s[k] !== undefined) out[k] = s[k];
+  return out as Partial<CutSettings>;
+}
 
 export function settingsOf(l: Layer): CutSettings {
   const s = {} as Record<string, unknown>;

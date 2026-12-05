@@ -599,10 +599,13 @@
             "score",
             "cut",
             "engrave",
-            "offset_engrave",
             "image"
           ],
-          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside, scanning back and forth; offset_engrave = fill the inside by tracing the outline inward; image = engrave pictures"
+          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside; image = engrave pictures"
+        },
+        "offset_pattern": {
+          "type": "boolean",
+          "description": "engrave layers: fill by tracing the outline inward ring by ring instead of scanning back and forth"
         },
         "speed": {
           "type": "number",
@@ -685,10 +688,13 @@
             "score",
             "cut",
             "engrave",
-            "offset_engrave",
             "image"
           ],
-          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside, scanning back and forth; offset_engrave = fill the inside by tracing the outline inward; image = engrave pictures"
+          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside; image = engrave pictures"
+        },
+        "offset_pattern": {
+          "type": "boolean",
+          "description": "engrave layers: fill by tracing the outline inward ring by ring instead of scanning back and forth"
         },
         "speed": {
           "type": "number",
