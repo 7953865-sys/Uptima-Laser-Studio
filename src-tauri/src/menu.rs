@@ -190,7 +190,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item(app, "help.connection", "Test My Laser…", None)?)
         .item(&item(app, "help.report", "Report a Problem…", None)?)
-        .item(&item(app, "help.suggest", "Suggest a Feature…", None)?);
+        .item(&item(app, "help.suggest", "Suggest a Feature…", None)?)
+        .item(&item(app, "help.feedback", "Send Feedback…", None)?);
     if !mac {
         help = help
             .separator()

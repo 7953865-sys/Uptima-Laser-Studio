@@ -192,12 +192,13 @@ pub fn send_laser_share(app: &AppHandle, report: &Value) -> Result<String, Strin
     send_kind(app, report, "laser-profile", "The laser wasn't accepted")
 }
 
-/// "This laser works": an unverified catalog laser confirmed by its owner. Only the maker, model, kind,
-/// controller and connection kind are sent (plus PiLight's version and the system); the relay adds it to one
-/// public "Works: Maker Model" issue per model. Returns that issue's address.
+/// "This laser works": an unverified catalog laser confirmed by its owner. The maker, model, kind, controller and
+/// connection kind are sent (plus PiLight's version and the system); the relay adds it to one public "Works: Maker
+/// Model" issue per model. The owner's comments and email, if they gave any, go only into a private issue.
+/// Returns the public issue's address.
 pub fn send_works_report(app: &AppHandle, report: &Value) -> Result<String, String> {
     let mut r = serde_json::json!({});
-    for k in ["maker", "model", "kind", "controller", "connection", "link"] {
+    for k in ["maker", "model", "kind", "controller", "connection", "link", "comment", "contact"] {
         if let Some(v) = report.get(k).filter(|v| v.is_string()) {
             r[k] = v.clone();
         }
@@ -205,7 +206,19 @@ pub fn send_works_report(app: &AppHandle, report: &Value) -> Result<String, Stri
     send_kind(app, &r, "laser-works", "The report wasn't accepted")
 }
 
-/// Post one report of a kind to PiLight's report service; returns the public issue's address.
+/// Help ▸ Send Feedback: a message, an optional email and the laser's name, plus PiLight's version and the system.
+/// The relay files it only in the private repo.
+pub fn send_feedback(app: &AppHandle, report: &Value) -> Result<String, String> {
+    let mut r = serde_json::json!({});
+    for k in ["message", "contact", "laser"] {
+        if let Some(v) = report.get(k).filter(|v| v.is_string()) {
+            r[k] = v.clone();
+        }
+    }
+    send_kind(app, &r, "feedback", "The feedback wasn't accepted")
+}
+
+/// Post one report of a kind to PiLight's report service; returns the issue's address.
 fn send_kind(app: &AppHandle, report: &Value, kind: &str, refused: &str) -> Result<String, String> {
     let url = relay_url();
     if url.is_empty() {

@@ -2,7 +2,7 @@
 // "PiLight Reports" GitHub App, so testers need no GitHub account. The public issue (PiLight-issues) gets
 // the summary; the full log and the tester's email go only into the private repo (PiLight-reports).
 // Free Cloudflare Workers plan; nothing is stored here. Setup: relay/README.md.
-import { labels, laserBody, laserLabels, laserTitle, privateBody, publicBody, title, worksBody, worksLabels, worksLine, worksTitle } from "./issue.js";
+import { feedbackBody, feedbackTitle, labels, laserBody, laserLabels, laserTitle, privateBody, publicBody, title, worksBody, worksLabels, worksLine, worksPrivateBody, worksTitle } from "./issue.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const GH = "https://api.github.com";
@@ -47,6 +47,16 @@ export default {
       } catch (e) {
         console.log("relay failed", String(e));
         return json({ error: `The report couldn't be sent: ${e.message ?? e}` }, 502);
+      }
+    }
+    // Help ▸ Send Feedback: a message (and a contact, if given), filed only in the private repo
+    if (r?.kind === "feedback") {
+      if (typeof r.message !== "string" || !r.message.trim()) return json({ error: "There's no message to send." }, 400);
+      try {
+        return json(await fileFeedback(env, r));
+      } catch (e) {
+        console.log("relay failed", String(e));
+        return json({ error: `The feedback couldn't be sent: ${e.message ?? e}` }, 502);
       }
     }
     // Share This Laser: a configured laser's settings, for the Manufacturer / Model list
@@ -132,13 +142,27 @@ async function fileWorks(env, r) {
   const t = worksTitle(r);
   const open = await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues?labels=laser-works&state=all&per_page=100`);
   const same = Array.isArray(open) ? open.find((i) => i.title === t && !i.pull_request) : null;
+  let pub;
   if (same) {
     await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${same.number}/comments`, { method: "POST", body: { body: worksLine(r) } });
-    return { issue: same.html_url, number: same.number };
+    pub = same;
+  } else {
+    pub = await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues`, { method: "POST", body: { title: t, body: worksBody(r) } });
+    await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${pub.number}/labels`, { method: "POST", body: { labels: worksLabels(r) } }).catch(() => {});
   }
-  const pub = await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues`, { method: "POST", body: { title: t, body: worksBody(r) } });
-  await gh(`/repos/${OWNER}/${PUBLIC_REPO}/issues/${pub.number}/labels`, { method: "POST", body: { labels: worksLabels(r) } }).catch(() => {});
+  // what the owner wrote, and their contact, stay private (GitHub notifies the developer of the private issue)
+  if ((typeof r.comment === "string" && r.comment.trim()) || (typeof r.contact === "string" && r.contact.trim())) {
+    await gh(`/repos/${OWNER}/${env.PRIVATE_REPO}/issues`, { method: "POST", body: { title: `${t} (#${pub.number}): comments`, body: worksPrivateBody(r, pub.html_url) } });
+  }
   return { issue: pub.html_url, number: pub.number };
+}
+
+/** Help ▸ Send Feedback: one private issue; nothing public. */
+async function fileFeedback(env, r) {
+  const token = await installationToken(env);
+  const priv = await github(token, `/repos/${env.OWNER}/${env.PRIVATE_REPO}/issues`, { method: "POST", body: { title: feedbackTitle(r), body: feedbackBody(r) } });
+  await github(token, `/repos/${env.OWNER}/${env.PRIVATE_REPO}/issues/${priv.number}/labels`, { method: "POST", body: { labels: ["feedback"] } }).catch(() => {});
+  return { issue: priv.html_url, number: priv.number };
 }
 
 // ------------------------------------------------------------------ GitHub App sign-in

@@ -87,13 +87,16 @@ export function MachineDialog() {
   );
 }
 
-/** An unverified catalog laser: once a job has finished on it, ask whether it works. */
+/** An unverified catalog laser: Test OK… (it works, with optional comments) or Something's wrong… */
 function VerifyBanner({ m, set, close }: { m: Machine; set: (m: Machine) => void; close: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [comment, setComment] = useState("");
+  const [contact, setContact] = useState("");
   const works = async () => {
     setBusy(true);
     try {
-      set(await sendWorks(m));
+      set(await sendWorks(m, { comment, contact }));
       toast("Thanks! PiLight's developer has been told this laser works.");
     } catch (e) {
       toast(String(e), "error");
@@ -107,12 +110,24 @@ function VerifyBanner({ m, set, close }: { m: Machine; set: (m: Machine) => void
         <b>Unverified laser.</b>{" "}
         {m.jobDone
           ? `Nobody has told PiLight yet that the ${m.maker} ${m.model} works with it. Did your jobs go well?`
-          : `Nobody has told PiLight yet that the ${m.maker} ${m.model} works with it. Once you've run a job, you can say how it went here.`}
+          : `Nobody has told PiLight yet that the ${m.maker} ${m.model} works with it. Once you've tried it, say how it went here.`}
       </div>
       <div className="row">
-        {m.jobDone && <button className="btn primary" disabled={busy} onClick={works} title="Sends the maker, model, PiLight version, system and connection kind. Nothing else.">{busy ? "Sending…" : "It works"}</button>}
+        <button className="btn primary" disabled={busy || open} onClick={() => setOpen(true)} title="Tell PiLight's developer this laser works, with any comments">Test OK…</button>
         <button className="btn" onClick={() => { close(); openLaserTest(m); }} title="A step-by-step test that sends PiLight a report of what happened">Something's wrong…</button>
       </div>
+      {open && (
+        <div className="verify-form">
+          <textarea rows={3} autoFocus value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Anything to add? What you made, settings that worked, anything odd (optional)" />
+          <input type="email" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Your email, if you'd like a reply (optional)" />
+          <div className="row">
+            <span className="muted-text">The maker and model are listed publicly as working. Your comments and email stay private.</span>
+            <span className="spacer" />
+            <button className="btn small" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+            <button className="btn small primary" disabled={busy} onClick={works}>{busy ? "Sending…" : "Send"}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -94,4 +94,20 @@ assert(out4.number === 9, "second confirmation didn't go to the same issue");
 assert(calls.some((c) => c.path.endsWith("/issues/9/comments")) && !calls.some((c) => c.path.endsWith("/PiLight-issues/issues") && c.method === "POST"), "second confirmation opened a new issue");
 globalThis.fetch = fake;
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "laser-works" } }) }), env)).status === 400, "works without a model accepted");
+// 6. "It works" with comments: the comments and contact go to a private issue, never the public one
+calls.length = 0;
+const res5 = await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.8.0" }, body: JSON.stringify({ report: { ...works, comment: "Burned great @all", contact: "owner@example.com" } }) }), env);
+assert(res5.status === 200, "works with comments failed");
+const cpriv = calls.find((c) => c.path.endsWith("/PiLight-reports/issues"));
+assert(cpriv && cpriv.body.body.includes("Burned great") && cpriv.body.body.includes("owner@example.com") && !/@all/.test(cpriv.body.body), "works comments not filed privately");
+assert(calls.filter((c) => c.path.includes("PiLight-issues")).every((c) => !JSON.stringify(c.body ?? "").includes("Burned great") && !JSON.stringify(c.body ?? "").includes("owner@example.com")), "works comments reached the public repo");
+// 7. Send Feedback: private only
+calls.length = 0;
+const fb = { kind: "feedback", pilight: "0.8.0", computer: "Windows 11", laser: "Acmer P2", message: "Love the layout.\nWould like a dark theme toggle.", contact: "fan@example.com" };
+const res6 = await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.8.0" }, body: JSON.stringify({ report: fb }) }), env);
+assert(res6.status === 200, "feedback failed");
+assert(calls.every((c) => !c.path.includes("PiLight-issues/issues") || c.method !== "POST" ), "feedback opened a public issue");
+const fpriv = calls.find((c) => c.path.endsWith("/PiLight-reports/issues"));
+assert(fpriv.body.title === "Feedback: Love the layout." && fpriv.body.body.includes("fan@example.com") && fpriv.body.body.includes("Acmer P2"), "feedback issue: " + JSON.stringify(fpriv.body));
+assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "feedback", message: "  " } }) }), env)).status === 400, "empty feedback accepted");
 console.log("ALL OK");

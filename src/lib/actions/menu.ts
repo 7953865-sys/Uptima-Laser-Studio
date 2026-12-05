@@ -122,6 +122,7 @@ export function handleMenu(id: string) {
     "help.report": () => reportIssue("bug"),
     "help.connection": () => openLaserTest(),
     "help.suggest": () => reportIssue("feature"),
+    "help.feedback": () => setState({ helpOpen: "feedback" }),
     "help.virtualLaser": () => toast("Choose “Virtual” in the Laser panel and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
     "sim.clear": clearSim,
   };

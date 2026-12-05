@@ -839,6 +839,12 @@ async fn send_works_report(app: AppHandle, report: serde_json::Value) -> R<Strin
     tauri::async_runtime::spawn_blocking(move || connlog::send_works_report(&app, &report)).await.map_err(|e| e.to_string())?
 }
 
+/// Help ▸ Send Feedback (see `connlog::send_feedback`).
+#[tauri::command]
+async fn send_feedback(app: AppHandle, report: serde_json::Value) -> R<String> {
+    tauri::async_runtime::spawn_blocking(move || connlog::send_feedback(&app, &report)).await.map_err(|e| e.to_string())?
+}
+
 /// Share This Laser: send its settings to PiLight (see `connlog::send_laser_share`).
 #[tauri::command]
 async fn send_laser_share(app: AppHandle, report: serde_json::Value) -> R<String> {
@@ -1169,6 +1175,7 @@ fn main() {
             jcz_load_cor,
             send_laser_share,
             send_works_report,
+            send_feedback,
             serial_baud,
             save_laser_share,
             machine_presets,

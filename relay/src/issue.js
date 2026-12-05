@@ -167,3 +167,33 @@ export function worksBody(r) {
     "Further confirmations are added below as comments. Once it's confirmed, mark the model `verified` in PiLight's catalog.",
   ].join("\n");
 }
+
+/** Comments sent with "It works" (Test OK…): private, with the public issue's link and the contact, if given. */
+export function worksPrivateBody(r, publicUrl) {
+  return [
+    `Public issue: ${publicUrl}`,
+    "",
+    `Contact: ${r.contact ? "`" + String(r.contact).slice(0, 200).replace(/[`\r\n]/g, "") + "`" : "(none given)"}`,
+    "",
+    worksLine(r),
+    r.comment ? `\nComments:\n> ${clean(r.comment, 4000).replace(/\n/g, "\n> ")}` : "",
+  ].join("\n");
+}
+
+// ------------------------------------------------------------------ Help ▸ Send Feedback
+
+export function feedbackTitle(r) {
+  const first = clean(String(r.message ?? "").split("\n")[0], 70).trim();
+  return `Feedback: ${first || "(no text)"}${String(r.message ?? "").length > 70 ? "…" : ""}`;
+}
+
+/** Feedback goes only to the private repo: the message, the contact, and what it was sent from. */
+export function feedbackBody(r) {
+  return [
+    `From PiLight ${clean(r.pilight, 20)} on ${clean(r.computer, 60)}${r.laser ? `, laser: ${clean(r.laser, 120)}` : ""}.`,
+    "",
+    `Contact: ${r.contact ? "`" + String(r.contact).slice(0, 200).replace(/[`\r\n]/g, "") + "`" : "(none given)"}`,
+    "",
+    `> ${clean(r.message, 8000).replace(/\n/g, "\n> ")}`,
+  ].join("\n");
+}

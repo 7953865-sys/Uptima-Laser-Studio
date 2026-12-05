@@ -85,7 +85,7 @@ export interface AppState {
   boxMakerOpen: boolean;
   barcodeOpen: boolean;
   /** which help window is open */
-  helpOpen: "shortcuts" | "start" | "assistant" | null;
+  helpOpen: "shortcuts" | "start" | "assistant" | "feedback" | null;
   /** Preferences dialog */
   prefsOpen: boolean;
   /** About box */

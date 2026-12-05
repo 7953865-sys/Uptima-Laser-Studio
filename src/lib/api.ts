@@ -92,6 +92,7 @@ export const api = {
   sendLaserShare: (report: unknown) => invoke<string>("send_laser_share", { report }),
   /** "This laser works": maker, model, connection → PiLight's report service; returns the public issue's address */
   sendWorksReport: (report: unknown) => invoke<string>("send_works_report", { report }),
+  sendFeedback: (report: { message: string; contact?: string; laser?: string }) => invoke<string>("send_feedback", { report }),
   saveLaserShare: (path: string, report: unknown) => invoke<void>("save_laser_share", { path, report }),
   canSendReports: () => invoke<boolean>("can_send_reports"),
   imagePreview: (item: ImageItem, layer: Layer, maxDots: number, adjustedPx: number) =>

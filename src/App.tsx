@@ -37,6 +37,7 @@ import { LaserTestWizard } from "./ui/LaserTestWizard";
 import { PairingPrompt } from "./ui/PairingPrompt";
 import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
 import { AssistantHelp } from "./ui/AssistantHelp";
+import { FeedbackDialog } from "./ui/FeedbackDialog";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
 import { HeadCamera } from "./ui/HeadCamera";
@@ -356,6 +357,7 @@ export default function App() {
       <ThemeEditor />
       <GettingStarted />
       <AssistantHelp />
+      <FeedbackDialog />
       <MaterialLibrary />
       <CameraAlign />
       <HeadCamera />

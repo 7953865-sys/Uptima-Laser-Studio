@@ -34,6 +34,16 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   of its Linux version: it stays at 1.7.08, about two years old, while Windows and Mac are on 2.2.02.
 - **Free and open source.**
 
+## How can I help?
+
+- **Try it.** Download PiLight from the [Releases](../../releases) page and use it on your own projects (quit
+  LightBurn first, so the two don't fight over the laser). If something goes wrong, use **Help ▸ Report a Problem…**; for anything else, **Help ▸ Send Feedback…**.
+- **Try it on Linux.** We're looking for a volunteer to run the Linux version and tell us how it goes: installing,
+  connecting a laser, and anything that feels rough. There's no Linux download yet, so it's built from source (see
+  [For developers](#for-developers)).
+- **Confirm your laser.** If your laser is marked **unverified**, try a few jobs with it. If it works, open
+  **Laser Settings** and click **Test OK…** in the *Unverified laser* note at the top. You can add comments too.
+
 ## What's new
 
 ### 0.8.0

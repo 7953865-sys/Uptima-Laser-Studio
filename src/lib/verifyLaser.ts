@@ -26,12 +26,15 @@ export function watchFirstJobs() {
   });
 }
 
-/** The user says this laser works: tell PiLight's developer, and stop asking. */
-export async function sendWorks(m: Machine): Promise<Machine> {
+/** The user says this laser works (Test OK…): tell PiLight's developer, and stop asking. Their comments and
+ *  email, if any, are filed privately by the report service. */
+export async function sendWorks(m: Machine, extra: { comment?: string; contact?: string } = {}): Promise<Machine> {
   const s = getState();
   await api.sendWorksReport({
     maker: m.maker, model: m.model, kind: m.kind, controller: m.controller,
     connection: m.id === s.machine?.id ? s.connKind : m.connKind, link: m.link,
+    ...(extra.comment?.trim() ? { comment: extra.comment.trim() } : {}),
+    ...(extra.contact?.trim() ? { contact: extra.contact.trim() } : {}),
   });
   const next = { ...m, worksSent: true };
   if (s.machines.some((x) => x.id === m.id)) keep(next);
