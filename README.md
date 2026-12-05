@@ -1,7 +1,7 @@
 # PiLight
 
 Laser design and control for diode, CO2, fiber, MOPA and UV lasers: a cleaner, faster alternative to tools like
-LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and Linux.
+LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and <ins>**Linux**</ins>.
 
 ## Highlights
 
@@ -30,6 +30,8 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   design and prepare the job, but only you can start the laser.
 - **Yours to arrange.** Themes with a built-in color editor, toolbars and panels you can drag where you like, and
   in-app updates.
+- **Linux too.** PiLight runs on macOS, Windows and <ins>**Linux**</ins>. LightBurn has discontinued development
+  of its Linux version: it stays at 1.7.08, about two years old, while Windows and Mac are on 2.2.02.
 - **Free and open source.**
 
 ## What's new
@@ -67,17 +69,17 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 | Laser | Connection | Status |
 |---|---|---|
-| GRBL diode lasers (e.g. Ortur Aufero 2) | USB, network | ✓ |
-| xTool X1 | Wi-Fi | ✓ Jobs, framing, camera, material height. Fiber jobs not yet |
-| xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs, framing, camera, auto focus |
-| xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and pictures not yet tried |
-| xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, pictures), camera, material height |
-| xTool P2 / P2S | Wi-Fi | Built from logs; not yet tried on the laser |
-| xTool D1 / D1 Pro, S1 | Wi-Fi, USB | Built; not yet tried on the laser |
+| Bambu Lab R1 | File only | PiLight writes job files; no live connection |
 | ComMarker COX (BSL galvo) | USB | ✓ Jobs, framing, auto focus |
 | ComMarker Omni 1 (JCZ / EZCAD galvo) | USB | ✓ Jobs, framing, lens corrections, field calibration |
-| Bambu Lab R1 | File only | PiLight writes job files; no live connection |
+| GRBL diode lasers (e.g. Ortur Aufero 2) | USB, network | ✓ |
 | Ruida | — | Not yet |
+| xTool D1 / D1 Pro, S1 | Wi-Fi, USB | Built; not yet tried on the laser |
+| xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs, framing, camera, auto focus |
+| xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and pictures not yet tried |
+| xTool P2 / P2S | Wi-Fi | Built from logs; not yet tried on the laser |
+| xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, pictures), camera, material height |
+| xTool X1 | Wi-Fi | ✓ Jobs, framing, camera, material height. Fiber jobs not yet |
 
 xTool's newer lasers were built from recordings of the owner's own machines (clean room); the D1's Wi-Fi API from
 public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xTool's published LightBurn profiles.
