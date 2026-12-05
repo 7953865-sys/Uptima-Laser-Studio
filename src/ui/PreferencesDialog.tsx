@@ -154,7 +154,7 @@ export function PreferencesDialog() {
                     <Num label="Resolution" unit="dpi" value={p.imageDpi} min={10} max={5000} step={10} onChange={(imageDpi) => up({ imageDpi: Math.round(imageDpi) })} hint="Sets their starting size: 254 dpi makes each pixel 0.1 mm" />
                     <Toggle label="Shrink large imports to fit the work area" value={p.fitImports} onChange={(fitImports) => up({ fitImports })} hint="Pictures bigger than the bed are scaled down to about 60 % of it" />
                     <Toggle label="Convert color images to grayscale" value={p.grayImports} onChange={(grayImports) => up({ grayImports })} hint="Off: color images keep their colors on screen and in saved projects (from the next import or open). The laser always engraves them in gray." />
-                    <Toggle label="Display images as imported" value={p.imagesAsImported} onChange={(imagesAsImported) => up({ imagesAsImported })} hint="Off: shown as they'll engrave, with their image settings (brightness, contrast, dithering…) applied. Only changes the view: the laser always uses the settings." />
+                    <Toggle label="Show images with adjustments" value={p.showImageAdjustments} onChange={(showImageAdjustments) => up({ showImageAdjustments })} hint="On: shown as they'll engrave, with their image settings (brightness, contrast, dithering…) applied. Off: as imported. Only changes the view: the laser always uses the settings." />
                   </section>
                 </div>
               </>
@@ -238,7 +238,7 @@ function AssistantSection({ p, up }: { p: Prefs; up: (patch: Partial<Prefs>) => 
         hint="Claude and other assistants that speak MCP can read and edit the open design, set layers and prepare the job. They can never start the laser: only you can, with Start."
       />
       <Toggle
-        label="AI assistants can move laser"
+        label="AI assistants can move laser (laser will not fire)"
         value={p.mcpAllowMotion}
         onChange={(mcpAllowMotion) => up({ mcpAllowMotion })}
         hint="Home, jog, frame and turn the rotary. Leave off if anyone might have their hands in the machine."

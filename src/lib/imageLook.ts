@@ -62,6 +62,25 @@ async function work() {
   }
 }
 
+/** The engraved look with the picture's see-through parts left see-through, so a transparent PNG doesn't
+ *  show as a white box over the bed. (The laser treats them as white: nothing burns there. With Negative on
+ *  they do burn, so the look is shown as it is.) Made once per look. */
+const clear = new WeakMap<HTMLCanvasElement, { src: HTMLImageElement; canvas: HTMLCanvasElement }>();
+export function seeThrough(look: Look, img: HTMLImageElement | undefined, inverted: boolean): HTMLCanvasElement {
+  if (inverted || !img?.complete || !img.naturalWidth) return look.canvas;
+  const have = clear.get(look.canvas);
+  if (have?.src === img) return have.canvas;
+  const c = document.createElement("canvas");
+  c.width = look.canvas.width;
+  c.height = look.canvas.height;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(look.canvas, 0, 0);
+  ctx.globalCompositeOperation = "destination-in"; // keep the look only where the picture is solid
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  clear.set(look.canvas, { src: img, canvas: c });
+  return c;
+}
+
 function toCanvas(b64: string, w: number, h: number): HTMLCanvasElement {
   const bin = atob(b64);
   const c = document.createElement("canvas");

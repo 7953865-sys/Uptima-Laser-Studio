@@ -19,7 +19,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
 import { addItems, commit, getState, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { canMeasureHeight, measureMaterial } from "../lib/actions";
-import { imageLook, pruneLooks } from "../lib/imageLook";
+import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { addText, handleMenu, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
 import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
 import { libInfo } from "../lib/shapeLibrary";
@@ -281,15 +281,15 @@ export function DesignCanvas() {
         ctx.translate(c.x, c.y);
         ctx.rotate(((it.rotation ?? 0) * Math.PI) / 180);
         ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
-        // as imported (Preferences ▸ Canvas, the default), or as it will engrave (the plain
-        // picture until that's ready)
-        const effects = !getPrefs().imagesAsImported;
+        // as imported (the default), or as it will engrave if Preferences ▸ Canvas ▸ "Show images
+        // with adjustments" is on (the plain picture until that's ready)
+        const effects = getPrefs().showImageAdjustments;
         const look = effects ? imageLook(it, l) : null;
         if (look) {
           // dots stay crisp once each covers more than a screen pixel
           const dpr = window.devicePixelRatio || 1;
           ctx.imageSmoothingEnabled = w * dpr < look.canvas.width || h * dpr < look.canvas.height;
-          ctx.drawImage(look.canvas, -w / 2, -h / 2, w, h);
+          ctx.drawImage(seeThrough(look, img, it.invert), -w / 2, -h / 2, w, h);
           ctx.imageSmoothingEnabled = true;
         } else if (img?.complete) {
           // as imported: the picture itself (in color if Preferences keeps color)
