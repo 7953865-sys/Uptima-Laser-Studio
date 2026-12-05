@@ -108,6 +108,36 @@ export async function parseLbvendor(bytes: Uint8Array, file: string): Promise<Ve
   };
 }
 
+/** A LightBurn settings bundle (.lbzip, File ▸ Export Prefs or a maker's download): a zip with settings.lbprefs and one
+ *  or more .lbdev files. Only the lasers are read. Throws with a readable message. */
+export async function parseLbzip(bytes: Uint8Array): Promise<LbDevice[]> {
+  let files: Map<string, Uint8Array>;
+  try {
+    files = await unzip(bytes);
+  } catch {
+    throw new Error("That file isn't a LightBurn settings bundle (.lbzip).");
+  }
+  const devices = [...files.keys()].filter((k) => k.toLowerCase().endsWith(".lbdev")).flatMap((n) => parseLbdev(text(files.get(n)!)));
+  if (!devices.length) throw new Error("That LightBurn bundle (.lbzip) has no laser in it.");
+  return devices;
+}
+
+/** The LightBurn files Add Laser reads wherever it offers one. */
+export const LIGHTBURN_EXTENSIONS = ["lbdev", "lbvendor", "lbzip"];
+
+/** Any of them: the lasers in it, and the maker's details for an .lbvendor. */
+export async function readLightBurnFile(path: string, readText: (p: string) => Promise<string>, readBytes: (p: string) => Promise<Uint8Array>): Promise<{ devices: LbDevice[]; vendor?: Vendor; file: string }> {
+  const file = path.split(/[\\/]/).pop() ?? path;
+  if (/\.lbvendor$/i.test(path)) {
+    const vendor = await parseLbvendor(await readBytes(path), file);
+    return { devices: vendor.models, vendor, file };
+  }
+  if (/\.lbzip$/i.test(path)) return { devices: await parseLbzip(await readBytes(path)), file };
+  const devices = parseLbdev(await readText(path));
+  if (!devices.length) throw new Error("No laser was found in that LightBurn device file.");
+  return { devices, file };
+}
+
 const makerFrom = (name: string) => name.split(/\s+/)[0] || "Imported";
 function stripMaker(name: string, maker: string) {
   const n = name.trim();

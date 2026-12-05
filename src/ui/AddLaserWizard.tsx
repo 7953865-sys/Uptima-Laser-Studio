@@ -1,7 +1,7 @@
 // Add a laser: a wizard with four ways in.
 //   Find my Laser      scan USB, read the controller          → name
 //   By model           manufacturer, model, power             → connection → name
-//   LightBurn defs     import a .lbdev / .lbvendor                        → connection → name
+//   LightBurn defs     import a .lbdev / .lbvendor / .lbzip                        → connection → name
 //   Custom             driver, size, focus, camera, homing    → connection → name
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
@@ -12,8 +12,8 @@ import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessM
 import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addEntries } from "../lib/libraryActions";
 import { entryId } from "../lib/library";
-import { addVendor, loadVendors, parseLbvendor, removeVendorModel, type Vendor } from "../lib/lbvendor";
-import { parseLbdev, type LbDevice } from "../lib/lbdev";
+import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, removeVendorModel, type Vendor } from "../lib/lbvendor";
+import type { LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
 import type { Controller, GalvoSettings, LaserKind, Machine } from "../lib/types";
@@ -32,7 +32,7 @@ const ico = (d: string) => (
 const PATHS: [Path, string, string, ReactNode][] = [
   ["find", "Find my Laser", "Switch it on, plugged in by USB or on your network. PiLight finds it and reads its settings.", ico("M10.5 10.5m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21M8 10.5h5M10.5 8v5")],
   ["model", "By manufacturer and model", "Pick it from the list of known lasers, such as xTool, or add a maker's .lbvendor file (e.g. Bambu Lab R1).", ico("M4 5h16M4 12h16M4 19h10M18 17l2 2 3-4")],
-  ["lbdev", "Import LightBurn Laser Definitions", "Use a LightBurn device file (.lbdev) or manufacturer file (.lbvendor) from LightBurn or the manufacturer.", ico("M12 3v12M7 10l5 5 5-5M4 17v3h16v-3")],
+  ["lbdev", "Import LightBurn Laser Definitions", "Use a LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip) from LightBurn or the manufacturer.", ico("M12 3v12M7 10l5 5 5-5M4 17v3h16v-3")],
   ["custom", "Set it up myself", "Choose the controller and enter the work area and features.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
 ];
 
@@ -466,29 +466,51 @@ export function withLbdev(m: Machine, d: LbDevice | null, keepConnection: boolea
   };
 }
 
-/** "Have the maker's LightBurn file?": load an .lbdev, whose settings go on top of the laser picked. */
-function LbdevButton({ dev, set }: { dev: LbDevice | null; set: (d: LbDevice | null) => void }) {
+/** Ask for a LightBurn file (.lbdev, .lbvendor or .lbzip) and read the lasers in it; null if none was chosen. */
+async function chooseLightBurnFile() {
+  const p = await openFile({ filters: [{ name: "LightBurn file (.lbdev, .lbvendor, .lbzip)", extensions: LIGHTBURN_EXTENSIONS }] });
+  if (!p || Array.isArray(p)) return null;
+  return readLightBurnFile(p, api.readText, async (f) => b64bytes(await api.readB64(f)));
+}
+
+/** "Have a LightBurn file?": an .lbdev, .lbvendor or .lbzip, whose settings go on top of the laser picked (a file
+ *  with several lasers asks which). `onVendor`: a manufacturer file goes there instead (the model list adds its lasers). */
+function LbdevButton({ dev, set, onVendor }: { dev: LbDevice | null; set: (d: LbDevice | null) => void; onVendor?: (v: Vendor) => void }) {
+  const [list, setList] = useState<LbDevice[]>([]);
   const load = async () => {
-    const p = await openFile({ filters: [{ name: "LightBurn device file", extensions: ["lbdev"] }] });
-    if (!p || Array.isArray(p)) return;
     try {
-      const list = parseLbdev(await api.readText(p));
-      set(list[0]);
-      if (list.length > 1) toast(`That file has ${list.length} lasers: PiLight used the first, “${list[0].name}”.`);
+      const r = await chooseLightBurnFile();
+      if (!r) return;
+      if (r.vendor && onVendor) return onVendor(r.vendor);
+      setList(r.devices);
+      set(r.devices[0]);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
     }
   };
   return dev ? (
     <div className="wiz-summary">
+      {list.length > 1 && (
+        <label className="field">
+          <span className="field-label">The file has {list.length} lasers: which one?</span>
+          <PopSelect value={String(Math.max(0, list.indexOf(dev)))} onChange={(v) => set(list[+v])} options={list.map((x, i) => ({ value: String(i), label: x.name }))} />
+        </label>
+      )}
       <div><span>From {dev.name}</span>{dev.found.join(" · ")}</div>
       {dev.notes.map((n) => <div key={n} className="muted-text">{n}</div>)}
-      <div className="row"><button className="btn" onClick={() => set(null)}>Don't use this file</button></div>
+      <div className="row"><button className="btn" onClick={() => { set(null); setList([]); }}>Don't use this file</button></div>
+    </div>
+  ) : onVendor ? (
+    // By manufacturer: the list already has the laser's settings, so this is a quiet extra
+    <div className="muted-text">
+      Not needed for lasers in the list: PiLight already has their settings.{" "}
+      <button className="link-btn" onClick={load}>Use a LightBurn file from the maker…</button>{" "}
+      (.lbdev, .lbvendor or .lbzip), e.g. to add a maker that isn't listed.
     </div>
   ) : (
     <div className="row">
-      <button className="btn" onClick={load}>Use a LightBurn device file (.lbdev)…</button>
-      <span className="muted-text">Optional: if you have one from the maker or LightBurn, its settings are used.</span>
+      <button className="btn" onClick={load}>Use a LightBurn file…</button>
+      <span className="muted-text">Optional: a .lbdev, .lbvendor or .lbzip from the maker or LightBurn; its settings are used.</span>
     </div>
   );
 }
@@ -510,21 +532,14 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   const m = fromCatalog(catalog(), maker, model, watts);
   const imp = model.imported;
 
-  const importFile = async () => {
-    const p = await openFile({ filters: [{ name: "LightBurn manufacturer file", extensions: ["lbvendor"] }] });
-    if (!p || Array.isArray(p)) return;
-    try {
-      const file = p.split(/[\\/]/).pop() ?? p;
-      const v = await parseLbvendor(b64bytes(await api.readB64(p)), file);
-      const list = addVendor(v);
-      setVendors([...list]);
-      const ms = catalogWith(list).find((c) => c.maker.toLowerCase() === v.maker.toLowerCase())!;
-      setMaker(ms.maker);
-      setMi(Math.max(0, ms.models.findIndex((x) => x.model === v.models[0].model && x.imported)));
-      toast(`Added ${v.maker}: ${v.models.map((x) => x.model).join(", ")}.`);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "error");
-    }
+  /** a manufacturer file (.lbvendor) chosen with "Use a LightBurn file…": its lasers join the list, the first picked */
+  const addMaker = (v: Vendor) => {
+    const list = addVendor(v);
+    setVendors([...list]);
+    const ms = catalogWith(list).find((c) => c.maker.toLowerCase() === v.maker.toLowerCase())!;
+    setMaker(ms.maker);
+    setMi(Math.max(0, ms.models.findIndex((x) => x.model === v.models[0].model && x.imported)));
+    toast(`Added ${v.maker}: ${v.models.map((x) => x.model).join(", ")}.`);
   };
   const forget = () => {
     setVendors([...removeVendorModel(maker, model.model)]);
@@ -564,13 +579,10 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
         </div>
       )}
       {model.note && <div className="warning">{model.note}</div>}
-      <LbdevButton dev={dev} set={setDev} />
       {!model.verified && !imp && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
       {m && <Summary m={m} />}
+      <LbdevButton dev={dev} set={setDev} onVendor={addMaker} />
       <div className="row">
-        <button className="btn" onClick={importFile} title="A LightBurn manufacturer file (.lbvendor), such as Bambu Lab's for the R1, adds that maker's lasers to this list">
-          Add a manufacturer file (.lbvendor)…
-        </button>
         <span className="spacer" />
         <button className="btn primary" disabled={!m} onClick={() => m && onPick(m)}>Next</button>
       </div>
@@ -593,13 +605,12 @@ function LbdevStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machi
   const [pick, setPick] = useState(0);
   const [file, setFile] = useState("");
   const choose = async () => {
-    const p = await openFile({ filters: [{ name: "LightBurn device or manufacturer file", extensions: ["lbdev", "lbvendor"] }] });
-    if (!p || Array.isArray(p)) return;
     try {
-      const fileName = p.split(/[\\/]/).pop() ?? p;
-      setDevices(/\.lbvendor$/i.test(p) ? (await parseLbvendor(b64bytes(await api.readB64(p)), fileName)).models : parseLbdev(await api.readText(p)));
+      const r = await chooseLightBurnFile();
+      if (!r) return;
+      setDevices(r.devices);
       setPick(0);
-      setFile(p.split(/[\\/]/).pop() ?? p);
+      setFile(r.file);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
     }
@@ -612,7 +623,7 @@ function LbdevStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machi
   };
   return (
     <div className="wiz-form">
-      <p className="wiz-lead">Choose the LightBurn device file (.lbdev) or manufacturer file (.lbvendor).</p>
+      <p className="wiz-lead">Choose the LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip).</p>
       <div className="muted-text">In LightBurn: Devices ▸ select the laser ▸ Export. Laser makers often supply one too.</div>
       <div className="row">
         <button className="btn primary" onClick={choose}>{devices ? "Choose another file…" : "Choose file…"}</button>

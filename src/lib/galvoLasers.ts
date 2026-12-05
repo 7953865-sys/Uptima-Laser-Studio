@@ -9,6 +9,7 @@
 // (Laser Settings ▸ Advanced) corrects them, and a manufacturer's EZCAD files load in Add Laser.
 import type { CatalogMaker, CatalogModel } from "./laserCatalog";
 import type { LaserKind } from "./types";
+import b6150 from "./lensFiles/commarker-b6-150.json";
 
 type Card = "jcz" | "bsl";
 /** [model, card, source, powers (W), lens field mm, lens label for multi-lens models?] */
@@ -30,7 +31,7 @@ const ROWS: Record<string, Row[]> = {
     ["B4 MOPA (110 mm lens)", "jcz", "mopa", [20, 30, 60, 100], 110, "110 mm lens"],
     ["B4 MOPA (200 mm lens)", "jcz", "mopa", [20, 30, 60, 100], 200, "200 mm lens"],
     ["B6 MOPA (110 mm lens)", "jcz", "mopa", [20, 30], 110, "110 mm lens"],
-    ["B6 MOPA (150 mm lens)", "jcz", "mopa", [60], 150, "150 mm lens"],
+    ["B6 MOPA (150 mm lens)", "jcz", "mopa", [60], 170, "150 mm lens"],
     ["Titan 1 (110 mm lens)", "jcz", "mopa", [60, 100, 200], 110, "110 mm lens"],
     ["Titan 1 (200 mm lens)", "jcz", "mopa", [60, 100, 200], 200, "200 mm lens"],
     ["Titan 1 (300 mm lens)", "jcz", "mopa", [60, 100, 200], 300, "300 mm lens"],
@@ -74,11 +75,20 @@ const ROWS: Record<string, Row[]> = {
 };
 
 /** Work area where it isn't the lens field: the Omni X has the Omni 1's lenses (150 mm reaches 165, 70 mm reaches 80). */
-const WORK: Partial<Record<string, number>> = { "Omni X (70 mm lens)": 70, "Omni X (150 mm lens)": 150 };
+const WORK: Partial<Record<string, number>> = { "Omni X (70 mm lens)": 70, "Omni X (150 mm lens)": 150, "B6 MOPA (150 mm lens)": 150 };
 /** Galvo settings beyond the base's: the Omni X is a fixed-power UV like the Omni 1 (the user, 2026-12-05), so its
  * Omni 1 values (20–40 kHz, Q-pulse, frame 3000 / jumps 4000 mm/s) rather than the COX's CO2 PWM. */
-const GALVO: Partial<Record<string, object>> = Object.fromEntries(["Omni X (70 mm lens)", "Omni X (150 mm lens)"].map((m) => [m,
-  { minFreqKhz: 20, maxFreqKhz: 40, qPulse: true, frameSpeed: 3000, jumpSpeed: 4000 }]));
+const GALVO: Partial<Record<string, object>> = {
+  ...Object.fromEntries(["Omni X (70 mm lens)", "Omni X (150 mm lens)"].map((m) => [m,
+    { minFreqKhz: 20, maxFreqKhz: 40, qPulse: true, frameSpeed: 3000, jumpSpeed: 4000 }])),
+  // ComMarker's markcfg7 for the B6 MOPA, 150 mm lens (the user's B6 EZCAD folder, 2026-12-05): MOPA 1–4000 kHz, galvo 2
+  // is X, red light 3000 mm/s, up to 10000 mm/s, tickle and first pulse killer on; nothing reversed or distorted
+  "B6 MOPA (150 mm lens)": { galvo2IsX: true, minFreqKhz: 1, maxFreqKhz: 4000, frameSpeed: 3000, maxSpeed: 10000, tickle: true, fpk: true },
+};
+/** The maker's lens corrections (.cor) shipped with a model (src/lib/lensFiles). */
+const COR: Partial<Record<string, unknown>> = { "B6 MOPA (150 mm lens)": b6150.cor };
+
+const COR_NOTE = "Comes set up with ComMarker's own lens corrections and settings (from the EZCAD software shipped with it).";
 
 const NOTES: Partial<Record<string, string>> = {
   "Thunder Laser": "Not the Aurora 8 PRO: that one has an EZCAD3 card, which PiLight can't drive.",
@@ -89,7 +99,7 @@ export const GALVO_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, ro
   maker,
   models: rows.map(([model, card, kind, powers, field, variant]): CatalogModel => {
     const what = `${kind === "mopa" ? "MOPA" : kind === "uv" ? "UV" : "Fiber"} galvo on a ${card === "bsl" ? "BSL" : "JCZ (EZCAD)"} card.`;
-    const note = [kind === "uv" ? (card === "jcz" ? UV_NOTE : OMNI_X) : `${what} ${BLOCKED}`, NOTES[maker]].filter(Boolean).join(" ");
+    const note = [kind === "uv" ? (card === "jcz" ? UV_NOTE : OMNI_X) : `${what} ${BLOCKED}`, COR[model] ? COR_NOTE : "", NOTES[maker]].filter(Boolean).join(" ");
     return {
       model,
       base: BASE[card][kind],
@@ -98,7 +108,7 @@ export const GALVO_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, ro
         kind, bedW: WORK[model] ?? field, bedH: WORK[model] ?? field,
         ...(kind === "uv" ? { fixedPower: true } : {}),
         // the base's lens corrections and calibration are the Omni 1's own: not for another laser
-        galvo: { fieldSize: field, ...(card === "bsl" ? { pwm: false } : {}), ...GALVO[model], cor: undefined, correction: undefined } as never,
+        galvo: { fieldSize: field, ...(card === "bsl" ? { pwm: false } : {}), ...GALVO[model], cor: COR[model], correction: undefined } as never,
       },
       note,
       ...(variant ? { group: model.replace(/ \(\d+ mm lens\)$/, ""), variant } : {}),

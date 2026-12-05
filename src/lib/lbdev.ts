@@ -106,10 +106,9 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   } else {
     const type = String(d.Type ?? "Serial").toLowerCase();
     patch.connKind = type.includes("tcp") || type.includes("ethernet") || type.includes("network") || type.includes("udp") ? "tcp" : "serial";
-    const port = String(s.CommPort ?? "");
-    // a port saved on another computer (COM3 on Windows) means nothing here
-    patch.address = port.startsWith("/dev/") ? port : "";
-    if (port && !patch.address) notes.push(`It used ${port} on the computer it came from; pick this computer's port when connecting.`);
+    // the file's port (CommPort: COM3, /dev/…) is ignored: it was saved on whichever computer made the file, so the
+    // person picks or finds their own (the user, 2026-12-05)
+    patch.address = "";
   }
 
   const sMax = num(s.S_Scale);

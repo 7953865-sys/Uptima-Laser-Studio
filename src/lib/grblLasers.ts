@@ -22,7 +22,7 @@ const ROWS: Record<string, Row[]> = {
     ["P1 (20 W)", 390, 385, [20]],
     ["P1 S Pro", 380, 370, [6, 10]],
     ["P2", 420, 400, [10, 33]],
-    ["P3", 400, 400, [24]],
+    ["P3 (24 W)", 400, 400, [24]],
     ["P3 (48 W, double laser)", 400, 390, [48]],
     ["P3 2 W IR", 400, 400, [2], "A 1064 nm infrared module, for metal and plastics."],
     ["P3 2-in-1", 400, 390, [], "Two laser modules: PiLight drives the one LightBurn calls the main laser."],
