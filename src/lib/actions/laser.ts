@@ -148,10 +148,10 @@ export async function readDollars(): Promise<Record<number, number>> {
 async function syncFromController(session: number) {
   const m0 = getState().machine;
   if (!m0 || m0.controller !== "grbl" || getState().connKind === "virtual") return;
+  const fresh = () => { const s = getState(); return s.connected && s.session === session && !s.progress?.running && s.machine?.id === m0.id; };
   for (const wait of [1500, 2500]) {
     await new Promise((r) => setTimeout(r, wait));
-    const s = getState();
-    if (!s.connected || s.session !== session || s.progress?.running) return;
+    if (!fresh()) return;
     const d = await readDollars().catch(() => ({}) as Record<number, number>);
     if (!Object.keys(d).length) continue;
     const m = getState().machine;
@@ -161,8 +161,12 @@ async function syncFromController(session: number) {
       patchMachine(patch);
       log({ dir: "info", text: `Updated from the laser: ${changed.join(", ")}.` });
     }
+    // GRBL lasers home here, once PiLight knows whether the laser has homing ($22) switched on
+    if (getState().machine?.homeOnConnect && fresh()) home();
     return;
   }
+  // the settings never came: go by what was saved
+  if (m0.homeOnConnect && fresh()) home();
 }
 
 export async function connectLaser() {
@@ -185,7 +189,7 @@ export async function connectLaser() {
     // the virtual laser is watched in the Virtual Laser window
     if (s.connKind === "virtual") openSimWindow().catch(() => {});
     // lasers set to home when connected (not the virtual one, unless asked)
-    if (s.machine.homeOnConnect && s.connKind !== "virtual") home();
+    if (s.machine.homeOnConnect && s.connKind !== "virtual" && s.machine.controller !== "grbl") home(); // GRBL: in syncFromController
   } catch (e) {
     toast(String(e), "error");
   }
@@ -210,7 +214,7 @@ export async function autoConnect() {
     void syncFromController(session);
     if (k === "virtual") openSimWindow().catch(() => {});
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
-    if (m.homeOnConnect && k !== "virtual") home();
+    if (m.homeOnConnect && k !== "virtual" && m.controller !== "grbl") home(); // GRBL: in syncFromController
   } catch (e) {
     log({ dir: "info", text: `Couldn't connect to ${m.name} automatically (${e}). Press Connect when it's ready.` });
   }

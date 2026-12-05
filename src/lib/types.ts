@@ -336,6 +336,8 @@ export interface Machine {
   fixedPower?: boolean;
   /** home the head as soon as PiLight connects */
   homeOnConnect?: boolean;
+  /** "Home when connected" was set by hand in Laser Settings: the laser's own $22 no longer changes it. */
+  homeChosen?: boolean;
   /** a virtual laser ("Add a virtual laser"): it shows its jobs burning in the Virtual Laser window, nothing else */
   virtualLaser?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */

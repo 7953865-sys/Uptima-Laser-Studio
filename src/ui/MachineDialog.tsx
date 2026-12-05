@@ -196,7 +196,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
           <h3>Features</h3>
           <Toggle label="Auto focus" value={!!m.autoFocus} onChange={(autoFocus) => up({ autoFocus })} hint="The laser can measure and set its own focus" />
           <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera for placing designs" />
-          <Toggle label="Home when connected" value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect })} hint="PiLight homes the head as soon as it connects (needs limit switches)" />
+          <Toggle label="Home when connected" value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect, homeChosen: true })} hint="PiLight homes the head as soon as it connects (needs limit switches)" />
           {m.maker && <div className="muted-text">{m.maker} {m.model}</div>}
         </section>
       </div>

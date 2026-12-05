@@ -51,7 +51,7 @@ export function machineFromDollars(d: Record<number, number>): GrblReading {
 /** What the connected controller says that differs from the laser's saved settings: the controller describes the
  *  real machine, so these replace the saved ones (on connect, without asking; the user, 2026-12-05). Only what the
  *  controller reports is touched. `changed` lists them in words (speeds in mm/s, as people read them). */
-export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" | "accel" | "sMax">, d: Record<number, number>): { patch: Partial<Machine>; changed: string[] } {
+export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" | "accel" | "sMax" | "homeOnConnect" | "homeChosen">, d: Record<number, number>): { patch: Partial<Machine>; changed: string[] } {
   const r = machineFromDollars(d).patch;
   const patch: Partial<Machine> = {};
   const changed: string[] = [];
@@ -63,5 +63,13 @@ export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" |
   if (differs(r.maxRate, m.maxRate)) { patch.maxRate = r.maxRate; changed.push(`max speed ${+(r.maxRate! / 60).toFixed(1)} mm/s`); }
   if (differs(r.accel, m.accel)) { patch.accel = r.accel; changed.push(`acceleration ${r.accel} mm/s²`); }
   if (differs(r.sMax, m.sMax)) { patch.sMax = r.sMax; changed.push(`max power S${r.sMax}`); }
+  // $22 = homing on (limit switches): home when connected, unless set by hand in Laser Settings
+  if (d[22] !== undefined && !m.homeChosen) {
+    const home = (d[22] & 1) === 1;
+    if (home !== !!m.homeOnConnect) {
+      patch.homeOnConnect = home;
+      changed.push(home ? "homes when connected (it has homing switched on)" : "doesn't home when connected (homing is off on the laser)");
+    }
+  }
   return { patch, changed };
 }
