@@ -1485,7 +1485,7 @@ dependencies = [
 
 [[package]]
 name = "grbl-sim"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "serde",
 ]
@@ -3090,7 +3090,7 @@ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
 
 [[package]]
 name = "pilight"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "base64 0.22.1",
  "fontdb",
@@ -3116,7 +3116,7 @@ dependencies = [
 
 [[package]]
 name = "pilight-core"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "barcoders",
  "dxf",
@@ -5878,7 +5878,7 @@ dependencies = [
 
 [[package]]
 name = "xtool"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "base64 0.22.1",
  "grbl-sim",
