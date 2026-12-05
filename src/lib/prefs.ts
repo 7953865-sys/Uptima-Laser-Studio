@@ -41,6 +41,8 @@ export interface Prefs {
   imageDpi: number;
   /** shrink big imports to fit inside the work area */
   fitImports: boolean;
+  /** set the Position & Size anchor to the centre when an image is imported */
+  centerAnchorOnImport: boolean;
   /** draw pictures on the work area as they'll engrave (adjustments + image mode); off = as imported */
   showImageAdjustments: boolean;
   /** turn color pictures gray when they're loaded (shown and saved that way); the laser engraves gray either way */
@@ -68,6 +70,7 @@ export const DEFAULT_PREFS: Prefs = {
   textBold: true,
   imageDpi: 254,
   fitImports: true,
+  centerAnchorOnImport: true,
   showImageAdjustments: false,
   grayImports: true,
 };

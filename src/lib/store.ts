@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Output, Progress } from "./types";
 import { freeLayerColor, NEW_LAYER_ORDER, withUniqueColors } from "./layerColors";
 import { getPrefs } from "./prefs";
+import { loadAnchor } from "./anchor";
 
 // The app was called SME-Burn: carry its saved preferences over to the new names, once.
 try {
@@ -432,6 +433,9 @@ export function updateLayer(id: string, patch: Partial<Layer>) {
 }
 
 export function addItems(items: Item[]) {
+  // new items take the current default anchor unless they bring their own (pasted copies, imported images)
+  const a = loadAnchor();
+  items = items.map((it) => (it.anchor ? it : { ...it, anchor: a }));
   commit({ ...state.doc, items: [...state.doc.items, ...items] }, { selection: items.map((i) => i.id) });
 }
 

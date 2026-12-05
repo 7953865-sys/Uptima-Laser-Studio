@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { rulerSteps, snapPitch, type Units } from "../lib/units";
 import { ACTION_KEYS, TOOL_KEYS } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
-import { fixedAlong, loadAnchor } from "../lib/anchor";
+import { anchorOf, fixedAlong, loadAnchor } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
@@ -741,8 +741,9 @@ export function DesignCanvas() {
       return;
     }
     if (h >= 0) {
-      const b = unionBox(doc.items.filter((i) => sel.includes(i.id)))!;
-      drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel, anchor: loadAnchor() };
+      const its = doc.items.filter((i) => sel.includes(i.id));
+      const b = unionBox(its)!;
+      drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel, anchor: anchorOf(its) ?? loadAnchor() };
       return;
     }
     const hit = pickAt(p);

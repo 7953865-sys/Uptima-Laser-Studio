@@ -381,6 +381,20 @@ export function jog(dx: number, dy: number, step: number, feed: number) {
   api.sendLine(`$J=G91 G21 X${(dx * step).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
 }
 
+/** Move the laser head (beam off) over a point of the selection: (fx, fy) = 0 / 0.5 / 1 across and down its box.
+ *  A relative jog from where the head says it is, so it doesn't matter whether the laser reports machine or work
+ *  coordinates. GRBL lasers with a moving head only. */
+export function moveLaserToSelection(fx: number, fy: number) {
+  const s = getState();
+  const m = s.machine;
+  const b = unionBox(s.doc.items.filter((i) => s.selection.includes(i.id)));
+  if (!m || !b) return;
+  if (!s.connected || !s.status?.hasPos) return toast("Connect to the laser first, so PiLight knows where the head is.", "error");
+  const tx = b.minX + fx * (b.maxX - b.minX), ty = b.minY + fy * (b.maxY - b.minY);
+  if (tx < 0 || ty < 0 || tx > m.bedW || ty > m.bedH) return toast("That point is off the work area.", "error");
+  jog(tx - s.status.x, ty - s.status.y, 1, Math.min(m.maxRate || 3000, 6000));
+}
+
 /** One rotary jog: turn the object so its surface moves `surface` mm in design Y (+ = down the design),
  * with the same surface → rotation scale as jobs. `feed` is the speed on the surface, mm/min. */
 export function rotaryLine(surface: number, feed: number) {

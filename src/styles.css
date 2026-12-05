@@ -757,6 +757,14 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
   background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px; box-shadow: 0 12px 32px var(--shadow);
 }
 .tb-pop .field { flex-direction: column; align-items: stretch; }
+.tb-pop:has(.move-menu) { width: 250px; padding: 6px; gap: 0; }
+.move-menu { display: flex; flex-direction: column; }
+.move-head { font-size: 11px; color: var(--muted); padding: 4px 8px 3px; }
+.move-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; background: none; color: var(--text); text-align: left; border-radius: 5px; font-size: 12px; cursor: default; }
+.move-row:hover:not(:disabled) { background: var(--accent); color: var(--on-strong, #fff); }
+.move-row:disabled { opacity: 0.4; }
+.move-sep { height: 1px; background: var(--line); margin: 5px 4px; }
+.move-note { font-size: 11px; padding: 3px 8px 2px; }
 .tb-pop .field-label { text-align: left; min-width: 0; }
 .tb-pop .field-input { width: auto; }
 .tb-pop .btn { align-self: flex-end; }

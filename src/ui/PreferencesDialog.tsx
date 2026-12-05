@@ -152,6 +152,7 @@ export function PreferencesDialog() {
                   <section>
                     <h3>Imported images</h3>
                     <Num label="Resolution" unit="dpi" value={p.imageDpi} min={10} max={5000} step={10} onChange={(imageDpi) => up({ imageDpi: Math.round(imageDpi) })} hint="Sets their starting size: 254 dpi makes each pixel 0.1 mm" />
+                    <Toggle label="Anchor new images from their center" value={p.centerAnchorOnImport} onChange={(centerAnchorOnImport) => up({ centerAnchorOnImport })} hint="On: an imported image gets its own center anchor (Position & Size). Off: it gets the anchor last picked. Other objects keep theirs." />
                     <Toggle label="Shrink large imports to fit the work area" value={p.fitImports} onChange={(fitImports) => up({ fitImports })} hint="Pictures bigger than the bed are scaled down to about 60 % of it" />
                     <Toggle label="Convert color images to grayscale" value={p.grayImports} onChange={(grayImports) => up({ grayImports })} hint="Off: color images keep their colors on screen and in saved projects (from the next import or open). The laser always engraves them in gray." />
                     <Toggle label="Show images with adjustments" value={p.showImageAdjustments} onChange={(showImageAdjustments) => up({ showImageAdjustments })} hint="On: shown as they'll engrave, with their image settings (brightness, contrast, dithering…) applied. Off: as imported. Only changes the view: the laser always uses the settings." />

@@ -85,6 +85,28 @@ export function align(how: string) {
   commit({ ...getState().doc, items: moved });
 }
 
+/** Move the selection (as one block) so its point at (fx, fy) — 0 / 0.5 / 1 across and down — lands on the
+ *  same point of the work area; null keeps that axis where it is (Move to Left keeps the height). */
+export function moveSelectionTo(fx: number | null, fy: number | null) {
+  const items = selectedItems();
+  const m = getState().machine;
+  const b = unionBox(items);
+  if (!b || !m) return;
+  const dx = fx === null ? 0 : fx * m.bedW - (b.minX + fx * (b.maxX - b.minX));
+  const dy = fy === null ? 0 : fy * m.bedH - (b.minY + fy * (b.maxY - b.minY));
+  updateItems(items.map((i) => i.id), (it) => translate(it, dx, dy));
+}
+
+/** Move the selection's center to where the laser head is (known once connected). */
+export function moveSelectionToLaser() {
+  const s = getState();
+  const b = unionBox(selectedItems());
+  if (!b) return;
+  if (!s.connected || !s.status?.hasPos) return toast("Connect to the laser first, so PiLight knows where the head is.", "error");
+  const dx = s.status.x - (b.minX + b.maxX) / 2, dy = s.status.y - (b.minY + b.maxY) / 2;
+  updateItems(s.selection, (it) => translate(it, dx, dy));
+}
+
 export function flip(horizontal: boolean) {
   const items = selectedItems();
   const b = unionBox(items);

@@ -3,12 +3,13 @@
 import type { Tool } from "./store";
 
 export const TOOL_KEYS: Record<string, Tool> = {
-  v: "select", n: "node", b: "pen", r: "rect", e: "ellipse", p: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure",
+  v: "select", n: "node", b: "pen", r: "rect", e: "ellipse", o: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure",
 };
 
 /** Single keys on the canvas that run a command (like the tool keys: never while typing in a field).
- *  C = Center on Work Area (LightBurn uses P, PiLight's Polygon tool; the user, 2026-12-04). */
+ *  P = Center on Work Area, as LightBurn (the user, 2026-12-05: Polygon moved to O); C does it too. */
 export const ACTION_KEYS: Record<string, { id: string; what: string }> = {
+  p: { id: "arrange.centerBed", what: "Center the selection on the work area" },
   c: { id: "arrange.centerBed", what: "Center the selection on the work area" },
 };
 

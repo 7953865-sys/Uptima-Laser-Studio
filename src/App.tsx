@@ -401,7 +401,7 @@ type ShapeTool = "rect" | "ellipse" | "polygon" | "star";
 const BASIC_SHAPES: { tool: ShapeTool; name: string; key: string; d: string }[] = [
   { tool: "rect", name: "Rectangle", key: "R", d: "M4 6.5h16v11H4z" },
   { tool: "ellipse", name: "Ellipse", key: "E", d: "M3 12a9 7 0 1 0 18 0a9 7 0 1 0 -18 0z" },
-  { tool: "polygon", name: "Polygon", key: "P", d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" },
+  { tool: "polygon", name: "Polygon", key: "O", d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" },
   { tool: "star", name: "Star", key: "S", d: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
 ];
 const isShapeTool = (t: Tool) => t === "shape" || BASIC_SHAPES.some((b) => b.tool === t);

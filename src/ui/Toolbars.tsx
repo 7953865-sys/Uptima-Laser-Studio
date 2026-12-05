@@ -2,16 +2,17 @@
 // shape tools), Position & Size, and Text. Each has a grip on its left: drag
 // it to reorder, move it to another row, or start a new row. Right-click the
 // toolbar area to show or hide toolbars.
-import { loadAnchor, saveAnchor, type Anchor } from "../lib/anchor";
+import { anchorOf, loadAnchor, onAnchor, saveAnchor, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
 import { addPage, getState, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
-  booleanSelection, breakApart, cleanUp, combineSelection, convertToPath, handleMenu, maskImage, maskPair, putTextOnPath, rotateSelection,
-  smoothSelection, textAndGuide,
+  booleanSelection, breakApart, cleanUp, combineSelection, convertToPath, handleMenu, maskImage, maskPair, moveLaserToSelection,
+  moveSelectionTo, moveSelectionToLaser, putTextOnPath, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
+import { isGrbl } from "../lib/macros";
 import {
   TOOLBARS, TOOLBAR_IDS, getToolbars, isShown, placeToolbar, resetToolbars, setToolbars, toggleToolbar, useToolbars, type ToolbarId,
 } from "../lib/toolbars";
@@ -98,6 +99,58 @@ function CommandBar({ id }: { id: ToolbarId }) {
         </button>
       ))}
     </>
+  );
+}
+
+// ---------------------------------------------------------------- move selection (LightBurn's list, the user 2026-12-05)
+
+/** A small box with a dot where the point is (red for the laser head). */
+function PosGlyph({ fx, fy, laser }: { fx: number; fy: number; laser?: boolean }) {
+  const x = 3 + fx * 10, y = 3 + fy * 10;
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
+      <path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3" opacity="0.55" />
+      <circle cx={x} cy={y} r="1.9" fill={laser ? "var(--laser, #e5484d)" : "currentColor"} stroke="none" />
+    </svg>
+  );
+}
+
+const MOVES: [string, number | null, number | null][] = [
+  ["Center", 0.5, 0.5], ["Upper Left", 0, 0], ["Upper Right", 1, 0], ["Lower Left", 0, 1], ["Lower Right", 1, 1],
+  ["Left Edge", 0, null], ["Right Edge", 1, null], ["Top Edge", null, 0], ["Bottom Edge", null, 1],
+];
+const LASER_TO: [string, number, number][] = [
+  ["Center", 0.5, 0.5], ["Upper Left", 0, 0], ["Upper Right", 1, 0], ["Lower Left", 0, 1], ["Lower Right", 1, 1],
+  ["Top", 0.5, 0], ["Bottom", 0.5, 1], ["Left", 0, 0.5], ["Right", 1, 0.5],
+];
+
+/** Arrange toolbar ▾: move the selection to a spot on the work area or to the laser head, or move the head (beam
+ *  off) to a spot on the selection. */
+function MoveMenu() {
+  const sel = useStore((s) => s.selection);
+  const connected = useStore((s) => s.connected);
+  const status = useStore((s) => s.status);
+  const machine = useStore((s) => s.machine);
+  const headKnown = connected && !!status?.hasPos;
+  // moving the head: GRBL gantries (jogged like the Move pane), not galvos
+  const canMoveLaser = headKnown && isGrbl(machine) && machine?.motion !== "galvo";
+  const row = (key: string, glyph: ReactNode, label: string, run: () => void, close: () => void, enabled = true) => (
+    <button key={key} className="move-row" disabled={!enabled} onClick={() => { run(); close(); }}>{glyph}<span>{label}</span></button>
+  );
+  return (
+    <PopButton title="Move the selection to a spot on the work area, or move the laser to a spot on the selection" disabled={!sel.length} icon={<PosGlyph fx={0.5} fy={0.5} />}>
+      {(close) => (
+        <div className="move-menu">
+          <div className="move-head">Move selection to the work area's…</div>
+          {MOVES.map(([label, fx, fy]) => row(`m${label}`, <PosGlyph fx={fx ?? 0.5} fy={fy ?? 0.5} />, label, () => moveSelectionTo(fx, fy), close))}
+          {row("laser", <PosGlyph fx={0.5} fy={0.5} laser />, "Laser Position", moveSelectionToLaser, close, headKnown)}
+          <div className="move-sep" />
+          <div className="move-head">Move laser to the selection's…</div>
+          {LASER_TO.map(([label, fx, fy]) => row(`l${label}`, <PosGlyph fx={fx} fy={fy} laser />, label, () => moveLaserToSelection(fx, fy), close, canMoveLaser))}
+          {!canMoveLaser && <div className="move-note muted-text">{!headKnown ? "Connect to the laser to use these." : "Not for this laser yet."}</div>}
+        </div>
+      )}
+    </PopButton>
   );
 }
 
@@ -316,13 +369,19 @@ function PropsBar() {
   const sel = useStore((s) => s.selection);
   useStore((s) => s.doc);
   const [lock, setLock] = useState(true);
-  const [anchor, setAnchorState] = useState<Anchor>(loadAnchor);
+  // the default anchor (for new items, and items from before anchors were per item)
+  const [def, setDef] = useState<Anchor>(loadAnchor);
+  useEffect(() => onAnchor(setDef), []);
   const [rot, setRot] = useState("0");
+  const items = selectedItems();
+  // the selection's own anchor; when its items differ, none is lit and X / Y use the default
+  const shared = items.length ? anchorOf(items, def) : def;
+  const anchor = shared ?? def;
+  /** Give the selected items this anchor (one undo step), and make it the default for new ones. */
   const setAnchor = (a: Anchor) => {
-    setAnchorState(a);
+    if (sel.length) updateItems(sel, (it) => ({ ...it, anchor: a }));
     saveAnchor(a);
   };
-  const items = selectedItems();
   const b = unionBox(items);
   const none = !b;
   const w = b ? b.maxX - b.minX : 0, h = b ? b.maxY - b.minY : 0;
@@ -351,10 +410,10 @@ function PropsBar() {
         <Num key={`pw${w}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctW} hint="Scale the width by a percentage" />
         <Num key={`ph${h}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctH} hint="Scale the height by a percentage" />
       </div>
-      <div className="tb-anchor" title="Anchor: the point X / Y refer to, and that stays put when you resize">
+      <div className="tb-anchor" title="Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ">
         {[0, 0.5, 1].map((yy) =>
           [0, 0.5, 1].map((xx) => (
-            <button key={`${xx}-${yy}`} className={anchor[0] === xx && anchor[1] === yy ? "on" : ""} onClick={() => setAnchor([xx, yy])} />
+            <button key={`${xx}-${yy}`} className={shared && shared[0] === xx && shared[1] === yy ? "on" : ""} onClick={() => setAnchor([xx, yy])} />
           )),
         )}
       </div>
@@ -384,7 +443,7 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   file: () => <CommandBar id="file" />,
   edit: () => <CommandBar id="edit" />,
   view: () => <CommandBar id="view" />,
-  arrange: () => <CommandBar id="arrange" />,
+  arrange: () => <><CommandBar id="arrange" /><MoveMenu /></>,
   shape: () => <ShapeBar />,
   modes: () => <ModesBar />,
   settings: () => <CommandBar id="settings" />,

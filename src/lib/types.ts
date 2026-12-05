@@ -155,6 +155,8 @@ export interface VectorItem {
   barcode?: BarcodeSpec;
   shape?: ShapeSpec;
   groupId?: string;
+  /** Position & Size anchor, 0 / 0.5 / 1 across and down (none: the current default, `loadAnchor`) */
+  anchor?: [number, number];
 }
 
 export interface ImageItem {
@@ -185,6 +187,8 @@ export interface ImageItem {
   flipX?: boolean;
   flipY?: boolean;
   groupId?: string;
+  /** Position & Size anchor, 0 / 0.5 / 1 across and down (none: the current default, `loadAnchor`) */
+  anchor?: [number, number];
 }
 
 export type Item = VectorItem | ImageItem;
