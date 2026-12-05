@@ -224,7 +224,7 @@ pub(crate) fn grbl_error(l: &str) -> &'static str {
     match l.trim_start_matches("error:").parse::<u32>().unwrap_or(0) {
         1 => "G-code word missing a letter",
         2 => "Number missing or invalid",
-        3 => "Unrecognised $ command",
+        3 => "Unrecognized $ command",
         5 => "Homing is not enabled ($22)",
         8 => "Command needs the machine to be Idle",
         9 => "Locked by an alarm — unlock ($X) or home first",

@@ -84,7 +84,7 @@ function recordPorts(m: Machine): number[] {
 const sourcesFor = (m: Machine): string[] =>
   m.controller === "xtool" && m.family === "xtool-v2" && m.motion === "galvo" && m.kind === "mopa" ? ["mopa", "diode"] : [""];
 
-/** The test page's design: a 20 mm square to frame, or small squares (one per source) to burn, centred on the bed. */
+/** The test page's design: a 20 mm square to frame, or small squares (one per source) to burn, centered on the bed. */
 function testDoc(m: Machine, kind: "frame" | "burn", power: number, speed: number): Doc {
   const cx = m.bedW / 2;
   const cy = m.bedH / 2;

@@ -204,7 +204,7 @@ function starNodes(rx: number, ry: number, n: number, inner: number, star: boole
 
 // ---------------------------------------------------------------- layers
 
-/** LightBurn's layer colours, C00…C29 */
+/** LightBurn's layer colors, C00…C29 */
 export const LB_COLORS = [
   "#000000", "#0000ff", "#ff0000", "#00e000", "#d0d000", "#ff8000", "#00e0e0", "#ff00ff", "#b4b4b4", "#0000a0",
   "#a00000", "#00a000", "#a0a000", "#c08000", "#00a0ff", "#a000a0", "#808080", "#7d87b9", "#bb7784", "#4a6fe3",
@@ -285,7 +285,7 @@ export type LbImage = {
   kind: "image"; cut: number; name: string; group?: number;
   /** base64 picture, and its type */
   data: string; mime: string;
-  /** centre, size, mm, and turn (clockwise on screen, degrees) */
+  /** center, size, mm, and turn (clockwise on screen, degrees) */
   cx: number; cy: number; w: number; h: number; rotation: number; flipX: boolean; flipY: boolean;
   gamma: number; contrast: number; brightness: number;
 };
@@ -408,13 +408,13 @@ export function lbrnBounds(p: LbProject) {
 /**
  * How far to move everything onto the bed. LightBurn's origin is a corner of its work area
  * (bottom-left, unless its axes were mirrored), so the design keeps its place when it fits there;
- * otherwise it's centred.
+ * otherwise it's centered.
  */
-export function lbrnPlace(p: LbProject, bedW: number, bedH: number): Pt & { centred: boolean } {
-  const o = { x: p.mirrorX ? bedW : 0, y: p.mirrorY ? 0 : bedH, centred: false };
+export function lbrnPlace(p: LbProject, bedW: number, bedH: number): Pt & { centered: boolean } {
+  const o = { x: p.mirrorX ? bedW : 0, y: p.mirrorY ? 0 : bedH, centered: false };
   const b = lbrnBounds(p);
   if (!isFinite(b.minX)) return o;
   const eps = 0.01;
   const fits = b.minX + o.x >= -eps && b.maxX + o.x <= bedW + eps && b.minY + o.y >= -eps && b.maxY + o.y <= bedH + eps;
-  return fits ? o : { x: bedW / 2 - (b.minX + b.maxX) / 2, y: bedH / 2 - (b.minY + b.maxY) / 2, centred: true };
+  return fits ? o : { x: bedW / 2 - (b.minX + b.maxX) / 2, y: bedH / 2 - (b.minY + b.maxY) / 2, centered: true };
 }

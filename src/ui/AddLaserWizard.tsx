@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { addVirtualLaser, catalogue, newLaserId, saveMachine } from "../lib/machineSettings";
+import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, variantsOf, type CatalogModel } from "../lib/laserCatalog";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addEntries } from "../lib/libraryActions";
@@ -63,7 +63,7 @@ export function AddLaserWizard() {
   const back = () => setTrail(trail.length > 1 ? trail.slice(0, -1) : trail);
   const close = () => setState({ addLaserOpen: false });
   const up = (p: Partial<Machine>) => draft && setDraft({ ...draft, ...p });
-  const base = (id: string) => catalogue().find((m) => m.id === id) ?? catalogue()[0];
+  const base = (id: string) => catalog().find((m) => m.id === id) ?? catalog()[0];
   /** a path has its laser: on to the connection (or straight to the name) */
   const ready = (m: Machine, skipConnection = false) => {
     setDraft(m);
@@ -81,7 +81,7 @@ export function AddLaserWizard() {
     // the other versions first (same connection), so the one set up here ends up selected
     const extra: string[] = [];
     for (const v of variants.filter((x) => alsoAdd.includes(x.model))) {
-      const vm = fromCatalog(catalogue(), draft.maker ?? "", v, draft.watts);
+      const vm = fromCatalog(catalog(), draft.maker ?? "", v, draft.watts);
       if (!vm) continue;
       saveMachine({ ...vm, id: newLaserId(), connKind: draft.connKind, address: draft.address, link: draft.link, baud: draft.baud });
       extra.push(vm.name);
@@ -219,7 +219,7 @@ function Summary({ m }: { m: Machine }) {
     : m.connKind === "file" ? "Saves a G-code file"
     : m.connKind === "serial" ? `USB ${m.address || "(port chosen when connecting)"}`
     : `${link ? LINK_LABEL[link] : "Network"} ${m.address || "(no IP address yet)"}`;
-  const extras = [m.autoFocus && "auto focus", m.camera && "camera", m.homeOnConnect && "homes when connected", m.zAxis && "motorised Z"].filter(Boolean);
+  const extras = [m.autoFocus && "auto focus", m.camera && "camera", m.homeOnConnect && "homes when connected", m.zAxis && "motorized Z"].filter(Boolean);
   return (
     <div className="wiz-summary">
       <div><span>Laser</span>{kind} {m.watts} W · {m.motion === "galvo" ? "galvo" : "gantry"}</div>
@@ -262,22 +262,22 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
     setGalvos(g);
     setBusy(false);
   };
-  // catalogue lasers that use this galvo card (ComMarker COX for BSL…)
+  // catalog lasers that use this galvo card (ComMarker COX for BSL…)
   const galvoModels = (c: UsbLaser) =>
-    LASER_CATALOG.flatMap((mk) => mk.models.filter((x) => (x.patch?.controller ?? catalogue().find((p) => p.id === x.base)?.controller) === c.controller).map((x) => ({ maker: mk.maker, model: x })));
+    LASER_CATALOG.flatMap((mk) => mk.models.filter((x) => (x.patch?.controller ?? catalog().find((p) => p.id === x.base)?.controller) === c.controller).map((x) => ({ maker: mk.maker, model: x })));
   const useGalvo = (c: UsbLaser, pick?: { maker: string; model: CatalogModel }) => {
     if (!pick) {
       const ms = galvoModels(c);
       if (ms.length !== 1) return setWhichGalvo(c);
       pick = ms[0];
     }
-    const m = fromCatalog(catalogue(), pick.maker, pick.model, pick.model.powers[0]);
+    const m = fromCatalog(catalog(), pick.maker, pick.model, pick.model.powers[0]);
     if (m) onPick({ ...m, connKind: "usb-galvo", link: "usb", address: USB_ADDRESS });
   };
   useEffect(() => { scan(); }, []);
   const use = (f: Found) => {
     const d = parseDollars(f.lines);
-    const kb = catalogue().find((m) => m.id === KIND_BASE[kind]) ?? base;
+    const kb = catalog().find((m) => m.id === KIND_BASE[kind]) ?? base;
     const read = machineFromDollars(d).patch;
     onPick({
       ...kb, ...read, controller: "grbl", family: "", baud: f.baud, connKind: "serial", address: f.port,
@@ -286,21 +286,21 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
     });
   };
   const xtoolModels = (family: string): CatalogModel[] =>
-    (LASER_CATALOG.find((c) => c.maker === "xTool")?.models ?? []).filter((x) => (x.patch?.family ?? catalogue().find((p) => p.id === x.base)?.family) === family);
+    (LASER_CATALOG.find((c) => c.maker === "xTool")?.models ?? []).filter((x) => (x.patch?.family ?? catalog().find((p) => p.id === x.base)?.family) === family);
   const link = (n: NetLaser) => (n.usb ? "usb" : "wifi") as LinkKind;
   const useNet = (n: NetLaser, model?: CatalogModel) => {
     if (n.connKind === "tcp") {
-      const kb = catalogue().find((m) => m.id === KIND_BASE[kind]) ?? base;
+      const kb = catalog().find((m) => m.id === KIND_BASE[kind]) ?? base;
       return onPick({ ...kb, controller: "grbl", family: "", connKind: "tcp", address: n.address, link: "wifi", name: `${n.model || "GRBL laser"} at ${n.address}` });
     }
     if (!model) {
-      // an older xTool says its model; pick the matching catalogue entry, else ask
+      // an older xTool says its model; pick the matching catalog entry, else ask
       const said = n.model.toLowerCase().replace(/[^a-z0-9]/g, "");
       const match = n.connKind === "xtool-wifi" ? xtoolModels("xtool-d").find((x) => x.model.toLowerCase().replace(/[^a-z0-9]/g, "").includes(said)) : undefined;
       if (!match) return setWhich(n);
       model = match;
     }
-    const m = fromCatalog(catalogue(), "xTool", model, model.powers[0]);
+    const m = fromCatalog(catalog(), "xTool", model, model.powers[0]);
     if (m) onPick({ ...m, connKind: n.connKind, address: n.address, link: link(n) });
   };
   const known = (a: string) => machines.find((x) => !x.virtualLaser && (x.address ?? "").split(":")[0] === a);
@@ -396,7 +396,7 @@ function ModelStep({ onPick }: { onPick: (m: Machine) => void }) {
   const model = models[Math.min(mi, models.length - 1)];
   const [watts, setWatts] = useState<number | undefined>(model.powers[0]);
   useEffect(() => setWatts(model.powers[0]), [maker, mi, model.model]);
-  const m = fromCatalog(catalogue(), maker, model, watts);
+  const m = fromCatalog(catalog(), maker, model, watts);
   const imp = model.imported;
 
   const importFile = async () => {
@@ -494,7 +494,7 @@ function LbdevStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machi
   const d = devices?.[pick];
   const use = () => {
     if (!d) return;
-    const kb = catalogue().find((m) => m.id === (d.patch.motion === "galvo" ? "fiber-30w" : "diode-10w")) ?? base;
+    const kb = catalog().find((m) => m.id === (d.patch.motion === "galvo" ? "fiber-30w" : "diode-10w")) ?? base;
     onPick({ ...kb, family: "", ...d.patch, name: d.name });
   };
   return (

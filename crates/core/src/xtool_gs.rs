@@ -8,8 +8,8 @@
 //! of a percent and F is mm/min, as on the X1. Each layer burns with the MOPA ("red", `G22`, with
 //! `G0H<pulse ns>` and `G0Q<kHz>`) or the diode ("blue", `G21`). Coordinates are the canvas's
 //! own, 0–220 mm from the top-left of the field (checked 2026-12-01: a frame of a shape at the
-//! canvas's centre traced in the field's centre; converting to the preset's centre-origin frame
-//! put a lower-left shape up-left of centre).
+//! canvas's center traced in the field's center; converting to the preset's center-origin frame
+//! put a lower-left shape up-left of center).
 
 use crate::machine::Machine;
 use crate::plan::Job;

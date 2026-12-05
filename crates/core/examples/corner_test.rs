@@ -1,6 +1,6 @@
 //! Write an X1 job that marks a 10 mm circle with a cross at each corner of the
-//! work area (25 mm in from the edges), the middle of each edge and the centre
-//! (a 3×3 grid), to check the lid camera away from the centre.
+//! work area (25 mm in from the edges), the middle of each edge and the center
+//! (a 3×3 grid), to check the lid camera away from the center.
 //! Usage: cargo run -p pilight-core --example corner_test -- <out.zip> <thickness mm> [power 0-1] [feed mm/min] [marks]
 //! `marks`: which to burn, e.g. `BR` or `BL,FR` (BL BR FL FR M BM FM LM RM; default all).
 //! Or set `GRID=x0,x1,nx,y0,y1,ny` for an nx × ny grid of marks named `G<col><row>` instead
@@ -10,8 +10,8 @@ use pilight_core::machine::presets;
 use pilight_core::plan::{Job, Mv, Section};
 use pilight_core::xtool_v2::{build_job_zip, Focus};
 
-/// Mark centres, in laser mm: corners (back-left, back-right, front-left, front-right), the
-/// centre, and the middle of each edge (back, front, left, right).
+/// Mark centers, in laser mm: corners (back-left, back-right, front-left, front-right), the
+/// center, and the middle of each edge (back, front, left, right).
 pub const SPOTS: [(&str, f64, f64); 9] = [
     ("BL", 25.0, 25.0), ("BR", 590.0, 25.0), ("FL", 25.0, 295.0), ("FR", 590.0, 295.0), ("M", 307.5, 160.0),
     ("BM", 307.5, 25.0), ("FM", 307.5, 295.0), ("LM", 25.0, 160.0), ("RM", 590.0, 160.0),

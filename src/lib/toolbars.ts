@@ -39,7 +39,7 @@ export function sanitizeToolbars(raw: unknown): ToolbarLayout {
   const rows = r.rows
     .map((row) => (Array.isArray(row) ? row.filter((id): id is ToolbarId => typeof id === "string" && id in TOOLBARS && !seen.has(id) && !!seen.add(id)) : []))
     .filter((row) => row.length);
-  // a toolbar added since this layout was saved goes in after its neighbour in the default layout
+  // a toolbar added since this layout was saved goes in after its neighbor in the default layout
   const known = Array.isArray(r.known) ? r.known : (["file", "edit", "view", "arrange", "shape", "props"] as ToolbarId[]);
   let out: ToolbarLayout = { rows };
   for (const id of TOOLBAR_IDS) {

@@ -19,7 +19,7 @@ fn dot_width_shortens_each_burned_run() {
     let corrected = row_segments(&row, &pw, &x, 0.1);
     // 0.05 off each end of the long run
     assert!(close(corrected[0].0, 0.15) && close(corrected[0].1, 0.35), "{corrected:?}");
-    // a single dot keeps a quarter of its length, centred
+    // a single dot keeps a quarter of its length, centered
     assert!(close(corrected[1].0, 0.5375) && close(corrected[1].1, 0.5625), "{corrected:?}");
     assert!(corrected.iter().all(|s| s.2 == 0.8));
 }

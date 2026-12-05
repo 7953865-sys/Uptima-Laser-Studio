@@ -64,16 +64,16 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "arrange.flipH", title: "Flip horizontal", needs: "sel" },
     { id: "arrange.flipV", title: "Flip vertical", needs: "sel" },
     { id: "arrange.rotate90", title: "Rotate 90° clockwise", needs: "sel" },
-    { id: "arrange.alignCenter", title: "Centre on each other: line up the centres both ways", needs: "two" },
+    { id: "arrange.alignCenter", title: "Center on each other: line up the centers both ways", needs: "two" },
     { id: "arrange.alignLeft", title: "Align left edges", needs: "two" },
-    { id: "arrange.alignHCenter", title: "Align centres horizontally", needs: "two" },
+    { id: "arrange.alignHCenter", title: "Align centers horizontally", needs: "two" },
     { id: "arrange.alignRight", title: "Align right edges", needs: "two" },
     { id: "arrange.alignTop", title: "Align top edges", needs: "two" },
-    { id: "arrange.alignVCenter", title: "Align centres vertically", needs: "two" },
+    { id: "arrange.alignVCenter", title: "Align centers vertically", needs: "two" },
     { id: "arrange.alignBottom", title: "Align bottom edges", needs: "two" },
     { id: "arrange.distH", title: "Space evenly across", needs: "three" },
     { id: "arrange.distV", title: "Space evenly down", needs: "three" },
-    { id: "arrange.centerBed", title: "Centre on the work area", needs: "sel" },
+    { id: "arrange.centerBed", title: "Center on the work area", needs: "sel" },
   ],
 };
 
@@ -358,7 +358,7 @@ function PropsBar() {
           )),
         )}
       </div>
-      <label className="field tb-rotate" title="Rotate the selection about its centre — positive turns anticlockwise. Press Enter">
+      <label className="field tb-rotate" title="Rotate the selection about its center — positive turns counterclockwise. Press Enter">
         <span className="field-label">Rotate</span>
         <span className="field-input">
           <input
@@ -369,7 +369,7 @@ function PropsBar() {
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               const v = parseFloat(rot);
-              if (v) rotateSelection(-v); // stored y runs down, so negate for anticlockwise
+              if (v) rotateSelection(-v); // stored y runs down, so negate for counterclockwise
               setRot("0");
             }}
           />

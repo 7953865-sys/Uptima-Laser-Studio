@@ -39,18 +39,18 @@ const round = (b: Blob) => Math.max(b.w, b.h) / Math.min(b.w, b.h) < 1.5;
 /**
  * Pick the X1 markers from a photo's blobs (full-size photo, 3840×2160):
  * white plate dots are filled discs ~30 px; ring targets are ~50–60 px rings
- * with a small filled centre.
+ * with a small filled center.
  */
 export function pickMarkers(blobs: Blob[]): { kind: Marker["kind"]; img: Pt }[] {
   const out: { kind: Marker["kind"]; img: Pt }[] = [];
   const rings = blobs.filter((b) => round(b) && b.fill < 0.5 && b.area > 600 && b.area < 2500 && b.w > 36 && b.w < 90);
   for (const r of rings) {
-    const centre = blobs.find((c) => c !== r && c.area < 600 && Math.hypot(c.x - r.x, c.y - r.y) < 8);
-    out.push({ kind: "target", img: centre ? { x: (centre.x + r.x) / 2, y: (centre.y + r.y) / 2 } : { x: r.x, y: r.y } });
+    const center = blobs.find((c) => c !== r && c.area < 600 && Math.hypot(c.x - r.x, c.y - r.y) < 8);
+    out.push({ kind: "target", img: center ? { x: (center.x + r.x) / 2, y: (center.y + r.y) / 2 } : { x: r.x, y: r.y } });
   }
   for (const b of blobs) {
     if (!round(b) || b.fill < 0.6 || b.area < 450 || b.area > 1400 || b.w < 22 || b.w > 46) continue;
-    if (out.some((m) => Math.hypot(m.img.x - b.x, m.img.y - b.y) < 20)) continue; // a ring's centre
+    if (out.some((m) => Math.hypot(m.img.x - b.x, m.img.y - b.y) < 20)) continue; // a ring's center
     out.push({ kind: "dot", img: { x: b.x, y: b.y } });
   }
   return out;
@@ -105,8 +105,8 @@ export function realign(calib: CameraCalib, markers: Marker[], blobs: Blob[], se
 
 // ================================================================ X1 camera model
 //
-// The X1's 8 bed targets, measured once by the user with a ruler (centre to
-// centre, mm), in a local frame: origin at the back-left white dot, x to the
+// The X1's 8 bed targets, measured once by the user with a ruler (center to
+// center, mm), in a local frame: origin at the back-left white dot, x to the
 // right, y to the front. White dots are on the plate (0 mm); the ring targets
 // are on the frame, `ringHeight` above it.
 export interface X1Targets {
@@ -160,7 +160,7 @@ export function cornersOf(found: { kind: "dot" | "target"; img: Pt }[], imageW =
  */
 export interface X1Model {
   k1: number;
-  /** higher lens terms (fixed per model from the laser catalogue; missing in fits saved before 2026-12-01) */
+  /** higher lens terms (fixed per model from the laser catalog; missing in fits saved before 2026-12-01) */
   k2?: number;
   k3?: number;
   h: CameraCalib["h"];
@@ -181,8 +181,8 @@ const lift = (p: Pt, z: number, nx: number, ny: number, camH: number): Pt => {
   return { x: nx + (p.x - nx) * f, y: ny + (p.y - ny) * f };
 };
 
-/** Small Nelder–Mead minimiser. */
-function minimise(f: (v: number[]) => number, start: number[], step: number[], iters = 600): number[] {
+/** Small Nelder–Mead minimizer. */
+function minimize(f: (v: number[]) => number, start: number[], step: number[], iters = 600): number[] {
   const n = start.length;
   let pts = [start, ...step.map((s, i) => start.map((v, j) => (i === j ? v + s : v)))];
   let vals = pts.map(f);
@@ -246,7 +246,7 @@ export function fitX1Model(obs: { img: Pt; p: Pt; z: number }[], imageW: number,
   let best: number[] | null = null, bestC = Infinity;
   for (const camH of [350, 600, 1000]) {
     for (const k1 of k1Fixed != null ? [k1Fixed] : [-0.3, -0.1, 0]) {
-      const v = minimise(cost, [k1, cx, cy, camH], [0.05, 40, 40, 100]);
+      const v = minimize(cost, [k1, cx, cy, camH], [0.05, 40, 40, 100]);
       const c = cost(v);
       if (c < bestC) [best, bestC] = [v, c];
     }
@@ -325,7 +325,7 @@ export const X1_SURVEY: Pt[] = [{ x: -42.6, y: 60 }, { x: 14.4, y: 55 }, { x: 73
 
 /**
  * What PiLight knows about one xTool model's camera and red dot, measured on a
- * real machine. Lives on the model in the laser catalogue (`laserCatalog.ts`);
+ * real machine. Lives on the model in the laser catalog (`laserCatalog.ts`);
  * models without one don't get automatic camera alignment or Measure.
  */
 export interface XtoolProfile {
@@ -368,7 +368,7 @@ export function x1PredictTarget(m: X1Model, p: Pt, z: number, imageW: number, im
 
 /** Fit the camera model to the X1's bed targets found in a homed photo.
  * `prev`: the last model, to predict where each target should be (a re-fit keeps its lens).
- * `lens`: the model's known lens (laser catalogue), used for a first fit. */
+ * `lens`: the model's known lens (laser catalog), used for a first fit. */
 export function x1ModelFromBlobs(blobs: Blob[], imageW: number, imageH: number, targets: X1Targets, prev?: X1Model, priorImg: Record<string, Pt> = X1_PRIOR_IMG, lens?: X1Lens): X1Model | { error: string } {
   const cands = pickMarkers(blobs);
   const lay = x1Layout(targets);
@@ -439,7 +439,7 @@ export function x1Place(m: X1Model, dots: DotSeen[], imageW: number, imageH: num
 /** The X1 lid camera's lens, fitted 2026-12-01 to two engraved 5×3 grids (6 mm plywood and
  * 1 mm card) together with the 8 bed targets. The targets alone can't pin the lens down (they
  * all sit at the edge of the photo): with k1 only, marks between the targets and the middle
- * read 1.5–2 mm toward the centre (rms 1.6 mm). With this lens: rms ~0.75 mm, and a lens
+ * read 1.5–2 mm toward the center (rms 1.6 mm). With this lens: rms ~0.75 mm, and a lens
  * fitted on either grid checked at 0.8–0.9 mm on the other. */
 export const X1_LENS: X1Lens = { k1: 0.1295, k2: -1.0637, k3: 1.0451 };
 

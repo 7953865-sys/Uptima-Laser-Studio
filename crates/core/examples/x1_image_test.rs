@@ -1,4 +1,4 @@
-//! X1 test job: a generated test picture (grey ramp, solid circle, thin frame) on an Image
+//! X1 test job: a generated test picture (gray ramp, solid circle, thin frame) on an Image
 //! layer, through PiLight's planner and X1 writer, as the app sends it. Prints the job kind.
 //! Usage: cargo run -p pilight-core --example x1_image_test -- <out.zip> <thickness> <x> <y> <w mm> <h mm> <speed mm/s> <power %> <interval mm> [dither]
 use pilight_core::machine::presets;

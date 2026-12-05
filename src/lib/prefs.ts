@@ -41,6 +41,10 @@ export interface Prefs {
   imageDpi: number;
   /** shrink big imports to fit inside the work area */
   fitImports: boolean;
+  /** draw pictures on the work area as imported; off = as they'll engrave (adjustments + image mode) */
+  imagesAsImported: boolean;
+  /** turn color pictures gray when they're loaded (shown and saved that way); the laser engraves gray either way */
+  grayImports: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -64,6 +68,8 @@ export const DEFAULT_PREFS: Prefs = {
   textBold: true,
   imageDpi: 254,
   fitImports: true,
+  imagesAsImported: true,
+  grayImports: true,
 };
 
 const KEY = "pilight.prefs";

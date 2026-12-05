@@ -417,7 +417,7 @@ export function rotaryTest() {
   })().catch((e) => toast(String(e), "error"));
 }
 
-/** This laser can measure the material with its red dot (a measured catalogue profile). */
+/** This laser can measure the material with its red dot (a measured catalog profile). */
 export function canMeasureHeight(s = getState()) {
   return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo" || isPSeries(s));
 }
@@ -451,7 +451,7 @@ export function setMaterialHeight(h: number) {
 export function startHeightPick() {
   const s = getState();
   if (!s.machine || !s.connected || s.connKind !== "xtool-v2") return toast("Connect to the laser over the network first.", "error");
-  // a galvo (F2 Ultra) measures at the field's centre: no target to place
+  // a galvo (F2 Ultra) measures at the field's center: no target to place
   if (s.machine.motion === "galvo") return void measureMaterial();
   setState({ heightPicking: true });
 }
@@ -466,7 +466,7 @@ export async function measureMaterial() {
   try {
     const m = s.machine;
     if (m.motion === "galvo") {
-      // F2 Ultra: its own auto-focus at the centre; it focuses itself and reports the height
+      // F2 Ultra: its own auto-focus at the center; it focuses itself and reports the height
       await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), GS_BED_Z);
       return;
     }

@@ -1,5 +1,5 @@
 // Ready-made parametric shapes (LightBurn's "Draw Shapes", and then some).
-// Each shape is defined in a unit box, normalised so its visible outline fills
+// Each shape is defined in a unit box, normalized so its visible outline fills
 // the box you drag out, and regenerated whenever it is resized or edited.
 import type { CurveNode, Path, Pt } from "./types";
 import { ellipseNodes, filletNodes, flattenNodes, withNodes } from "./bezier";
@@ -43,7 +43,7 @@ export const isLibType = (t: string): t is LibType => !!libInfo(t);
 const P = (x: number, y: number): Pt => ({ x, y });
 const poly = (pts: Pt[]): Path => ({ closed: true, pts });
 
-/** Raw unit-space geometry (not yet normalised). */
+/** Raw unit-space geometry (not yet normalized). */
 function raw(type: LibType, sides: number, inner: number): Path[] {
   const t = Math.min(0.95, Math.max(0.05, inner));
   switch (type) {
@@ -121,7 +121,7 @@ function raw(type: LibType, sides: number, inner: number): Path[] {
 /** Library shape fitted to a box (mm), with optional rounded corners. */
 export function libraryPaths(type: LibType, x: number, y: number, w: number, h: number, sides: number, inner: number, radius: number): Path[] {
   const paths = raw(type, sides, inner);
-  // normalise on the visible outline so the drawn box is the shape's real size
+  // normalize on the visible outline so the drawn box is the shape's real size
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of paths) for (const q of p.nodes ? flattenNodes(p.nodes, p.closed, 0.002) : p.pts) {
     x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);

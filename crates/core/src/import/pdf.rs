@@ -85,7 +85,7 @@ impl Run<'_> {
                     let m = Affine::new(n(0), n(1), n(2), n(3), n(4), n(5));
                     stack.last_mut().unwrap().ctm = ctm.then(&m);
                 }
-                // fill colour: remember if it is white (to skip backgrounds)
+                // fill color: remember if it is white (to skip backgrounds)
                 "g" => stack.last_mut().unwrap().fill_white = n(0) >= 0.99,
                 "rg" => stack.last_mut().unwrap().fill_white = n(0) >= 0.99 && n(1) >= 0.99 && n(2) >= 0.99,
                 "k" => stack.last_mut().unwrap().fill_white = n(0) + n(1) + n(2) + n(3) <= 0.01,

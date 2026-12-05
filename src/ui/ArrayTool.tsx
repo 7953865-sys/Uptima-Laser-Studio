@@ -41,11 +41,11 @@ export function ArrayButton() {
   const [clockwise, setClockwise] = useState(true);
   const [spin, setSpin] = useState(true);
   const [custom, setCustom] = useState(false);
-  const [centre, setCentre] = useState({ cx: 0, cy: 0 });
+  const [center, setCentre] = useState({ cx: 0, cy: 0 });
 
   const items = doc.items.filter((i) => sel.includes(i.id));
   const auto = items.length ? defaultRingCentre(items, radius) : { cx: 0, cy: 0 };
-  const c = custom ? centre : auto;
+  const c = custom ? center : auto;
   const b = unionBox(items);
   const effRadius = b ? Math.hypot((b.minX + b.maxX) / 2 - c.cx, (b.minY + b.maxY) / 2 - c.cy) : radius;
   const guided = kind === "path" ? pathGuide(items, sel) : null;
@@ -60,7 +60,7 @@ export function ArrayButton() {
           : [];
 
   // live preview: ghost outlines on the canvas
-  const sig = JSON.stringify([open, kind, cols, rows, gx, gy, count, radius, span, clockwise, spin, custom, centre, sel, doc.items.length, pathCount, follow, slide]);
+  const sig = JSON.stringify([open, kind, cols, rows, gx, gy, count, radius, span, clockwise, spin, custom, center, sel, doc.items.length, pathCount, follow, slide]);
   useEffect(() => {
     setState({ ghosts: copies });
   }, [sig]);
@@ -139,18 +139,18 @@ export function ArrayButton() {
             <Num label="Angle to fill" unit="°" value={span} spin min={1} max={360} step={15} onChange={setSpan} hint="360 = evenly round the full circle; less = an arc that includes both ends" />
             {custom ? (
               <>
-                <Num label="Centre X" unit="mm" value={centre.cx} spin onChange={(cx) => setCentre({ ...centre, cx })} />
-                <Num label="Centre Y" unit="mm" value={upY(centre.cy)} spin onChange={(cy) => setCentre({ ...centre, cy: upY(cy) })} />
+                <Num label="Center X" unit="mm" value={center.cx} spin onChange={(cx) => setCentre({ ...center, cx })} />
+                <Num label="Center Y" unit="mm" value={upY(center.cy)} spin onChange={(cy) => setCentre({ ...center, cy: upY(cy) })} />
               </>
             ) : (
-              <Num label="Radius" unit="mm" value={radius} spin min={0.1} onChange={setRadius} hint="The ring's centre is placed directly below the selection, so the original sits at 12 o'clock" />
+              <Num label="Radius" unit="mm" value={radius} spin min={0.1} onChange={setRadius} hint="The ring's center is placed directly below the selection, so the original sits at 12 o'clock" />
             )}
           </div>
-          {custom && <div className="muted-text">Radius from the selection to this centre: {fmtLenU(effRadius, getState().units, getState().units === "in" ? 3 : 1)}</div>}
+          {custom && <div className="muted-text">Radius from the selection to this center: {fmtLenU(effRadius, getState().units, getState().units === "in" ? 3 : 1)}</div>}
           <div className="toggles">
-            <Toggle label="Rotate copies" value={spin} onChange={setSpin} hint="On: copies turn to face the centre, like spokes. Off: they keep their orientation." />
+            <Toggle label="Rotate copies" value={spin} onChange={setSpin} hint="On: copies turn to face the center, like spokes. Off: they keep their orientation." />
             <Toggle label="Clockwise" value={clockwise} onChange={setClockwise} />
-            <Toggle label="Custom centre" value={custom} onChange={(v) => { if (v) setCentre(auto); setCustom(v); }} />
+            <Toggle label="Custom center" value={custom} onChange={(v) => { if (v) setCentre(auto); setCustom(v); }} />
           </div>
         </>
       )}

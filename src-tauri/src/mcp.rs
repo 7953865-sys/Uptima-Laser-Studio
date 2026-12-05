@@ -29,7 +29,7 @@ const TOOLS: &str = include_str!("../../src/lib/mcpTools.json");
 const PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS: &str = "PiLight is a laser cutter and engraver app. These tools work on the design open in PiLight; \
 the user sees every change on the canvas and can undo it. Units are mm. Design coordinates: (0, 0) is the top-left of \
-the work area, x goes right, y goes down (towards the front of the machine). Each layer has a colour and its own laser \
+the work area, x goes right, y goes down (towards the front of the machine). Each layer has a color and its own laser \
 settings (line = cut/score outlines, fill = engrave areas, image = engrave pictures); objects belong to one layer. \
 Start with get_overview, and check your work with render_design. You can prepare the job and, if the user allows it, \
 move the laser head, but you can never start the laser: when the job is ready, tell the user to check it and press Start in PiLight.";

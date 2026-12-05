@@ -265,7 +265,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_ping = Instant::now();
                 }
                 Ok(Cmd::Measure { bed_below_focus, .. }) if gs => {
-                    // F2 Ultra: Measure is its own auto-focus, at the field's centre; it moves its lift
+                    // F2 Ultra: Measure is its own auto-focus, at the field's center; it moves its lift
                     // to focus and reports where. For these lasers `bed_below_focus` carries the lift
                     // position on the bare bed, so material height = z − that.
                     if mode == "WorkPause" || mode == "WorkPlay" {
@@ -379,7 +379,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                                 }
                                 match rx.try_recv() {
                                     Ok(Cmd::PromptOk) => break Ok(String::new()),
-                                    Ok(Cmd::Stop) => break Err("Photo cancelled.".into()),
+                                    Ok(Cmd::Stop) => break Err("Photo canceled.".into()),
                                     Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => {
                                         prompt("done");
                                         crate::session::closed(&app);

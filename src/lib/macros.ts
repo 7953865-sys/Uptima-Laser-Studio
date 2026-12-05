@@ -9,13 +9,13 @@ export interface Macro {
   name: string;
   /** one command per line; blank lines and ; or ( ) comments are skipped */
   gcode: string;
-  /** button colour (one of MACRO_COLORS); none = plain */
+  /** button color (one of MACRO_COLORS); none = plain */
   color?: string;
   /** ask "Run …?" before sending. Macros that turn the laser on always ask */
   confirm?: boolean;
 }
 
-/** Button colours: muted enough for text on top in light and dark themes. */
+/** Button colors: muted enough for text on top in light and dark themes. */
 export const MACRO_COLORS = ["", "#3d7fc1", "#2f9b8f", "#5b9b3a", "#c48a1c", "#c2562f", "#b0436e", "#7a55b3"];
 
 export const DEFAULT_MACROS: Macro[] = [

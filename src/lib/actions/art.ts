@@ -4,7 +4,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { translate, unionBox } from "../geom";
 import { commit, getState, makeLayer, newId, toast } from "../store";
-import { normalise, placeEntry, type ArtEntry } from "../artLibrary";
+import { normalize, placeEntry, type ArtEntry } from "../artLibrary";
 import { withGroups } from "./arrange";
 import { cacheImage, imageCache } from "./importing";
 
@@ -40,7 +40,7 @@ export async function saveSelectionToArt(name: string) {
   const items = st.doc.items.filter((i) => ids.includes(i.id));
   const box = unionBox(items);
   if (!items.length || !box) return toast("Select what to save first.", "error");
-  const { items: atOrigin, width, height } = normalise(items, box, translate);
+  const { items: atOrigin, width, height } = normalize(items, box, translate);
   const layers = st.doc.layers.filter((l) => items.some((i) => i.layerId === l.id));
   const images: Record<string, string> = {};
   for (const it of items) if (it.kind === "image") { const c = imageCache.get(it.imageId); if (c) images[it.imageId] = c.dataUrl; }
@@ -49,7 +49,7 @@ export async function saveSelectionToArt(name: string) {
   toast(`Saved “${entry.name}” to the art library.`);
 }
 
-/** Drop an entry into the design, centred on the work area (or at its top-left if it's bigger). */
+/** Drop an entry into the design, centered on the work area (or at its top-left if it's bigger). */
 export async function insertArt(e: ArtEntry) {
   const st = getState();
   const m = st.machine;

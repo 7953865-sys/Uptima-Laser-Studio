@@ -43,7 +43,7 @@ export function TextEditor({ item }: { item: VectorItem }) {
             <Segmented<"left" | "center" | "right">
               value={spec.align ?? "left"}
               onChange={(align) => apply({ ...spec, align })}
-              options={[["left", "⇤ Left"], ["center", "↔ Centre"], ["right", "Right ⇥"]]}
+              options={[["left", "⇤ Left"], ["center", "↔ Center"], ["right", "Right ⇥"]]}
             />
           )}
           <div className="grid2">

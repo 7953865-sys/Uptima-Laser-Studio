@@ -110,7 +110,7 @@ function layerForNew(id: unknown, mode: "line" | "fill"): string {
   return l.id;
 }
 
-/** Moves so the box's top-left (or centre) is at x, y; a missing coordinate stays. */
+/** Moves so the box's top-left (or center) is at x, y; a missing coordinate stays. */
 function placeDelta(b: BBox, a: Args): [number, number] {
   const c = a.anchor === "center";
   const dx = typeof a.x === "number" ? a.x - (c ? (b.minX + b.maxX) / 2 : b.minX) : 0;
@@ -512,7 +512,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   save_project: async () => {
     await saveProject();
     const s = getState();
-    if (s.dirty) throw new Error("Not saved (the user cancelled, or it couldn't be written).");
+    if (s.dirty) throw new Error("Not saved (the user canceled, or it couldn't be written).");
     return `Saved ${s.projectPath}.`;
   },
 

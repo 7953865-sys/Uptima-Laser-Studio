@@ -160,9 +160,9 @@ const rect = (x: number, y: number, w: number, h: number): Path => ({
 
 /**
  * Divider body `len` × `h` (inside the walls), with:
- *  - tabs sticking out by t at `tabs` (centres along the length) on the bottom
+ *  - tabs sticking out by t at `tabs` (centers along the length) on the bottom
  *    edge, and on the top edge too when `topTabs` (closed lid)
- *  - one tab at each end into the walls, centred vertically
+ *  - one tab at each end into the walls, centered vertically
  *  - half-height crossing notches at `notches`, cut from the top or bottom
  */
 function dividerPanel(len: number, h: number, t: number, tabs: number[], tabW: number, endTabH: number, topTabs: boolean, notches: number[], notchFromTop: boolean): Pt[] {
@@ -195,25 +195,25 @@ function dividerPanel(len: number, h: number, t: number, tabs: number[], tabW: n
   return pts;
 }
 
-/** Tab centres: the middle of each cell between crossings (inner coords 0..len). */
-function cellCentres(len: number, crossings: number[]): { centres: number[]; minCell: number } {
+/** Tab centers: the middle of each cell between crossings (inner coords 0..len). */
+function cellCentres(len: number, crossings: number[]): { centers: number[]; minCell: number } {
   const cuts = [0, ...crossings, len];
-  const centres: number[] = [];
+  const centers: number[] = [];
   let minCell = Infinity;
   for (let i = 0; i + 1 < cuts.length; i++) {
-    centres.push((cuts[i] + cuts[i + 1]) / 2);
+    centers.push((cuts[i] + cuts[i + 1]) / 2);
     minCell = Math.min(minCell, cuts[i + 1] - cuts[i]);
   }
   // long cells with no crossings get two tabs for stability
-  if (crossings.length === 0) return { centres: [len * 0.25, len * 0.75], minCell: len / 2 };
-  return { centres, minCell };
+  if (crossings.length === 0) return { centers: [len * 0.25, len * 0.75], minCell: len / 2 };
+  return { centers, minCell };
 }
 
 export interface BoxResult {
   panels: Panel[];
   outer: { w: number; d: number; h: number };
   warnings: string[];
-  /** resolved compartment sizes (inside mm) and divider centre lines (outer mm) */
+  /** resolved compartment sizes (inside mm) and divider center lines (outer mm) */
   cols: number[];
   rows: number[];
   xs: number[];
@@ -249,8 +249,8 @@ export function makeBox(p: BoxParams): BoxResult {
   const endTabH = Math.min(Hd / 3, 16);
   const colC = compartments(W - 2 * t, nX, t, p.colWidths);
   const rowC = compartments(D - 2 * t, nY, t, p.rowDepths);
-  const xs = colC.centres; // outer coords
-  const ys = rowC.centres;
+  const xs = colC.centers; // outer coords
+  const ys = rowC.centers;
   if (colC.squeezed) warnings.push("The column widths don't add up to the inside width — they were scaled to fit.");
   if (rowC.squeezed) warnings.push("The row depths don't add up to the inside depth — they were scaled to fit.");
   if ([...colC.sizes.slice(0, nX + 1), ...rowC.sizes.slice(0, nY + 1)].some((v) => v < 2 * t) && (nX || nY))
@@ -267,10 +267,10 @@ export function makeBox(p: BoxParams): BoxResult {
 
   // floor (and lid) slots: x = width axis, y = depth axis
   const floorSlots = (): Path[] => [
-    ...xs.flatMap((x) => cx.centres.map((c) => rect(x - t / 2, t + c - tabWX / 2, t, tabWX))),
-    ...ys.flatMap((y) => cy.centres.map((c) => rect(t + c - tabWY / 2, y - t / 2, tabWY, t))),
+    ...xs.flatMap((x) => cx.centers.map((c) => rect(x - t / 2, t + c - tabWX / 2, t, tabWX))),
+    ...ys.flatMap((y) => cy.centers.map((c) => rect(t + c - tabWY / 2, y - t / 2, tabWY, t))),
   ];
-  // divider end-tab slots, centred on the divider height, for a wall of height panelH
+  // divider end-tab slots, centered on the divider height, for a wall of height panelH
   const slotRow = (positions: number[], panelH = H): Path[] =>
     positions.map((pos) => rect(pos - t / 2, panelH - t - Hd / 2 - endTabH / 2, t, endTabH));
 
@@ -299,12 +299,12 @@ export function makeBox(p: BoxParams): BoxResult {
   const divH = Hd + t + (fitted ? t : 0);
   for (let i = 0; i < nX; i++) {
     // notched from the top where the left→right dividers cross
-    const outline = dividerPanel(lenX, Hd, t, cx.centres, tabWX, endTabH, fitted, ys.map((y) => y - t), true);
+    const outline = dividerPanel(lenX, Hd, t, cx.centers, tabWX, endTabH, fitted, ys.map((y) => y - t), true);
     add(`Divider F→B ${i + 1}`, lenX + 2 * t, divH, shift(outline));
   }
   for (let j = 0; j < nY; j++) {
     // notched from the bottom, so it drops over the front→back dividers
-    const outline = dividerPanel(lenY, Hd, t, cy.centres, tabWY, endTabH, fitted, xs.map((x) => x - t), false);
+    const outline = dividerPanel(lenY, Hd, t, cy.centers, tabWY, endTabH, fitted, xs.map((x) => x - t), false);
     add(`Divider L→R ${j + 1}`, lenY + 2 * t, divH, shift(outline));
   }
   return { panels, outer: { w: W, d: D, h: H }, warnings, cols: colC.sizes, rows: rowC.sizes, xs, ys };
@@ -313,8 +313,8 @@ export function makeBox(p: BoxParams): BoxResult {
 export interface Compartments {
   /** resolved size of every compartment, mm */
   sizes: number[];
-  /** divider centre lines in outer box coordinates */
-  centres: number[];
+  /** divider center lines in outer box coordinates */
+  centers: number[];
   /** true when the fixed sizes did not fit and were scaled down */
   squeezed: boolean;
 }
@@ -343,14 +343,14 @@ export function compartments(inner: number, n: number, t: number, wanted: (numbe
     const each = autos ? (free - fixed) / autos : 0;
     sizes = req.map((v) => v ?? each);
   }
-  const centres: number[] = [];
+  const centers: number[] = [];
   let x = t; // inner face of the first wall, outer coords
   for (let i = 0; i < n; i++) {
     x += sizes[i];
-    centres.push(x + t / 2);
+    centers.push(x + t / 2);
     x += t;
   }
-  return { sizes, centres, squeezed };
+  return { sizes, centers, squeezed };
 }
 
 /** Shelf-pack panels left-to-right, wrapping at maxW. Returns panel origins. */

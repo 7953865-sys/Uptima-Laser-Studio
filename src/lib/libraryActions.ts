@@ -34,7 +34,7 @@ export function updateEntry(id: string, patch: Partial<MaterialEntry>) {
 /** Star / unstar an entry for the selected machine (doesn't count as an edit). */
 export function toggleFavorite(id: string) {
   const m = getState().machine;
-  if (!m) return toast("Pick a machine first: favourites are kept per laser.", "error");
+  if (!m) return toast("Pick a machine first: favorites are kept per laser.", "error");
   setEntries(
     libraryEntries().map((e) => {
       if (e.id !== id) return e;

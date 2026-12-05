@@ -46,7 +46,7 @@ function timing(elapsed: number, estimate: number, running: boolean) {
     : `${fmtTime(elapsed)} elapsed · ${fmtTime(-left)} over the estimate (${fmtTime(estimate)})`;
 }
 
-const ANCHOR_NAMES = ["Top left", "Top", "Top right", "Left", "Centre", "Right", "Bottom left", "Bottom", "Bottom right"];
+const ANCHOR_NAMES = ["Top left", "Top", "Top right", "Left", "Center", "Right", "Bottom left", "Bottom", "Bottom right"];
 
 /** Start From: absolute / current position / user origin, plus the 9-point job origin. */
 function StartFromBox() {
@@ -448,7 +448,7 @@ function MaterialHeightBox() {
           hint="How thick the material is. The laser adjusts its focus for this thickness." />
         {hasMeasure && (
           <button className={picking ? "btn small primary" : "btn small"} disabled={!canMeasure || measuring} onClick={picking ? cancelHeightPick : startHeightPick}
-            title={picking ? "Click on the design where the material should be measured (Esc or Measure again to cancel)" : galvoMeasure ? "Measure the material and focus (at the centre of the field)" : "Measure the material with the laser's red dot: then click on the design where"}>
+            title={picking ? "Click on the design where the material should be measured (Esc or Measure again to cancel)" : galvoMeasure ? "Measure the material and focus (at the center of the field)" : "Measure the material with the laser's red dot: then click on the design where"}>
             Measure
           </button>
         )}

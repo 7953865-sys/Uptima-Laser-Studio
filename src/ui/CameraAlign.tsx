@@ -54,7 +54,7 @@ export function CameraAlign() {
   /** what a long X1 task is doing right now (shown next to a spinner) */
   const [stage, setStage] = useState("");
   const hasMarkers = useStore((s) => !!(s.machine && s.cameraCalibs[s.machine.id]?.x1));
-  // what PiLight knows about this model's camera (from the laser catalogue)
+  // what PiLight knows about this model's camera (from the laser catalog)
   const profile = useStore((s) => xtoolProfileFor(s.machine));
   const [step, setStep] = useState<Step>("source");
   const [cams, setCams] = useState<{ id: string; label: string }[]>([]);
@@ -349,7 +349,7 @@ export function CameraAlign() {
             <div className="click-wrap">
               <div className="click-guide">
                 {nextMark ? (
-                  <>Click the centre of target <b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? `${(nextMark.x / 25.4).toFixed(2)}, ${(upY(nextMark.y) / 25.4).toFixed(2)} in` : `${nextMark.x.toFixed(0)}, ${upY(nextMark.y).toFixed(0)} mm`} on the bed)</span></>
+                  <>Click the center of target <b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? `${(nextMark.x / 25.4).toFixed(2)}, ${(upY(nextMark.y) / 25.4).toFixed(2)} in` : `${nextMark.x.toFixed(0)}, ${upY(nextMark.y).toFixed(0)} mm`} on the bed)</span></>
                 ) : (
                   <>All five targets placed — click near one to move it, or continue.</>
                 )}
@@ -369,7 +369,7 @@ export function CameraAlign() {
                 <div className={`quality q-${quality}`}>
                   Accuracy: <b>{fmtLenU(result.rmsMm, getState().units, getState().units === "in" ? 4 : 2)}</b> average, worst target {fmtLenU(result.maxMm, getState().units, getState().units === "in" ? 4 : 2)} — {quality}
                 </div>
-                {quality === "poor" && <div className="warning">The targets don't fit well. Check each click is on a target's centre, in the right order (1 → 5), and that the lens correction is on.</div>}
+                {quality === "poor" && <div className="warning">The targets don't fit well. Check each click is on a target's center, in the right order (1 → 5), and that the lens correction is on.</div>}
                 <Toggle label="Correct lens distortion automatically" value={autoLens} onChange={setAutoLens} />
                 {!autoLens && (
                   <label className="field">
@@ -408,7 +408,7 @@ export function CameraAlign() {
   );
 }
 
-/** 5× magnifier so mark centres can be hit precisely. */
+/** 5× magnifier so mark centers can be hit precisely. */
 const loupeCache = new WeakMap<ImageData, HTMLCanvasElement>();
 
 function Loupe({ frame, at }: { frame: ImageData; at: Pt }) {

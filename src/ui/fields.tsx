@@ -155,13 +155,13 @@ export function Segmented<T extends string>(props: { value: T; options: ([T, str
 
 /** A drop-down drawn by PiLight (not the system's pop-up menu): a button showing the choice, and a list over the
  *  window (portal, so a scrolling dialog doesn't clip it) below the button, or above when it doesn't fit.
- *  Each option may carry grey detail text on the right. Arrow keys, Enter and Esc work; a click elsewhere closes it. */
+ *  Each option may carry gray detail text on the right. Arrow keys, Enter and Esc work; a click elsewhere closes it. */
 export interface PopOption { value: string; label: string; detail?: string; group?: string; disabled?: boolean }
 
 export function PopSelect(props: {
   label?: string;
   value: string;
-  /** `group` starts a titled section where it changes; `disabled` options are shown greyed out */
+  /** `group` starts a titled section where it changes; `disabled` options are shown grayed out */
   options: PopOption[];
   placeholder?: string;
   onChange: (v: string) => void;

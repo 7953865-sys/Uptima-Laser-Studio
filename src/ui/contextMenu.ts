@@ -93,7 +93,7 @@ export async function showCanvasMenu(hit: Item | null) {
     if (images.length) {
       items.push(
         { text: "Trace Image to Vectors", action: () => traceSelection(true) },
-        { text: "Trace Centrelines", action: () => traceSelection(true, true) },
+        { text: "Trace Centerlines", action: () => traceSelection(true, true) },
         { text: "Trace Pixel-Exact", action: () => traceSelection(false) },
       );
     }
@@ -126,17 +126,17 @@ export async function showCanvasMenu(hit: Item | null) {
     items.push({
       text: "Arrange",
       items: [
-        { text: "Centre on Each Other", action: run("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
+        { text: "Center on Each Other", action: run("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
         SEP,
         { text: "Align Left", action: run("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
-        { text: "Align Centres Horizontally", action: run("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
+        { text: "Align Centers Horizontally", action: run("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
         { text: "Align Right", action: run("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },
         SEP,
         { text: "Align Top", action: run("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: sel.length > 1 },
-        { text: "Align Centres Vertically", action: run("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
+        { text: "Align Centers Vertically", action: run("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
         { text: "Align Bottom", action: run("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: sel.length > 1 },
         SEP,
-        { text: "Centre on Work Area", action: run("arrange.centerBed"), ...ic("arrange.centerBed") },
+        { text: "Center on Work Area", action: run("arrange.centerBed"), ...ic("arrange.centerBed") },
         { text: "Flip Horizontal", action: run("arrange.flipH"), ...ic("arrange.flipH") },
         { text: "Flip Vertical", action: run("arrange.flipV"), ...ic("arrange.flipV") },
         { text: "Rotate 90°", action: run("arrange.rotate90"), ...ic("arrange.rotate90") },
@@ -204,7 +204,7 @@ export async function showNodeMenu() {
 
 /** Right-click in a text field (including typing in a text on the design): just the editing items, in
  * place of the web view's own menu (Look Up, Writing Tools, Inspect Element…). They're the system's
- * standard items, so they act on the field being typed in and grey out by themselves. */
+ * standard items, so they act on the field being typed in and gray out by themselves. */
 export async function showFieldMenu() {
   const menu = await Menu.new({
     items: [{ item: "Undo" }, { item: "Redo" }, SEP, { item: "Cut" }, { item: "Copy" }, { item: "Paste" }, { item: "SelectAll" }],

@@ -27,7 +27,7 @@ function segAt(segs: number[][], t: number) {
 
 export function JobPreview({ out, machine, doc }: { out: Output; machine: Machine; doc: Doc }) {
   const segs = out.preview;
-  const themeSeq = useThemeSeq(); // redraw in the new colours
+  const themeSeq = useThemeSeq(); // redraw in the new colors
   const total = segs.length ? segs[segs.length - 1][6] ?? out.stats.timeS : 0;
   const [t, setT] = useState(total);
   const [playing, setPlaying] = useState(false);
@@ -66,7 +66,7 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
     ctx.lineTo(ox + (p[0] + (p[2] - p[0]) * f) * s, oy + (p[1] + (p[3] - p[1]) * f) * s);
   };
 
-  /** Draw segments [from, to) onto ctx: burns in layer colours, travel dashed. */
+  /** Draw segments [from, to) onto ctx: burns in layer colors, travel dashed. */
   const drawRange = (ctx: CanvasRenderingContext2D, from: number, to: number, faint: boolean) => {
     ctx.lineWidth = 1;
     if (showTravel || faint) {

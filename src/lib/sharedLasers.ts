@@ -2,7 +2,7 @@
 // Add Laser wizard's Manufacturer / Model list. Pure module (esbuild-testable).
 //
 // What's shared: everything that describes the model (work area, speeds, controller, connection kind,
-// galvo settings, the maker's pages, macros), plus how Find My Laser can recognise it (USB numbers).
+// galvo settings, the maker's pages, macros), plus how Find My Laser can recognize it (USB numbers).
 // Galvo lasers also send their lens corrections table (the manufacturer's .cor as loaded) and PiLight Field
 // calibration made over it, so a model added from a share comes ready to burn (the user, 2026-12-04: whoever
 // picks it from the list shouldn't need the manufacturer's files; the calibration is from one unit, a close start).
@@ -11,7 +11,7 @@ import type { Machine } from "./types";
 import type { CatalogModel } from "./laserCatalog";
 import type { MaterialEntry } from "./library";
 
-/** A material setting shared with a laser (the sender's library entry without their ids, favourites or dates). */
+/** A material setting shared with a laser (the sender's library entry without their ids, favorites or dates). */
 export type SharedMaterial = Pick<MaterialEntry, "material" | "thickness" | "operation" | "settings" | "notes" | "tested">;
 
 export interface SharedLaser {
@@ -52,7 +52,7 @@ export function shareLaser(m: Machine, maker: string, model: string, usb?: Share
   return { format: 1, maker: maker.trim(), model: model.trim(), powers: m.watts ? [m.watts] : [], machine, ...(usb ? { usb } : {}), ...(lensCorrections ? { lensCorrections } : {}), ...(materials?.length ? { materials } : {}) };
 }
 
-/** A shared laser as a catalogue model. `base` is a built-in profile on the same controller, so the wizard's
+/** A shared laser as a catalog model. `base` is a built-in profile on the same controller, so the wizard's
  *  USB-card and network matching finds it; the shared settings override everything else. */
 export function sharedModel(s: SharedLaser): CatalogModel {
   const c = s.machine.controller;

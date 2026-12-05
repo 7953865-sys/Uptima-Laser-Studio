@@ -102,13 +102,13 @@ export function rotateSelection(deg: number) {
   updateItems(items.map((i) => i.id), (it) => rotateAbout(it, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, deg));
 }
 
-export async function traceSelection(smooth = true, centreline = false) {
+export async function traceSelection(smooth = true, centerline = false) {
   const imgs = selectedItems().filter((i): i is ImageItem => i.kind === "image");
   if (!imgs.length) return toast("Select a bitmap image to trace.", "error");
   const made: Item[] = [];
   for (const im of imgs) {
-    // centreline: one line down the middle of each stroke (branches under 1 mm are dropped)
-    let raw = centreline
+    // centerline: one line down the middle of each stroke (branches under 1 mm are dropped)
+    let raw = centerline
       ? await api.traceCenterline(im.imageId, im.x, im.y, im.w, im.h, 0.5, 1)
       : await api.traceImage(im.imageId, im.x, im.y, im.w, im.h, 0.5);
     if (smooth) {
@@ -119,12 +119,12 @@ export async function traceSelection(smooth = true, centreline = false) {
     }
     // the tracer works in the unrotated picture; place outlines where the image actually is
     const toWorld = imageToWorld(im);
-    const traced: Item = { kind: "vector", id: newId(), layerId: layerFor("line"), name: `${centreline ? "Centreline" : "Trace"} of ${im.name}`, paths: raw };
+    const traced: Item = { kind: "vector", id: newId(), layerId: layerFor("line"), name: `${centerline ? "Centerline" : "Trace"} of ${im.name}`, paths: raw };
     made.push(im.rotation || im.flipX || im.flipY ? mapItem(traced, toWorld) : traced);
   }
   addItems(made);
   const n = made.reduce((t, m) => t + (m.kind === "vector" ? m.paths.length : 0), 0);
-  toast(centreline ? `Traced ${n} centre lines — put them on a line layer to engrave each stroke once.` : `Traced ${n} outlines`);
+  toast(centerline ? `Traced ${n} center lines — put them on a line layer to engrave each stroke once.` : `Traced ${n} outlines`);
 }
 
 // ---------------------------------------------------------------- design tools
@@ -228,17 +228,17 @@ export function gridCopies(items: Item[], cols: number, rows: number, gapX: numb
 
 export interface CircularOpts {
   count: number;
-  /** centre of the ring, mm */
+  /** center of the ring, mm */
   cx: number;
   cy: number;
   /** angle to fill, degrees: 360 = evenly round the full circle, less = an arc including both ends */
   span: number;
   clockwise: boolean;
-  /** turn each copy to keep facing the centre (spokes); otherwise copies keep their orientation */
+  /** turn each copy to keep facing the center (spokes); otherwise copies keep their orientation */
   rotateCopies: boolean;
 }
 
-/** Default ring centre: directly below the selection, so the original sits at 12 o'clock. */
+/** Default ring center: directly below the selection, so the original sits at 12 o'clock. */
 export function defaultRingCentre(items: Item[], radius: number) {
   const b = unionBox(items)!;
   return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2 + radius };
@@ -267,7 +267,7 @@ export function circularCopies(items: Item[], o: CircularOpts): Item[] {
 
 /**
  * Copies along a path: the last item picked is the guide; the rest are copied
- * so their centre sits on it, evenly spaced (and turned to follow it, if asked).
+ * so their center sits on it, evenly spaced (and turned to follow it, if asked).
  */
 export function pathGuide(items: Item[], selection: string[]): { guide: Path; objects: Item[] } | null {
   if (items.length < 2) return null;

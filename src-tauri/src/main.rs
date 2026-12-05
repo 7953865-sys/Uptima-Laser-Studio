@@ -607,7 +607,7 @@ fn hide_sim_window(app: AppHandle) {
 }
 
 /// Preferences ▸ Reset to Defaults: the main window back to its first-start size (tauri.conf.json, 1560 × 980,
-/// smaller if the screen is), centred. The window-state plugin saves it like any other size when it closes.
+/// smaller if the screen is), centered. The window-state plugin saves it like any other size when it closes.
 #[tauri::command]
 fn reset_main_window(app: AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };

@@ -325,7 +325,7 @@ const redoStack: Doc[] = [];
 
 /** Replace the document, recording undo history. */
 export function commit(doc: Doc, extra: Partial<AppState> = {}) {
-  doc = withUniqueColors(doc); // no two layers on a page share a colour
+  doc = withUniqueColors(doc); // no two layers on a page share a color
   undoStack.push(state.doc);
   if (undoStack.length > 200) undoStack.shift();
   redoStack.length = 0;
@@ -402,7 +402,7 @@ export function renamePage(id: string, name: string) {
   setState({ pages: state.pages.map((p) => (p.id === id ? { ...p, name } : p)), dirty: true });
 }
 
-/** Remove a page (never the last one); a neighbour becomes current if it was. */
+/** Remove a page (never the last one); a neighbor becomes current if it was. */
 export function removePage(id: string) {
   if (state.pages.length < 2) return;
   const i = state.pages.findIndex((p) => p.id === id);

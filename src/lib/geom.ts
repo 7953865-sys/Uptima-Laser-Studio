@@ -20,7 +20,7 @@ export function imageCorners(it: ImageItem): Pt[] {
 /**
  * Map a point given in the image's unrotated rectangle (x..x+w, y..y+h) to
  * where it appears on the bed (mirror in the image frame, then rotate about
- * the centre).
+ * the center).
  */
 export function imageToWorld(it: ImageItem): (p: Pt) => Pt {
   const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
@@ -60,7 +60,7 @@ export function unionBox(items: Item[]): BBox | null {
  *  Arbitrary maps drop the editable shape parameters; translate/scale keep them. */
 export function mapItem(it: Item, f: (p: Pt) => Pt): Item {
   if (it.kind === "image") {
-    // Push the image's centre and its two half-axes through f, then read the
+    // Push the image's center and its two half-axes through f, then read the
     // new size, angle and mirroring back off them. Exact for moves, rotations,
     // flips and uniform scaling; a non-uniform stretch of a rotated image is
     // approximated by scaling along the image's own axes.

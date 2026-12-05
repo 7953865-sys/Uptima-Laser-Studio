@@ -118,7 +118,7 @@ export interface BarcodeSpec {
   height: number;
   /** QR error correction */
   ec: "L" | "M" | "Q" | "H";
-  /** burn the light parts (slate, anodised aluminium) */
+  /** burn the light parts (slate, anodized aluminum) */
   invert: boolean;
   quiet: boolean;
   /** top-left, mm (filled in when rendering) */
@@ -141,7 +141,7 @@ export interface ShapeSpec {
   sides: number;
   /** star inner radius ratio 0.1..0.95 */
   inner: number;
-  /** "path" shapes: the un-rounded outline, normalised to the 0..1 box */
+  /** "path" shapes: the un-rounded outline, normalized to the 0..1 box */
   base?: Path[];
 }
 
@@ -179,7 +179,7 @@ export interface ImageItem {
   sharpenRadius?: number;
   /** only engrave inside these closed outlines (design mm) */
   mask?: Path[];
-  /** degrees about the image centre (clockwise on screen); x/y/w/h are the unrotated picture */
+  /** degrees about the image center (clockwise on screen); x/y/w/h are the unrotated picture */
   rotation?: number;
   /** mirrored in the image's own frame */
   flipX?: boolean;
@@ -253,7 +253,7 @@ export interface GalvoSettings {
   correction?: FieldCorrection | null;
 }
 
-/** A galvo field correction: mm from the field centre, design orientation (see galvo_cal.rs). */
+/** A galvo field correction: mm from the field center, design orientation (see galvo_cal.rs). */
 export interface FieldCorrection {
   on: boolean;
   hx: number;
@@ -299,7 +299,7 @@ export interface Machine {
   homeFirst: boolean;
   rotary: Rotary;
   startFrom: StartFrom;
-  /** motorised Z (head or bed) */
+  /** motorized Z (head or bed) */
   zAxis: boolean;
   /** deeper focus is +Z on this machine (bed moves up) */
   zReverse: boolean;
@@ -314,7 +314,7 @@ export interface Machine {
   /** values from the maker's own Laser Settings pages (deviceTabs.ts), by page id then field key */
   makerSettings?: Record<string, Record<string, number | string | boolean>>;
   // ---- set up by the Add Laser wizard (the planner doesn't use these)
-  /** maker and model, when it came from the catalogue */
+  /** maker and model, when it came from the catalog */
   maker?: string;
   model?: string;
   /** tallest object that fits under the head, mm (0 = not known / doesn't matter) */
@@ -357,7 +357,7 @@ export type StartMode = "absolute" | "current" | "user";
 /** Where a job runs: as placed on the bed, or anchored to the head / a saved origin. */
 export interface StartFrom {
   mode: StartMode;
-  /** 0..8 row by row from the design's top-left; 4 = centre */
+  /** 0..8 row by row from the design's top-left; 4 = center */
   anchor: number;
   userX: number;
   userY: number;

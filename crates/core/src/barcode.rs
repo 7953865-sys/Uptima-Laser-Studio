@@ -28,7 +28,7 @@ pub struct BarcodeSpec {
     pub height: f64,
     /// QR error correction: 'L', 'M', 'Q' or 'H'
     pub ec: char,
-    /// burn the light parts instead (for materials that mark light — slate, anodised aluminium)
+    /// burn the light parts instead (for materials that mark light — slate, anodized aluminum)
     pub invert: bool,
     /// include the quiet zone (blank margin scanners need) in the outline when inverted
     pub quiet: bool,

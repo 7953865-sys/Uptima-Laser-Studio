@@ -210,7 +210,7 @@ function MacroEditor(props: {
             <input autoFocus value={m.name} placeholder="e.g. Air on" onChange={(e) => setM({ ...m, name: e.target.value })} />
           </label>
           <div className="field">
-            <span className="field-label">Colour</span>
+            <span className="field-label">Color</span>
             <div className="macro-colors">
               {MACRO_COLORS.map((col) => (
                 <button

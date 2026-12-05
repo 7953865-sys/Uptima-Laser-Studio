@@ -168,7 +168,7 @@ function BurnStep({ m, card, paper, setPaper, next }: { m: Machine; card: CalCar
               Print it at 100 % (“Actual Size”), not “Fit to Page”.
             </li>
             <li>
-              Lay the sheet flat under the lens. To burn on black scratch paper, lay a piece of it inside the grey box (tape it
+              Lay the sheet flat under the lens. To burn on black scratch paper, lay a piece of it inside the gray box (tape it
               down), leaving the black dots around it uncovered. Focus, press Frame and move the sheet until the frame sits
               inside the box, then Stop Frame.
             </li>
@@ -241,7 +241,7 @@ function MeasureStep({ m, card, paper, back, onSave }: { m: Machine; card: CalCa
     api.galvoCalFit(m, paper, photo.read, top, photo.read.sheet ? null : left).then(setFit, (e) => setFitErr(String(e)));
   }, [photo, top, left]);
 
-  // how far each dot landed from where it should, for colouring it on the photo
+  // how far each dot landed from where it should, for coloring it on the photo
   const errAt = useMemo(() => {
     const e = new Map<string, number>();
     for (const p of fit?.points ?? []) e.set(`${p.i},${p.j}`, Math.hypot(p.landed[0] - p.asked[0], p.landed[1] - p.asked[1]));

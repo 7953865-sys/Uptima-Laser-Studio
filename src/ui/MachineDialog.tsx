@@ -140,13 +140,13 @@ function MachinePage({ m, up }: DeviceTabProps) {
           </div>
           <div className="field">
             <span className="field-label">Origin (where X0 Y0 is)</span>
-            <Segmented<Machine["origin"]> value={m.origin} onChange={(origin) => up({ origin })} options={[["rearLeft", "Rear left"], ["frontLeft", "Front left"], ["center", "Centre"]]} />
+            <Segmented<Machine["origin"]> value={m.origin} onChange={(origin) => up({ origin })} options={[["rearLeft", "Rear left"], ["frontLeft", "Front left"], ["center", "Center"]]} />
           </div>
         </section>
         <section>
           <h3>Z axis</h3>
           <div className="row">
-            <Toggle label="Motorised Z (head or bed)" value={m.zAxis} onChange={(zAxis) => up({ zAxis })} hint="Lets layers set a focus offset and step down each pass. Moves are relative to wherever focus is when the job starts" />
+            <Toggle label="Motorized Z (head or bed)" value={m.zAxis} onChange={(zAxis) => up({ zAxis })} hint="Lets layers set a focus offset and step down each pass. Moves are relative to wherever focus is when the job starts" />
             {m.zAxis && <Toggle label="Reverse Z" value={m.zReverse} onChange={(zReverse) => up({ zReverse })} hint="Turn on if going deeper into the material is +Z on this machine (the bed moves up), rather than −Z (the head moves down)" />}
           </div>
           <Num label="Max height (optional)" unit="mm" value={m.maxHeight ?? 0} min={0} step={5} onChange={(maxHeight) => up({ maxHeight })} hint="Tallest object that fits under the head; 0 if it doesn't matter" />
@@ -329,7 +329,7 @@ export const DEFAULT_GALVO: GalvoSettings = {
 };
 
 /** Galvo lasers: the scan head and the laser source, as LightBurn's "Galvo and Basic Settings" and
- * "Ports and Laser Settings" pages. A catalogue entry or a LightBurn device file fills them in. */
+ * "Ports and Laser Settings" pages. A catalog entry or a LightBurn device file fills them in. */
 /** Advanced tab: PiLight's own field calibration (burned card + photo), `GalvoCalibrate.tsx`. */
 function FieldCalibration({ m, up }: DeviceTabProps) {
   const [open, setOpen] = useState(false);
@@ -397,7 +397,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
   };
   const jcz = m.controller === "bjjcz";
   // JCZ (EZCAD) lasers: only the lens corrections are chosen here; the manufacturer's settings file is read
-  // when the laser is added (Add Laser, own laser), or comes with a catalogue model
+  // when the laser is added (Add Laser, own laser), or comes with a catalog model
   const loadCor = async () => {
     const next = await chooseCor(g);
     if (next) set({ cor: next.cor, fieldSize: next.fieldSize });

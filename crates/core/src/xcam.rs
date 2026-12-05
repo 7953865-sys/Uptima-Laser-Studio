@@ -2,7 +2,7 @@
 //!
 //! * the red measuring dot, as the difference between a photo with the dot on
 //!   and one with it off at the same head position (the bed has red specks, so
-//!   colour alone isn't enough);
+//!   color alone isn't enough);
 //! * bright round blobs — the X1's white bed dots and corner targets — which
 //!   the UI matches to the markers it learned.
 //!
@@ -17,7 +17,7 @@ pub fn decode(jpg: &[u8]) -> Result<RgbImage, String> {
 }
 
 /// The X1's head camera ("near") is mounted turned a quarter turn: the front of
-/// the bed is on the photo's left. Turn the photo 90° anticlockwise so the
+/// the bed is on the photo's left. Turn the photo 90° counterclockwise so the
 /// front is at the bottom, like the lid camera's photo, and re-save it as JPEG.
 /// Straighten a photo onto the work field using a factory calibration grid: `grid` holds the
 /// photo position (px) of every point of an `n` × `n` grid spaced evenly over a square field
@@ -28,7 +28,7 @@ pub fn warp_grid(jpg: &[u8], grid: &[(f64, f64)], n: usize, field_mm: f64, ppm: 
 }
 
 /// The same for a `w` × `h` grid (row by row from the top-left), its points `pitch` mm apart,
-/// straightened onto a `size` mm field (width, height) at `ppm` pixels a millimetre.
+/// straightened onto a `size` mm field (width, height) at `ppm` pixels a millimeter.
 pub fn warp_grid_rect(jpg: &[u8], grid: &[(f64, f64)], (gw, gh): (usize, usize), pitch: f64, size: (f64, f64), ppm: f64) -> Result<Vec<u8>, String> {
     if gw < 2 || gh < 2 || grid.len() != gw * gh {
         return Err(format!("the camera calibration has {} points, not {}", grid.len(), gw * gh));
@@ -113,7 +113,7 @@ pub fn find_dot_near(on: &RgbImage, off: &RgbImage, near: Option<(f64, f64, f64)
         let db = p[2] as f32 - q[2] as f32;
         (dr - 0.5 * (dg + db)).max(0.0)
     };
-    // coarse search on a 2-px grid for the strongest 9×9 neighbourhood
+    // coarse search on a 2-px grid for the strongest 9×9 neighborhood
     let mut s = vec![0f32; (w * h) as usize];
     for y in 0..h {
         for x in 0..w {
@@ -185,7 +185,7 @@ pub fn bright_blobs(img: &RgbImage) -> Vec<Blob> {
             let (r, g, b) = (acc[0] / 4, acc[1] / 4, acc[2] / 4);
             let mx = r.max(g).max(b);
             let mn = r.min(g).min(b);
-            // white-ish: bright and not strongly coloured
+            // white-ish: bright and not strongly colored
             lum[(y * w + x) as usize] = if mx - mn < 60 { ((r * 3 + g * 6 + b) / 10) as u8 } else { 0 };
         }
     }

@@ -48,7 +48,7 @@ pub enum Cmd {
     FrameV2(Vec<(f64, f64)>, Box<Machine>, f64),
     /// xTool V2: measure the material height with the red dot at this beam
     /// position (machine mm)
-    /// (`bed_below_focus` comes from the model's catalogue profile)
+    /// (`bed_below_focus` comes from the model's catalog profile)
     Measure { x: f64, y: f64, bed_w: f64, bed_h: f64, bed_below_focus: f64 },
     /// xTool V2: take a photo with a machine camera ("far" = workspace), material height (mm)
     CameraSnap(String, f64),

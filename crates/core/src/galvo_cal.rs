@@ -1,14 +1,14 @@
 //! Galvo field calibration anyone can run (built 2026-12-03).
 //!
 //! 1. PiLight makes a sheet to print on paper ([`Sheet`], [`sheet_pdf`]): a square ring of black
-//!    targets around an empty grey box. The printer, not the laser, puts the targets there, so they
+//!    targets around an empty gray box. The printer, not the laser, puts the targets there, so they
 //!    show the phone camera's own angle and lens bending.
 //! 2. The laser burns a grid of small filled dots inside the box, a cross at each corner and a small
 //!    square near the top-left cross ([`Layout`]), with no correction.
-//! 3. The user measures the top edge (cross centre to cross centre) with a ruler and drops in a phone
+//! 3. The user measures the top edge (cross center to cross center) with a ruler and drops in a phone
 //!    photo of the sheet. [`read_photo`] fits the camera to the printed targets (homography plus a
 //!    radial lens term), then finds the crosses, the square and the dots and maps them onto the sheet.
-//!    How the sheet lay in the laser doesn't matter: [`landed`] levels the top edge and centres the
+//!    How the sheet lay in the laser doesn't matter: [`landed`] levels the top edge and centers the
 //!    crosses; the ruler reading gives the absolute size (printers can scale a page a little).
 //! 4. [`fit`] turns that into a [`FieldCorrection`]: a cubic polynomial (scale per axis, skew,
 //!    trapezoid, bulge…) plus a small grid for what's left. [`FieldCorrection::apply`] maps a design
@@ -27,7 +27,7 @@ fn mono(u: f64, v: f64) -> [f64; TERMS] {
 }
 
 /// A laser's field correction, saved with its galvo settings. Coordinates are mm from the field
-/// centre, design orientation (x right, y down).
+/// center, design orientation (x right, y down).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FieldCorrection {
@@ -63,7 +63,7 @@ impl FieldCorrection {
         self.on && self.px.len() == TERMS && self.py.len() == TERMS && self.hx > 0.0 && self.hy > 0.0
     }
 
-    /// The point to send (mm from the field centre) so the laser lands on `(x, y)`.
+    /// The point to send (mm from the field center) so the laser lands on `(x, y)`.
     pub fn apply(&self, x: f64, y: f64) -> (f64, f64) {
         if !self.usable() {
             return (x, y);
@@ -160,7 +160,7 @@ pub fn sheet_pdf(sheet: &Sheet, paper_name: &str) -> Vec<u8> {
     // page mm (y down) → PDF points (y up)
     let at = |x: f64, y: f64| (pt(x), ph - pt(y));
     let mut c = String::new();
-    // the clear box, light grey (too light for the photo reader to take as a mark)
+    // the clear box, light gray (too light for the photo reader to take as a mark)
     let mid = (sheet.ox + sheet.ring / 2.0, sheet.oy + sheet.ring / 2.0);
     let b = sheet.box_half;
     let (bx, by) = at(mid.0 - b, mid.1 + b);
@@ -187,7 +187,7 @@ pub fn sheet_pdf(sheet: &Sheet, paper_name: &str) -> Vec<u8> {
     };
     text(&mut c, 13.0, sheet.oy - 26.0, "PiLight field calibration sheet");
     text(&mut c, 9.0, sheet.oy - 19.0, &format!("Print at 100 % (Actual Size), not Fit to Page. Paper: {}.", paper_name.to_uppercase()));
-    text(&mut c, 9.0, sheet.oy - 13.5, "In the laser: Frame, move the sheet until the frame sits inside the grey box, then Burn.");
+    text(&mut c, 9.0, sheet.oy - 13.5, "In the laser: Frame, move the sheet until the frame sits inside the gray box, then Burn.");
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
@@ -212,7 +212,7 @@ pub fn sheet_pdf(sheet: &Sheet, paper_name: &str) -> Vec<u8> {
 
 // ------------------------------------------------------------------ the burned grid
 
-/// Dot radius, cross arm (centre to tip), cross bar width, square side, fill line spacing (mm).
+/// Dot radius, cross arm (center to tip), cross bar width, square side, fill line spacing (mm).
 pub const DOT_R: f64 = 0.75;
 pub const CROSS_ARM: f64 = 4.0;
 pub const CROSS_BAR: f64 = 1.0;
@@ -230,7 +230,7 @@ pub struct Layout {
     /// half the grid's width / height, mm
     pub hx: f64,
     pub hy: f64,
-    /// field centre, design mm
+    /// field center, design mm
     pub cx: f64,
     pub cy: f64,
 }
@@ -252,7 +252,7 @@ impl Layout {
         (2.0 * self.hx / (self.n - 1) as f64, 2.0 * self.hy / (self.n - 1) as f64)
     }
 
-    /// Grid point (i right, j down), mm from the centre.
+    /// Grid point (i right, j down), mm from the center.
     pub fn node(&self, i: usize, j: usize) -> (f64, f64) {
         let (sx, sy) = self.spacing();
         (-self.hx + sx * i as f64, -self.hy + sy * j as f64)
@@ -262,7 +262,7 @@ impl Layout {
         (i == 0 || i == self.n - 1) && (j == 0 || j == self.n - 1)
     }
 
-    /// The orientation square's centre: in the top-left cell, halfway along and a quarter down.
+    /// The orientation square's center: in the top-left cell, halfway along and a quarter down.
     pub fn marker(&self) -> (f64, f64) {
         let (sx, sy) = self.spacing();
         (-self.hx + 0.5 * sx, -self.hy + 0.25 * sy)
@@ -448,7 +448,7 @@ pub struct Camera {
     pub cy: f64,
     pub d: f64,
     pub k1: f64,
-    /// undistorted, normalised picture point → ring mm
+    /// undistorted, normalized picture point → ring mm
     pub h: Homography,
 }
 
@@ -536,7 +536,7 @@ struct Comp {
 }
 
 impl Comp {
-    fn centre(&self) -> (f64, f64) {
+    fn center(&self) -> (f64, f64) {
         (self.wx / self.w, self.wy / self.w)
     }
     fn bw(&self) -> f64 {
@@ -744,7 +744,7 @@ fn find_ring(comps: &[Comp], sheet: &Sheet, size: (f64, f64)) -> Result<(Camera,
     if printed.len() < want * 3 / 4 {
         return Err(NO_SHEET.into());
     }
-    let pc: Vec<(f64, f64)> = printed.iter().map(|&i| comps[i].centre()).collect();
+    let pc: Vec<(f64, f64)> = printed.iter().map(|&i| comps[i].center()).collect();
     // its four corners: the biggest quadrilateral among them
     let quad = biggest_quad(&pc).ok_or(NO_SHEET)?;
     let mut q: Vec<(f64, f64)> = quad.iter().map(|&i| pc[i]).collect();
@@ -840,7 +840,7 @@ fn read_burn(comps: &[Comp], label: &[u32], w: usize, size: (f64, f64), printed:
         let solid_middle = cy < label.len() / w && label[cy * w + cx] == id as u32 + 1;
         (0.12..=0.48).contains(&spread) && even > 0.6 && solid_middle
     };
-    let mut crosses: Vec<usize> = (0..comps.len()).filter(|&i| is_cross(i, &comps[i]) && cam.is_none_or(|c| in_box(c.to_sheet(comps[i].centre())))).collect();
+    let mut crosses: Vec<usize> = (0..comps.len()).filter(|&i| is_cross(i, &comps[i]) && cam.is_none_or(|c| in_box(c.to_sheet(comps[i].center())))).collect();
     crosses.sort_by(|&a, &b| comps[b].area.cmp(&comps[a].area));
     let pick: Vec<usize> = crosses.iter().take(8).copied().collect();
     let mut best: Option<[usize; 4]> = None;
@@ -873,9 +873,9 @@ fn read_burn(comps: &[Comp], label: &[u32], w: usize, size: (f64, f64), printed:
     let cross_area = ids.iter().map(|&i| comps[i].area as f64).sum::<f64>() / 4.0;
     let cam = match cam {
         Some(c) => *c,
-        None => crosses_camera(&ids.map(|i| comps[i].centre()), size, layout).ok_or("The crosses are in a line: take the photo again.")?,
+        None => crosses_camera(&ids.map(|i| comps[i].center()), size, layout).ok_or("The crosses are in a line: take the photo again.")?,
     };
-    let mut cs: Vec<(f64, f64)> = ids.iter().map(|&i| cam.to_sheet(comps[i].centre())).collect();
+    let mut cs: Vec<(f64, f64)> = ids.iter().map(|&i| cam.to_sheet(comps[i].center())).collect();
     let (cmx, cmy) = (cs.iter().map(|p| p.0).sum::<f64>() / 4.0, cs.iter().map(|p| p.1).sum::<f64>() / 4.0);
     // clockwise on the sheet (y down)
     cs.sort_by(|a, b| (a.1 - cmy).atan2(a.0 - cmx).total_cmp(&(b.1 - cmy).atan2(b.0 - cmx)));
@@ -891,7 +891,7 @@ fn read_burn(comps: &[Comp], label: &[u32], w: usize, size: (f64, f64), printed:
         if !(0.15 * cross_area..=1.5 * cross_area).contains(&(c.area as f64)) {
             continue;
         }
-        let p = cam.to_sheet(c.centre());
+        let p = cam.to_sheet(c.center());
         if !in_box(p) {
             continue;
         }
@@ -921,14 +921,14 @@ fn read_burn(comps: &[Comp], label: &[u32], w: usize, size: (f64, f64), printed:
         .enumerate()
         .filter(|(i, c)| !ids.contains(i) && !printed.contains(i) && c.solid() && (0.015 * cross_area..=0.45 * cross_area).contains(&(c.area as f64)))
         .map(|(_, c)| {
-            let sh = cam.to_sheet(c.centre());
-            (apply_h(&to_nom, sh), c.centre(), sh)
+            let sh = cam.to_sheet(c.center());
+            (apply_h(&to_nom, sh), c.center(), sh)
         })
         .collect();
     let reach = 0.33 * gsx.min(gsy);
     let mut dots = Vec::new();
     let mut missing = Vec::new();
-    let px_of = |i: usize| comps[ids[i]].centre();
+    let px_of = |i: usize| comps[ids[i]].center();
     for j in 0..n {
         for i in 0..n {
             if layout.is_corner(i, j) {
@@ -1027,7 +1027,7 @@ pub fn preview_jpeg(img: &image::DynamicImage, max_side: u32) -> (Vec<u8>, u32, 
 
 // ------------------------------------------------------------------ the fit
 
-/// One grid place after the fit: where it was asked to burn, where it landed (mm from the centre).
+/// One grid place after the fit: where it was asked to burn, where it landed (mm from the center).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CalPoint {
@@ -1165,12 +1165,12 @@ mod tests {
     use super::*;
 
     /// A made-up laser: 2 % wide, 1.5 % short, bulging out left–right and pinched top–bottom
-    /// (about 1 mm at the corners). Symmetric, so its corners stay level and centred.
+    /// (about 1 mm at the corners). Symmetric, so its corners stay level and centered.
     fn laser(c: (f64, f64)) -> (f64, f64) {
         (1.02 * c.0 + 4e-6 * c.0 * c.1 * c.1, 0.985 * c.1 - 3e-6 * c.1 * c.0 * c.0)
     }
 
-    /// How the made-up phone sees the sheet: ring mm → undistorted normalised point (`g`), then the
+    /// How the made-up phone sees the sheet: ring mm → undistorted normalized point (`g`), then the
     /// lens bends it (`k1`, the same model the reader fits) onto pixels.
     struct Phone {
         g: Homography,

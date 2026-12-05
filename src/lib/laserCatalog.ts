@@ -46,7 +46,7 @@ const p3kin = "Connects over Wi-Fi or USB. Jobs, framing and its camera are stil
 const coxNote = "RF CO2 galvo on a BSL card. PiLight's BSL driver isn't written yet: design and preview here; burning comes once its USB connection has been recorded.";
 
 const omniNote = "UV galvo on a JCZ (EZCAD) card. Comes set up with ComMarker's lens corrections. Run Field calibration in Laser Settings ▸ Advanced to make it exact for your laser.";
-const omni150Note = "UV galvo on a JCZ (EZCAD) card. Comes set up with ComMarker's lens corrections and a calibration measured on an Omni 1, so it's within about a millimetre from the start. Run Field calibration in Laser Settings ▸ Advanced to make it exact for your laser.";
+const omni150Note = "UV galvo on a JCZ (EZCAD) card. Comes set up with ComMarker's lens corrections and a calibration measured on an Omni 1, so it's within about a millimeter from the start. Run Field calibration in Laser Settings ▸ Advanced to make it exact for your laser.";
 /** what ships with each lens: the manufacturer's lens corrections (+ a calibration measured over them) */
 const lens = (f: { fieldSize: number; cor: unknown; correction?: unknown }) =>
   ({ fieldSize: f.fieldSize, cor: f.cor, ...(f.correction ? { correction: f.correction } : {}) }) as unknown as Machine["galvo"];
@@ -107,7 +107,7 @@ for (const s of CONTRIBUTED) {
 }
 CATALOG.sort((a, b) => a.maker.localeCompare(b.maker, undefined, { sensitivity: "base" }));
 
-/** The catalogue with each maker's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). */
+/** The catalog with each maker's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). */
 export const LASER_CATALOG: CatalogMaker[] = CATALOG.map((c) => ({
   ...c,
   models: [...c.models].sort((a, b) => a.model.localeCompare(b.model, undefined, { numeric: true, sensitivity: "base" })),
@@ -134,7 +134,7 @@ export function catalogWith(vendors: Vendor[]): CatalogMaker[] {
   return list;
 }
 
-/** The other versions of a catalogue laser (same maker and group, e.g. its other lenses). */
+/** The other versions of a catalog laser (same maker and group, e.g. its other lenses). */
 export function variantsOf(catalog: CatalogMaker[], maker?: string, model?: string): CatalogModel[] {
   const mk = catalog.find((c) => c.maker.toLowerCase() === (maker ?? "").toLowerCase());
   const me = mk?.models.find((x) => x.model === model);
@@ -142,7 +142,7 @@ export function variantsOf(catalog: CatalogMaker[], maker?: string, model?: stri
   return mk.models.filter((x) => x !== me && x.group === me.group);
 }
 
-/** The laser a catalogue pick describes (a new entry, not yet saved). */
+/** The laser a catalog pick describes (a new entry, not yet saved). */
 export function fromCatalog(profiles: Machine[], maker: string, model: CatalogModel, watts?: number): Machine | null {
   const base = profiles.find((m) => m.id === model.base);
   if (!base) return null;
@@ -153,7 +153,7 @@ export function fromCatalog(profiles: Machine[], maker: string, model: CatalogMo
   return { ...base, ...model.patch, ...(galvo ? { galvo } : {}), watts: w, maker, model: model.model, name: `${maker} ${model.model.split(" / ")[0]}${power}` };
 }
 
-/** The measured xTool profile for a laser added from the catalogue (by maker and model), if any. */
+/** The measured xTool profile for a laser added from the catalog (by maker and model), if any. */
 export function xtoolProfileFor(m: { maker?: string; model?: string } | null | undefined): XtoolProfile | null {
   if (!m?.maker || !m.model) return null;
   return LASER_CATALOG.find((c) => c.maker === m.maker)?.models.find((x) => x.model === m.model)?.xtool ?? null;

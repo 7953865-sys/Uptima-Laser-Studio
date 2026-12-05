@@ -168,7 +168,7 @@ export interface NestOptions {
   sheetOutline?: Path[];
 }
 
-/** Rotate about the part's bounding-box centre, then move. */
+/** Rotate about the part's bounding-box center, then move. */
 export interface NestPlacement {
   rotation: number;
   dx: number;

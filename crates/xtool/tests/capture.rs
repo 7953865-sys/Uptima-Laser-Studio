@@ -1,5 +1,5 @@
 //! The capture proxy must record readable traffic for plain HTTP and for TLS
-//! WebSockets, and the analyser must decode it.
+//! WebSockets, and the analyzer must decode it.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};

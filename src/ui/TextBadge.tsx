@@ -116,7 +116,7 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
             <button className={`tb-btn tb-txt ${s.italic ? "on" : ""}`} title="Italic" onClick={() => apply({ italic: !s.italic })}><i>I</i></button>
             {!s.onPath &&
               (["left", "center", "right"] as const).map((a) => (
-                <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={`Align lines ${a === "center" ? "centred" : a}`} onClick={() => apply({ align: a })}>
+                <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={`Align lines ${a === "center" ? "centered" : a}`} onClick={() => apply({ align: a })}>
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d={ALIGN_ICON[a]} /></svg>
                 </button>
               ))}

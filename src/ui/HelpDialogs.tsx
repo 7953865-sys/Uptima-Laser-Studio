@@ -111,9 +111,9 @@ export function GettingStarted() {
               </div>
             </>
           ), !!machine)}
-          {step(2, "Millimetres or inches", (
+          {step(2, "Millimeters or inches", (
             <div className="row">
-              <button className={`btn small ${units === "mm" ? "primary" : ""}`} onClick={() => setUnits("mm")}>Millimetres</button>
+              <button className={`btn small ${units === "mm" ? "primary" : ""}`} onClick={() => setUnits("mm")}>Millimeters</button>
               <button className={`btn small ${units === "in" ? "primary" : ""}`} onClick={() => setUnits("in")}>Inches</button>
               <span className="muted-text">Change any time: View ▸ Switch Units</span>
             </div>
@@ -141,7 +141,7 @@ export function GettingStarted() {
           ), getState().doc.items.length > 0)}
           {step(5, "Dial in your material", (
             <>
-              Burn a labelled test grid, then save the best square's settings to the material library.
+              Burn a labeled test grid, then save the best square's settings to the material library.
               <div className="row">
                 <button className="btn small" onClick={() => { close(); setState({ materialTestOpen: true }); }}>Make a material test…</button>
               </div>

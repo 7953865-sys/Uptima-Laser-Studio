@@ -41,7 +41,7 @@ export function lengthError(d1: Pt, d2: Pt, m1: Pt, m2: Pt): number {
   return Math.hypot(m2.x - m1.x, m2.y - m1.y) - Math.hypot(d2.x - d1.x, d2.y - d1.y);
 }
 
-/** A registration mark: a cross in a circle, centred on (x, y). */
+/** A registration mark: a cross in a circle, centered on (x, y). */
 export function markPaths(x: number, y: number, size = 6) {
   const r = size / 2;
   const circle = Array.from({ length: 48 }, (_, i) => {

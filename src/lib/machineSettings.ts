@@ -1,7 +1,7 @@
-// Lasers. PiLight ships a catalogue of machine profiles (from the Rust side);
+// Lasers. PiLight ships a catalog of machine profiles (from the Rust side);
 // "My Lasers" is the list the user has set up with the Add Laser wizard, and
 // is all the Laser panel offers. Kept in machines.json in the app data folder:
-// lasers added from scratch in full, and edits to catalogue profiles as
+// lasers added from scratch in full, and edits to catalog profiles as
 // differences, so improved defaults in later versions still come through.
 import { invoke } from "@tauri-apps/api/core";
 import { getState, setState } from "./store";
@@ -64,8 +64,8 @@ export const withOverrides = (m: Machine): Machine => {
 
 export const isCustom = (id: string) => !presets[id];
 
-/** The catalogue profiles, as shipped (for the Add Laser wizard). */
-export const catalogue = (): Machine[] => Object.values(presets).map(fillMachine);
+/** The catalog profiles, as shipped (for the Add Laser wizard). */
+export const catalog = (): Machine[] => Object.values(presets).map(fillMachine);
 
 /**
  * Built-in profiles in, the user's lasers out. The first time this version
@@ -167,7 +167,7 @@ export function resetMachine(id: string): Machine | null {
 let idSeq = 0;
 /** Add a virtual laser (it shows its jobs burning in the Virtual Laser window) and select it. */
 export function addVirtualLaser(): Machine {
-  const base = catalogue().find((m) => m.id === "diode-10w") ?? catalogue()[0];
+  const base = catalog().find((m) => m.id === "diode-10w") ?? catalog()[0];
   const m: Machine = {
     ...base, id: newLaserId(), name: "Virtual Laser", maker: undefined, model: undefined,
     bedW: 400, bedH: 400, virtualLaser: true, connKind: "virtual", address: "", fileOnly: false,

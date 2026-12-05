@@ -98,7 +98,7 @@ async function file(env, r, log, recording, job) {
   return { issue: pub.html_url, number: pub.number, id };
 }
 
-/** A shared laser: its settings file privately (ready to drop into PiLight's catalogue folder), a public
+/** A shared laser: its settings file privately (ready to drop into PiLight's catalog folder), a public
  *  "New laser" issue with only the maker, model and type, and a private issue with the contact. */
 async function fileLaser(env, r) {
   const token = await installationToken(env);

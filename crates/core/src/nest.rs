@@ -1,6 +1,6 @@
 //! Nesting: pack parts onto a sheet by their real outlines.
 //!
-//! Each part is rasterised (conservatively: every cell its outline touches is
+//! Each part is rasterized (conservatively: every cell its outline touches is
 //! taken, and holes are filled so nothing is placed inside a part) at a few
 //! rotations. Parts go largest first, each at the rotation and spot that keeps
 //! its bottom edge highest on the sheet (then furthest left) — a bottom-left
@@ -41,7 +41,7 @@ impl Default for NestOptions {
     }
 }
 
-/// Rotate the part by `rotation` degrees about its bounding-box centre, then move it by (dx, dy).
+/// Rotate the part by `rotation` degrees about its bounding-box center, then move it by (dx, dy).
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Placement {
@@ -67,7 +67,7 @@ fn rot(p: Pt, c: Pt, deg: f64) -> Pt {
     Pt::new(c.x + x * co - y * s, c.y + x * s + y * co)
 }
 
-fn centre(paths: &[Path]) -> Option<Pt> {
+fn center(paths: &[Path]) -> Option<Pt> {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for q in paths.iter().flat_map(|p| p.pts.iter()) {
         x0 = x0.min(q.x);
@@ -78,7 +78,7 @@ fn centre(paths: &[Path]) -> Option<Pt> {
     (x0 <= x1).then(|| Pt::new((x0 + x1) / 2.0, (y0 + y1) / 2.0))
 }
 
-/// Rasterise paths (already rotated) into a filled, hole-free mask, grown by `grow` cells.
+/// Rasterize paths (already rotated) into a filled, hole-free mask, grown by `grow` cells.
 fn mask(paths: &[Path], res: f64, grow: usize) -> Option<Mask> {
     let pts = || paths.iter().flat_map(|p| p.pts.iter());
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -100,7 +100,7 @@ fn mask(paths: &[Path], res: f64, grow: usize) -> Option<Mask> {
     let mut g = vec![false; w * h];
     let cell = |x: f64, y: f64| (((x - ox) / res).floor() as isize, ((y - oy) / res).floor() as isize);
 
-    // interior: even-odd scanlines through the cell centres
+    // interior: even-odd scanlines through the cell centers
     let mut xs: Vec<f64> = Vec::new();
     for r in 0..h {
         let yc = oy + (r as f64 + 0.5) * res;
@@ -126,7 +126,7 @@ fn mask(paths: &[Path], res: f64, grow: usize) -> Option<Mask> {
             }
         }
     }
-    // outline: every cell a segment passes through, and its neighbours
+    // outline: every cell a segment passes through, and its neighbors
     for p in paths {
         let n = p.pts.len();
         let segs = if p.closed { n } else { n.saturating_sub(1) };
@@ -370,7 +370,7 @@ pub fn nest(parts: &[Vec<Path>], o: &NestOptions) -> Vec<Option<Placement>> {
     // masks for every part and rotation
     let mut prepared: Vec<(usize, Vec<Cand>)> = Vec::new();
     for (i, part) in parts.iter().enumerate() {
-        let Some(c) = centre(part) else { continue };
+        let Some(c) = center(part) else { continue };
         let mut cands = Vec::new();
         for k in 0..n_rot {
             let deg = 360.0 * k as f64 / n_rot as f64;

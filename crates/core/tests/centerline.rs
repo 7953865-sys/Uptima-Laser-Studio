@@ -1,4 +1,4 @@
-//! Centreline tracing: strokes become single lines down their middles.
+//! Centerline tracing: strokes become single lines down their middles.
 
 use pilight_core::centerline::centerline;
 use pilight_core::model::{Path, Pt};
@@ -34,10 +34,10 @@ fn a_plus_sign_becomes_four_arms_from_the_middle() {
     let ps = run(&g, w, h);
     let long: Vec<&Path> = ps.iter().filter(|p| length(p) > 10.0).collect();
     assert_eq!(long.len(), 4, "{} paths: {:?}", ps.len(), ps.iter().map(length).collect::<Vec<_>>());
-    // every point sits on one of the two centre lines
+    // every point sits on one of the two center lines
     for p in &ps {
         for q in &p.pts {
-            assert!((q.x - 30.5).abs() <= 1.5 || (q.y - 30.5).abs() <= 1.5, "off-centre point {q:?}");
+            assert!((q.x - 30.5).abs() <= 1.5 || (q.y - 30.5).abs() <= 1.5, "off-center point {q:?}");
         }
     }
     let total: f64 = ps.iter().map(length).sum();

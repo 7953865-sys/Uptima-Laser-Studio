@@ -1,10 +1,10 @@
 # Making a PiLight theme
 
-PiLight's colours come from a **theme**. Four are built in:
+PiLight's colors come from a **theme**. Four are built in:
 
 | Theme | Look |
 |---|---|
-| **PiLight** (default) | White and light grey, with the logo's slate green for selections and its gold for highlights |
+| **PiLight** (default) | White and light gray, with the logo's slate green for selections and its gold for highlights |
 | **PiLight Dark** | Black and charcoal, with the same green and gold |
 | **Midnight Blue** | The original dark blue look |
 | **High Contrast** | Black on white, strong borders, for bright rooms and tired eyes |
@@ -17,17 +17,17 @@ choose; **Cancel** puts the old theme back, **OK** keeps the new one.
 
 ## The theme editor (no files needed)
 
-In **Preferences ▸ Appearance**, choose a theme and press **Edit colours…**.
+In **Preferences ▸ Appearance**, choose a theme and press **Edit colors…**.
 The theme editor opens at the side of the window:
 
-- every colour is listed by what it paints (Window, Text, Selected, Highlights,
+- every color is listed by what it paints (Window, Text, Selected, Highlights,
   Start / Stop, Design canvas, See-through layers, PiLight word mark), each with
-  a colour picker and a box you can type any CSS colour into;
-- see-through colours have a slider for how solid they are;
+  a color picker and a box you can type any CSS color into;
+- see-through colors have a slider for how solid they are;
 - **Light / Dark** says which way text boxes, scroll bars and menus are drawn;
-- **Start again from…** replaces every colour with a built-in theme's.
+- **Start again from…** replaces every color with a built-in theme's.
 
-The whole window changes as you pick colours. **Save theme** writes it to your
+The whole window changes as you pick colors. **Save theme** writes it to your
 themes folder and switches to it; **Cancel** (or Esc) puts things back. Editing a
 built-in theme saves your own copy, so the built-in one never changes. Your own
 themes have a **Delete** button.
@@ -40,7 +40,7 @@ wants to share them.
 1. In **Preferences ▸ Appearance**, choose the theme closest to what you want and
    press **Make an editable copy**. PiLight writes it to your themes folder as
    `<name> (my copy).json`, shows the folder, and switches to the copy.
-2. Open the file in any text editor and change the colours (the table below says
+2. Open the file in any text editor and change the colors (the table below says
    what each one paints). Save it.
 3. Back in Preferences, press **Reload**. Your changes appear straight away.
 
@@ -74,23 +74,23 @@ theme by sending someone the file.
 
 - **name**: what the theme is called in the list. If it's missing, the file name is used.
 - **base**: a built-in theme to start from: `pilight`, `pilight-dark`, `midnight` or
-  `high-contrast`. Any colour you leave out comes from it, so a theme can be
+  `high-contrast`. Any color you leave out comes from it, so a theme can be
   just a few lines like the one above. If `base` is missing, `pilight` is used
   (or `pilight-dark` when `"dark": true`).
 - **dark**: `true` for a dark theme. It tells text boxes, scroll bars and menus
   which way to draw. If it's missing, the base theme's setting is used.
-- **colors**: the colours to change. Names may be written with or without the
+- **colors**: the colors to change. Names may be written with or without the
   leading `--`.
 
-Colours can be anything CSS understands: `#rgb`, `#rrggbb`, `#rrggbbaa`,
-`rgb(…)`, `rgba(…)`, `hsl(…)` or a colour name such as `white`. Use a
-see-through colour (`rgba(…)`) for `overlay`, `shadow` and `scrim`.
+Colors can be anything CSS understands: `#rgb`, `#rrggbb`, `#rrggbbaa`,
+`rgb(…)`, `rgba(…)`, `hsl(…)` or a color name such as `white`. Use a
+see-through color (`rgba(…)`) for `overlay`, `shadow` and `scrim`.
 
-If a file has a mistake (bad JSON, an unknown colour name, or a value that isn't
-a colour), PiLight leaves it out and says what's wrong in Preferences ▸
+If a file has a mistake (bad JSON, an unknown color name, or a value that isn't
+a color), PiLight leaves it out and says what's wrong in Preferences ▸
 Appearance, so you can fix it and press Reload.
 
-## Every colour
+## Every color
 
 The value column is the default PiLight theme.
 
@@ -106,13 +106,13 @@ The value column is the default PiLight theme.
 | `muted` | Secondary text, labels and hints | `#637078` |
 | `accent` | Focus rings, hovered borders, links and highlights | `#46636f` |
 | `accent-2` | Second highlight: warnings, changed values, machine origin | `#b98a10` |
-| `laser` | Laser-on colour in previews | `#e0621c` |
+| `laser` | Laser-on color in previews | `#e0621c` |
 | `go` | Success and Start: borders, ticks, connected dot | `#2e9b4f` |
 | `go-bg` | Fill of the Start button and done steps | `#2e9b4f` |
 | `danger` | Errors and Stop: borders and text | `#cf3f3f` |
 | `danger-bg` | Fill of Stop / Delete buttons and error messages | `#cf3f3f` |
 | `on-strong` | Text on the go-bg and danger-bg fills | `#ffffff` |
-| `star` | Favourite-material stars | `#e0ad20` |
+| `star` | Favorite-material stars | `#e0ad20` |
 | `air` | Air assist on, in the layer list (kept apart from the green output dot) | `#2a86c8` |
 | `sel` | Fill of selected things: the current tool, toolbar toggles, primary buttons | `#637c87` |
 | `sel-line` | Border of selected things | `#4f6873` |
@@ -128,19 +128,19 @@ The value column is the default PiLight theme.
 | `console-text` | Replies from the machine in the console | `#33414a` |
 | `brand-pi` | The “Pi” of the PiLight word mark | `#637c87` |
 | `brand-light` | The “Light” of the PiLight word mark | `#ffd97d` |
-| `brand-outline` | Outline round “Light”: a width and colour such as 0.7px #000, or 0 transparent | `0.7px #1c2226` |
+| `brand-outline` | Outline round “Light”: a width and color such as 0.7px #000, or 0 transparent | `0.7px #1c2226` |
 
 ## Tips
 
-- **Start from a copy.** Editing a few colours of a built-in theme is quicker
+- **Start from a copy.** Editing a few colors of a built-in theme is quicker
   than writing a whole theme, and anything you don't change stays consistent.
 - **Check contrast.** `text` on `panel`, and `sel-text` on `sel`, should be easy
   to read. Aim for a contrast ratio of at least 4.5 : 1.
 - **Keep the canvas calm.** The design canvas shows your layers in their own
-  colours, so a quiet `bed` and `grid` (close to each other in brightness)
+  colors, so a quiet `bed` and `grid` (close to each other in brightness)
   keeps the artwork easy to see.
-- **The word mark.** `brand-pi` and `brand-light` colour the PiLight name beside
+- **The word mark.** `brand-pi` and `brand-light` color the PiLight name beside
   the logo. On a light toolbar, keep the thin `brand-outline` so the gold
   "Light" still stands out, as it does in the logo.
-- Colours that mean something on the machine itself, such as the 3D
+- Colors that mean something on the machine itself, such as the 3D
   virtual laser's materials and the laser beam, stay the same in every theme.

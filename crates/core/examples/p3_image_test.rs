@@ -1,4 +1,4 @@
-//! P3 picture job check: a generated 20 × 10 mm grey ramp on an Image layer, planned for a P3,
+//! P3 picture job check: a generated 20 × 10 mm gray ramp on an Image layer, planned for a P3,
 //! printing the first scan rows (where the head goes, at what feed) and the job file's size.
 //! Usage: cargo run -p pilight-core --example p3_image_test -- <speed mm/s> [dither] [out.gcode]
 use pilight_core::machine::Machine;

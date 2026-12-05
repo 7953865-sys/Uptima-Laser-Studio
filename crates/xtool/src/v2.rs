@@ -777,7 +777,7 @@ impl XtoolV2 {
     }
 
     /// Start the head's auto-focus, as xTool Studio's Measure does (2026-12-01): mode
-    /// `P_AUTOFOCUS`, then `auto_start`. The machine measures at the field's centre, moves its
+    /// `P_AUTOFOCUS`, then `auto_start`. The machine measures at the field's center, moves its
     /// lift to focus, reports `/laser_head/value {z}` and `FOCUS_FINISHED` (see `gs_wait_focus`).
     pub fn gs_autofocus(&mut self) -> Result<(), String> {
         let tid = self.next_tid();
@@ -894,7 +894,7 @@ impl XtoolV2 {
         let mut last_ping = Instant::now();
         while Instant::now() < deadline {
             if cancel() {
-                return Err("pairing cancelled".into());
+                return Err("pairing canceled".into());
             }
             if let Some((_, b)) = self.ws.recv(Duration::from_millis(300))? {
                 let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
@@ -1253,7 +1253,7 @@ impl XtoolV2 {
 /// 147.31; its warped middle read 145.3) with bed focus V 151.157, so 151.157 − x − 147.31 = 5.925
 /// → x = −2.08. The bare black bed reads 153.71–153.79 here, i.e. about −0.5 mm (the dot sits a
 /// little deep on the black bed). Earlier values: +0.571 (one Nov 30 reading), −2.4 (bed only).
-/// The app passes the selected model's value (its catalogue profile); this is the X1's.
+/// The app passes the selected model's value (its catalog profile); this is the X1's.
 pub const BED_BELOW_FOCUS: f64 = -2.08;
 
 /// Material height from a surface level, given the bed focus V and the model's

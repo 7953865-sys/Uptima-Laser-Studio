@@ -5,7 +5,7 @@ This Cloudflare Worker files it on GitHub as the **PiLight Reports** GitHub App,
 account:
 
 - **Public issue** on `PiLight-issues`: the laser, PiLight version, computer, each step's answer and comment,
-  what PiLight saw, and "Anything else". Labelled `laser-test` (+ maker, OS, `bug` if a step failed).
+  what PiLight saw, and "Anything else". Labeled `laser-test` (+ maker, OS, `bug` if a step failed).
 - **Private repo** `PiLight-reports`: `reports/<date>-<id>/report.json` (with the tester's email) and
   `laser-test.log` (the full connection log), plus a private issue with the email and links, so GitHub
   notifies you. The email and the log never go in the public issue.

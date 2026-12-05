@@ -1,4 +1,4 @@
-// SVG → paths in millimetres. Handles every path command (incl. arcs),
+// SVG → paths in millimeters. Handles every path command (incl. arcs),
 // basic shapes, nested transforms, viewBox and physical units.
 import type { CurveNode, Path, Pt } from "./types";
 import { arcToCubics, ellipseNodes, mapNode, withNodes } from "./bezier";

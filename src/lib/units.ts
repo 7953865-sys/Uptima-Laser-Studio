@@ -1,5 +1,5 @@
 // Display units. Everything inside the app (documents, the engine, saved
-// files, material libraries) stays in millimetres and mm/s; only what the
+// files, material libraries) stays in millimeters and mm/s; only what the
 // user sees and types is converted. Pure helpers take the units explicitly so
 // they can be tested in node; the `ui*` wrappers read the current preference.
 

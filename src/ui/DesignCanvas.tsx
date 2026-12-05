@@ -9,7 +9,7 @@ import { showCanvasMenu, showNodeMenu } from "./contextMenu";
 import { TextInPlace } from "./TextInPlace";
 import { TextBadge } from "./TextBadge";
 
-/** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are anticlockwise from →, as on paper. */
+/** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are counterclockwise from →, as on paper. */
 export function measureText(a: Pt, b: Pt, u: Units) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const f = (v: number) => (u === "in" ? (v / 25.4).toFixed(3) : v.toFixed(2));
@@ -85,7 +85,7 @@ export function DesignCanvas() {
   useStore((s) => s.cameraFrameSeq);
   const editItem = tool === "node" ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector") as VectorItem | undefined) : undefined;
   const editNodes = editItem ? editItem.paths.map(nodesOf) : [];
-  /** Handles are shown for selected nodes and their neighbours. */
+  /** Handles are shown for selected nodes and their neighbors. */
   const visibleHandles = (): { pi: number; ki: number; which: "in" | "out"; at: Pt }[] => {
     const out: { pi: number; ki: number; which: "in" | "out"; at: Pt }[] = [];
     const show = new Set<string>();
@@ -110,7 +110,7 @@ export function DesignCanvas() {
   const bedH = machine?.bedH ?? 400;
   const PAD = 46;
 
-  // Keep the work area centred on any axis where it fits, and never let it
+  // Keep the work area centered on any axis where it fits, and never let it
   // drift off-screen on an axis where it is larger than the panel.
   const geo = useRef({ w: 0, h: 0, bedW, bedH });
   geo.current = { w: size.w, h: size.h, bedW, bedH };
@@ -281,8 +281,10 @@ export function DesignCanvas() {
         ctx.translate(c.x, c.y);
         ctx.rotate(((it.rotation ?? 0) * Math.PI) / 180);
         ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
-        // as it will engrave; the plain picture until that's ready
-        const look = imageLook(it, l);
+        // as imported (Preferences ▸ Canvas, the default), or as it will engrave (the plain
+        // picture until that's ready)
+        const effects = !getPrefs().imagesAsImported;
+        const look = effects ? imageLook(it, l) : null;
         if (look) {
           // dots stay crisp once each covers more than a screen pixel
           const dpr = window.devicePixelRatio || 1;
@@ -290,7 +292,8 @@ export function DesignCanvas() {
           ctx.drawImage(look.canvas, -w / 2, -h / 2, w, h);
           ctx.imageSmoothingEnabled = true;
         } else if (img?.complete) {
-          ctx.filter = it.invert ? "invert(1) grayscale(1)" : "grayscale(1)";
+          // as imported: the picture itself (in color if Preferences keeps color)
+          ctx.filter = !effects ? "none" : it.invert ? "invert(1) grayscale(1)" : "grayscale(1)";
           ctx.drawImage(img, -w / 2, -h / 2, w, h);
           ctx.filter = "none";
         } else {
@@ -794,7 +797,7 @@ export function DesignCanvas() {
       // handles: 0 tl,1 t,2 tr,3 r,4 br,5 b,6 bl,7 l
       const left = [0, 6, 7].includes(h), right = [2, 3, 4].includes(h);
       const top = [0, 1, 2].includes(h), bottom = [4, 5, 6].includes(h);
-      // what stays put: the Position & Size anchor (centre anchor = resize from the middle), or the opposite
+      // what stays put: the Position & Size anchor (center anchor = resize from the middle), or the opposite
       // side when the anchor is on the side being dragged
       const ax = fixedAlong(b.minX, b.maxX, d.anchor[0], left ? "lo" : "hi");
       const ay = fixedAlong(b.minY, b.maxY, d.anchor[1], top ? "lo" : "hi");

@@ -22,7 +22,7 @@ export interface ArtEntry {
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
 
 /** Move items so their box starts at (0, 0) (`move` is the app's translate). */
-export function normalise(items: Item[], box: Box, move: (it: Item, dx: number, dy: number) => Item) {
+export function normalize(items: Item[], box: Box, move: (it: Item, dx: number, dy: number) => Item) {
   return { items: items.map((it) => move(it, -box.minX, -box.minY)), width: box.maxX - box.minX, height: box.maxY - box.minY };
 }
 

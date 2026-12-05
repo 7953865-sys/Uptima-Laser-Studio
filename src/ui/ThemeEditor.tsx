@@ -1,4 +1,4 @@
-// Theme editor: change a theme's colours with colour pickers and watch the
+// Theme editor: change a theme's colors with color pickers and watch the
 // whole window follow. Saving writes an ordinary theme file (docs/THEMES.md),
 // so nobody has to touch JSON. It sits at the side without dimming the app.
 import { PopSelect } from "./fields";
@@ -11,7 +11,7 @@ import {
   BUILTIN_THEMES, THEME_VARS, allThemes, applyTheme, loadCustomThemes, previewTheme, resolveTheme, themeFileJson, type Theme,
 } from "../lib/themes";
 
-/** The colours, in the groups people think in. */
+/** The colors, in the groups people think in. */
 const GROUPS: [string, string[]][] = [
   ["Window", ["bg", "panel", "panel-2", "line", "inset", "well"]],
   ["Text", ["text", "muted", "console-text"]],
@@ -26,18 +26,18 @@ const LABEL: Record<string, string> = {
   bg: "Background", panel: "Panels & toolbars", "panel-2": "Buttons & tabs", line: "Borders", inset: "Wells & lists", well: "Picture areas",
   text: "Text", muted: "Labels & hints", "console-text": "Console replies",
   sel: "Fill", "sel-line": "Border", "sel-text": "Text on it",
-  accent: "Accent", "accent-2": "Second accent", star: "Favourite star", laser: "Laser in previews",
-  go: "Go colour", "go-bg": "Start button", danger: "Stop colour", "danger-bg": "Stop button", "on-strong": "Text on those buttons",
+  accent: "Accent", "accent-2": "Second accent", star: "Favorite star", laser: "Laser in previews",
+  go: "Go color", "go-bg": "Start button", danger: "Stop color", "danger-bg": "Stop button", "on-strong": "Text on those buttons",
   "canvas-bg": "Around the work area", bed: "Work area", grid: "Grid", "grid-major": "Major grid", "canvas-ink": "Strong marks",
   overlay: "Panels over the canvas", shadow: "Shadows", scrim: "Behind dialogs",
   "brand-pi": "“Pi”", "brand-light": "“Light”", "brand-outline": "Outline round “Light”",
 };
 const HINT = Object.fromEntries(THEME_VARS);
 
-// ---------------------------------------------------------------- colour helpers
+// ---------------------------------------------------------------- color helpers
 
 let probe: CanvasRenderingContext2D | null = null;
-/** Any CSS colour → [#rrggbb, alpha 0–1] (via the browser's own parser). */
+/** Any CSS color → [#rrggbb, alpha 0–1] (via the browser's own parser). */
 export function splitColor(v: string): [string, number] {
   probe ??= document.createElement("canvas").getContext("2d");
   if (!probe) return ["#000000", 1];
@@ -87,7 +87,7 @@ export function ThemeEditor() {
   const set = (k: string, v: string) => { setDraft({ ...draft, colors: { ...draft.colors, [k]: v } }); setDirty(true); };
   const close = () => { applyTheme(getPrefs().theme); setState({ themeEditor: null }); };
   const cancel = async () => {
-    if (dirty && !(await ask("Throw away your colour changes?", { title: "Theme editor", kind: "warning" }))) return;
+    if (dirty && !(await ask("Throw away your color changes?", { title: "Theme editor", kind: "warning" }))) return;
     close();
   };
   const nameClash = taken.includes(name.trim().toLowerCase());
@@ -143,9 +143,9 @@ export function ThemeEditor() {
               <button className={draft.dark ? "on" : ""} onClick={() => { setDraft({ ...draft, dark: true }); setDirty(true); }} title="Text boxes, scroll bars and menus drawn dark">Dark</button>
             </div>
             <span className="spacer" />
-            <PopSelect className="auto" value="" placeholder="Start again from…" onChange={startFrom} hint="Replace every colour with a built-in theme's, then adjust" options={BUILTIN_THEMES.map((t) => ({ value: t.id, label: t.name }))} />
+            <PopSelect className="auto" value="" placeholder="Start again from…" onChange={startFrom} hint="Replace every color with a built-in theme's, then adjust" options={BUILTIN_THEMES.map((t) => ({ value: t.id, label: t.name }))} />
           </div>
-          <div className="muted-text">The whole window shows your colours as you change them.</div>
+          <div className="muted-text">The whole window shows your colors as you change them.</div>
         </section>
         {GROUPS.map(([title, keys]) => (
           <section key={title}>
@@ -191,7 +191,7 @@ function ColorRow({ k, value, onChange }: { k: string; value: string; onChange: 
         </>
       )}
       <input type="color" value={hex} onChange={(e) => onChange(joinColor(e.target.value, a))} />
-      <input className="te-hex mono" value={value} spellCheck={false} onChange={(e) => onChange(e.target.value)} title="Or type any CSS colour" />
+      <input className="te-hex mono" value={value} spellCheck={false} onChange={(e) => onChange(e.target.value)} title="Or type any CSS color" />
     </div>
   );
 }

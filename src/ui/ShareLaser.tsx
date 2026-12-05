@@ -21,7 +21,7 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
   const library = useStore((s) => s.library.entries);
   const materials = shareMaterials(library, m.id);
   const [withMaterials, setWithMaterials] = useState(true);
-  // a galvo card on USB: its numbers let Find My Laser recognise this model
+  // a galvo card on USB: its numbers let Find My Laser recognize this model
   useEffect(() => {
     if (m.controller !== "bjjcz" && m.controller !== "bsl") return;
     api.findUsbLasers().then((l) => setUsb(l.find((u) => u.controller === m.controller) ?? null)).catch(() => {});

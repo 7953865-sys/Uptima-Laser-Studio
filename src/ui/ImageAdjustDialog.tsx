@@ -30,7 +30,7 @@ const MODES: [Dither, string][] = [
 const MATERIALS = {
   light: { bg: [255, 255, 255], burn: [20, 20, 20], label: "Light material" },
   wood: { bg: [233, 205, 160], burn: [70, 42, 20], label: "Wood" },
-  dark: { bg: [34, 34, 36], burn: [235, 235, 230], label: "Dark (slate, anodised)" },
+  dark: { bg: [34, 34, 36], burn: [235, 235, 230], label: "Dark (slate, anodized)" },
 } as const;
 type Material = keyof typeof MATERIALS;
 
@@ -49,9 +49,9 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
   const [im, setIm] = useState<ImageItem>(original);
   const [ly, setLy] = useState<Layer>(originalLayer);
   const [prev, setPrev] = useState<Preview | null>(null);
-  // the picture as it was when the dialog opened: made once, never changes
+  // the picture as imported (no adjustments): made once, never changes
   const [orig, setOrig] = useState<Preview | null>(null);
-  useEffect(() => { api.imagePreview(original, originalLayer, 1, ADJUSTED_PX).then(setOrig).catch(() => {}); }, []);
+  useEffect(() => { api.imagePreview({ ...original, ...IMAGE_DEFAULTS }, originalLayer, 1, ADJUSTED_PX).then(setOrig).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<ViewMode>("side");
@@ -121,7 +121,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
       up({ blackPoint, whitePoint });
       setLevelsNote(blackPoint === 0 && whitePoint === 1
         ? "Nothing to stretch: the picture already goes from black to white."
-        : `Stretched ${Math.round(blackPoint * 100)}–${Math.round(whitePoint * 100)} % grey to black–white.`);
+        : `Stretched ${Math.round(blackPoint * 100)}–${Math.round(whitePoint * 100)} % gray to black–white.`);
     } catch (e) {
       toast(String(e), "error");
     }
@@ -141,9 +141,9 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
           <div className="imgadj-view">
             <div className="row imgadj-viewbar">
               <Segmented<ViewMode> value={mode} onChange={setMode} options={[
-                ["side", "Side by side", "The original (as it was when this opened) next to the adjusted result"],
-                ["split", "Before | after", "Drag the divider to compare the original with the adjusted result"],
-                ["dots", "Adjusted only", "Only the adjusted result: the dots the laser burns"],
+                ["side", "Side by side", "The picture as imported next to how it will engrave"],
+                ["split", "Before | after", "Drag the divider to compare the picture as imported with how it will engrave"],
+                ["dots", "As engraved only", "Only how it will engrave: the dots the laser burns"],
               ]} />
               <span className="spacer" />
               <PopSelect className="auto" value={material} onChange={(v) => setMaterial(v as Material)} hint="Show the burn on this kind of material" options={(Object.keys(MATERIALS) as Material[]).map((m) => ({ value: m, label: MATERIALS[m].label }))} />
@@ -175,7 +175,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
             {(im.sharpen ?? 0) > 0 && (
               <Slider label="Sharpen radius" unit="mm" value={im.sharpenRadius ?? 0.3} min={0.05} max={3} step={0.05} onChange={(sharpenRadius) => up({ sharpenRadius })} hint="Size of the detail to sharpen — about 2–4 line intervals" />
             )}
-            <Toggle label="Negative (burn the light parts)" value={im.invert} onChange={(invert) => up({ invert })} hint="For dark materials where the burn comes out light, like slate or anodised aluminium" />
+            <Toggle label="Negative (burn the light parts)" value={im.invert} onChange={(invert) => up({ invert })} hint="For dark materials where the burn comes out light, like slate or anodized aluminum" />
 
             <div className="mini-title imgadj-layer-title">Engraving · layer “{ly.name}”</div>
             {others > 0 && <div className="muted-text">These also change the layer's {others} other {others === 1 ? "image" : "images"}.</div>}
@@ -255,15 +255,15 @@ function b64(s: string): Uint8Array {
   return out;
 }
 
-/** Gray bytes (255 = untouched) → a canvas coloured as burns on the material. */
-function toCanvas(bytes: Uint8Array, w: number, h: number, material: Material): HTMLCanvasElement {
+/** Gray bytes (255 = untouched) → a canvas colored as burns on the material. */
+function toCanvas(bytes: Uint8Array, w: number, h: number, material: Material | "gray"): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
   const ctx = c.getContext("2d")!;
   const data = ctx.createImageData(w, h);
-  const { bg, burn } = MATERIALS[material];
-  // lookup table: gray → colour
+  const { bg, burn } = material === "gray" ? { bg: [255, 255, 255], burn: [0, 0, 0] } : MATERIALS[material];
+  // lookup table: gray → color
   const lut = new Uint8Array(256 * 3);
   for (let g = 0; g < 256; g++) for (let k = 0; k < 3; k++) lut[g * 3 + k] = Math.round(burn[k] + (bg[k] - burn[k]) * (g / 255));
   const d = data.data;
@@ -278,10 +278,11 @@ function toCanvas(bytes: Uint8Array, w: number, h: number, material: Material): 
   return c;
 }
 
-type View = { zoom: number; cx: number; cy: number }; // zoom 1 = fit; centre in picture fractions
+type View = { zoom: number; cx: number; cy: number }; // zoom 1 = fit; center in picture fractions
 
 function Viewer({ prev, orig, mode, material, aspect }: { prev: Preview | null; orig: Preview | null; mode: ViewMode; material: Material; aspect: number }) {
-  const original = useMemo(() => (orig ? toCanvas(b64(orig.adjusted), orig.aw, orig.ah, material) : null), [orig, material]);
+  // as imported is always plain gray; only the engraved look takes the material's colors
+  const original = useMemo(() => (orig ? toCanvas(b64(orig.adjusted), orig.aw, orig.ah, "gray") : null), [orig]);
   const pics = useMemo(() => {
     if (!prev || !original) return null;
     return { dots: toCanvas(b64(prev.dots), prev.cols, prev.rows, material), original, cols: prev.cols };
@@ -336,7 +337,7 @@ function Viewer({ prev, orig, mode, material, aspect }: { prev: Preview | null; 
     <div className="imgadj-pane" key={key} style={{ width: pw, height: ph }}>
       <PaneCanvas pics={pics} which={which} view={view} scale={scale} aspect={aspect} w={pw} h={ph} split={split} />
       <span className="imgadj-label">{label}</span>
-      {which === "split" && <span className="imgadj-label right">Adjusted</span>}
+      {which === "split" && <span className="imgadj-label right">As engraved</span>}
     </div>
   );
   return (
@@ -354,9 +355,9 @@ function Viewer({ prev, orig, mode, material, aspect }: { prev: Preview | null; 
         }}
         onDoubleClick={() => setView({ zoom: 1, cx: 0.5, cy: 0.5 })}
       >
-        {mode === "side" && [pane("original", "o", "Original"), pane("dots", "d", "Adjusted")]}
-        {mode === "split" && pane("split", "s", "Original")}
-        {mode === "dots" && pane("dots", "d", "Adjusted")}
+        {mode === "side" && [pane("original", "o", "As imported"), pane("dots", "d", "As engraved")]}
+        {mode === "split" && pane("split", "s", "As imported")}
+        {mode === "dots" && pane("dots", "d", "As engraved")}
         {!pics && <div className="imgadj-wait">Making the preview…</div>}
       </div>
       <div className="imgadj-zoom">
@@ -448,11 +449,11 @@ function Histogram({ prev, black, white, onChange }: { prev: Preview | null; bla
     ctx.fillStyle = g;
     ctx.fillRect(0, H - 6, W, 6);
     if (!prev) return;
-    const bars = (h: number[], colour: string, alpha: number) => {
+    const bars = (h: number[], color: string, alpha: number) => {
       const max = Math.max(1, ...h.slice(1, -1), Math.max(...h) / 4); // tall end bins don't flatten the rest
       const bw = W / h.length;
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = colour;
+      ctx.fillStyle = color;
       h.forEach((v, i) => {
         const bh = Math.min(1, v / max) * (H - 10);
         ctx.fillRect(i * bw, H - 8 - bh, Math.max(1, bw - 0.5), bh);
@@ -478,7 +479,7 @@ function Histogram({ prev, black, white, onChange }: { prev: Preview | null; bla
   return (
     <div
       className="imgadj-hist"
-      title="Tones in the picture: grey = original, coloured = adjusted. Drag the markers to set the black and white points"
+      title="Tones in the picture: gray = original, colored = adjusted. Drag the markers to set the black and white points"
       onPointerDown={(e) => {
         const v = at(e);
         drag.current = Math.abs(v - black) <= Math.abs(v - white) ? "b" : "w";

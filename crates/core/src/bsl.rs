@@ -6,7 +6,7 @@
 //! byte of body's first two bytes + its last two (all 21,814 recorded packets fit). Commands and job
 //! data go out on endpoint 0x02 as records `class | command | length u16 LE | data`; the status
 //! channel (0x06) takes `aa <command> <data>` with seq 0x80. A move is `time µs | delay µs | X | Y`:
-//! the card moves the mirrors to X, Y (0…65535, centre 32768) in `time`, then waits `delay`, so
+//! the card moves the mirrors to X, Y (0…65535, center 32768) in `time`, then waits `delay`, so
 //! speed is sent as time. Frequency and power are pulse period and on-time in 48 MHz ticks.
 
 use crate::machine::{GalvoSettings, Machine};
@@ -18,7 +18,7 @@ pub const TICKS_PER_US: f64 = 48.0;
 pub const UNITS_PER_MM_140: f64 = 423.5;
 /// Studio cuts marks into pieces of at most this many µs (2 mm at 1000 mm/s).
 pub const PIECE_US: f64 = 2000.0;
-/// The field centre.
+/// The field center.
 pub const CENTRE: u32 = 32768;
 
 /// A packet with the card's framing around `body`.
@@ -189,7 +189,7 @@ fn job_start(frame: bool) -> Vec<Vec<u8>> {
 
 /// Build a job: one laser setting per section (its layer's frequency and highest power), lines cut
 /// into ≤ 2 ms pieces, jumps at the galvo jump speed, the galvo delays at corners and line ends.
-/// Pictures with grey levels burn at one power per layer for now.
+/// Pictures with gray levels burn at one power per layer for now.
 pub fn encode_job(job: &Job, m: &Machine) -> JobRecords {
     let f = Field::new(m);
     let g = &m.galvo;
@@ -337,7 +337,7 @@ pub fn after_job(n: u8) -> Vec<Vec<u8>> {
     ]
 }
 
-/// Studio's first messages after opening the card (status channel), then a jump to the centre.
+/// Studio's first messages after opening the card (status channel), then a jump to the center.
 pub fn hello() -> Vec<Vec<u8>> {
     vec![status_cmd(0x10, &[0, 1]), status_cmd(0x34, &[]), status_cmd(0x10, &[0, 3]), status_cmd(0x10, &[0, 1]), status_cmd(0x2e, &[1])]
 }

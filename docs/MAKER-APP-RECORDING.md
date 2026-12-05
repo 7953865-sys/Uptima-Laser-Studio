@@ -29,13 +29,13 @@ Use A where the app finds the laser by itself (xTool Studio). Use B where the ad
 
 ## Which app the step names
 
-New catalogue field `makerApp` (by maker/model, fallback by controller): xTool → "xTool Studio"; Ruida, GRBL
+New catalog field `makerApp` (by maker/model, fallback by controller): xTool → "xTool Studio"; Ruida, GRBL
 diodes → "LightBurn" (Creality, Atomstack… their own app only where it talks over a link we can record).
 Step title "Show PiLight how <app> does it"; a small "Which app do you use?" choice when the laser has more than
 one. The step's instructions are per way (A: "Start, password, open the app"; B: "In LightBurn, Devices → … set
 address to 127.0.0.1, port N; Stop; set it back to <old>").
 
-## Blanking, generalised
+## Blanking, generalized
 
 The log stays JSONL, one line per chunk, plus `"link":"tcp"|"tls"|"udp"|"serial"`. `blank()` becomes:
 1. Per stream, a **decoder** gives a readable view in place, same length: WebSocket unmask (as now), Ruida
@@ -49,9 +49,9 @@ Unit tests per decoder (Rust).
 
 ## Order
 
-1. Generalise the recorder (Rust): per-laser port list and link kind; way B for TCP ("point the app at PiLight",
+1. Generalize the recorder (Rust): per-laser port list and link kind; way B for TCP ("point the app at PiLight",
    127.0.0.1:free port → laser). Covers network GRBL on all three systems. Wizard step for non-xTool lasers
-   (TypeScript), `makerApp` in the catalogue. Tests: blank for text protocols; a proxy test against the virtual
+   (TypeScript), `makerApp` in the catalog. Tests: blank for text protocols; a proxy test against the virtual
    GRBL laser (`npm run virtual-laser`), so it's checkable here without hardware.
 2. Serial GRBL: TCP→serial bridge (Rust), same wizard step with LightBurn instructions. Checkable with the
    virtual laser only as TCP; real check on the shop Mac with the Ortur (low power, scrap, user's say-so).

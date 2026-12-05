@@ -1,5 +1,5 @@
 // A small picture of a page's design for the Pages pulldown: the work area
-// with every visible shape in its layer colour, and pictures as themselves.
+// with every visible shape in its layer color, and pictures as themselves.
 import { memo } from "react";
 import { imageCache } from "../lib/actions";
 import type { Doc } from "../lib/types";

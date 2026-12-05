@@ -40,7 +40,7 @@ fn absolute_leaves_the_job_alone() {
 
 #[test]
 fn current_position_moves_the_anchor_to_the_head() {
-    // centre anchor on the head at (200, 150)
+    // center anchor on the head at (200, 150)
     let sf = StartFrom { mode: StartMode::Current, anchor: 4, head_x: 200.0, head_y: 150.0, ..Default::default() };
     let b = bbox(&machine(sf));
     assert!(close(b, (180.0, 140.0, 220.0, 160.0)), "{b:?}");

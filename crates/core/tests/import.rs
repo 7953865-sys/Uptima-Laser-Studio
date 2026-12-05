@@ -104,7 +104,7 @@ fn dxf_inch_units() {
     d.header.default_drawing_units = Units::Unitless;
     d.add_entity(line(0.0, 0.0, 10.0, 0.0));
     let r = import::dxf::import(&dxf_bytes(&mut d)).unwrap();
-    assert!(r.warnings.iter().any(|w| w.contains("assumed millimetres")));
+    assert!(r.warnings.iter().any(|w| w.contains("assumed millimeters")));
 }
 
 fn i(v: i64) -> Object {

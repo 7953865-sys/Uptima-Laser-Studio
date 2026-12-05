@@ -7,7 +7,7 @@
 //! with `# P100` markers, the P3's setup codes, and `WorkingInfo` comments. It's uploaded as
 //! fileType "bin" with mode `LIFTING_PLATFORM_PROCESS`; the laser's button starts it.
 //! Coordinates are the canvas's own: mm from the top-left of the 915 × 458 bed (checked
-//! 2026-12-02: Studio's square, centred at 500.7, 209.6 in its job, shows at 501, 207 in the
+//! 2026-12-02: Studio's square, centered at 500.7, 209.6 in its job, shows at 501, 207 in the
 //! P3's own 3 px/mm camera photo). S is power in tenths of a percent, F is mm/min.
 //!
 //! Focus: the lift (`V`, mm) raises the bed toward the head. Studio's Measure (same recording)

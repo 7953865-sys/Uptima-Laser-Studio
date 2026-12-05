@@ -33,7 +33,7 @@ function BarcodeFields({ spec, onChange }: { spec: BarcodeSpec; onChange: (s: Ba
           <Select label="Error correction" value={spec.ec} onChange={(ec) => up({ ec })} options={[["L", "Low (7 %)"], ["M", "Medium (15 %)"], ["Q", "Quartile (25 %)"], ["H", "High (30 %) — survives scuffs"]]} />
         )}
       </div>
-      <Toggle label="Invert (burn the light parts)" value={spec.invert} onChange={(invert) => up({ invert })} hint="For materials whose burn shows light: slate, anodised aluminium, painted surfaces" />
+      <Toggle label="Invert (burn the light parts)" value={spec.invert} onChange={(invert) => up({ invert })} hint="For materials whose burn shows light: slate, anodized aluminum, painted surfaces" />
       {spec.invert && <Toggle label="Include quiet zone" value={spec.quiet} onChange={(quiet) => up({ quiet })} hint="Burn the blank margin scanners need, so the code reads against any background" />}
     </>
   );

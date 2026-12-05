@@ -78,13 +78,13 @@ pub fn dither(gray: &[f32], w: usize, h: usize, mode: Dither) -> Vec<f32> {
 /// Newsprint halftone on a grid of `cell` pixels, turned `angle_deg`.
 ///
 /// Each cell's average darkness d sets its dot: below half, a round black dot
-/// of area d at the cell centre; above half, round white holes of area 1 − d
+/// of area d at the cell center; above half, round white holes of area 1 − d
 /// at the cell corners — so the dots join smoothly into a checkerboard at 50 %.
 pub fn halftone(gray: &[f32], w: usize, h: usize, cell: f64, angle_deg: f64) -> Vec<f32> {
     use std::collections::HashMap;
     let cell = cell.max(1.0);
     let (s, c) = (-angle_deg).to_radians().sin_cos();
-    // pixel centre → position in cell units on the turned grid
+    // pixel center → position in cell units on the turned grid
     let uv = |x: usize, y: usize| {
         let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
         ((px * c - py * s) / cell, (px * s + py * c) / cell)

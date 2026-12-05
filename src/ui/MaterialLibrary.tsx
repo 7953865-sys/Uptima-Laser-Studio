@@ -111,7 +111,7 @@ export function MaterialLibrary() {
                   <div key={e.id} role="button" className={`lib-row ${e.id === sel ? "on" : ""} ${isFavorite(e, machine?.id) ? "fav" : ""}`} onClick={() => setSel(e.id)} onDoubleClick={() => activeLayer && applyEntry(activeLayer.id, e)}>
                     <button
                       className="lib-star"
-                      title={isFavorite(e, machine?.id) ? `Favourite on ${machine?.name}: click to remove it from the layer pulldown` : `Add to ${machine?.name ?? "this laser"}'s Favorite Materials`}
+                      title={isFavorite(e, machine?.id) ? `Favorite on ${machine?.name}: click to remove it from the layer pulldown` : `Add to ${machine?.name ?? "this laser"}'s Favorite Materials`}
                       onClick={(ev) => { ev.stopPropagation(); toggleFavorite(e.id); }}
                       onDoubleClick={(ev) => ev.stopPropagation()}
                     >
@@ -134,7 +134,7 @@ export function MaterialLibrary() {
             ) : (
               <>
                 <div className="lib-title">
-                  <button className={`lib-star ${isFavorite(current, machine?.id) ? "on" : ""}`} title="Favourite for this laser" onClick={() => toggleFavorite(current.id)}>{isFavorite(current, machine?.id) ? "★" : "☆"}</button>
+                  <button className={`lib-star ${isFavorite(current, machine?.id) ? "on" : ""}`} title="Favorite for this laser" onClick={() => toggleFavorite(current.id)}>{isFavorite(current, machine?.id) ? "★" : "☆"}</button>
                   {entryLabel(current, units)}
                 </div>
                 <div className="muted-text">

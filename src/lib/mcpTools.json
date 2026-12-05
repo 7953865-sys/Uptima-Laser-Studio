@@ -54,7 +54,7 @@
   {
     "name": "render_design",
     "title": "Picture of the design",
-    "description": "A PNG of the design on the work area, as the layers' colours, with a 10 mm grid (darker every 50 mm). Use it to check your work.",
+    "description": "A PNG of the design on the work area, as the layers' colors, with a 10 mm grid (darker every 50 mm). Use it to check your work.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -121,7 +121,7 @@
   {
     "name": "add_svg",
     "title": "Add SVG artwork",
-    "description": "Add vector artwork from SVG markup (paths, rects, circles, polygons…; text must already be outlines). Units in the SVG are honoured (width=\"50mm\"); unitless SVGs are 96 per inch. Placed and sized as asked.",
+    "description": "Add vector artwork from SVG markup (paths, rects, circles, polygons…; text must already be outlines). Units in the SVG are honored (width=\"50mm\"); unitless SVGs are 96 per inch. Placed and sized as asked.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -367,7 +367,7 @@
         },
         "rotate": {
           "type": "number",
-          "description": "Turn by this many degrees, clockwise, about the centre"
+          "description": "Turn by this many degrees, clockwise, about the center"
         },
         "layer_id": {
           "type": "string",
@@ -586,7 +586,7 @@
   {
     "name": "add_layer",
     "title": "Add a layer",
-    "description": "A new layer (each layer has its own colour and laser settings). Returns its id.",
+    "description": "A new layer (each layer has its own color and laser settings). Returns its id.",
     "inputSchema": {
       "type": "object",
       "properties": {

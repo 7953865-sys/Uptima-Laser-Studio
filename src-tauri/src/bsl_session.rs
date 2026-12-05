@@ -41,7 +41,7 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
     let status_ev = |state: &str| {
         let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
     };
-    // Studio's first messages, then a jump to the centre
+    // Studio's first messages, then a jump to the center
     let mut seq: u8 = 0;
     let mut screen: u8 = 0x0a;
     for p in bsl::hello() {
@@ -327,7 +327,7 @@ fn focus(link: &mut BslLink, n: &mut u8, seq: &mut u8, console: &dyn Fn(&'static
     }
 }
 
-/// The records Studio sent after a job's moves (end of moves, back to the centre).
+/// The records Studio sent after a job's moves (end of moves, back to the center).
 fn encode_end() -> Vec<Vec<u8>> {
     vec![
         bsl::record(0x0a, 0, &[0, 0, 0, 0x64]),

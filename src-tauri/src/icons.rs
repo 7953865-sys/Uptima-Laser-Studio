@@ -1,6 +1,6 @@
 //! Menu icons: the same shapes the toolbars use (src/lib/icons.json, keyed by
 //! menu command id), drawn into small bitmaps for the native menus. Menus
-//! can't recolour an image, so icons are drawn light or dark to match the
+//! can't recolor an image, so icons are drawn light or dark to match the
 //! system appearance and the menus are rebuilt when it changes.
 
 use std::collections::HashMap;

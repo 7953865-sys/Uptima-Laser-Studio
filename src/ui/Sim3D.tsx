@@ -85,7 +85,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  // the room round the machine takes the theme's canvas colour
+  // the room round the machine takes the theme's canvas color
   const setBackdrop = () => { scene.background = new THREE.Color(themeColor("canvas-bg") || "#0b1524"); };
   setBackdrop();
   const camera = new THREE.PerspectiveCamera(40, el.clientWidth / el.clientHeight, 1, big * 20);

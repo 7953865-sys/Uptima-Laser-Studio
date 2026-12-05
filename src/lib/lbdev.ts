@@ -109,7 +109,7 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.zAxis = true;
     // LightBurn's "negative Z" = deeper is −Z (PiLight's normal direction)
     patch.zReverse = s.NegativeZ === false;
-    found.push("motorised Z");
+    found.push("motorized Z");
   }
   if (d.HomeOnStartup === true) {
     patch.homeOnConnect = true;

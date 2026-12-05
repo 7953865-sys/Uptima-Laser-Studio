@@ -7,9 +7,9 @@ export const TOOL_KEYS: Record<string, Tool> = {
 };
 
 /** Single keys on the canvas that run a command (like the tool keys: never while typing in a field).
- *  C = Centre on Work Area (LightBurn uses P, PiLight's Polygon tool; the user, 2026-12-04). */
+ *  C = Center on Work Area (LightBurn uses P, PiLight's Polygon tool; the user, 2026-12-04). */
 export const ACTION_KEYS: Record<string, { id: string; what: string }> = {
-  c: { id: "arrange.centerBed", what: "Centre the selection on the work area" },
+  c: { id: "arrange.centerBed", what: "Center the selection on the work area" },
 };
 
 const TOOL_NAMES: Record<string, string> = {

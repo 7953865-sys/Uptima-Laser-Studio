@@ -42,10 +42,10 @@ fn unrotated_is_unchanged() {
 
 #[test]
 fn rotated_90_swaps_extent_about_centre() {
-    // 20×10 centred at (110, 105) → after 90° it spans 10 wide × 20 tall around the same centre
+    // 20×10 centered at (110, 105) → after 90° it spans 10 wide × 20 tall around the same center
     let (x0, y0, x1, y1, area) = burn(black(200, 100), 100.0, 100.0, 20.0, 10.0, 90.0, false);
     assert!(near(x1 - x0, 10.0, 0.25) && near(y1 - y0, 20.0, 0.25), "extent {} × {}", x1 - x0, y1 - y0);
-    assert!(near((x0 + x1) / 2.0, 110.0, 0.15) && near((y0 + y1) / 2.0, 105.0, 0.15), "centre {} {}", (x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    assert!(near((x0 + x1) / 2.0, 110.0, 0.15) && near((y0 + y1) / 2.0, 105.0, 0.15), "center {} {}", (x0 + x1) / 2.0, (y0 + y1) / 2.0);
     assert!(near(area, 200.0, 4.0), "area {area}");
 }
 

@@ -100,7 +100,7 @@ fn holes_are_not_used() {
     let o = NestOptions { sheet_w: 102.0, sheet_h: 102.0, margin: 0.0, spacing: 2.0, rotations: 1, ..Default::default() };
     let r = nest(&parts, &o);
     assert!(r[0].is_some());
-    assert!(r[1].is_none(), "the hole's centre drops out when cut — nothing is nested there");
+    assert!(r[1].is_none(), "the hole's center drops out when cut — nothing is nested there");
 }
 
 #[test]

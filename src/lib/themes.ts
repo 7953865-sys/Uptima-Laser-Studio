@@ -1,11 +1,11 @@
-// UI themes. A theme is a name, light or dark, and a colour for each of the
+// UI themes. A theme is a name, light or dark, and a color for each of the
 // variables below. Built-in themes live here; your own are JSON files in the
-// app's "themes" folder (see docs/THEMES.md). Missing colours fall back to the
+// app's "themes" folder (see docs/THEMES.md). Missing colors fall back to the
 // theme named in "base".
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
-/** Every themeable colour, with what it paints (also the docs' reference table). */
+/** Every themeable color, with what it paints (also the docs' reference table). */
 export const THEME_VARS: [string, string][] = [
   ["bg", "Window background, and the inside of text boxes and fields"],
   ["panel", "Toolbars, side panels, dialogs and pop-ups"],
@@ -17,13 +17,13 @@ export const THEME_VARS: [string, string][] = [
   ["muted", "Secondary text, labels and hints"],
   ["accent", "Focus rings, hovered borders, links and highlights"],
   ["accent-2", "Second highlight: warnings, changed values, machine origin"],
-  ["laser", "Laser-on colour in previews"],
+  ["laser", "Laser-on color in previews"],
   ["go", "Success and Start: borders, ticks, connected dot"],
   ["go-bg", "Fill of the Start button and done steps"],
   ["danger", "Errors and Stop: borders and text"],
   ["danger-bg", "Fill of Stop / Delete buttons and error messages"],
   ["on-strong", "Text on the go-bg and danger-bg fills"],
-  ["star", "Favourite-material stars"],
+  ["star", "Favorite-material stars"],
   ["air", "Air assist on, in the layer list (kept apart from the green output dot)"],
   ["sel", "Fill of selected things: the current tool, toolbar toggles, primary buttons"],
   ["sel-line", "Border of selected things"],
@@ -39,14 +39,14 @@ export const THEME_VARS: [string, string][] = [
   ["console-text", "Replies from the machine in the console"],
   ["brand-pi", "The “Pi” of the PiLight word mark"],
   ["brand-light", "The “Light” of the PiLight word mark"],
-  ["brand-outline", "Outline round “Light”: a width and colour such as 0.7px #000, or 0 transparent"],
+  ["brand-outline", "Outline round “Light”: a width and color such as 0.7px #000, or 0 transparent"],
 ];
 
 export interface Theme {
   id: string;
   name: string;
   dark: boolean;
-  /** variable name (without "--") → CSS colour */
+  /** variable name (without "--") → CSS color */
   colors: Record<string, string>;
   /** where it came from: built in, or the custom file's name */
   source?: string;
@@ -125,7 +125,7 @@ const subs = new Set<() => void>();
 let seq = 0;
 const emit = () => { seq++; subs.forEach((f) => f()); };
 const subscribe = (f: () => void) => { subs.add(f); return () => subs.delete(f); };
-/** Re-render when the theme or the list of themes changes (canvases read colours while drawing). */
+/** Re-render when the theme or the list of themes changes (canvases read colors while drawing). */
 export const useThemeSeq = () => useSyncExternalStore(subscribe, () => seq);
 
 export const allThemes = (): Theme[] => [...BUILTIN_THEMES, ...custom];
@@ -149,8 +149,8 @@ export function parseThemeFile(file: string, json: string): Theme | string {
   const bad: string[] = [];
   for (const [k0, v] of Object.entries(given)) {
     const k = k0.replace(/^--/, "");
-    if (!known.has(k)) bad.push(`unknown colour "${k0}"`);
-    else if (typeof v !== "string" || !COLOR_OK(v)) bad.push(`"${k0}": ${JSON.stringify(v)} isn't a colour`);
+    if (!known.has(k)) bad.push(`unknown color "${k0}"`);
+    else if (typeof v !== "string" || !COLOR_OK(v)) bad.push(`"${k0}": ${JSON.stringify(v)} isn't a color`);
     else colors[k] = v;
   }
   if (bad.length) return `${file}: ${bad.join("; ")}`;
@@ -208,10 +208,10 @@ if (typeof window !== "undefined")
     if (current === SYSTEM_THEME) applyTheme(current);
   });
 
-/** A theme as a file people can start from (every colour written out). */
+/** A theme as a file people can start from (every color written out). */
 export function themeFileJson(t: Theme, name = `${t.name} (my copy)`): string {
   return JSON.stringify({ name, base: BUILTIN_THEMES.some((b) => b.id === t.id) ? t.id : undefined, dark: t.dark, colors: t.colors }, null, 2) + "\n";
 }
 
-/** Read a CSS colour variable (for canvases). */
+/** Read a CSS color variable (for canvases). */
 export const themeColor = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();

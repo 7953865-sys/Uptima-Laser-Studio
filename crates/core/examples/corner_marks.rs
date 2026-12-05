@@ -1,9 +1,9 @@
 //! Find engraved test marks (circle + cross on plywood) in an X1 lid photo.
 //! For each expected image position, looks within `search` px for dark pixels
 //! that sit mostly among plywood (so the black bed around a scrap is ignored),
-//! takes their centre, refines it once, and saves a crop for checking by eye.
+//! takes their center, refines it once, and saves a crop for checking by eye.
 //! Usage: cargo run --release -p pilight-core --example corner_marks -- <photo.jpg> <outdir> <search px> <name:x,y>...
-//! The centre is then refined by fitting a circle to the ring alone, so a shadow inside it (a
+//! The center is then refined by fitting a circle to the ring alone, so a shadow inside it (a
 //! cut-through disc that dropped) or a faint cross doesn't pull it off.
 //! Prints `name x y count` per mark (image px; NaN if nothing found).
 use image::{GrayImage, Rgb, RgbImage};
@@ -18,8 +18,8 @@ fn main() {
         let (name, xy) = spec.split_once(':').unwrap();
         let (x, y) = xy.split_once(',').unwrap();
         let (px, py): (f64, f64) = (x.parse().unwrap(), y.parse().unwrap());
-        let first = centre(&gray, px, py, search);
-        let found = first.and_then(|(cx, cy, _)| centre(&gray, cx, cy, 32)).map(|(cx, cy, n)| match ring_fit(&gray, cx, cy) {
+        let first = center(&gray, px, py, search);
+        let found = first.and_then(|(cx, cy, _)| center(&gray, cx, cy, 32)).map(|(cx, cy, n)| match ring_fit(&gray, cx, cy) {
             Some((rx, ry)) => (rx, ry, n),
             None => (cx, cy, n),
         });
@@ -27,7 +27,7 @@ fn main() {
             Some((cx, cy, n)) => println!("{name} {cx:.1} {cy:.1} {n}"),
             None => println!("{name} NaN NaN 0"),
         }
-        // crop for checking: expected position in blue, found centre in magenta
+        // crop for checking: expected position in blue, found center in magenta
         let half = search.max(60) as i64;
         let (x0, y0) = (px as i64 - half, py as i64 - half);
         let mut crop = RgbImage::new((2 * half) as u32, (2 * half) as u32);
@@ -56,8 +56,8 @@ fn main() {
     }
 }
 
-/// Centre of the engraving near (px, py): dark pixels with mostly plywood around them.
-fn centre(g: &GrayImage, px: f64, py: f64, half: i64) -> Option<(f64, f64, usize)> {
+/// Center of the engraving near (px, py): dark pixels with mostly plywood around them.
+fn center(g: &GrayImage, px: f64, py: f64, half: i64) -> Option<(f64, f64, usize)> {
     let (w, h) = (g.width() as i64, g.height() as i64);
     let at = |x: i64, y: i64| -> Option<f64> { (x >= 0 && y >= 0 && x < w && y < h).then(|| g.get_pixel(x as u32, y as u32)[0] as f64) };
     // plywood level: the bright end of the window
@@ -104,8 +104,8 @@ fn centre(g: &GrayImage, px: f64, py: f64, half: i64) -> Option<(f64, f64, usize
     (n >= 20).then(|| (sx / n as f64, sy / n as f64, n))
 }
 
-/// Refine a mark's centre by fitting a circle (least squares, Kåsa) to the dark ring:
-/// dark pixels whose distance from the current centre is near the ring's radius.
+/// Refine a mark's center by fitting a circle (least squares, Kåsa) to the dark ring:
+/// dark pixels whose distance from the current center is near the ring's radius.
 fn ring_fit(g: &GrayImage, mut cx: f64, mut cy: f64) -> Option<(f64, f64)> {
     let (w, h) = (g.width() as i64, g.height() as i64);
     let at = |x: i64, y: i64| -> Option<f64> { (x >= 0 && y >= 0 && x < w && y < h).then(|| g.get_pixel(x as u32, y as u32)[0] as f64) };
@@ -144,7 +144,7 @@ fn ring_fit(g: &GrayImage, mut cx: f64, mut cy: f64) -> Option<(f64, f64)> {
         if n < 30.0 {
             return None;
         }
-        // solve [sxx sxy sx; sxy syy sy; sx sy n] [a b c]' = [sxz syz sz]' ; centre = (a/2, b/2)
+        // solve [sxx sxy sx; sxy syy sy; sx sy n] [a b c]' = [sxz syz sz]' ; center = (a/2, b/2)
         let m = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]];
         let rhs = [sxz, syz, sz];
         let det = |m: [[f64; 3]; 3]| m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);

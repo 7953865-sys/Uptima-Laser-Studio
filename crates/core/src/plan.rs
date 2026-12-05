@@ -396,7 +396,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer) {
 
 /// Overscan (mm) that lets the head reach `speed_mm_s` before the burn starts:
 /// the acceleration distance v²/2a, plus a quarter for the controller's
-/// look-ahead and half a millimetre, capped at 50 mm.
+/// look-ahead and half a millimeter, capped at 50 mm.
 /// The shortest overscan a laser's driver allows for fill and picture rows at `speed_mm_s`, if it
 /// has one: the run-up its maker's own software uses (xTool Studio: X1 and P2 / P2S / P3). The
 /// layer's Overscan can be longer, never shorter. `None`: no minimum, the layer's value rules.
@@ -834,7 +834,7 @@ impl DistField {
             edt1(&f[..w], &mut out[..w]);
             g[r * w..r * w + w].copy_from_slice(&out[..w]);
         }
-        // distance in mm from the cell centre to the nearest outside cell centre, less
+        // distance in mm from the cell center to the nearest outside cell center, less
         // half a cell so it measures to the edge between them
         let d = g.iter().map(|&v| ((v.sqrt() - 0.5).max(0.0) * res) as f32).collect();
         Self { x0, y0, w, h, res, d }
@@ -1021,7 +1021,7 @@ fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStor
     Ok(())
 }
 
-/// Clear every grid cell whose centre is outside the mask (even-odd, so holes in the mask stay clear).
+/// Clear every grid cell whose center is outside the mask (even-odd, so holes in the mask stay clear).
 #[allow(clippy::too_many_arguments)]
 pub fn apply_mask(mut burn: Vec<f32>, cols: usize, rows: usize, x0: f64, y0: f64, px_w: f64, px_h: f64, mask: &[Path]) -> Vec<f32> {
     let polys: Vec<Vec<Pt>> = mask.iter().filter(|p| p.closed && p.pts.len() >= 3).map(|p| p.resolved(CURVE_TOL).pts).collect();
@@ -1056,7 +1056,7 @@ pub fn apply_mask(mut burn: Vec<f32>, cols: usize, rows: usize, x0: f64, y0: f64
 }
 
 /// Burned stretches of one scan line, left to right: (x from, x to, power).
-/// Neighbouring pixels of the same power merge into one stretch. With a dot
+/// Neighboring pixels of the same power merge into one stretch. With a dot
 /// width, each block of burning is fired `dot` mm shorter (half off each end),
 /// keeping at least a quarter of it so single dots still mark.
 pub fn row_segments(row: &[f32], pw: &dyn Fn(f32) -> f64, x_at: &dyn Fn(usize) -> f64, dot: f64) -> Vec<(f64, f64, f64)> {

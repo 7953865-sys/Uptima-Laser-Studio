@@ -1,8 +1,8 @@
 // Camera ↔ bed alignment.
 //
 // Model: an image pixel is first corrected for radial lens distortion
-// (single coefficient k1, about the image centre), then mapped to bed
-// millimetres with a planar homography H (image → bed). H is fitted by least
+// (single coefficient k1, about the image center), then mapped to bed
+// millimeters with a planar homography H (image → bed). H is fitted by least
 // squares to clicked alignment marks, so with 5 marks we can also report how
 // well the model fits (RMS error in mm).
 import type { Pt } from "./types";
@@ -16,7 +16,7 @@ export interface CameraCalib {
   label: string;
   imageW: number;
   imageH: number;
-  /** radial distortion: x_d = x_u · (1 + k1·r² + k2·r⁴ + k3·r⁶), r normalised to the half-diagonal */
+  /** radial distortion: x_d = x_u · (1 + k1·r² + k2·r⁴ + k3·r⁶), r normalized to the half-diagonal */
   k1: number;
   /** higher lens terms (xTool X1's lid camera; missing = 0) */
   k2?: number;
@@ -70,8 +70,8 @@ function solve(A: number[][], b: number[]): number[] {
   return M.map((r, i) => r[n] / r[i]);
 }
 
-/** Similarity transform that centres points and scales them to ~√2 (for conditioning). */
-function normaliser(ps: Pt[]): Mat3 {
+/** Similarity transform that centers points and scales them to ~√2 (for conditioning). */
+function normalizer(ps: Pt[]): Mat3 {
   const cx = ps.reduce((s, p) => s + p.x, 0) / ps.length;
   const cy = ps.reduce((s, p) => s + p.y, 0) / ps.length;
   const d = ps.reduce((s, p) => s + Math.hypot(p.x - cx, p.y - cy), 0) / ps.length || 1;
@@ -88,7 +88,7 @@ function mul(a: Mat3, b: Mat3): Mat3 {
 /** Least-squares homography mapping src[i] → dst[i] (≥ 4 pairs). */
 export function fitHomography(src: Pt[], dst: Pt[]): Mat3 {
   if (src.length < 4 || src.length !== dst.length) throw new Error("Need at least 4 matching points.");
-  const Ts = normaliser(src), Td = normaliser(dst);
+  const Ts = normalizer(src), Td = normalizer(dst);
   const s = src.map((p) => applyH(Ts, p)), d = dst.map((p) => applyH(Td, p));
   // h33 = 1; normal equations of the 2n×8 linear system
   const AtA = Array.from({ length: 8 }, () => new Array(8).fill(0));
@@ -206,7 +206,7 @@ export function warpToBed(frame: { data: Uint8ClampedArray; width: number; heigh
 }
 
 /**
- * Estimate the lens coefficient k1 from the clicked marks by minimising the
+ * Estimate the lens coefficient k1 from the clicked marks by minimizing the
  * fit error (5 marks over-determine the 8-parameter homography, so lens
  * curvature shows up as residual error).
  */

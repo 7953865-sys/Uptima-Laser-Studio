@@ -2,7 +2,7 @@
 // in `order`. PiLight's own tabs register in MachineDialog.tsx; a laser's maker adds
 // pages in two ways:
 //  - a page described as data (`MakerPage`): sections of fields, shipped with the
-//    laser's catalogue entry (`CatalogModel.pages`) and later with its plug-in. No code;
+//    laser's catalog entry (`CatalogModel.pages`) and later with its plug-in. No code;
 //    PiLight draws it and saves the values with the laser (`Machine.makerSettings`).
 //  - a page with its own code (`registerDeviceTab`), for what a list of fields can't do.
 import type { ReactNode } from "react";
@@ -80,7 +80,7 @@ export function setMakerValue(m: Machine, page: string, key: string, v: number |
   return { makerSettings: { ...m.makerSettings, [page]: { ...m.makerSettings?.[page], [key]: v } } };
 }
 
-/** The maker's pages for a laser added from the catalogue (by maker and model). */
+/** The maker's pages for a laser added from the catalog (by maker and model). */
 export function makerPagesFor(m: { maker?: string; model?: string } | null | undefined): MakerPage[] {
   if (!m?.maker || !m.model) return [];
   return LASER_CATALOG.find((c) => c.maker === m.maker)?.models.find((x) => x.model === m.model)?.pages ?? [];

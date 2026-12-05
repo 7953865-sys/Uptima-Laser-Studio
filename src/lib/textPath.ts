@@ -2,7 +2,7 @@
 //
 // Each glyph comes in its own frame: pen at (0, 0), baseline along y = 0,
 // y growing downward (design space), so the letter sits at y < 0. A glyph is
-// placed rigidly: its advance-centre goes on the guide and it is turned to the
+// placed rigidly: its advance-center goes on the guide and it is turned to the
 // guide's direction there. "Above" the guide is the left-hand side when you
 // walk along it — for a clockwise circle (as drawn on screen) that's outside.
 // Pure functions only, so they can be tested in node.
@@ -11,7 +11,7 @@ import type { Path, Pt } from "./types";
 export interface OnPath {
   /** the guide curve, design mm (kept with the text so it can be re-laid) */
   guide: Path;
-  /** mm to slide the text's centre along the guide from its anchor */
+  /** mm to slide the text's center along the guide from its anchor */
   offset: number;
   /** extra mm between letters */
   spacing: number;
@@ -76,7 +76,7 @@ export function sampler(guide: Path, reverse = false): Sampler {
   };
 }
 
-/** Where the text is centred before `offset`: the top of a closed guide (bottom when flipped), the middle of an open one. */
+/** Where the text is centered before `offset`: the top of a closed guide (bottom when flipped), the middle of an open one. */
 export function anchorS(sm: Sampler, flip: boolean): number {
   if (!sm.closed) return sm.length / 2;
   // the guide's highest point (lowest when flipped); ties → the middle of the flat run

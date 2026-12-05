@@ -116,7 +116,7 @@ impl Piece {
     }
 }
 
-/// Append an arc (centre c, radius r, from angle a0 sweeping `sweep` radians,
+/// Append an arc (center c, radius r, from angle a0 sweeping `sweep` radians,
 /// Y-up maths) as cubic Béziers of at most 90° each.
 pub fn arc_into(p: &mut Piece, c: Pt, rx: Pt, ry: Pt, t0: f64, sweep: f64) {
     // general ellipse: point(t) = c + rx·cos t + ry·sin t

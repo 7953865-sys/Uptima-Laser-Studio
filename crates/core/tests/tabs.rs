@@ -332,7 +332,7 @@ fn individual_fill_keeps_holes_empty() {
     assert!((len * 0.5 - 800.0).abs() < 10.0, "burned area {}", len * 0.5);
 }
 
-/// The first burned loop's points, in order, from a job whose head starts at the bed centre.
+/// The first burned loop's points, in order, from a job whose head starts at the bed center.
 fn first_loop(layer: Layer, path: Path) -> Vec<(f64, f64)> {
     let mut m = machine::presets().remove(0);
     m.origin = pilight_core::machine::Origin::Center; // the head starts in the middle of the bed
@@ -345,7 +345,7 @@ fn first_loop(layer: Layer, path: Path) -> Vec<(f64, f64)> {
 
 #[test]
 fn cuts_start_at_corners_when_asked() {
-    // a 200 mm square round the bed centre, its top edge split into many points;
+    // a 200 mm square round the bed center, its top edge split into many points;
     // the nearest point to the head is the middle of that edge, not a corner
     let mut pts = vec![Pt::new(100.0, 100.0)];
     for k in 1..20 {
@@ -363,13 +363,13 @@ fn cuts_start_at_corners_when_asked() {
 #[test]
 fn cut_direction_is_honoured() {
     use pilight_core::model::CutDirection;
-    // drawn anticlockwise on screen (y down)
+    // drawn counterclockwise on screen (y down)
     let sq = Path::new(vec![Pt::new(100.0, 100.0), Pt::new(100.0, 300.0), Pt::new(300.0, 300.0), Pt::new(300.0, 100.0)], true);
     let area = |p: &[(f64, f64)]| (0..p.len() - 1).map(|i| p[i].0 * p[i + 1].1 - p[i + 1].0 * p[i].1).sum::<f64>();
     let cw = first_loop(Layer { cut_direction: CutDirection::Clockwise, ..Default::default() }, sq.clone());
     let ccw = first_loop(Layer { cut_direction: CutDirection::Anticlockwise, ..Default::default() }, sq);
     assert!(area(&cw) > 0.0, "clockwise on screen");
-    assert!(area(&ccw) < 0.0, "anticlockwise on screen");
+    assert!(area(&ccw) < 0.0, "counterclockwise on screen");
 }
 
 #[test]

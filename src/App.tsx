@@ -67,7 +67,7 @@ const POINTER_ICON = (
   </svg>
 );
 
-/** Pan: an open hand, drawn in the text colour like the other tools. */
+/** Pan: an open hand, drawn in the text color like the other tools. */
 const PAN_ICON = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L3.6 15.6a1.6 1.6 0 0 1 2.4-2.1L8 15.5" />

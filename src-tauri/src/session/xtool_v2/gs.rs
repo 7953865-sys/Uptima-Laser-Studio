@@ -3,7 +3,7 @@
 /// F2 Ultra camera photos are straightened onto the 220 mm field at this many pixels per mm.
 pub(crate) const GS_FIELD_PPM: f64 = 8.0;
 /// P2 / P2S overview camera: its grid points are 10 mm apart (Studio straightens it to 4 px a
-/// millimetre: 2440 × 1220 px for the 62 × 32 grid), shown on the 600 × 305 mm bed
+/// millimeter: 2440 × 1220 px for the 62 × 32 grid), shown on the 600 × 305 mm bed
 pub(crate) const P2S_PITCH: f64 = 10.0;
 pub(crate) const P2S_FIELD: (f64, f64) = (600.0, 305.0);
 pub(crate) const P2S_FIELD_PPM: f64 = 4.0;

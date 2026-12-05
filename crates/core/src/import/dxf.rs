@@ -22,8 +22,8 @@ fn unit_mm(u: Units) -> (f64, Option<String>) {
         Units::Mils => (0.0254, None),
         Units::Microinches => (0.0000254, None),
         Units::Microns => (0.001, None),
-        Units::Unitless => (1.0, Some("The DXF doesn't say what units it uses — assumed millimetres. Check the size.".into())),
-        other => (1.0, Some(format!("Unusual DXF units ({other:?}) — assumed millimetres."))),
+        Units::Unitless => (1.0, Some("The DXF doesn't say what units it uses — assumed millimeters. Check the size.".into())),
+        other => (1.0, Some(format!("Unusual DXF units ({other:?}) — assumed millimeters."))),
     }
 }
 

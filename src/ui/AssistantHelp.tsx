@@ -107,7 +107,7 @@ export function AssistantHelp() {
             <h3>Good to know</h3>
             <ul>
               <li>PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.</li>
-              <li>The assistant works in millimetres, whatever units you see.</li>
+              <li>The assistant works in millimeters, whatever units you see.</li>
               <li>Each change is one step of Undo (⌘Z / Ctrl+Z), just like your own.</li>
               <li>
                 The connection stays on this computer and needs a secret key that only your assistant's settings know. What the

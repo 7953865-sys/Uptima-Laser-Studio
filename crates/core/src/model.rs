@@ -1,6 +1,6 @@
 //! Document model shared by the UI (via serde/JSON) and the CAM pipeline.
 //!
-//! Design coordinates are millimetres with the origin at the top-left of the
+//! Design coordinates are millimeters with the origin at the top-left of the
 //! work area and Y pointing *down* (the same as the screen). Conversion to the
 //! machine's coordinate system happens only when G-code is emitted.
 
@@ -351,7 +351,7 @@ pub struct ImageItem {
     /// only engrave inside these closed outlines (design mm, even-odd); empty = whole image
     #[serde(default)]
     pub mask: Vec<Path>,
-    /// degrees about the image centre (clockwise on screen); x/y/w/h describe
+    /// degrees about the image center (clockwise on screen); x/y/w/h describe
     /// the unrotated picture
     #[serde(default)]
     pub rotation: f64,

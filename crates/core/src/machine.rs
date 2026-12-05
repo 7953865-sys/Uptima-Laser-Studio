@@ -74,7 +74,7 @@ pub struct Machine {
     /// Protocol family within a controller, e.g. "xtool-d", "xtool-s1",
     /// "xtool-v2" (empty for plain GRBL)
     pub family: String,
-    /// Maker and model (from the catalogue, or what the laser says about itself, e.g. "P3"), for
+    /// Maker and model (from the catalog, or what the laser says about itself, e.g. "P3"), for
     /// model-specific rules such as the xTool P-series' raster run-ups; empty when unknown
     pub maker: String,
     pub model: String,
@@ -85,7 +85,7 @@ pub struct Machine {
     pub rotary: Rotary,
     /// where the job is placed when it runs
     pub start_from: StartFrom,
-    /// motorised Z (head or bed): layers may set a focus offset / step per pass
+    /// motorized Z (head or bed): layers may set a focus offset / step per pass
     pub z_axis: bool,
     /// deeper focus is +Z on this machine (bed moves up) rather than −Z (head moves down)
     pub z_reverse: bool,
@@ -97,7 +97,7 @@ pub struct Machine {
 
 /// A galvo laser's scan head and laser source, as LightBurn's "Galvo and Basic Settings" and
 /// "Ports and Laser Settings" pages describe them. Drivers for galvo cards (BSL, EZCAD) use them;
-/// a catalogue entry fills them in so people needn't. Speeds mm/s, delays µs, distances mm.
+/// a catalog entry fills them in so people needn't. Speeds mm/s, delays µs, distances mm.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GalvoSettings {
@@ -257,7 +257,7 @@ pub enum StartMode {
 #[serde(rename_all = "camelCase", default)]
 pub struct StartFrom {
     pub mode: StartMode,
-    /// 0..8, row by row from the design's top-left; 4 = centre
+    /// 0..8, row by row from the design's top-left; 4 = center
     pub anchor: u8,
     /// saved user origin, design mm
     pub user_x: f64,
@@ -321,7 +321,7 @@ pub struct Rotary {
     pub roller_diameter: f64,
     /// motor steps for one full turn of the roller / chuck (incl. microstepping and gearing)
     pub steps_per_rotation: f64,
-    /// the controller's Y steps per mm ($101 on GRBL) — Y-port rotaries move in "Y millimetres"
+    /// the controller's Y steps per mm ($101 on GRBL) — Y-port rotaries move in "Y millimeters"
     pub y_steps_per_mm: f64,
     /// turn the other way
     pub reverse: bool,
@@ -343,7 +343,7 @@ impl Default for Rotary {
 }
 
 impl Rotary {
-    /// Surface distance travelled for one turn of the driven part.
+    /// Surface distance traveled for one turn of the driven part.
     pub fn surface_per_rotation(&self) -> f64 {
         std::f64::consts::PI * match self.kind {
             RotaryKind::Roller => self.roller_diameter,
@@ -576,7 +576,7 @@ pub fn presets() -> Vec<Machine> {
         },
         // ComMarker COX: RF CO2 galvo on a BSL card, set up as its manual sets LightBurn (2026-12-02):
         // galvo 2 is X, delays on/off/end/polygon 0/100/50/80 µs, PWM 5–30 kHz; 140 mm lens A
-        // (200 mm lens B in the catalogue), auto focus with a motorised head
+        // (200 mm lens B in the catalog), auto focus with a motorized head
         Machine {
             id: "commarker-cox".into(),
             name: "ComMarker COX · CO2 galvo 140×140 lens".into(),

@@ -125,7 +125,7 @@ export function mapNode(n: CurveNode, f: (p: Pt) => Pt): CurveNode {
   return { ...n, x: a.x, y: a.y, in: n.in && f(n.in), out: n.out && f(n.out) };
 }
 
-/** Give a node smooth handles derived from its neighbours (Catmull-Rom style). */
+/** Give a node smooth handles derived from its neighbors (Catmull-Rom style). */
 export function autoSmooth(nodes: CurveNode[], i: number, closed: boolean): CurveNode {
   const n = nodes.length;
   const p = nodes[i];

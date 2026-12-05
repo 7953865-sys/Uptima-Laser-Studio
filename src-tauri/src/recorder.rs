@@ -535,7 +535,7 @@ fn linux_admin(script: &str) -> Result<(), String> {
     match out.status.code() {
         Some(0) => Ok(()),
         // 126: the password prompt was dismissed; 127: not allowed
-        Some(126) | Some(127) => Err("cancelled".into()),
+        Some(126) | Some(127) => Err("canceled".into()),
         _ => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
     }
 }
@@ -558,7 +558,7 @@ fn linux_redirect_on(host: &str, ports: &[u16]) -> Result<(), String> {
     );
     match linux_admin(&script) {
         Ok(()) => Ok(()),
-        Err(e) if e == "cancelled" => Err("Recording needs your permission: PiLight asks for your password to send the maker's app through its recorder.".into()),
+        Err(e) if e == "canceled" => Err("Recording needs your permission: PiLight asks for your password to send the maker's app through its recorder.".into()),
         Err(e) => Err(format!("Couldn't set up the recording: {e}")),
     }
 }
@@ -577,7 +577,7 @@ fn admin(script: &str, prompt: &str) -> Result<String, String> {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
-        Err(if err.contains("-128") { "cancelled".into() } else { err.trim().to_string() })
+        Err(if err.contains("-128") { "canceled".into() } else { err.trim().to_string() })
     }
 }
 
@@ -606,7 +606,7 @@ fn mac_redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> 
     );
     match admin(&script, "PiLight wants to record the maker's app talking to your laser. It undoes this when you stop (or in 20 minutes).") {
         Ok(token) => Ok(Some(token).filter(|t| !t.is_empty())),
-        Err(e) if e == "cancelled" => Err("Recording needs your permission: PiLight asks for your Mac's password to send the maker's app through its recorder.".into()),
+        Err(e) if e == "canceled" => Err("Recording needs your permission: PiLight asks for your Mac's password to send the maker's app through its recorder.".into()),
         Err(e) => Err(format!("Couldn't set up the recording: {e}")),
     }
 }

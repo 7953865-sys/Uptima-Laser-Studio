@@ -7,7 +7,7 @@ pub type P = [f64; 2];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Seg {
     Line(P),
-    /// end point, centre, counter-clockwise (G3) when true
+    /// end point, center, counter-clockwise (G3) when true
     Arc { end: P, center: P, ccw: bool },
 }
 

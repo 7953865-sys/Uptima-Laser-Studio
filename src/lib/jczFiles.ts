@@ -32,7 +32,7 @@ export async function chooseCor(g: GalvoSettings, suggest?: { name: string | nul
 }
 
 /** Ask for the manufacturer's settings file, then its lens corrections file. Returns the galvo settings, the
- *  work area if the files say it, and what was read; null if cancelled or unreadable. */
+ *  work area if the files say it, and what was read; null if canceled or unreadable. */
 export async function chooseManufacturerSettings(g: GalvoSettings): Promise<{ galvo: GalvoSettings; workArea: [number, number] | null; found: string[] } | null> {
   const f = await openFile({ multiple: false, title: "Choose the manufacturer's settings file (markcfg…)" });
   if (typeof f !== "string") return null;

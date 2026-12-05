@@ -27,7 +27,7 @@ export function CameraPanel() {
   }, [materialHeight]);
   const calib = machine ? calibs[machine.id] : undefined;
   // a camera to use: the driver's own (xTool factory cameras, the X1's), one the laser's settings say it has
-  // (built-in or an add-on webcam), or one already set up for it; otherwise the panel is greyed out
+  // (built-in or an add-on webcam), or one already set up for it; otherwise the panel is grayed out
   const hasCamera = !!machine && (fieldCam || !!xtoolProfileFor(machine) || !!machine.camera || !!calib);
 
   // when the machine changes, reconnect its saved camera

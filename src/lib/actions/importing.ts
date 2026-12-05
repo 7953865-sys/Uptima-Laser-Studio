@@ -1,4 +1,4 @@
-// Opening files: pictures (cached, turned grey) and vector imports placed on the work area.
+// Opening files: pictures (cached, turned gray) and vector imports placed on the work area.
 import { fmtSizeU } from "../units";
 import { getPrefs } from "../prefs";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -14,17 +14,18 @@ import { importLightBurn } from "./lightburn";
 /** Display cache: imageId → data URL + decoded element. */
 export const imageCache = new Map<string, { dataUrl: string; el: HTMLImageElement }>();
 
-/** Load a picture for display. Colour pictures are shown (and saved) in grey, the way they engrave. */
+/** Load a picture for display. Color pictures are shown (and saved) in gray, the way they engrave,
+ *  unless Preferences ▸ Canvas ▸ "Convert color images to grayscale" is off. */
 export async function cacheImage(id: string, dataUrl: string) {
-  const url = await toGray(dataUrl);
+  const url = getPrefs().grayImports ? await toGray(dataUrl) : dataUrl;
   const el = new Image();
   el.src = url;
   imageCache.set(id, { dataUrl: url, el });
   el.onload = () => setState({}); // trigger redraw
 }
 
-/** The picture in grey, using the same brightness weights as the engraving (raster.rs decode_gray).
- *  Already-grey pictures, and ones the browser can't draw, come back unchanged. */
+/** The picture in gray, using the same brightness weights as the engraving (raster.rs decode_gray).
+ *  Already-gray pictures, and ones the browser can't draw, come back unchanged. */
 function toGray(dataUrl: string): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -38,16 +39,16 @@ function toGray(dataUrl: string): Promise<string> {
         ctx.drawImage(img, 0, 0);
         const data = ctx.getImageData(0, 0, c.width, c.height);
         const d = data.data;
-        let colour = false;
+        let color = false;
         for (let i = 0; i < d.length; i += 4) {
           const r = d[i], g = d[i + 1], b = d[i + 2];
           if (r !== g || g !== b) {
-            colour = true;
+            color = true;
             const y = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
             d[i] = d[i + 1] = d[i + 2] = y;
           }
         }
-        if (!colour) return resolve(dataUrl);
+        if (!color) return resolve(dataUrl);
         ctx.putImageData(data, 0, 0);
         // photos stay JPEG (smaller projects); anything that may be transparent stays PNG
         resolve(/^data:image\/jpe?g/i.test(dataUrl) ? c.toDataURL("image/jpeg", 0.92) : c.toDataURL("image/png"));
@@ -79,7 +80,7 @@ export async function importFile(path: string) {
       if (!r.paths.length) return toast("No drawable shapes found in that SVG.", "error");
       const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("line"), name, paths: r.paths };
       const b = itemBox(it);
-      // keep SVG placement if it fits, otherwise centre it
+      // keep SVG placement if it fits, otherwise center it
       const fits = b.minX >= 0 && b.minY >= 0 && b.maxX <= bedW && b.maxY <= bedH;
       addItems([fits ? it : translate(it, bedW / 2 - (b.minX + b.maxX) / 2, bedH / 2 - (b.minY + b.maxY) / 2)]);
       if (r.skipped) toast(`Imported ${name}. ${r.skipped} text/image element(s) skipped — convert text to paths first.`);
@@ -122,7 +123,7 @@ export type VectorImport = Awaited<ReturnType<typeof api.importVector>>;
 
 /**
  * Add imported vector artwork. Several parts (PDF pages) are laid out left to
- * right with a gap; the whole set is centred on the bed when it fits.
+ * right with a gap; the whole set is centered on the bed when it fits.
  */
 export function placeVector(name: string, parts: { label: string; r: VectorImport }[]) {
   const m = getState().machine;

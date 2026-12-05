@@ -21,7 +21,7 @@ export function setUnits(units: "mm" | "in") {
   } catch {
     /* just won't be remembered */
   }
-  toast(units === "in" ? "Showing inches." : "Showing millimetres.");
+  toast(units === "in" ? "Showing inches." : "Showing millimeters.");
 }
 
 // ---------------------------------------------------------------- menu

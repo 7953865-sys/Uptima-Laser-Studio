@@ -183,7 +183,7 @@ async function renderText(id: string, spec: TextSpec) {
 
 /**
  * Re-rendered text stays where it was: the top edge holds, and the left edge,
- * centre or right edge holds to match its alignment (text on a path follows its curve instead).
+ * center or right edge holds to match its alignment (text on a path follows its curve instead).
  */
 export function keepAnchor(paths: Path[], before: BBox, spec: TextSpec): Path[] {
   if (spec.onPath || !isFinite(before.minX)) return paths;

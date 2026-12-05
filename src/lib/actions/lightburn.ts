@@ -17,7 +17,7 @@ export const isLightBurnFile = (path: string) => /\.lbrn2?$/i.test(path);
 function layersOf(p: LbProject, existing: Layer[]): Map<number, Layer> {
   const firstIndex = existing.length;
   const out = new Map<number, Layer>();
-  // each layer gets a colour no other layer on the page has (LightBurn's own when it's free)
+  // each layer gets a color no other layer on the page has (LightBurn's own when it's free)
   const free = (c?: string) => freeLayerColor([...existing, ...out.values()], c);
   const sorted = [...p.layers].sort((a, b) => a.priority - b.priority || a.index - b.index);
   for (const l of sorted) if (!out.has(l.index)) out.set(l.index, makeLayer(firstIndex + out.size, { ...l.settings, color: free(l.settings.color) }));
@@ -72,7 +72,7 @@ function summary(name: string, p: LbProject, layers: number, items: Item[], move
     `${layers} layer${layers === 1 ? "" : "s"}`,
     `${items.length} object${items.length === 1 ? "" : "s"}`,
     p.texts ? "text came in as outlines" : "",
-    moved ? "it didn't fit the work area where it was, so it's centred" : "",
+    moved ? "it didn't fit the work area where it was, so it's centered" : "",
     ...p.warnings,
   ].filter(Boolean);
   return `${name}: ${notes.join(" · ")}`;
@@ -97,7 +97,7 @@ export async function openLightBurn(path: string) {
     setPages([{ id: newPageId(), name: name.replace(/\.lbrn2?$/i, ""), doc }], "");
     // not a PiLight file: Save asks where to keep it
     setState({ projectPath: null, dirty: true });
-    toast(summary(name, p, layers.size, items, at.centred));
+    toast(summary(name, p, layers.size, items, at.centered));
   } catch (e) {
     toast(`Could not open ${path.split(/[\\/]/).pop()}: ${e instanceof Error ? e.message : e}`, "error");
   }
@@ -117,7 +117,7 @@ export async function importLightBurn(path: string) {
     const added = [...layers.values()].filter((l) => used.has(l.id));
     // one undo step for the lot
     commit({ ...doc, layers: [...doc.layers, ...added], items: [...doc.items, ...items] }, { selection: items.map((i) => i.id) });
-    toast(summary(name, p, added.length, items, at.centred));
+    toast(summary(name, p, added.length, items, at.centered));
   } catch (e) {
     toast(`Could not import ${path.split(/[\\/]/).pop()}: ${e instanceof Error ? e.message : e}`, "error");
   }

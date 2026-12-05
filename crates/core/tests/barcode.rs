@@ -76,7 +76,7 @@ fn outlines_cover_exactly_the_dark_modules() {
         .sum();
     let dark = g.cells.iter().filter(|c| **c).count() as f64;
     assert!((area.abs() - dark).abs() < 1e-9, "area {area} vs {dark} dark modules");
-    // far fewer loops than modules: neighbouring modules are merged
+    // far fewer loops than modules: neighboring modules are merged
     assert!(ps.len() * 4 < g.cells.iter().filter(|c| **c).count(), "{} loops", ps.len());
 }
 

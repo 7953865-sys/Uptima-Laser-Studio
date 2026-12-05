@@ -1,4 +1,4 @@
-//! Centreline tracing: turn strokes in a bitmap (line art, handwriting,
+//! Centerline tracing: turn strokes in a bitmap (line art, handwriting,
 //! signatures) into single lines down their middles, for one-pass engraving.
 //!
 //! 1. threshold to dark / light,
@@ -65,9 +65,9 @@ fn thin(g: &mut [bool], w: usize, h: usize) {
 /// Single-line paths down the middle of the dark strokes (gray < threshold).
 /// `spur_px`: side branches shorter than this many pixels are dropped.
 /// `simplify_px`: straight runs within this many pixels become one segment.
-/// `map` turns pixel coordinates (centre of pixel = +0.5) into mm.
+/// `map` turns pixel coordinates (center of pixel = +0.5) into mm.
 pub fn centerline(gray: &[f32], w: usize, h: usize, threshold: f32, spur_px: f64, simplify_px: f64, map: impl Fn(f64, f64) -> Pt) -> Vec<Path> {
-    // 1-pixel blank border so neighbours always exist
+    // 1-pixel blank border so neighbors always exist
     let (pw, ph) = (w + 2, h + 2);
     let mut g = vec![false; pw * ph];
     for y in 0..h {
@@ -78,7 +78,7 @@ pub fn centerline(gray: &[f32], w: usize, h: usize, threshold: f32, spur_px: f64
     thin(&mut g, pw, ph);
 
     let idx = |x: usize, y: usize| y * pw + x;
-    // mixed ("m-") adjacency: a diagonal neighbour only counts when no
+    // mixed ("m-") adjacency: a diagonal neighbor only counts when no
     // straight path joins the two pixels, so staircases on slanted strokes
     // read as simple chains rather than clusters of junctions
     let nbrs = |g: &[bool], i: usize| -> Vec<usize> {

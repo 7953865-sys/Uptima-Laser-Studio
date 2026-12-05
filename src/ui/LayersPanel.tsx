@@ -291,7 +291,7 @@ export function LayersPanel() {
             {jcz && (
               <>
                 <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={machine?.galvo?.minFreqKhz || 1} max={machine?.galvo?.maxFreqKhz || undefined} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} hint={machine?.galvo?.maxFreqKhz ? `This laser takes ${machine.galvo.minFreqKhz || 1}–${machine.galvo.maxFreqKhz} kHz` : undefined} />
-                <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint={machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for colour marking)"} />
+                <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint={machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)"} />
               </>
             )}
             {/* Overscan starts its own line, on the left, with Scan angle beside it (the user, 2026-12-04) */}
@@ -380,7 +380,7 @@ export function LayersPanel() {
                   <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
                   {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
                   {(machine?.kind === "mopa" || (machine?.kind === "uv" && machine?.controller !== "xtool")) && (
-                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for colour marking" />
+                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for color marking" />
                   )}
                 </div>
               )}
@@ -407,7 +407,7 @@ export function LayersPanel() {
                 label="Cut direction"
                 value={layer.cutDirection}
                 onChange={(cutDirection) => up({ cutDirection })}
-                options={[["any", "As drawn"], ["clockwise", "Clockwise ↻"], ["anticlockwise", "Anticlockwise ↺"]]}
+                options={[["any", "As drawn"], ["clockwise", "Clockwise ↻"], ["anticlockwise", "Counterclockwise ↺"]]}
               />
               <div className="row toggle-pair">
                 <Toggle label="Perforate" value={layer.perforate} onChange={(perforate) => up({ perforate })} hint="Dashed cut — for fold lines and tear-off edges" />
@@ -513,7 +513,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           value=""
           disabled={!favs.length}
           placeholder="Favorite Materials"
-          hint={favs.length ? "Apply one of this laser's favourite settings to the layer" : "No favourites for this laser yet: star materials in the material library (📚) to list them here"}
+          hint={favs.length ? "Apply one of this laser's favorite settings to the layer" : "No favorites for this laser yet: star materials in the material library (📚) to list them here"}
           onChange={pick}
           options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${e.operation} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
         />

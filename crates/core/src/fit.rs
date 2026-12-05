@@ -133,7 +133,7 @@ fn try_single(d: &[Pt], t1: V, t2: V, tol: f64) -> Option<Bez> {
     (max_err(d, &b, &u).0 < tol * tol).then_some(b)
 }
 
-/// Greedily merge neighbouring curves while one cubic still fits their data.
+/// Greedily merge neighboring curves while one cubic still fits their data.
 fn merge_pass(chain: &[Pt], fitted: &mut Vec<Fitted>, tol: f64) {
     let mut changed = true;
     while changed && fitted.len() > 1 {

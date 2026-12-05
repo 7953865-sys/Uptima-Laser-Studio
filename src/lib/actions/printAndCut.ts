@@ -33,7 +33,7 @@ export function addRegistrationMarks() {
   toast("Added two registration marks (on a layer that isn't burned). Export the artwork as SVG to print it with the marks.");
 }
 
-/** Use the two selected items (e.g. marks in imported artwork) as the registration marks, by their centres. */
+/** Use the two selected items (e.g. marks in imported artwork) as the registration marks, by their centers. */
 export function useSelectedAsMarks() {
   const sel = selectedItems();
   if (sel.length !== 2) return toast("Select exactly the two printed marks.", "error");

@@ -18,7 +18,7 @@ fn main() {
         let b64 = url.as_str().unwrap().split(',').nth(1).unwrap();
         let bytes = base64_decode(b64);
         let img = image::load_from_memory(&bytes).unwrap().to_rgba8();
-        // transparent → white, then grey (0 black … 1 white)
+        // transparent → white, then gray (0 black … 1 white)
         let data = img
             .pixels()
             .map(|p| {
