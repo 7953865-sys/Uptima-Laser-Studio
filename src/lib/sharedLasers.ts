@@ -33,9 +33,9 @@ export interface SharedLaser {
 }
 
 /** The material settings of one laser, ready to share. */
-export function shareMaterials(entries: MaterialEntry[], machineId: string): SharedMaterial[] {
+export function shareMaterials(entries: MaterialEntry[], m: { id: string; maker?: string; model?: string }): SharedMaterial[] {
   return entries
-    .filter((e) => e.machineId === machineId)
+    .filter((e) => e.machineId === m.id || (!!e.model && e.maker === m.maker && e.model === m.model))
     .map((e) => ({ material: e.material, thickness: e.thickness, name: e.name, operation: `${modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`, settings: e.settings, notes: e.notes, tested: e.tested }));
 }
 

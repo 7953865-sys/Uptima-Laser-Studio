@@ -29,6 +29,10 @@ export interface MaterialEntry {
   /** machine the settings were tuned on ("" = any) */
   machineId: string;
   machineName: string;
+  /** tuned for a laser model, not one laser (machineId ""): every laser added as this maker + model lists it
+   *  (an import picks the model; the user, 2026-12-05) */
+  maker?: string;
+  model?: string;
   settings: CutSettings;
   notes: string;
   /** confirmed on a real cut */
@@ -49,6 +53,17 @@ export const emptyLibrary = (): Library => ({ version: 1, entries: [] });
 
 let seq = Date.now() % 1e6;
 /** Starred for this machine: shown in the layer's Favorite Materials pulldown. */
+/** Listed under "This laser": made for it, for its maker + model, or for any laser. */
+export function suitsLaser(e: Pick<MaterialEntry, "machineId" | "maker" | "model">, m: { id: string; maker?: string; model?: string } | null | undefined): boolean {
+  if (!e.machineId && !e.model) return true;
+  if (!m) return false;
+  return e.machineId === m.id || (!!e.model && e.maker === m.maker && e.model === m.model);
+}
+
+/** Tag entries for a laser model (the import's Manufacturer / Model choice). */
+export const forModel = (entries: MaterialEntry[], maker: string, model: string): MaterialEntry[] =>
+  entries.map((e) => ({ ...e, machineId: "", machineName: `${maker} ${model}`, maker, model }));
+
 export const isFavorite = (e: Pick<MaterialEntry, "favoriteFor">, machineId: string | undefined) => !!machineId && !!e.favoriteFor?.includes(machineId);
 
 export const entryId = () => `m${(seq++).toString(36)}`;

@@ -365,6 +365,10 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .lib-body { flex: 1; display: flex; min-height: 0; }
 .lib-list { width: 400px; overflow-y: auto; border-right: 1px solid var(--line); padding: 8px; }
 .lib-empty { padding: 16px; line-height: 1.5; }
+.lib-laser-group { margin-bottom: 12px; }
+.lib-laser { display: flex; align-items: center; gap: 4px; width: 100%; background: none; border: 0; text-align: left; cursor: pointer; font: inherit; font-weight: 700; font-size: 12.5px; padding: 4px 6px; color: var(--text); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.lib-laser:hover { color: var(--accent); }
+.lib-laser-body { padding-left: 12px; }
 .lib-group { margin-bottom: 10px; }
 .lib-mat, .lib-type { display: flex; align-items: center; gap: 4px; width: 100%; background: none; border: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
 .lib-mat { font-weight: 700; font-size: 12px; padding: 4px 6px; color: var(--accent-2); }

@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
-import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, importJson, importLightBurn, isFavorite, summary, thicknessLabel, typeAndName, type MaterialEntry } from "../lib/library";
+import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, forModel, importJson, importLightBurn, isFavorite, suitsLaser, summary, thicknessLabel, typeAndName, type MaterialEntry } from "../lib/library";
+import { UNVERIFIED, catalogWith, type CatalogMaker } from "../lib/laserCatalog";
+import { loadVendors } from "../lib/lbvendor";
 import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
 import type { Dither } from "../lib/types";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
@@ -23,10 +25,12 @@ export function MaterialLibrary() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState<string | null>(null);
+  /** settings read from a file, waiting for the laser model they're for */
+  const [pending, setPending] = useState<{ entries: MaterialEntry[]; skipped: number; lightburn: boolean; file: string } | null>(null);
   const machines = useStore((s) => s.machines);
 
   const list = useMemo(() => {
-    const src = scope === "machine" ? entries.filter((e) => !e.machineId || e.machineId === machine?.id) : entries;
+    const src = scope === "machine" ? entries.filter((e) => suitsLaser(e, machine)) : entries;
     const needle = q.trim().toLowerCase();
     return src
       .filter((e) => !needle || `${e.material} ${typeAndName(e)} ${e.notes} ${e.machineName}`.toLowerCase().includes(needle))
@@ -34,21 +38,37 @@ export function MaterialLibrary() {
         a.material.localeCompare(b.material) || ORDER.indexOf(modeChoice(a.settings)) - ORDER.indexOf(modeChoice(b.settings)) ||
         (a.thickness ?? 0) - (b.thickness ?? 0) || a.name.localeCompare(b.name));
   }, [entries, scope, q, machine]);
-  /** The tree: material ▸ type (Score, Cut, Engrave, Image) ▸ settings. */
+  /** The laser a setting is filed under: one laser (by its current name), a laser model, or any laser. */
+  const laserOf = (e: MaterialEntry) =>
+    e.model ? `${e.maker} ${e.model}` : e.machineId ? machines.find((x) => x.id === e.machineId)?.name ?? (e.machineName || "Unknown laser") : "Any laser";
+  /** The tree: laser ▸ material ▸ type (Score, Cut, Engrave, Image) ▸ settings (the user, 2026-12-05). Lasers A–Z,
+   *  the current one first and Any laser last. */
   const groups = useMemo(() => {
-    const m = new Map<string, Map<ModeChoice, MaterialEntry[]>>();
+    const m = new Map<string, Map<string, Map<ModeChoice, MaterialEntry[]>>>();
     list.forEach((e) => {
-      const byType = m.get(e.material) ?? new Map<ModeChoice, MaterialEntry[]>();
+      const l = laserOf(e);
+      const byMat = m.get(l) ?? new Map<string, Map<ModeChoice, MaterialEntry[]>>();
+      const byType = byMat.get(e.material) ?? new Map<ModeChoice, MaterialEntry[]>();
       const t = modeChoice(e.settings);
       byType.set(t, [...(byType.get(t) ?? []), e]);
-      m.set(e.material, byType);
+      byMat.set(e.material, byType);
+      m.set(l, byMat);
     });
-    return [...m.entries()].map(([mat, byType]) => [mat, [...byType.entries()]] as const);
-  }, [list]);
-  /** Collapsed branches ("material" or "material\ttype"); a search shows everything. */
-  const [closed, setClosed] = useState<Set<string>>(new Set());
-  const isOpen = (key: string) => !!q.trim() || !closed.has(key);
-  const flip = (key: string) => setClosed((c) => { const n = new Set(c); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+    const rank = (l: string) => (l === machine?.name || (machine?.model && l === `${machine.maker} ${machine.model}`) ? 0 : l === "Any laser" ? 2 : 1);
+    return [...m.entries()]
+      .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))
+      .map(([l, byMat]) => [l, [...byMat.entries()].map(([mat, byType]) => [mat, [...byType.entries()]] as const)] as const);
+  }, [list, machines, machine]);
+  /** Collapsed branches ("laser", "laser\tmaterial" or "laser\tmaterial\ttype"); a search shows everything. */
+  // Opening the library: "All lasers" starts folded up; "This laser" shows the lasers' materials (the first level open).
+  // `flipped` holds the branches opened or closed by hand since then.
+  const [flipped, setFlipped] = useState<Set<string>>(new Set());
+  useEffect(() => setFlipped(new Set()), [openState, scope]);
+  const openByDefault = (key: string) => scope === "machine" && !key.includes("\t");
+  const isOpen = (key: string) => !!q.trim() || flipped.has(key) !== openByDefault(key);
+  const flip = (key: string) => setFlipped((c) => { const n = new Set(c); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  /** open these branches (a new setting shows where it went) */
+  const reveal = (keys: string[]) => setFlipped((c) => { const n = new Set(c); keys.forEach((k) => (openByDefault(k) ? n.delete(k) : n.add(k))); return n; });
   if (!openState) return null;
   const current = list.find((e) => e.id === sel) ?? null;
   const close = () => setState({ libraryOpen: false });
@@ -61,13 +81,17 @@ export function MaterialLibrary() {
       const isClb = path.toLowerCase().endsWith(".clb") || text.includes("<LightBurnLibrary");
       const res = isClb ? importLightBurn(text, getState().machine) : { entries: importJson(text), skipped: 0 };
       if (!res.entries.length) return toast("No usable settings found in that file.", "error");
-      const where = isClb ? ` and tag them for ${getState().machine?.name}` : "";
-      if (!(await ask(`Import ${res.entries.length} setting(s)${where}?${res.skipped ? ` (${res.skipped} skipped)` : ""}`, { title: "Import materials" }))) return;
-      addEntries(res.entries);
-      toast(`Imported ${res.entries.length} setting(s)${isClb ? " from LightBurn — marked untested; check speeds before use" : ""}.`);
+      setPending({ ...res, lightburn: isClb, file: path.split(/[\\/]/).pop() ?? path });
     } catch (e) {
       toast(`Import failed: ${e}`, "error");
     }
+  };
+  /** the laser model picked for the file: tag its settings for it and add them */
+  const finishImport = (maker: string, model: string) => {
+    if (!pending) return;
+    addEntries(forModel(pending.entries, maker, model));
+    toast(`Imported ${pending.entries.length} setting(s) for ${maker} ${model}${pending.lightburn ? " from LightBurn — marked untested; check speeds before use" : ""}.`);
+    setPending(null);
   };
 
   const doExport = async () => {
@@ -89,7 +113,8 @@ export function MaterialLibrary() {
       favoriteFor: machine ? [machine.id] : [], source: "user", created: now, updated: now,
     };
     addEntries([e]);
-    setClosed((c) => { const n = new Set(c); n.delete(e.material); n.delete(`${e.material}\tcut`); return n; });
+    const l = laserOf(e);
+    reveal([l, `${l}\t${e.material}`, `${l}\t${e.material}\t${modeChoice(e.settings)}`]);
     setQ("");
     setSel(e.id);
     setJustAdded(e.id);
@@ -100,6 +125,7 @@ export function MaterialLibrary() {
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      {pending && <ImportFor file={pending.file} count={pending.entries.length} skipped={pending.skipped} onImport={finishImport} onCancel={() => setPending(null)} />}
       <div className="modal library">
         <header>
           <h2>Material Library</h2>
@@ -119,41 +145,52 @@ export function MaterialLibrary() {
                   : "Nothing here."}
               </div>
             )}
-            {groups.map(([mat, types]) => (
-              <div key={mat} className="lib-group">
-                <button className="lib-mat" onClick={() => flip(mat)} aria-expanded={isOpen(mat)}>
-                  <span className="lib-chev">{isOpen(mat) ? "▾" : "▸"}</span>{mat}
-                  {!isOpen(mat) && <span className="lib-count">{types.reduce((n, [, es]) => n + es.length, 0)}</span>}
+            {groups.map(([laser, mats]) => (
+              <div key={laser} className="lib-laser-group">
+                <button className="lib-laser" onClick={() => flip(laser)} aria-expanded={isOpen(laser)}>
+                  <span className="lib-chev">{isOpen(laser) ? "▾" : "▸"}</span>{laser}
+                  {!isOpen(laser) && <span className="lib-count">{mats.reduce((n, [, ts]) => n + ts.reduce((k, [, es]) => k + es.length, 0), 0)}</span>}
                 </button>
-                {isOpen(mat) && types.map(([t, es]) => {
-                  const key = `${mat}\t${t}`;
-                  return (
-                    <div key={t} className="lib-branch">
-                      <button className="lib-type" onClick={() => flip(key)} aria-expanded={isOpen(key)}>
-                        <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{MODE_CHOICES.find(([c]) => c === t)?.[1] ?? t}
-                        <span className="lib-count">{es.length}</span>
-                      </button>
-                      {isOpen(key) && es.map((e) => (
-                        <div key={e.id} role="button" className={`lib-row ${e.id === sel ? "on" : ""} ${isFavorite(e, machine?.id) ? "fav" : ""}`} onClick={() => setSel(e.id)} onDoubleClick={() => activeLayer && applyEntry(activeLayer.id, e)}>
-                          <button
-                            className="lib-star"
-                            title={isFavorite(e, machine?.id) ? `Favorite on ${machine?.name}: click to remove it from the layer pulldown` : `Add to ${machine?.name ?? "this laser"}'s Favorite Materials`}
-                            onClick={(ev) => { ev.stopPropagation(); toggleFavorite(e.id); }}
-                            onDoubleClick={(ev) => ev.stopPropagation()}
-                          >
-                            {isFavorite(e, machine?.id) ? "★" : "☆"}
+                {isOpen(laser) && (
+                  <div className="lib-laser-body">
+                {mats.map(([mat, types]) => (
+                  <div key={mat} className="lib-group">
+                    <button className="lib-mat" onClick={() => flip(`${laser}\t${mat}`)} aria-expanded={isOpen(`${laser}\t${mat}`)}>
+                      <span className="lib-chev">{isOpen(`${laser}\t${mat}`) ? "▾" : "▸"}</span>{mat}
+                      {!isOpen(`${laser}\t${mat}`) && <span className="lib-count">{types.reduce((n, [, es]) => n + es.length, 0)}</span>}
+                    </button>
+                    {isOpen(`${laser}\t${mat}`) && types.map(([t, es]) => {
+                      const key = `${laser}\t${mat}\t${t}`;
+                      return (
+                        <div key={t} className="lib-branch">
+                          <button className="lib-type" onClick={() => flip(key)} aria-expanded={isOpen(key)}>
+                            <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{MODE_CHOICES.find(([c]) => c === t)?.[1] ?? t}
+                            <span className="lib-count">{es.length}</span>
                           </button>
-                          <span className="lib-op">
-                            {[e.thickness != null ? thicknessLabel(e.thickness, units) : "", e.name].filter(Boolean).join(" · ") || "Any thickness"}
-                            {e.tested && <em className="tested" title="Confirmed on a real cut">✓ tested</em>}
-                          </span>
-                          <span className="lib-sum">{summary(e.settings, units, su)}</span>
-                          {scope === "all" && <span className="lib-mach">{e.machineName || "any laser"}</span>}
+                          {isOpen(key) && es.map((e) => (
+                            <div key={e.id} role="button" className={`lib-row ${e.id === sel ? "on" : ""} ${isFavorite(e, machine?.id) ? "fav" : ""}`} onClick={() => setSel(e.id)} onDoubleClick={() => activeLayer && applyEntry(activeLayer.id, e)}>
+                              <button
+                                className="lib-star"
+                                title={isFavorite(e, machine?.id) ? `Favorite on ${machine?.name}: click to remove it from the layer pulldown` : `Add to ${machine?.name ?? "this laser"}'s Favorite Materials`}
+                                onClick={(ev) => { ev.stopPropagation(); toggleFavorite(e.id); }}
+                                onDoubleClick={(ev) => ev.stopPropagation()}
+                              >
+                                {isFavorite(e, machine?.id) ? "★" : "☆"}
+                              </button>
+                              <span className="lib-op">
+                                {[e.thickness != null ? thicknessLabel(e.thickness, units) : "", e.name].filter(Boolean).join(" · ") || "Any thickness"}
+                                {e.tested && <em className="tested" title="Confirmed on a real cut">✓ tested</em>}
+                              </span>
+                              <span className="lib-sum">{summary(e.settings, units, su)}</span>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -175,14 +212,16 @@ export function MaterialLibrary() {
                     <label className="field">
                       <span className="field-label">Laser</span>
                       <PopSelect
-                        value={current.machineId}
+                        value={current.model ? "model:" : current.machineId}
                         onChange={(v) => {
+                          if (v === "model:") return;
                           const m = machines.find((x) => x.id === v);
-                          up({ machineId: m?.id ?? "", machineName: m?.name ?? "" });
+                          up({ machineId: m?.id ?? "", machineName: m?.name ?? "", maker: undefined, model: undefined });
                         }}
                         hint="The laser these settings were tuned on (Any laser = they suit every laser)"
                         options={[
                           { value: "", label: "Any laser" },
+                          ...(current.model ? [{ value: "model:", label: `Every ${current.maker} ${current.model}` }] : []),
                           ...[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => ({ value: m.id, label: m.name })),
                           ...(current.machineId && !machines.some((m) => m.id === current.machineId) ? [{ value: current.machineId, label: current.machineName || "Unknown laser" }] : []),
                         ]}
@@ -233,7 +272,7 @@ export function MaterialLibrary() {
                   {(
                     <>
                       <button className="btn" onClick={() => duplicateEntry(current.id)}>Duplicate</button>
-                      {machine && current.machineId !== machine.id && (
+                      {machine && current.machineId !== machine.id && !suitsLaser(current, machine) && (
                         <button className="btn" onClick={() => up({ machineId: machine.id, machineName: machine.name })} title="Re-tag this setting for the selected machine">Use for this machine</button>
                       )}
                       <button className="btn danger" onClick={async () => {
@@ -248,6 +287,44 @@ export function MaterialLibrary() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Which laser a material file is for: the Add Laser wizard's Manufacturer / Model lists, starting at the current laser. */
+function ImportFor({ file, count, skipped, onImport, onCancel }: { file: string; count: number; skipped: number; onImport: (maker: string, model: string) => void; onCancel: () => void }) {
+  const machine = useStore((s) => s.machine);
+  const [makers, setMakers] = useState<CatalogMaker[]>(() => catalogWith([]));
+  useEffect(() => { loadVendors().then((v) => setMakers(catalogWith(v))).catch(() => {}); }, []);
+  const start = makers.find((c) => c.maker === machine?.maker) ?? makers[0];
+  const [maker, setMaker] = useState(start.maker);
+  const models = (makers.find((c) => c.maker === maker) ?? makers[0]).models;
+  const [model, setModel] = useState(() => (start.models.find((x) => x.model === machine?.model) ?? start.models[0]).model);
+  const cur = models.find((x) => x.model === model) ?? models[0];
+  return (
+    <div className="modal-back" style={{ zIndex: 60 }} onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal gs-dialog" role="dialog" aria-label="Import materials">
+        <header><h2>Import Materials</h2></header>
+        <div className="wiz-form">
+          <p className="wiz-lead">Which laser are the {count} setting{count === 1 ? "" : "s"} in {file} for?{skipped ? ` (${skipped} skipped)` : ""}</p>
+          <div className="grid2">
+            <label className="field">
+              <span className="field-label">Manufacturer</span>
+              <PopSelect value={maker} onChange={(v) => { setMaker(v); setModel((makers.find((c) => c.maker === v) ?? makers[0]).models[0].model); }} options={makers.map((c) => ({ value: c.maker, label: c.maker }))} />
+            </label>
+            <label className="field">
+              <span className="field-label">Model</span>
+              <PopSelect value={cur.model} onChange={setModel} options={models.map((x) => ({ value: x.model, label: x.model, detail: !x.verified && !x.imported ? UNVERIFIED : undefined }))} />
+            </label>
+          </div>
+          <div className="muted-text">Every laser you have of this model lists them, including ones you add later.</div>
+          <div className="row">
+            <span className="spacer" />
+            <button className="btn" onClick={onCancel}>Cancel</button>
+            <button className="btn primary" onClick={() => onImport(maker, cur.model)}>Import</button>
           </div>
         </div>
       </div>

@@ -19,7 +19,7 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
   const [sent, setSent] = useState("");
   // this laser's material settings (the library is kept per laser): offered, on by default
   const library = useStore((s) => s.library.entries);
-  const materials = shareMaterials(library, m.id);
+  const materials = shareMaterials(library, m);
   const [withMaterials, setWithMaterials] = useState(true);
   // a galvo card on USB: its numbers let Find My Laser recognize this model
   useEffect(() => {
