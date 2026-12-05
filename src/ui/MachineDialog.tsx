@@ -13,6 +13,7 @@ import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machin
 import { machineFromDollars } from "../lib/grblSettings";
 import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
+import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { GalvoCalibrate } from "./GalvoCalibrate";
 import { calStale } from "../lib/galvoCal";
 import { defaultSpeedUnit, fmtLen } from "../lib/units";
@@ -145,6 +146,7 @@ export function openNewMachine() {
 
 function MachinePage({ m, up }: DeviceTabProps) {
   const su = defaultSpeedUnit(useStore((s) => s.units));
+  const prefs = usePrefs();
   return (
     <>
       <div className="prefs-col">
@@ -197,6 +199,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
           <Toggle label="Auto focus" value={!!m.autoFocus} onChange={(autoFocus) => up({ autoFocus })} hint="The laser can measure and set its own focus" />
           <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera for placing designs" />
           <Toggle label="Home when connected" value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect, homeChosen: true })} hint="PiLight homes the head as soon as it connects (needs limit switches)" />
+          <Toggle label="Laser automatically connects" value={prefs.autoConnect} onChange={(autoConnect) => setPrefs({ ...getPrefs(), autoConnect })} hint="When PiLight opens and when you switch lasers in the Laser pane. One setting for all your lasers" />
           {m.maker && <div className="muted-text">{m.maker} {m.model}</div>}
         </section>
       </div>

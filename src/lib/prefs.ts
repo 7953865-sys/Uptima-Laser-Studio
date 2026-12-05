@@ -17,8 +17,9 @@ export interface Prefs {
   cutSelectedDefault: boolean;
   /** open Help ▸ Getting Started every time PiLight starts */
   welcomeEveryLaunch: boolean;
-  /** connect to the last-used laser when PiLight starts */
-  connectOnStart: boolean;
+  /** "Laser automatically connects" (Laser Settings ▸ Features; one setting for every laser): connect to the last
+   * laser when PiLight starts, and to a laser as soon as it's picked in the Laser pane */
+  autoConnect: boolean;
   /** look for a newer PiLight on GitHub when it starts */
   checkUpdatesOnStart: boolean;
   /** AI assistants (Claude…) may work in PiLight over MCP; they can never start the laser */
@@ -57,7 +58,7 @@ export const DEFAULT_PREFS: Prefs = {
   invertWheelZoom: false,
   cutSelectedDefault: false,
   welcomeEveryLaunch: false,
-  connectOnStart: true,
+  autoConnect: false,
   checkUpdatesOnStart: true,
   mcpEnabled: false,
   mcpAllowMotion: false,

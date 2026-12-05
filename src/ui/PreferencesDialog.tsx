@@ -105,7 +105,6 @@ export function PreferencesDialog() {
                   </section>
                   <section>
                     <h3>When PiLight opens</h3>
-                    <Toggle label="Connect to the last laser" value={p.connectOnStart} onChange={(connectOnStart) => up({ connectOnStart })} hint="PiLight connects the way it did last time; if the laser is off, it just notes that in the console" />
                     <Toggle label="Cut Selected Graphics on" value={p.cutSelectedDefault} onChange={(cutSelectedDefault) => up({ cutSelectedDefault })} hint="Only send the selected objects to the laser, until you turn it off in the Job tab" />
                     <Toggle label="Check for updates" value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint="If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time." />
                     <Toggle label="Show Getting Started" value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint="It's always in Help ▸ Getting Started" />

@@ -14,7 +14,8 @@ import { CameraPanel } from "./CameraPanel";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
 import { USB_ADDRESS, connKindsFor, isUsbAddress, linksFor } from "../lib/connKinds";
-import type { StartFrom } from "../lib/types";
+import type { Machine, StartFrom } from "../lib/types";
+import { getPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { MenuIcon } from "./MenuIcon";
@@ -205,6 +206,7 @@ export function LaserPane() {
   const progress = useStore((s) => s.progress);
   const simSpeed = useStore((s) => s.simSpeed);
   const units = useStore((s) => s.units);
+  const autoConnect = usePrefs().autoConnect;
   // the IP address to go back to after trying USB (xTool galvos)
   const [netIp, setNetIp] = useState("");
   useEffect(() => setNetIp(isUsbAddress(machine?.address) ? "" : machine?.address ?? ""), [machine?.id]);
@@ -217,6 +219,24 @@ export function LaserPane() {
     const k = kinds.some(([x]) => x === machine.connKind) ? machine.connKind! : kinds[0][0];
     setState({ connKind: k, address: k === machine.connKind ? machine.address ?? "" : "" });
   }, [machine?.id, machine?.fileOnly]);
+  /** switch lasers; with Laser Settings ▸ Features ▸ "Laser automatically connects" on, disconnect the one before and
+   * connect to this one straight away (off: the list is locked while connected, as before) */
+  const pickLaser = async (m: Machine | null) => {
+    const auto = getPrefs().autoConnect;
+    if (connected) {
+      if (!auto || m?.id === machine?.id) return;
+      if (progress?.running) return toast("Wait for the job to finish (or stop it) before switching lasers.", "info");
+      await disconnectLaser();
+    }
+    setState({ machine: m, output: null });
+    if (!m) return;
+    const ks = connKindsFor(m);
+    const k = ks.some(([x]) => x === m.connKind) ? m.connKind! : ks[0][0];
+    const addr = k === m.connKind ? m.address ?? "" : "";
+    setState({ connKind: k, address: addr });
+    // only where it has connected before (a USB laser's port is found again)
+    if (auto && k !== "file" && !m.fileOnly && (k === "virtual" || k === "serial" || addr)) await connectLaser();
+  };
   /** change the connection, and remember it on the laser */
   const setConn = (p: { connKind?: ConnKind; address?: string }) => {
     setState(p);
@@ -234,9 +254,9 @@ export function LaserPane() {
             <PopSelect
               className="machine-select"
               value={machine?.id ?? ""}
-              disabled={connected}
+              disabled={connected && !autoConnect}
               placeholder="No lasers yet"
-              onChange={(v) => setState({ machine: machines.find((m) => m.id === v) ?? null, output: null })}
+              onChange={(v) => void pickLaser(machines.find((m) => m.id === v) ?? null)}
               hint="Your lasers (add one with the + button below)"
               // A–Z by name, numbers in order ("Omni 1" before "Omni 10")
               options={[...machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((m) => ({ value: m.id, label: m.name }))}

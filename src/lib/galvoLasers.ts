@@ -1,7 +1,7 @@
 // Galvo lasers on the two USB cards PiLight drives: JCZ (EZCAD2, LightBurn "JCZFiber") and BSL ("BSLFiber").
 // Model names and lens sizes from Bernie's catalog (2026-12-05, with the user's OK) and makers' / LightBurn pages;
 // each laser's card was checked from makers' manuals and LightBurn forum reports. Left out: EZCAD3 cards (Thunder
-// Aurora 8 PRO), and lasers whose card couldn't be found (WorldStarTech MOPA, AtomStack P2, ComMarker Omni X / Titan 2).
+// Aurora 8 PRO), and lasers whose card couldn't be found (WorldStarTech MOPA, AtomStack P2, ComMarker Titan 2). The Omni X is BSL (the user, 2026-12-05).
 //
 // Burning: PiLight knows the power control only of a fixed-power UV source on JCZ (Omni 1) and an RF CO2 on BSL
 // (COX). The fiber and MOPA lasers here connect and frame, but refuse to burn until someone records the maker's
@@ -20,6 +20,7 @@ const BASE: Record<Card, Record<string, string>> = {
 };
 
 const BLOCKED = "Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).";
+const OMNI_X = "UV galvo like the Omni 1 (fixed power: speed and frequency), on a BSL card. Connects and frames. PiLight doesn't know how the BSL card drives a UV source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).";
 const UV_NOTE = "UV galvo on a JCZ (EZCAD) card, driven like the ComMarker Omni 1. Run Field calibration in Laser Settings ▸ Advanced to make it exact.";
 
 const ROWS: Record<string, Row[]> = {
@@ -33,6 +34,8 @@ const ROWS: Record<string, Row[]> = {
     ["Titan 1 (110 mm lens)", "jcz", "mopa", [60, 100, 200], 110, "110 mm lens"],
     ["Titan 1 (200 mm lens)", "jcz", "mopa", [60, 100, 200], 200, "200 mm lens"],
     ["Titan 1 (300 mm lens)", "jcz", "mopa", [60, 100, 200], 300, "300 mm lens"],
+    ["Omni X (70 mm lens)", "bsl", "uv", [6, 12], 80, "70 mm lens"],
+    ["Omni X (150 mm lens)", "bsl", "uv", [6, 12], 165, "150 mm lens"],
   ],
   Monport: [
     ["GP20", "jcz", "fiber", [20], 110],
@@ -70,6 +73,13 @@ const ROWS: Record<string, Row[]> = {
   Atomstack: [["M4", "bsl", "fiber", [20], 70]],
 };
 
+/** Work area where it isn't the lens field: the Omni X has the Omni 1's lenses (150 mm reaches 165, 70 mm reaches 80). */
+const WORK: Partial<Record<string, number>> = { "Omni X (70 mm lens)": 70, "Omni X (150 mm lens)": 150 };
+/** Galvo settings beyond the base's: the Omni X is a fixed-power UV like the Omni 1 (the user, 2026-12-05), so its
+ * Omni 1 values (20–40 kHz, Q-pulse, frame 3000 / jumps 4000 mm/s) rather than the COX's CO2 PWM. */
+const GALVO: Partial<Record<string, object>> = Object.fromEntries(["Omni X (70 mm lens)", "Omni X (150 mm lens)"].map((m) => [m,
+  { minFreqKhz: 20, maxFreqKhz: 40, qPulse: true, frameSpeed: 3000, jumpSpeed: 4000 }]));
+
 const NOTES: Partial<Record<string, string>> = {
   "Thunder Laser": "Not the Aurora 8 PRO: that one has an EZCAD3 card, which PiLight can't drive.",
 };
@@ -79,16 +89,16 @@ export const GALVO_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, ro
   maker,
   models: rows.map(([model, card, kind, powers, field, variant]): CatalogModel => {
     const what = `${kind === "mopa" ? "MOPA" : kind === "uv" ? "UV" : "Fiber"} galvo on a ${card === "bsl" ? "BSL" : "JCZ (EZCAD)"} card.`;
-    const note = [kind === "uv" ? UV_NOTE : `${what} ${BLOCKED}`, NOTES[maker]].filter(Boolean).join(" ");
+    const note = [kind === "uv" ? (card === "jcz" ? UV_NOTE : OMNI_X) : `${what} ${BLOCKED}`, NOTES[maker]].filter(Boolean).join(" ");
     return {
       model,
       base: BASE[card][kind],
       powers,
       patch: {
-        kind, bedW: field, bedH: field,
+        kind, bedW: WORK[model] ?? field, bedH: WORK[model] ?? field,
         ...(kind === "uv" ? { fixedPower: true } : {}),
         // the base's lens corrections and calibration are the Omni 1's own: not for another laser
-        galvo: { fieldSize: field, ...(card === "bsl" ? { pwm: false } : {}), cor: undefined, correction: undefined } as never,
+        galvo: { fieldSize: field, ...(card === "bsl" ? { pwm: false } : {}), ...GALVO[model], cor: undefined, correction: undefined } as never,
       },
       note,
       ...(variant ? { group: model.replace(/ \(\d+ mm lens\)$/, ""), variant } : {}),

@@ -200,7 +200,7 @@ export async function connectLaser() {
 export async function autoConnect() {
   const s = getState();
   const m = s.machine;
-  if (!m || s.connected || !getPrefs().connectOnStart) return;
+  if (!m || s.connected || !getPrefs().autoConnect) return;
   const k = m.connKind;
   if (!k || k === "file" || m.fileOnly) return;
   if (k !== "virtual" && k !== "serial" && !m.address) return; // never connected anywhere yet
