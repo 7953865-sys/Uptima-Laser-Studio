@@ -36,6 +36,26 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.8.0
+
+- **Many more lasers.** About 160 GRBL diode lasers from 25 makers, and 37 fiber, MOPA and UV galvos on JCZ and BSL
+  cards, are in Add Laser. Find my Laser asks which GRBL laser it found and picks the model for a galvo card. Burning
+  is refused where a card's power control for the source isn't known yet (fiber and MOPA).
+- **Unverified lasers.** Models nobody has tried yet are labeled. After a finished job, Laser Settings asks whether
+  it worked, so the list can be confirmed.
+- **USB speed.** Test link and Find my Laser try the usual speeds (including 921600, 57600 and 9600) and use the one
+  that answers; Add Laser lets you choose. LightBurn `.lbdev` files can be used in Find my Laser and By manufacturer,
+  macros included. A GRBL laser's own settings update the saved ones when it connects.
+- **Score, Cut, Engrave, Image.** Layers and the material library use the same types as xTool Studio. Score and Cut
+  run along the lines; Engrave fills; Image engraves pictures. Offset filling is now **Use offset pattern** on
+  Engrave layers. Existing projects and libraries convert on their own.
+- **Material library.** Settings are grouped by material, then by type. The free-text Operation is now an optional
+  short Name (such as "Deep" or "Blue"). "This laser" and "All lasers" replace "This machine" and "All machines".
+- **Layout.** New toolbar and panel arrangement for a first start, and a 1280 × 1240 window (smaller on a small
+  screen).
+- **Smaller changes.** Box maker: Width is now Length and Depth is now Width. Laser panel: + and − come before Laser
+  Settings. The Rotary panel is shorter.
+
 ### 0.7.1
 
 - **Update window.** Release notes are shown formatted (headings, lists, links) instead of raw text, and each release
