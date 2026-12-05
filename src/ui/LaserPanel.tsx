@@ -266,10 +266,6 @@ export function LaserPane() {
           )}
           {xt === "xtool-s1" && <div className="muted-text">S1 over USB is experimental: the start sequence comes from xTool's LightBurn setup. Try a low-power test first.</div>}
           <div className="row machine-actions">
-            <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Laser settings: work area, origin, max power, speed… (⇧⌘,)">
-              <MenuIcon id="app.settings" size={14} />
-              Laser Settings…
-            </button>
             <button className="btn small icon-only" onClick={openNewMachine} aria-label="Add Laser…" title="Add Laser…: find it on USB, pick it by model, import a LightBurn file or set it up yourself">
               <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
             </button>
@@ -292,6 +288,10 @@ export function LaserPane() {
               }}
             >
               <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 8h10" /></svg>
+            </button>
+            <button className="btn small" disabled={!machine} onClick={openMachineSettings} title="Laser settings: work area, origin, max power, speed… (⇧⌘,)">
+              <MenuIcon id="app.settings" size={14} />
+              Laser Settings…
             </button>
           </div>
         </div>
