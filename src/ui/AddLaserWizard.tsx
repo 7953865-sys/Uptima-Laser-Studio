@@ -8,7 +8,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
-import { LASER_CATALOG, catalogWith, fromCatalog, variantsOf, type CatalogModel } from "../lib/laserCatalog";
+import { LASER_CATALOG, catalogWith, fromCatalog, grblCatalog, guessMaker, variantsOf, type CatalogModel } from "../lib/laserCatalog";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addEntries } from "../lib/libraryActions";
 import { entryId } from "../lib/library";
@@ -244,6 +244,8 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
   const [which, setWhich] = useState<NetLaser | null>(null);
   const [galvos, setGalvos] = useState<UsbLaser[] | null>(null);
   const [whichGalvo, setWhichGalvo] = useState<UsbLaser | null>(null);
+  /** a GRBL laser was found: which catalog laser is it? (GRBL can't say) */
+  const [whichGrbl, setWhichGrbl] = useState<{ f?: Found; n?: NetLaser } | null>(null);
   const scan = async () => {
     setBusy(true);
     setFound(null);
@@ -251,6 +253,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
     setGalvos(null);
     setWhich(null);
     setWhichGalvo(null);
+    setWhichGrbl(null);
     setUsbNote("");
     // USB ports can't be looked at while a laser holds one; the network and raw USB cards can
     const usb = api.findLasers().catch((e) => { setUsbNote(String(e)); return [] as Found[]; });
@@ -275,14 +278,18 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
     if (m) onPick({ ...m, connKind: "usb-galvo", link: "usb", address: USB_ADDRESS });
   };
   useEffect(() => { scan(); }, []);
-  const use = (f: Found) => {
+  // the catalog laser picked for a found GRBL controller; what the controller reports ($130/$131…) still wins
+  const picked = (pick?: { maker: string; model: CatalogModel; watts?: number }) =>
+    pick ? fromCatalog(catalog(), pick.maker, pick.model, pick.watts ?? pick.model.powers[0]) : null;
+  const use = (f: Found, pick?: { maker: string; model: CatalogModel; watts?: number }) => {
     const d = parseDollars(f.lines);
-    const kb = catalog().find((m) => m.id === KIND_BASE[kind]) ?? base;
+    const cm = picked(pick);
+    const kb = cm ?? catalog().find((m) => m.id === KIND_BASE[kind]) ?? base;
     const read = machineFromDollars(d).patch;
     onPick({
       ...kb, ...read, controller: "grbl", family: "", baud: f.baud, connKind: "serial", address: f.port,
-      homeOnConnect: d[22] === 1, zAxis: (d[132] ?? 0) > 0, maxHeight: d[132] ?? 0,
-      name: f.desc ? `${f.desc}` : `Laser on ${f.port.split("/").pop()}`,
+      homeOnConnect: d[22] === 1, zAxis: (d[132] ?? 0) > 0 || !!kb.zAxis, maxHeight: d[132] || kb.maxHeight || 0,
+      name: cm?.name ?? (f.desc ? `${f.desc}` : `Laser on ${f.port.split("/").pop()}`),
     });
   };
   const xtoolModels = (family: string): CatalogModel[] =>
@@ -307,6 +314,17 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
   const describe = (n: NetLaser) =>
     n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "Unknown xTool laser";
 
+  if (whichGrbl) {
+    const { f, n } = whichGrbl;
+    const done = (pick?: { maker: string; model: CatalogModel; watts?: number }) => {
+      if (f) return use(f, pick);
+      const cm = picked(pick);
+      if (!cm) return useNet(n!);
+      onPick({ ...cm, controller: "grbl", family: "", connKind: "tcp", address: n!.address, link: "wifi" });
+    };
+    const said = f ? [f.desc, f.firmware, ...f.lines].join(" ") : n!.model;
+    return <GrblWhich said={said} where={f ? `USB ${f.port.split("/").pop()}` : n!.address} onPick={done} onBack={() => setWhichGrbl(null)} />;
+  }
   if (whichGalvo) {
     const ms = galvoModels(whichGalvo);
     return (
@@ -354,7 +372,7 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
           {found.map((f) => {
             const r = machineFromDollars(parseDollars(f.lines));
             return (
-              <button key={f.port} className="wiz-found" onClick={() => use(f)}>
+              <button key={f.port} className="wiz-found" onClick={() => setWhichGrbl({ f })}>
                 <b>{f.desc || f.port.split("/").pop()}</b>
                 <span>{f.firmware} · USB {f.port} · {f.baud.toLocaleString()} baud</span>
                 {r.found.length > 0 && <span className="muted-text">{r.found.join(" · ")}</span>}
@@ -373,13 +391,56 @@ function FindStep({ onPick, onCustom, base }: { onPick: (m: Machine) => void; on
       {net && net.map((n) => {
         const k = known(n.address);
         return (
-          <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => useNet(n)}>
+          <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => (n.connKind === "tcp" ? setWhichGrbl({ n }) : useNet(n))}>
             <b>{describe(n)}</b>
             <span>{n.usb ? "On the USB cable" : `On the network at ${n.address}`}</span>
             {k && <span className="muted-text">Already added as “{k.name}”</span>}
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Find my Laser found a GRBL controller: which laser is it? A GRBL board doesn't say, so PiLight guesses the
+ *  maker from what it reports (its name, $I) and asks. The controller's own settings ($130/$131…) still win. */
+function GrblWhich({ said, where, onPick, onBack }: {
+  said: string; where: string;
+  onPick: (pick?: { maker: string; model: CatalogModel; watts?: number }) => void; onBack: () => void;
+}) {
+  const makers = grblCatalog(catalog());
+  const guess = guessMaker(makers, said);
+  const [maker, setMaker] = useState(guess ?? makers[0]?.maker ?? "");
+  const models = makers.find((c) => c.maker === maker)?.models ?? [];
+  const [mi, setMi] = useState(0);
+  const model = models[Math.min(mi, models.length - 1)];
+  const [watts, setWatts] = useState<number | undefined>(model?.powers[0]);
+  useEffect(() => setWatts(model?.powers[0]), [maker, mi, model?.model]);
+  return (
+    <div className="wiz-form">
+      <p className="wiz-lead">Which laser is on {where}?</p>
+      <div className="muted-text">It's a GRBL laser, but GRBL doesn't say which model it is. Pick it once and PiLight remembers. The work area the laser reports is used either way.</div>
+      <div className="grid2">
+        <label className="field">
+          <span className="field-label">Manufacturer</span>
+          <PopSelect value={maker} onChange={(v) => { setMaker(v); setMi(0); }} options={makers.map((c) => ({ value: c.maker, label: c.maker }))} />
+        </label>
+        <label className="field">
+          <span className="field-label">Model</span>
+          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model }))} />
+        </label>
+      </div>
+      {model && model.powers.length > 1 && (
+        <div className="field">
+          <span className="field-label">Laser power</span>
+          <Segmented<string> value={String(watts)} onChange={(v) => setWatts(+v)} options={model.powers.map((p) => [String(p), `${p} W`])} />
+        </div>
+      )}
+      <div className="row">
+        <button className="btn primary" disabled={!model} onClick={() => onPick({ maker, model, watts })}>Use this laser</button>
+        <button className="btn" onClick={() => onPick()}>It's not in the list</button>
+        <button className="btn" onClick={onBack}>Back</button>
+      </div>
     </div>
   );
 }

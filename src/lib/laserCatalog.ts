@@ -6,6 +6,7 @@ import type { Vendor } from "./lbvendor";
 import { X1_PROFILE, type XtoolProfile } from "./xcamAlign";
 import { CONTRIBUTED } from "./contributed";
 import { sharedModel } from "./sharedLasers";
+import { GRBL_LASERS, K40_GRBL } from "./grblLasers";
 import omni150 from "./lensFiles/commarker-omni1-150.json";
 import omni70 from "./lensFiles/commarker-omni1-70.json";
 
@@ -97,6 +98,13 @@ const CATALOG: CatalogMaker[] = [
   },
 ];
 
+// GRBL lasers (grblLasers.ts), under their maker; a model already listed keeps its own entry
+for (const g of [...GRBL_LASERS, K40_GRBL]) {
+  const same = CATALOG.find((c) => c.maker.toLowerCase() === g.maker.toLowerCase());
+  if (!same) { CATALOG.push({ maker: g.maker, models: [...g.models] }); continue; }
+  for (const m of g.models) if (!same.models.some((x) => x.model.toLowerCase() === m.model.toLowerCase())) same.models.push(m);
+}
+
 // lasers shared by PiLight users (src/lib/contributed/*.json), under their maker
 for (const s of CONTRIBUTED) {
   const model = sharedModel(s);
@@ -164,4 +172,30 @@ export function makerAppFor(m: { maker?: string; controller?: string } | null | 
   if (m?.controller === "xtool") return "xTool Studio";
   const c = m?.maker ? LASER_CATALOG.find((x) => x.maker.toLowerCase() === m.maker!.toLowerCase()) : undefined;
   return c?.app ?? "LightBurn";
+}
+
+/** The makers and models that use a GRBL controller (for Find my Laser: a GRBL board doesn't say which laser it's in). */
+export function grblCatalog(profiles: Pick<Machine, "id" | "controller">[], list: CatalogMaker[] = LASER_CATALOG): CatalogMaker[] {
+  const ctl = (x: CatalogModel) => x.patch?.controller ?? profiles.find((p) => p.id === x.base)?.controller;
+  return list.map((c) => ({ ...c, models: c.models.filter((x) => ctl(x) === "grbl") })).filter((c) => c.models.length > 0);
+}
+
+// words some GRBL lasers report (their USB name, $I build info) that name the maker without saying it
+const MAKER_HINTS: [RegExp, string][] = [
+  [/\bOLF\b|ortur/i, "Ortur"],
+  [/falcon|creality/i, "Creality"],
+  [/\bray ?5\b|longer/i, "Longer"],
+  [/jinsoku|sainsmart/i, "SainSmart"],
+];
+
+/** The maker a found GRBL laser most likely is, from what it reported, if one of the listed makers fits. */
+export function guessMaker(makers: CatalogMaker[], said: string): string | undefined {
+  const flat = said.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const named = makers.find((c) => {
+    const n = c.maker.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return n.length >= 3 && flat.includes(n);
+  });
+  if (named) return named.maker;
+  for (const [re, maker] of MAKER_HINTS) if (re.test(said) && makers.some((c) => c.maker === maker)) return maker;
+  return undefined;
 }

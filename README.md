@@ -72,7 +72,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 | Bambu Lab R1 | File only | PiLight writes job files; no live connection |
 | ComMarker COX (BSL galvo) | USB | ✓ Jobs, framing, auto focus |
 | ComMarker Omni 1 (JCZ / EZCAD galvo) | USB | ✓ Jobs, framing, lens corrections, field calibration |
-| GRBL diode lasers (e.g. Ortur Aufero 2) | USB, network | ✓ |
+| GRBL diode lasers: about 160 models from Atomstack, Creality, Longer, NEJE, Ortur, Sculpfun, TwoTrees and others | USB, network | ✓ (Ortur Aufero 2); the rest use the same GRBL driver |
 | Ruida | — | Not yet |
 | xTool D1 / D1 Pro, S1 | Wi-Fi, USB | Built; not yet tried on the laser |
 | xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs, framing, camera, auto focus |
