@@ -175,6 +175,27 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     cyl = new THREE.Mesh(geo, [topMat, sideMat, sideMat]);
     cyl.position.set(0, cylY, 0);
     scene.add(cyl);
+    // index marks (the user, 2026-12-05): faint ticks round the material near each end, on its surface where
+    // the camera sees them (and on the flat ends), a longer one every quarter turn, so it can be seen turning
+    // from the start. Children of the cylinder, so they turn with it; not part of the texture, so burns and
+    // Instant preview don't wipe them.
+    const ticks: number[] = [];
+    const rs = R + 0.15; // just above the surface
+    for (const side of [-1, 1]) {
+      const end = side * L / 2;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+        const major = i % 6 === 0;
+        const len = Math.min(major ? 14 : 7, L / 6);
+        ticks.push(end, rs * c, rs * sn, end - side * len, rs * c, rs * sn); // along the surface, from the end
+        const r0 = R * (major ? 0.55 : 0.8), r1 = R * 0.96, x = end + side * 0.05;
+        ticks.push(x, r0 * c, r0 * sn, x, r1 * c, r1 * sn); // on the flat end
+      }
+    }
+    const tickGeo = new THREE.BufferGeometry();
+    tickGeo.setAttribute("position", new THREE.Float32BufferAttribute(ticks, 3));
+    const tickMat = new THREE.LineBasicMaterial({ color: new THREE.Color(mat.base).multiplyScalar(0.45), transparent: true, opacity: 0.6 });
+    cyl.add(new THREE.LineSegments(tickGeo, tickMat));
     const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.7, roughness: 0.35 });
     const rubber = new THREE.MeshStandardMaterial({ color: 0x202226, roughness: 0.9 });
     box(L + 120, 8, Math.max(2 * R, 60) + 40, metal, 0, 4, 0); // rotary base
