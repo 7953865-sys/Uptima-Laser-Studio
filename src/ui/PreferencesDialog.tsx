@@ -11,6 +11,8 @@ import { BUILTIN_THEMES, SYSTEM_THEME, allThemes, applyTheme, loadCustomThemes, 
 import { toast } from "../lib/store";
 import { resetToolbars } from "../lib/toolbars";
 import { resetLayout } from "../lib/dock";
+import { applyMcpPrefs, mcpSetup } from "../lib/mcp";
+import { api, inTauri, type McpInfo } from "../lib/api";
 
 
 export function PreferencesDialog() {
@@ -36,6 +38,12 @@ export function PreferencesDialog() {
     const now: Partial<ReturnType<typeof getState>> = { snapGrid: next.snapGridDefault, snapObjects: next.snapObjectsDefault };
     if (next.cutSelectedDefault !== old.cutSelectedDefault) now.cutSelected = next.cutSelectedDefault;
     setState({ ...now, ...(closeAfter ? { prefsOpen: false } : {}) });
+    if (next.mcpEnabled !== old.mcpEnabled || next.mcpAllowMotion !== old.mcpAllowMotion) {
+      applyMcpPrefs().then((info) => {
+        if (info?.error && next.mcpEnabled) toast(`Assistant connection: ${info.error}`, "error");
+        else if (next.mcpEnabled !== old.mcpEnabled) toast(next.mcpEnabled ? "Assistants can now work in PiLight." : "Assistants are switched off.");
+      });
+    }
   };
   const ok = () => apply(p, units, true);
   /** Everything back to how PiLight came, straight away: preferences, units, theme, toolbars, panels, window size. */
@@ -116,6 +124,7 @@ export function PreferencesDialog() {
                 <Toggle label="Check for updates when PiLight opens" value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint="If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time." />
                 <Toggle label="Show Getting Started every time PiLight opens" value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint="It's always in Help ▸ Getting Started" />
               </section>
+<AssistantSection p={p} up={up} />
             </div>
           </div>
         </div>
@@ -172,6 +181,56 @@ function ThemeSection({ value, onChange, onEdit }: { value: string; onChange: (i
       </div>
       {problems.map((m) => <div key={m} className="warning">{m}</div>)}
       <div className="muted-text">Edit colours… makes your own theme with colour pickers. Theme files can also be shared and edited by hand: see docs/THEMES.md.</div>
+    </section>
+  );
+}
+
+/** Preferences ▸ Assistant: let AI assistants (Claude…) work in PiLight over MCP, and how to connect them. */
+function AssistantSection({ p, up }: { p: Prefs; up: (patch: Partial<Prefs>) => void }) {
+  const [info, setInfo] = useState<McpInfo | null>(null);
+  // what's running now (the saved settings), for the status line and this program's path
+  useEffect(() => {
+    if (!inTauri) return;
+    const saved = getPrefs();
+    api.mcpConfig(saved.mcpEnabled, saved.mcpAllowMotion).then(setInfo).catch(() => {});
+  }, []);
+  const exe = info?.exe ?? "";
+  const { desktop, code } = mcpSetup(exe);
+  const copy = (text: string, what: string) => navigator.clipboard.writeText(text).then(() => toast(`${what} copied.`)).catch(() => toast("Couldn't copy.", "error"));
+  const saved = getPrefs().mcpEnabled;
+  return (
+    <section>
+      <h3>Assistant</h3>
+      <Toggle
+        label="Let AI assistants work in PiLight"
+        value={p.mcpEnabled}
+        onChange={(mcpEnabled) => up({ mcpEnabled })}
+        hint="Claude and other assistants that speak MCP can read and edit the open design, set layers and prepare the job. They can never start the laser: only you can, with Start."
+      />
+      <Toggle
+        label="Let them move the laser (laser off)"
+        value={p.mcpAllowMotion}
+        onChange={(mcpAllowMotion) => up({ mcpAllowMotion })}
+        hint="Home, jog, frame and turn the rotary. Leave off if anyone might have their hands in the machine."
+      />
+      <button className="link-btn" onClick={() => setState({ prefsOpen: false, helpOpen: "assistant" })}>How it works and how to connect…</button>
+      {p.mcpEnabled && (
+        <>
+          <div className="muted-text">
+            {!saved ? "Click OK to switch it on." : info?.error ? `Not running: ${info.error}` : info?.running ? `Listening on this computer only (port ${info.port}).` : "Starting…"}
+          </div>
+          {exe && (
+            <>
+              <div className="muted-text">Claude Desktop: Settings ▸ Developer ▸ Edit Config, add this, then restart Claude.</div>
+              <pre className="mcp-snippet">{desktop}</pre>
+              <div className="row">
+                <button className="btn small" onClick={() => copy(desktop, "Claude Desktop settings")}>Copy for Claude Desktop</button>
+                <button className="btn small" onClick={() => copy(code, "Claude Code command")} title={code}>Copy Claude Code command</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
     </section>
   );
 }

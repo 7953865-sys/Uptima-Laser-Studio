@@ -10,6 +10,9 @@ export interface UsbLaser { controller: "bsl" | "bjjcz"; name: string; maker: st
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** The assistant (MCP) server, from `mcp.rs`: running, its port, this program's path, why it couldn't start. */
+export interface McpInfo { running: boolean; port: number; exe: string; error: string | null }
+
 /** The newest release on GitHub, from `updater.rs`. */
 export interface UpdateInfo { current: string; latest: string; newer: boolean; notes: string; page: string; assetId: number | null; assetName: string | null; assetSize: number }
 
@@ -20,6 +23,9 @@ export const api = {
   updateInstall: (assetId: number, name: string) => invoke<void>("update_install", { assetId, name }),
   /** the last update couldn't replace the app: where the new version is open ("" if gone), else null */
   updateFailed: () => invoke<string | null>("update_failed"),
+  /** Preferences ▸ Assistant: switch the MCP server on / off (mcp.rs) */
+  mcpConfig: (enabled: boolean, allowMotion: boolean) => invoke<McpInfo>("mcp_config", { enabled, allowMotion }),
+  mcpReply: (id: number, result: unknown, error: string | null) => invoke<void>("mcp_reply", { id, result, error }),
   onUpdateProgress: (cb: (p: { done: number; total: number }) => void): Promise<UnlistenFn> => listen<{ done: number; total: number }>("update-progress", (e) => cb(e.payload)),
   presets: () => invoke<Machine[]>("machine_presets"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),

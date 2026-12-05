@@ -16,6 +16,7 @@ mod galvo_cal_cmd;
 mod menu;
 mod menu_images;
 mod session;
+mod mcp;
 mod updater;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -942,6 +943,8 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
 }
 
 fn send(state: &State<AppState>, cmd: Cmd) -> R<()> {
+    // an AI assistant at work can never fire the laser (and moves it only if allowed)
+    mcp::guard(&cmd)?;
     let g = state.session.lock().unwrap();
     let tx = g.as_ref().ok_or("Not connected to a laser")?;
     tx.send(cmd).map_err(|_| "Connection closed".to_string())
@@ -1028,6 +1031,10 @@ fn migrate_old_data(app: &AppHandle) {
 }
 
 fn main() {
+    // `pilight --mcp`: an AI assistant's connection to the running PiLight (no window)
+    if std::env::args().skip(1).any(|a| a == "--mcp") {
+        std::process::exit(mcp::stdio_bridge());
+    }
     // macOS 27+: keep the menu icons (it hides them otherwise)
     menu_images::force_visible();
     // no Start Dictation / Emoji & Symbols in the Edit menu
@@ -1102,6 +1109,8 @@ fn main() {
             let _ = app.emit("menu", event.id().0.clone());
         })
         .invoke_handler(tauri::generate_handler![
+            mcp::mcp_config,
+            mcp::mcp_reply,
             updater::update_token_status,
             updater::update_set_token,
             updater::update_check,

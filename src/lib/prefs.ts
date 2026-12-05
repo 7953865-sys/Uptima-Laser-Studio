@@ -21,6 +21,10 @@ export interface Prefs {
   connectOnStart: boolean;
   /** look for a newer PiLight on GitHub when it starts */
   checkUpdatesOnStart: boolean;
+  /** AI assistants (Claude…) may work in PiLight over MCP; they can never start the laser */
+  mcpEnabled: boolean;
+  /** …and may home, jog, frame and turn the rotary (laser off) */
+  mcpAllowMotion: boolean;
   // units & grid
   showGrid: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
@@ -49,6 +53,8 @@ export const DEFAULT_PREFS: Prefs = {
   welcomeEveryLaunch: false,
   connectOnStart: true,
   checkUpdatesOnStart: true,
+  mcpEnabled: false,
+  mcpAllowMotion: false,
   showGrid: true,
   snapGridDefault: true,
   snapObjectsDefault: true,

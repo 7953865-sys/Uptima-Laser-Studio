@@ -186,6 +186,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "help.start", "Getting Started", None)?)
         .item(&item(app, "help.shortcuts", "Keyboard Shortcuts", Some("CmdOrCtrl+/"))?)
         .item(&item(app, "help.virtualLaser", "Testing with the Virtual Laser", None)?)
+        .item(&item(app, "help.assistant", "Using an AI Assistant", None)?)
         .separator()
         .item(&item(app, "help.connection", "Test My Laser…", None)?)
         .item(&item(app, "help.report", "Report a Problem…", None)?)

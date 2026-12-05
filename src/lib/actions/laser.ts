@@ -383,7 +383,7 @@ export function jog(dx: number, dy: number, step: number, feed: number) {
 
 /** One rotary jog: turn the object so its surface moves `surface` mm in design Y (+ = down the design),
  * with the same surface → rotation scale as jobs. `feed` is the speed on the surface, mm/min. */
-function rotaryLine(surface: number, feed: number) {
+export function rotaryLine(surface: number, feed: number) {
   const m = getState().machine!;
   const r = m.rotary;
   const turn = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);

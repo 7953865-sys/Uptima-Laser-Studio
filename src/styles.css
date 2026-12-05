@@ -601,6 +601,16 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .key-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .key-row kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
 .gs-dialog { width: 560px; }
+/* Help ▸ Using an AI Assistant */
+.assistant-help { width: 620px; max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+.assistant-help section { display: flex; flex-direction: column; gap: 6px; }
+.assistant-help h3 { margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+.assistant-help p { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.assistant-help ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 3px; }
+.assistant-help code { font-size: 11.5px; background: var(--inset); padding: 0 4px; border-radius: 4px; word-break: break-all; }
+.assistant-status { font-size: 12px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--inset); color: var(--muted); }
+.assistant-status.on { border-color: var(--go); color: var(--text); }
+.assistant-safety { padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .gs-body { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow: auto; }
 .gs-step { display: flex; gap: 12px; }
 .gs-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
@@ -778,6 +788,7 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 }
 .prefs-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .prefs-body section { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.mcp-snippet { margin: 0; padding: 6px 8px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; white-space: pre-wrap; word-break: break-all; user-select: text; }
 .prefs-body h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
 .prefs-body .segmented button { font-size: 11px; }
 @media (max-width: 760px) { .prefs-body { grid-template-columns: 1fr; } }

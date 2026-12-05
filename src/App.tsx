@@ -18,6 +18,7 @@ import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
 import { AboutDialog } from "./ui/AboutDialog";
 import { UpdateDialog, checkAtStart } from "./ui/UpdateDialog";
+import { initMcp } from "./lib/mcp";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
@@ -35,6 +36,7 @@ import { EditItemDialog } from "./ui/EditItemDialog";
 import { LaserTestWizard } from "./ui/LaserTestWizard";
 import { PairingPrompt } from "./ui/PairingPrompt";
 import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
+import { AssistantHelp } from "./ui/AssistantHelp";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
 import { HeadCamera } from "./ui/HeadCamera";
@@ -149,6 +151,8 @@ export default function App() {
     });
     api.drivers().then((drivers) => setState({ drivers }));
     checkAtStart();
+    // AI assistants (Preferences ▸ Assistant)
+    const unMcp = initMcp();
     initLibrary();
     loadJobs();
     const unSeries = initSeries();
@@ -233,6 +237,7 @@ export default function App() {
       dd.then((u) => u());
       unSeries();
       unSim();
+      unMcp();
       unClose.then((u) => u());
       document.removeEventListener("copy", copy);
       window.removeEventListener("keydown", laserKeys);
@@ -346,6 +351,7 @@ export default function App() {
       <PairingPrompt />
       <ThemeEditor />
       <GettingStarted />
+      <AssistantHelp />
       <MaterialLibrary />
       <CameraAlign />
       <HeadCamera />

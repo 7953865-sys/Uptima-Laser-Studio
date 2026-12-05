@@ -118,6 +118,7 @@ export function handleMenu(id: string) {
     },
     "help.shortcuts": () => setState({ helpOpen: "shortcuts" }),
     "help.start": () => setState({ helpOpen: "start" }),
+    "help.assistant": () => setState({ helpOpen: "assistant" }),
     "help.report": () => reportIssue("bug"),
     "help.connection": () => openLaserTest(),
     "help.suggest": () => reportIssue("feature"),

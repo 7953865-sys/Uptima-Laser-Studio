@@ -1,0 +1,881 @@
+[
+  {
+    "name": "get_overview",
+    "title": "Overview",
+    "description": "What's open in PiLight: the project, the work area (bed) size, the layers with their settings, how many objects each holds, the selection, the laser and whether it's connected. Start here.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "list_items",
+    "title": "List objects",
+    "description": "The objects in the design: id, name, kind (vector / text / shape / barcode / image), layer, group and bounding box (mm, design coordinates).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layer_id": {
+          "type": "string",
+          "description": "Only objects on this layer"
+        },
+        "selected_only": {
+          "type": "boolean",
+          "description": "Only the selected objects"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "get_item",
+    "title": "Object details",
+    "description": "One object in full: its settings (text, shape, image adjustments) and its outlines as SVG path data in mm.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "render_design",
+    "title": "Picture of the design",
+    "description": "A PNG of the design on the work area, as the layers' colours, with a 10 mm grid (darker every 50 mm). Use it to check your work.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "width_px": {
+          "type": "number",
+          "description": "Picture width in pixels (200 to 1600, default 900)"
+        },
+        "selected_only": {
+          "type": "boolean",
+          "description": "Draw only the selected objects"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "list_fonts",
+    "title": "Fonts",
+    "description": "Font families installed on this computer, for add_text and edit_text.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Only fonts whose name contains this"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "list_materials",
+    "title": "Material library",
+    "description": "The user's saved material settings (material, thickness, operation, speed, power, passes…). Apply one to a layer with apply_material.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Only entries whose material or operation contains this"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "get_laser_status",
+    "title": "Laser status",
+    "description": "Whether the laser is connected, its state, the head position, and the progress of a running job.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "add_svg",
+    "title": "Add SVG artwork",
+    "description": "Add vector artwork from SVG markup (paths, rects, circles, polygons…; text must already be outlines). Units in the SVG are honoured (width=\"50mm\"); unitless SVGs are 96 per inch. Placed and sized as asked.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "svg": {
+          "type": "string",
+          "description": "Complete <svg>…</svg> markup"
+        },
+        "x": {
+          "type": "number",
+          "description": "mm from the left of the work area"
+        },
+        "y": {
+          "type": "number",
+          "description": "mm from the top of the work area"
+        },
+        "anchor": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "center"
+          ],
+          "description": "What x, y place (default top-left)"
+        },
+        "width": {
+          "type": "number",
+          "description": "Scale to this width, mm (keeps the proportions unless height is given too)"
+        },
+        "height": {
+          "type": "number",
+          "description": "Scale to this height, mm"
+        },
+        "layer_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "svg"
+      ]
+    }
+  },
+  {
+    "name": "add_shape",
+    "title": "Add a shape",
+    "description": "Add a rectangle, ellipse, polygon or star that stays editable. x, y is its top-left corner unless anchor is center.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "rect",
+            "ellipse",
+            "polygon",
+            "star"
+          ]
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "anchor": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "center"
+          ]
+        },
+        "corner_radius": {
+          "type": "number",
+          "description": "mm (rect, polygon, star)"
+        },
+        "sides": {
+          "type": "number",
+          "description": "Polygon sides or star points (default 6 / 5)"
+        },
+        "inner": {
+          "type": "number",
+          "description": "Star inner radius as a share of the outer, 0.1 to 0.95 (default 0.45)"
+        },
+        "layer_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    }
+  },
+  {
+    "name": "add_text",
+    "title": "Add text",
+    "description": "Add editable text. size is the letter height in mm. x, y is the top-left of the text's box unless anchor is center.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Use \\n for more lines"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "anchor": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "center"
+          ]
+        },
+        "size": {
+          "type": "number",
+          "description": "mm (default from Preferences)"
+        },
+        "font": {
+          "type": "string",
+          "description": "Font family (see list_fonts)"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "layer_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "x",
+        "y"
+      ]
+    }
+  },
+  {
+    "name": "edit_text",
+    "title": "Edit text",
+    "description": "Change a text object's words or font; it keeps its place.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "size": {
+          "type": "number"
+        },
+        "font": {
+          "type": "string"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "update_items",
+    "title": "Move, size, turn objects",
+    "description": "Move, resize, rotate, rename or re-layer objects. With several ids they change together, as one selection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "x": {
+          "type": "number",
+          "description": "Move so the anchor point is here, mm"
+        },
+        "y": {
+          "type": "number"
+        },
+        "anchor": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "center"
+          ]
+        },
+        "dx": {
+          "type": "number",
+          "description": "Move by, mm"
+        },
+        "dy": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "description": "New width, mm (keeps proportions unless height is given too)"
+        },
+        "height": {
+          "type": "number"
+        },
+        "rotate": {
+          "type": "number",
+          "description": "Turn by this many degrees, clockwise, about the centre"
+        },
+        "layer_id": {
+          "type": "string",
+          "description": "Move to this layer"
+        },
+        "name": {
+          "type": "string",
+          "description": "Rename (one object)"
+        }
+      },
+      "required": [
+        "ids"
+      ]
+    }
+  },
+  {
+    "name": "delete_items",
+    "title": "Delete objects",
+    "description": "Delete objects (undo brings them back).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "ids"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "select_items",
+    "title": "Select objects",
+    "description": "Select objects on the canvas, to show the user what you mean. An empty list clears the selection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "ids"
+      ]
+    }
+  },
+  {
+    "name": "group_items",
+    "title": "Group or ungroup",
+    "description": "Group objects so they move and nest as one, or ungroup them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ungroup": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ids"
+      ]
+    }
+  },
+  {
+    "name": "combine_shapes",
+    "title": "Weld, subtract, intersect",
+    "description": "Boolean of closed vector shapes into one new object: union (weld), subtract (later ids cut from the first), intersect or exclude.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "union",
+            "subtract",
+            "intersect",
+            "exclude"
+          ]
+        }
+      },
+      "required": [
+        "ids",
+        "op"
+      ]
+    }
+  },
+  {
+    "name": "offset_shapes",
+    "title": "Offset outlines",
+    "description": "Outlines grown (positive) or shrunk (negative) by a distance, e.g. a border round text.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "distance": {
+          "type": "number",
+          "description": "mm"
+        },
+        "round": {
+          "type": "boolean",
+          "description": "Round corners (default true)"
+        },
+        "keep_original": {
+          "type": "boolean",
+          "description": "Default true"
+        }
+      },
+      "required": [
+        "ids",
+        "distance"
+      ]
+    }
+  },
+  {
+    "name": "grid_array",
+    "title": "Grid of copies",
+    "description": "Copies of objects in rows and columns; the originals are the top-left copy.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {
+          "type": "number"
+        },
+        "rows": {
+          "type": "number"
+        },
+        "gap_x": {
+          "type": "number",
+          "description": "mm between copies"
+        },
+        "gap_y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "ids",
+        "columns",
+        "rows"
+      ]
+    }
+  },
+  {
+    "name": "nest",
+    "title": "Nest parts",
+    "description": "Pack parts tightly onto the work area (or a sheet) by their true shape. Groups nest as one part. Without ids, everything is nested.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "spacing": {
+          "type": "number",
+          "description": "mm between parts"
+        },
+        "margin": {
+          "type": "number",
+          "description": "mm from the sheet edge"
+        },
+        "sheet": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            }
+          },
+          "description": "A sheet on the bed instead of the whole bed"
+        }
+      }
+    }
+  },
+  {
+    "name": "add_layer",
+    "title": "Add a layer",
+    "description": "A new layer (each layer has its own colour and laser settings). Returns its id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "line",
+            "fill",
+            "image"
+          ],
+          "description": "line = cut or score along the outlines; fill = engrave the inside; image = engrave pictures"
+        },
+        "speed": {
+          "type": "number",
+          "description": "mm/s"
+        },
+        "power_max": {
+          "type": "number",
+          "description": "%"
+        },
+        "power_min": {
+          "type": "number",
+          "description": "% (corners on lasers with dynamic power)"
+        },
+        "passes": {
+          "type": "number"
+        },
+        "interval": {
+          "type": "number",
+          "description": "fill / image line spacing, mm"
+        },
+        "scan_angle": {
+          "type": "number",
+          "description": "fill angle, degrees"
+        },
+        "crosshatch": {
+          "type": "boolean",
+          "description": "fill: a second pass at 90°"
+        },
+        "bidirectional": {
+          "type": "boolean",
+          "description": "fill: scan both ways"
+        },
+        "dither": {
+          "type": "string",
+          "enum": [
+            "threshold",
+            "floyd",
+            "atkinson",
+            "jarvis",
+            "stucki",
+            "ordered",
+            "grayscale",
+            "halftone"
+          ]
+        },
+        "air_assist": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Off: the layer isn't sent to the laser"
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Not drawn on the canvas"
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Can't be selected or moved"
+        }
+      }
+    }
+  },
+  {
+    "name": "update_layer",
+    "title": "Change layer settings",
+    "description": "Change a layer's name or laser settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "line",
+            "fill",
+            "image"
+          ],
+          "description": "line = cut or score along the outlines; fill = engrave the inside; image = engrave pictures"
+        },
+        "speed": {
+          "type": "number",
+          "description": "mm/s"
+        },
+        "power_max": {
+          "type": "number",
+          "description": "%"
+        },
+        "power_min": {
+          "type": "number",
+          "description": "% (corners on lasers with dynamic power)"
+        },
+        "passes": {
+          "type": "number"
+        },
+        "interval": {
+          "type": "number",
+          "description": "fill / image line spacing, mm"
+        },
+        "scan_angle": {
+          "type": "number",
+          "description": "fill angle, degrees"
+        },
+        "crosshatch": {
+          "type": "boolean",
+          "description": "fill: a second pass at 90°"
+        },
+        "bidirectional": {
+          "type": "boolean",
+          "description": "fill: scan both ways"
+        },
+        "dither": {
+          "type": "string",
+          "enum": [
+            "threshold",
+            "floyd",
+            "atkinson",
+            "jarvis",
+            "stucki",
+            "ordered",
+            "grayscale",
+            "halftone"
+          ]
+        },
+        "air_assist": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Off: the layer isn't sent to the laser"
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Not drawn on the canvas"
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Can't be selected or moved"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "apply_material",
+    "title": "Apply a material setting",
+    "description": "Copy a material library entry's settings onto a layer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layer_id": {
+          "type": "string"
+        },
+        "material_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer_id",
+        "material_id"
+      ]
+    }
+  },
+  {
+    "name": "undo",
+    "title": "Undo",
+    "description": "Undo the last change to the design.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "number",
+          "description": "Default 1"
+        }
+      }
+    }
+  },
+  {
+    "name": "redo",
+    "title": "Redo",
+    "description": "Redo a change that was undone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "save_project",
+    "title": "Save the project",
+    "description": "Save the project where it was last saved (a new project asks the user where).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "prepare_job",
+    "title": "Prepare the job",
+    "description": "Work out the laser job for the design: running time, cut and travel length, size, warnings. It does not start the laser; only the user can, with PiLight's Start button.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "home",
+    "title": "Home the laser",
+    "description": "Send the head home. Moves the machine (laser off); only if the user allows assistants to move the laser.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "jog",
+    "title": "Jog the head",
+    "description": "Move the head by dx, dy mm (design directions: +x right, +y towards the front). Laser off; only if the user allows assistants to move the laser.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  {
+    "name": "frame",
+    "title": "Frame the job",
+    "description": "Trace round the job's outline (laser off or red dot) so the user can check where it goes. Only if the user allows assistants to move the laser.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "rotary_turn",
+    "title": "Turn the rotary",
+    "description": "Turn the object on the rotary so its surface moves this many mm (+ moves the design down). Only with the rotary on, and if the user allows assistants to move the laser.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "mm"
+      ]
+    }
+  },
+  {
+    "name": "rotary_test",
+    "title": "Test the rotary",
+    "description": "Turn the object on the rotary once round and back. Only with the rotary on, and if the user allows assistants to move the laser.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  }
+]
