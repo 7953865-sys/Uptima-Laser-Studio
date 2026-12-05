@@ -6,6 +6,7 @@
 # Uses the version in src-tauri/tauri.conf.json (keep package.json and Cargo.toml the same).
 # Builds a universal macOS app (Apple silicon + Intel), packs it into a DMG, tags the
 # current commit vX.Y.Z, and creates a GitHub release with the DMG attached.
+# The release notes start with README.md's "What's new" for this version (required), then how to install.
 # The DMG is not signed or notarised; the release notes say how to open it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,6 +25,14 @@ git fetch -q origin
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || gh release view "$tag" >/dev/null 2>&1; then
   echo "$tag already exists: raise the version in tauri.conf.json, package.json and Cargo.toml."; exit 1
 fi
+# what's new: README.md ▸ "## What's new" ▸ "### <version>" goes at the top of the release notes (and so into
+# PiLight's update window)
+whatsnew=$(awk -v v="### $version" '
+  /^## / { inside = ($0 == "## What\047s new"); take = 0; next }
+  inside && /^### / { take = ($0 == v); next }
+  take { print }
+' README.md | sed -e '/./,$!d')
+[[ -n "${whatsnew//[[:space:]]/}" ]] || { echo "Add a \"### $version\" list under \"## What's new\" in README.md (and commit it) first."; exit 1; }
 
 # ---- build (the app bundle only: tauri's own DMG step needs Finder automation rights)
 npx tauri build --target universal-apple-darwin --bundles app
@@ -42,7 +51,8 @@ echo "Built $dmg ($(du -h "$dmg" | cut -f1))"
 git tag -a "$tag" -m "PiLight $version"
 git push -q origin "$tag"
 notes=$(mktemp)
-cat > "$notes" <<EOF
+{ print -r -- "## What's new in $version"; print; print -r -- "$whatsnew"; print; } > "$notes"
+cat >> "$notes" <<EOF
 ## Installing on a Mac
 
 1. Download **PiLight_${version}_universal.dmg** below (works on Apple silicon and Intel Macs).

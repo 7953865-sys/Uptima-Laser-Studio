@@ -1,21 +1,123 @@
 # PiLight
 
-Laser design and control for diode, CO2, fiber, MOPA and UV lasers — a cleaner, faster alternative to other tools like Lightburn.
+Laser design and control for diode, CO2, fiber, MOPA and UV lasers: a cleaner, faster alternative to tools like
+LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and Linux.
 
-It offers some huge advantages:
-- The goal from the start was to offer a simpler user experience
-- Adding lasers is more helpful and finding your laser actually works
-- There is a virtual diode laser you can add if you just want to play around
-- For galvo laser users, there is an advanced smart alignment tool that looks 81 points and require you to take and photo and only two measurements
-- There is lots of advanced capability, but it is kept out of the way until you need it. 
-- Best of all PiLight is free and open source
+## Highlights
 
-Rust core, native desktop app (Tauri 2) for macOS, Windows and Linux.
+- **Simple from the start.** A simpler experience was the goal from day one. Plenty of advanced capability is there,
+  but it stays out of the way until you need it.
+- **Finding your laser actually works.** Find My Laser looks on USB and on your network at the same time and names
+  what it finds. Adding a laser never asks about ports, protocols or baud rates: PiLight works them out.
+- **More lasers than "GRBL over USB".** xTool's newer lasers on Wi-Fi or USB (X1, F2 Ultra, F2 Ultra UV, P3), the
+  ComMarker COX (BSL galvo card) and the ComMarker Omni 1 (JCZ / EZCAD galvo card), alongside GRBL diode lasers.
+- **Smart galvo field calibration.** Burn a grid of 81 dots, take one photo and make a single ruler measurement:
+  PiLight finds every dot and corrects the lens. Manufacturers' EZCAD settings and lens-correction files load
+  directly.
+- **Cameras, focus and material height.** The xTool X1's bed camera lines up within about a millimetre, and
+  PiLight measures material height and focuses on the lasers that can.
+- **A Virtual Laser to play with.** Add a simulated laser and watch jobs burn in 3D, rotary included, with no
+  hardware.
+- **Opens your LightBurn work.** LightBurn projects (.lbrn2 / .lbrn), device files and material libraries import
+  directly.
+- **Material tests that remember.** Grid tests of speed, power, interval, frequency or passes, saved as presets for
+  each laser, plus a material library per laser.
+- **Design tools built in.** Text (including text on a path), barcodes and QR codes, box maker, arrays, image tracing,
+  nesting, variable text for production runs, print & cut, and an art library.
+- **Helps people with untested lasers.** A step-by-step laser test sends a private report, and Share This Laser
+  sends a working setup so the next owner just picks it from the list.
+- **AI assistants welcome, never in charge of the beam.** Claude and other assistants that speak MCP can work on the
+  design and prepare the job, but only you can start the laser.
+- **Yours to arrange.** Themes with a built-in color editor, toolbars and panels you can drag where you like, and
+  in-app updates.
+- **Free and open source.**
 
-## Run
+## What's new
 
+### 0.7.0
 
-## Run
+- **Preferences in tabs.** General (themes, saving, units, start-up, AI assistant) and Canvas (grid and snapping,
+  drawing, mouse wheel, new text, imported images).
+- **Images on the work area.** Images show as imported by default; "Show images with adjustments" shows them as they'll
+  engrave. "Convert color images to grayscale" can be switched off to keep their colors on screen. Transparent PNGs
+  no longer show a white box.
+- **Adjust Image.** The two views are now "As imported" (always plain gray) and "As engraved".
+- **Anchors per object.** Each object keeps its own Position & Size anchor, saved with the project. Imported images
+  can be anchored from their center (Preferences ▸ Canvas, on by default).
+- **Move menu.** A new ▾ on the Arrange toolbar moves the selection to the work area's center, corners or edges, or to
+  the laser head, and moves the laser head (beam off) to points on the selection.
+- **Keys.** P centers the selection, as in LightBurn (C still works). The Polygon tool moved to O.
+- **Shape tools.** Clearer Weld, Subtract, Intersect and Exclude icons. Break Apart now sits beside Combine in the
+  right-click Shape Tools menu.
+- **Virtual Laser.** Index marks on rotary material, so you can see it turn.
+- **AI assistants.** Assistants that speak MCP can work in PiLight (Preferences ▸ General ▸ AI Assistant).
+- **Updates.** The update window shows the release notes formatted, and installing an update on a Mac now works in
+  place (if macOS ever refuses, the new version is left open in Finder to drag over).
+- American spelling throughout.
+
+## Supported lasers
+
+✓ = used on a real laser.
+
+| Laser | Connection | Status |
+|---|---|---|
+| GRBL diode lasers (e.g. Ortur Aufero 2) | USB, network | ✓ |
+| xTool X1 | Wi-Fi | ✓ Jobs, framing, camera, material height. Fiber jobs not yet |
+| xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs, framing, camera, auto focus |
+| xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and pictures not yet tried |
+| xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, pictures), camera, material height |
+| xTool P2 / P2S | Wi-Fi | Built from logs; not yet tried on the laser |
+| xTool D1 / D1 Pro, S1 | Wi-Fi, USB | Built; not yet tried on the laser |
+| ComMarker COX (BSL galvo) | USB | ✓ Jobs, framing, auto focus |
+| ComMarker Omni 1 (JCZ / EZCAD galvo) | USB | ✓ Jobs, framing, lens corrections, field calibration |
+| Bambu Lab R1 | File only | PiLight writes job files; no live connection |
+| Ruida | — | Not yet |
+
+xTool's newer lasers were built from recordings of the owner's own machines (clean room); the D1's Wi-Fi API from
+public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xTool's published LightBurn profiles.
+
+## Outstanding work
+
+**To try on real lasers**
+
+- xTool P2 / P2S jobs (still use the P3's G-code until a Studio job from a P2S is fetched), D1 / S1, F2 Ultra UV over
+  Wi-Fi with camera, focus and pictures.
+- Find My Laser on models we don't have (X1, F1, F2, M2, D1 Pro on Wi-Fi, Ortur on USB).
+- Macros, and moving the laser to the selection, on a GRBL laser.
+- Field calibration on the ComMarker COX; recording a maker's app with LightBurn on a real network or Ruida laser.
+
+**Lasers and drivers**
+
+- Ruida driver; xTool galvo models (F1, F2) and the X1's fiber laser; the X1's head camera.
+- F2 Ultra: a USB option in the connection list, Resume, and pictures as raster blocks.
+- P3: what the camera does with the lid closed; a lid prompt for photos.
+- JCZ: send the layer's Q-pulse; check speed scaling. Full galvo settings (I/O ports, fiber extras) need recordings
+  from a fiber laser.
+- Bambu Lab R1 progress lines; the R1 stays file-only (its live connection needs Bambu's signing keys).
+- Plug-in libraries, so a manufacturer can ship the code, settings and default macros for its own lasers.
+
+**Galvo calibration**
+
+- Flatbed scans, a ruler-only option, red-dot alignment, and delay / speed tests.
+
+**Windows and Linux**
+
+- Look over the UI on both; signed installers; Linux packages.
+- Galvo USB cards on Windows (they need the WinUSB driver).
+- Recording a maker's app: no redirect on Windows yet; the Linux redirect hasn't been tried.
+
+**App**
+
+- Keyboard profiles (e.g. LightBurn's keys).
+- Barcodes in LightBurn projects (skipped on import for now).
+- A public update host, if PiLight is shared beyond private releases.
+- Deploy the report relay's latest changes (laser shares with materials, fetched maker jobs).
+- Several recent screens have been built and type-checked but not yet looked at on screen: inches throughout, the
+  Material Test presets, maker pages in Laser Settings, the galvo calibration dialog.
+
+## For developers
+
+### Run
 
 ```bash
 npm install
@@ -27,24 +129,13 @@ npm run virtual-laser  # standalone virtual GRBL laser on 127.0.0.1:2323
 `virtual-laser` options: `--host 0.0.0.0` (allow LAN clients), `--port 2323`, `--bed 400x400`, `--speed 10` (sim multiplier), `--max-rate 6000`.
 Point any GRBL sender (LightBurn's GRBL device over network, UGS, CNCjs) at it to test without hardware.
 
-## xTool
-
-| Model | Connection | Status |
-|---|---|---|
-| D1 / D1 Pro / D1 Pro 2.0 | USB, Wi-Fi (local HTTP API: upload → run, pause/resume/stop, progress) | Implemented; verify on hardware |
-| S1 | USB (start sequence from xTool's LightBurn setup) | Experimental |
-| F1, P2/P2S, M1, F2, newer firmware | xTool's encrypted network protocol | Not supported — design + virtual laser only |
-
-USB is streamed one line at a time and stops if the machine stops answering. Test the Wi-Fi workflow without hardware:
+A virtual xTool D1 for testing the Wi-Fi workflow without hardware:
 
 ```bash
 npm run virtual-xtool -- --port 8080 --speed 10   # then connect PiLight's xTool Wi-Fi to 127.0.0.1:8080
 ```
 
-Protocol details come from public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xTool's
-published LightBurn profiles — not from xTool's own software.
-
-## Headless test cuts
+### Headless test cuts
 
 ```bash
 npm run virtual-laser -- --port 2323 --speed 200     # in one terminal
@@ -55,17 +146,17 @@ Applies kerf compensation, generates G-code with the real planner, streams it to
 flow control (reporting any `error:`/`ALARM`), replays it to capture every burn, and renders `overview.png` plus
 a 30 px/mm `corner-closeup.png` (blue = design outline, black = burn). `test-cuts/box-default/` holds the first run.
 
-## Layout
+### Layout
 
 | Path | What |
 |---|---|
-| `crates/core` | Document model, machine profiles, geometry, dithering, bitmap tracing, toolpath planner, output drivers (`output.rs`), G-code + time estimate |
-| `crates/xtool` | xTool D1-series Wi-Fi client (HTTP), tiny HTTP layer, virtual D1 server (`virtual-xtool`) |
+| `crates/core` | Document model, machine profiles, geometry, dithering, bitmap tracing, toolpath planner, output drivers (`output.rs`), G-code + time estimate, xTool / BSL / JCZ job formats, galvo calibration |
+| `crates/xtool` | xTool clients (D1 HTTP, newer lasers' WebSocket protocol), virtual D1 server (`virtual-xtool`) |
 | `crates/grbl-sim` | Virtual GRBL 1.1 controller (real protocol, real-time motion, burn events) + `virtual-laser` TCP server |
-| `src-tauri` | Desktop shell: native menus (`menu.rs`), transports (`link.rs`: serial / TCP / virtual), laser sessions (`session/`: GRBL, xTool), commands (`main.rs`) |
-| `src` | UI: design canvas, layers & cut settings, laser panel, virtual laser (Three.js), machine-code view |
+| `src-tauri` | Desktop shell: native menus (`menu.rs`), transports (`link.rs`), laser sessions (`session/`, `bsl_session.rs`, `jcz_session.rs`), MCP server (`mcp.rs`), updater, commands (`main.rs`) |
+| `src` | UI: design canvas, layers & cut settings, laser panel, Virtual Laser (Three.js), machine-code view |
 
-## Architecture: adding a new controller (xTool, Ruida, BJJCZ…)
+### Adding a new controller (Ruida…)
 
 1. **Output** — implement `OutputDriver` in `crates/core/src/output.rs` (`Job` → `Payload::Text` or `Payload::Binary`) and return it from `driver_for`.
    The planner already produces a machine-neutral `Job` (moves with power/feed), so nothing upstream changes.
@@ -74,8 +165,8 @@ a 30 px/mm `corner-closeup.png` (blue = design outline, black = burn). `test-cut
 
 Until a driver exists, jobs for that machine fall back to GRBL G-code so they still run on the virtual laser.
 
-## Tests
+### Tests
 
 ```bash
-cargo test -p pilight-core -p grbl-sim
+cargo test --workspace
 ```
