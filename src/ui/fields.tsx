@@ -18,6 +18,10 @@ interface NumProps {
   digits?: number;
   /** ▲ / ▼ buttons to step the value (typing still works); on unless false (a toolbar's tight row) */
   spin?: boolean;
+  /** a value that means "not filled in yet": shown as an empty field with `placeholder`, and clearing the field sets it
+   *  (a reading the user still has to take, so a 0 isn't left in by mistake) */
+  blank?: number;
+  placeholder?: string;
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
@@ -41,6 +45,7 @@ export function Num(props: NumProps) {
       digits={undefined}
       unit={unitLabel(props.unit, u, su)}
       value={t(props.value)}
+      blank={props.blank != null ? t(props.blank) : undefined}
       min={props.min != null ? t(props.min) : undefined}
       max={props.max != null ? t(props.max) : undefined}
       step={niceStep(t(props.step ?? 1))}
@@ -52,12 +57,17 @@ export function Num(props: NumProps) {
 
 function NumField(props: NumProps & { precision?: number }) {
   const p = 10 ** (props.precision ?? 3);
-  const fmt = (v: number) => (props.digits != null ? v.toFixed(props.digits) : String(Math.round(v * p) / p));
+  const num = (v: number) => (props.digits != null ? v.toFixed(props.digits) : String(Math.round(v * p) / p));
+  const fmt = (v: number) => (props.blank != null && v === props.blank ? "" : num(v));
   const [text, setText] = useState(fmt(props.value));
   useEffect(() => setText(fmt(props.value)), [props.value, props.unit]);
   const commit = () => {
     // untouched text: don't write back a rounded copy of the value
     if (text === fmt(props.value)) return;
+    if (props.blank != null && !text.trim()) {
+      if (props.value !== props.blank) props.onChange(props.blank);
+      return;
+    }
     let v = parseFloat(text);
     if (isNaN(v)) return setText(fmt(props.value));
     if (props.min != null) v = Math.max(props.min, v);
@@ -82,6 +92,7 @@ function NumField(props: NumProps & { precision?: number }) {
           type="text"
           inputMode="decimal"
           value={text}
+          placeholder={props.placeholder}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {

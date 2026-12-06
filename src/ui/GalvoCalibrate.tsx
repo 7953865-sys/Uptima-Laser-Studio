@@ -307,8 +307,9 @@ function MeasureStep({ m, card, paper, back, onSave }: { m: Machine; card: CalCa
             </p>
           )}
           <div className="grid2">
-            <Num label="Top edge" unit="mm" value={top} min={0} step={0.1} onChange={setTop} />
-            {noSheet && <Num label="Left edge" unit="mm" value={left} min={0} step={0.1} onChange={setLeft} />}
+            {/* 0 = not measured yet: an empty field with the length to expect */}
+            <Num label="Top edge" unit="mm" value={top} min={0} step={0.1} blank={0} placeholder={expected ? `about ${expected.replace(/ (mm|in)$/, "")}` : undefined} onChange={setTop} />
+            {noSheet && <Num label="Left edge" unit="mm" value={left} min={0} step={0.1} blank={0} placeholder={expected ? `about ${expected.replace(/ (mm|in)$/, "")}` : undefined} onChange={setLeft} />}
           </div>
           {noSheet && (
             <p className="galvo-cal-note">
