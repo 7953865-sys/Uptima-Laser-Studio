@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getState, setState } from "./store";
 import type { Machine } from "./types";
 import { knownFacts } from "./knownLasers";
+import { connKindsFor } from "./connKinds";
 import { fillDriverOptions, updateFromDevice } from "./pidev/deviceUpdates";
 
 interface Saved {
@@ -38,14 +39,22 @@ export async function loadMachineSettings() {
 export function fillMachine(m: Machine): Machine {
   // virtual lasers saved before 2026-12-03 say `simulator: true`
   const { simulator, ...rest } = m as Machine & { simulator?: boolean };
-  return {
+  return ownConnection({
     maxHeight: 0, autoFocus: false, camera: false, homeOnConnect: false, connKind: "virtual", address: "",
     ...rest,
     ...(simulator && rest.virtualLaser === undefined ? { virtualLaser: true } : {}),
     // what its manufacturer's file left out (the Bambu Lab R1 is CO2, not the diode PiLight guessed)
     ...knownFacts(rest),
     ...jczDelays(rest),
-  };
+  });
+}
+
+/** A saved connection the laser's driver doesn't offer (a galvo once saved as "serial" with a port from long ago, or
+ *  the "virtual" filled in for lasers saved without one) becomes the driver's first, with no address: what the Laser
+ *  pane showed for it anyway, and it never connects by itself there (`connectionOf`). */
+export function ownConnection(m: Machine): Machine {
+  const ks = connKindsFor(m);
+  return ks.some(([k]) => k === m.connKind) ? m : { ...m, connKind: ks[0][0], address: "" };
 }
 
 /** JCZ lasers saved on 2026-12-04 before the delays were in µs: the Omni 1's recorded words (polygon 10, end 30,

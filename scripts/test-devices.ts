@@ -22,6 +22,7 @@ import { checkDevice, deviceModels, readPidev, templateProblems, templateValuePr
 import type { Machine } from "../src/lib/types";
 import { capsFor, linkCaps, measureHow } from "../src/lib/caps";
 import { connKindsFor, connectionOf, familyFor, fitsFound, linksFor } from "../src/lib/connKinds";
+import { fillMachine, ownConnection } from "../src/lib/machineSettings";
 import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
@@ -798,6 +799,15 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     }
   const galvo = profiles.find((p) => p.controller === "bjjcz")!;
   const stale = connectionOf({ ...galvo, connKind: "serial", address: "/dev/cu.debug-console" });
+  // loading tidies it: a saved connection the driver doesn't offer becomes the driver's first, with no address; one
+  // it offers stays as it was
+  const tidied = fillMachine({ ...galvo, connKind: "serial", address: "/dev/cu.debug-console" });
+  if (tidied.connKind !== connKindsFor(galvo)[0][0] || tidied.address !== "") bad.push(`stale serial galvo loads as ${tidied.connKind} ${tidied.address}`);
+  for (const p of profiles)
+    for (const [k] of connKindsFor(p)) {
+      const kept = ownConnection({ ...p, connKind: k, address: "10.0.0.2" });
+      if (kept.connKind !== k || kept.address !== "10.0.0.2") bad.push(`${p.id}: its own ${k} was changed`);
+    }
   ok(bad.length === 0 && !stale.auto && stale.kind !== "serial", `lasers connect by themselves only on their own connections, where they connected before (a JCZ galvo with a stale serial: ${stale.kind}, auto ${stale.auto}):\n    ${bad.slice(0, 10).join("\n    ")}`);
 }
 
