@@ -453,6 +453,8 @@ export interface Output {
 }
 
 export interface DriverInfo {
+  /** the plug-in's driver id (as `DRIVERS` in pidev/drivers.ts) */
+  id: string;
   controller: Controller;
   name: string;
   ext: string;

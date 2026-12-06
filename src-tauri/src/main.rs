@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use serde::Serialize;
 use pilight_core::model::{Doc, Path, Pt};
-use pilight_core::{machine, output, raster, trace, ImageStore, Machine};
+use pilight_core::{machine, raster, trace, ImageStore, Machine};
 use tauri::{AppHandle, Emitter, Listener, Manager, State};
 
 use link::{Link, SerialLink, TcpLink, VirtualLink};
@@ -64,8 +64,8 @@ fn machine_presets() -> Vec<Machine> {
 }
 
 #[tauri::command]
-fn output_drivers() -> Vec<output::DriverInfo> {
-    output::drivers()
+fn output_drivers() -> Vec<pilight_core::plugin::PluginInfo> {
+    pilight_core::plugin::plugin_infos()
 }
 
 #[derive(Serialize)]
@@ -982,7 +982,7 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
             _ => {
                 return Err(format!(
                     "{} machines need their own driver, which is not written yet. Use the virtual laser to test jobs.",
-                    output::driver_for(machine.controller).name()
+                    pilight_core::plugin::plugin_for(&machine).name()
                 ))
             }
         }

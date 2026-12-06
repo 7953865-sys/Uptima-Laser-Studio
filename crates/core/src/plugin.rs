@@ -1,0 +1,280 @@
+//! Laser plug-ins (docs/PLUGINS.md): what is particular to one driver's lasers, behind one interface. The host
+//! (planning, estimate, preview, Save Machine Code) asks the laser's plug-in and never tests controller or family
+//! names itself. Phase 1: the plug-ins are built in; their ids are the driver ids of `src/lib/pidev/drivers.ts`.
+//!
+//! So far: the planning rules (§4.3), the job's fixed start and end time (§4.5) and the streamed output (§4.4).
+//! Connecting, framing, Measure and cameras are still in the sessions (`src-tauri/src/session`).
+
+use serde::Serialize;
+
+use crate::machine::{Controller, Machine, Motion};
+use crate::model::Layer;
+use crate::output::Payload;
+use crate::plan::Job;
+
+pub trait LaserPlugin: Send + Sync {
+    /// the driver id (`DRIVERS` in src/lib/pidev/drivers.ts)
+    fn id(&self) -> &'static str;
+    fn name(&self) -> &'static str;
+    /// the controller its lasers report
+    fn controller(&self) -> Controller;
+    /// PiLight builds this driver's jobs (the others show GRBL G-code so the job can be simulated)
+    fn ready(&self) -> bool {
+        true
+    }
+    /// Save Machine Code's file extension
+    fn file_ext(&self) -> &'static str;
+    /// The job as the laser takes it.
+    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String>;
+
+    // planning rules (§4.3): the host plans; a plug-in only adjusts a layer's values and the travel speed
+
+    /// The layer as this laser runs it (speed caps, run-ups). `None`: as it is.
+    fn layer_for_job(&self, _l: &Layer, _m: &Machine) -> Option<Layer> {
+        None
+    }
+    /// The shortest overscan this laser allows for fill and picture rows at `speed_mm_s`, if it has one.
+    fn min_overscan(&self, _m: &Machine, _speed_mm_s: f64) -> Option<f64> {
+        None
+    }
+    /// Travel speed, mm/min.
+    fn rapid_feed(&self, m: &Machine) -> f64 {
+        m.max_rate
+    }
+    /// The acceleration a layer runs at, mm/s².
+    fn accel_for(&self, _l: &Layer, m: &Machine) -> f64 {
+        m.accel
+    }
+    /// The laser's fixed start and end of a job, seconds (added to the estimate).
+    fn job_overhead_s(&self, _m: &Machine) -> f64 {
+        0.0
+    }
+}
+
+struct Grbl;
+
+impl LaserPlugin for Grbl {
+    fn id(&self) -> &'static str {
+        "grbl"
+    }
+    fn name(&self) -> &'static str {
+        "GRBL 1.1 / grblHAL / FluidNC G-code"
+    }
+    fn controller(&self) -> Controller {
+        Controller::Grbl
+    }
+    fn file_ext(&self) -> &'static str {
+        "gcode"
+    }
+    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
+        Ok(Payload::Text(crate::gcode::emit_grbl(job, m)))
+    }
+}
+
+/// xTool lasers that run G-code (D-series, S1) with xTool's setup M-codes (from xTool's public LightBurn device
+/// profiles). One plug-in per driver id; the dialect is the laser's protocol family.
+struct XtoolGcode {
+    id: &'static str,
+    name: &'static str,
+}
+
+/// The G-code an xTool D-series or S1 starts and ends a job with.
+pub fn xtool_dialect(job: &Job, m: &Machine) -> Result<crate::gcode::Dialect, String> {
+    use crate::gcode::{num, Dialect};
+    let origin = if m.home_first { vec!["M28".to_string(), "G92 X0 Y0".into()] } else { vec!["G92 X0 Y0".into()] };
+    match m.family.as_str() {
+        "xtool-d" => {
+            // steppers on, laser module on, cross pointer off, work area, flat mode
+            let mut header = vec!["M17 S1".into(), "M207 S1".into(), "M106 S0".into()];
+            header.push(format!("M205 X{} Y{}", num(m.bed_w), num(m.bed_h)));
+            header.push("M101".into());
+            header.extend(origin);
+            let (hx, hy) = m.to_machine(job.start.x, job.start.y);
+            Ok(Dialect { header, footer: vec![format!("G0 X{} Y{}", num(hx), num(hy)), "M18".into()] })
+        }
+        "xtool-s1" => Ok(Dialect {
+            header: vec!["$L".into(), "M109 S1".into(), "M96 S0".into(), "M110 X1Y1Z1".into(), "M7 S1".into()],
+            footer: vec![],
+        }),
+        other => Err(format!(
+            "This xTool model ({}) uses xTool's newer network protocol, which PiLight does not build jobs for yet.",
+            if other.is_empty() { "unknown family" } else { other }
+        )),
+    }
+}
+
+impl LaserPlugin for XtoolGcode {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn controller(&self) -> Controller {
+        Controller::Xtool
+    }
+    fn file_ext(&self) -> &'static str {
+        "gcode"
+    }
+    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
+        let d = xtool_dialect(job, m)?;
+        Ok(Payload::Text(crate::gcode::emit_gcode(job, m, &d, &mut 0)))
+    }
+}
+
+/// xTool's network lasers (X1, P2, P3, M-series, F-series). Gantries: the X1's or the P-series' raster rules
+/// (the device's `rasterRules` option) and a job zip; galvos: jobs built by their session (`.xf`).
+struct XtoolV2;
+
+impl XtoolV2 {
+    fn gantry(m: &Machine) -> bool {
+        m.motion == Motion::Gantry
+    }
+    fn p_series(m: &Machine) -> bool {
+        crate::xtool_p3::p_series_rules(m)
+    }
+}
+
+impl LaserPlugin for XtoolV2 {
+    fn id(&self) -> &'static str {
+        "xtool-v2"
+    }
+    fn name(&self) -> &'static str {
+        "xTool (V2: X1, P2, P3, F-series, M-series)"
+    }
+    fn controller(&self) -> Controller {
+        Controller::Xtool
+    }
+    fn file_ext(&self) -> &'static str {
+        "gcode"
+    }
+    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
+        if !Self::gantry(m) {
+            return Err("This xTool galvo model uses the V2 protocol; PiLight has no captured job format for the galvo head yet.".to_string());
+        }
+        Ok(Payload::Binary(crate::xtool_v2::build_job_zip(job, m, Default::default())?))
+    }
+    fn layer_for_job(&self, l: &Layer, m: &Machine) -> Option<Layer> {
+        // they scan no faster than they can, with xTool's run-ups, so the preview, estimate and frame match the job
+        Self::gantry(m).then(|| if Self::p_series(m) { crate::xtool_p3::p3_layer_for_job(l) } else { crate::xtool_v2::x1_layer_for_job(l) })
+    }
+    fn min_overscan(&self, m: &Machine, speed_mm_s: f64) -> Option<f64> {
+        Self::gantry(m).then(|| if Self::p_series(m) { crate::xtool_p3::raster_overscan(speed_mm_s) } else { crate::xtool_v2::x1_raster_overscan(speed_mm_s) })
+    }
+    fn rapid_feed(&self, m: &Machine) -> f64 {
+        // their jobs say `G0 F30000`
+        if Self::gantry(m) { m.max_rate.min(crate::xtool_v2::X1_TRAVEL_FEED) } else { m.max_rate }
+    }
+    fn accel_for(&self, l: &Layer, m: &Machine) -> f64 {
+        // the P-series runs lines and pictures at their own accelerations
+        if Self::p_series(m) { crate::xtool_p3::accel_for(l) } else { m.accel }
+    }
+    fn job_overhead_s(&self, m: &Machine) -> f64 {
+        // the X1 also checks its air nozzle, moves its focus and homes
+        if Self::gantry(m) { crate::xtool_v2::job_overhead_s(m) } else { 0.0 }
+    }
+}
+
+/// Drivers whose jobs are built by their session (galvo cards) or not written yet (Ruida): no streamed output.
+struct Planned {
+    id: &'static str,
+    name: &'static str,
+    controller: Controller,
+    ext: &'static str,
+}
+
+impl LaserPlugin for Planned {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn controller(&self) -> Controller {
+        self.controller
+    }
+    fn ready(&self) -> bool {
+        false
+    }
+    fn file_ext(&self) -> &'static str {
+        self.ext
+    }
+    fn emit(&self, _job: &Job, _m: &Machine) -> Result<Payload, String> {
+        Err(format!("The {} output driver is not implemented yet.", self.name))
+    }
+}
+
+static GRBL: Grbl = Grbl;
+static XTOOL_V2: XtoolV2 = XtoolV2;
+static XTOOL_D: XtoolGcode = XtoolGcode { id: "xtool-d", name: "xTool D-series" };
+static XTOOL_S1: XtoolGcode = XtoolGcode { id: "xtool-s1", name: "xTool S1" };
+static JCZ: Planned = Planned { id: "jcz", name: "BJJCZ / EZCAD galvo", controller: Controller::Bjjcz, ext: "bjj" };
+static BSL: Planned = Planned { id: "bsl", name: "BSL galvo", controller: Controller::Bsl, ext: "bsl" };
+static RUIDA: Planned = Planned { id: "ruida", name: "Ruida DSP", controller: Controller::Ruida, ext: "rd" };
+
+/// Every plug-in PiLight has.
+pub fn plugins() -> [&'static dyn LaserPlugin; 7] {
+    [&GRBL, &XTOOL_V2, &XTOOL_D, &XTOOL_S1, &JCZ, &BSL, &RUIDA]
+}
+
+pub fn plugin_by_id(id: &str) -> Option<&'static dyn LaserPlugin> {
+    plugins().into_iter().find(|p| p.id() == id)
+}
+
+/// The plug-in that drives a laser: by its controller and protocol family (as `driverOf` in drivers.ts).
+pub fn plugin_for(m: &Machine) -> &'static dyn LaserPlugin {
+    match m.controller {
+        Controller::Grbl => &GRBL,
+        Controller::Bjjcz => &JCZ,
+        Controller::Bsl => &BSL,
+        Controller::Ruida => &RUIDA,
+        Controller::Xtool => match m.family.as_str() {
+            "xtool-v2" => &XTOOL_V2,
+            "xtool-s1" => &XTOOL_S1,
+            // the D-series, and xTools on no known family (their output says so)
+            _ => &XTOOL_D,
+        },
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInfo {
+    pub id: &'static str,
+    pub controller: Controller,
+    pub name: &'static str,
+    pub ext: &'static str,
+    pub ready: bool,
+}
+
+/// What the app shows about each plug-in (the G-code pane's "Output driver").
+pub fn plugin_infos() -> Vec<PluginInfo> {
+    plugins().into_iter().map(|p| PluginInfo { id: p.id(), controller: p.controller(), name: p.name(), ext: p.file_ext(), ready: p.ready() }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_laser_finds_its_plugin_by_driver_id() {
+        for m in crate::machine::presets() {
+            let p = plugin_for(&m);
+            assert_eq!(p.controller(), m.controller, "{}", m.name);
+            assert!(std::ptr::eq(plugin_by_id(p.id()).unwrap() as *const _ as *const u8, p as *const _ as *const u8));
+        }
+        let ids: Vec<_> = plugins().iter().map(|p| p.id()).collect();
+        assert_eq!(ids.len(), ids.iter().collect::<std::collections::HashSet<_>>().len(), "ids are unique");
+    }
+
+    #[test]
+    fn only_v2_gantries_take_xtool_rules() {
+        let mut m = crate::machine::presets().into_iter().find(|m| m.family == "xtool-v2" && m.motion == Motion::Gantry).unwrap();
+        let fast = Layer { mode: crate::model::LayerMode::Fill, speed: 2000.0, ..Default::default() };
+        assert!(plugin_for(&m).layer_for_job(&fast, &m).unwrap().speed < 2000.0, "the X1 caps raster speed");
+        assert!(plugin_for(&m).min_overscan(&m, 300.0).is_some());
+        m.motion = Motion::Galvo;
+        assert!(plugin_for(&m).layer_for_job(&fast, &m).is_none() && plugin_for(&m).min_overscan(&m, 300.0).is_none());
+        assert_eq!(plugin_for(&m).job_overhead_s(&m), 0.0);
+    }
+}

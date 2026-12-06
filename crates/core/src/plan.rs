@@ -78,8 +78,9 @@ pub const MAX_MOVES: usize = 20_000_000;
 pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, String> {
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
-    // xTool network lasers travel at their own fixed speed (their jobs say `G0 F30000`)
-    let rapid_feed = if machine.family == "xtool-v2" && machine.motion == crate::machine::Motion::Gantry { machine.max_rate.min(crate::xtool_v2::X1_TRAVEL_FEED) } else { machine.max_rate };
+    // the laser's plug-in sets its rules: travel speed, speed caps and run-ups (docs/PLUGINS.md §4.3)
+    let plugin = crate::plugin::plugin_for(machine);
+    let rapid_feed = plugin.rapid_feed(machine);
     let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed };
     let mut sections = Vec::new();
 
@@ -93,19 +94,10 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             }
             None => layer,
         };
-        // xTool network lasers (X1 …) scan no faster than they can, with xTool's run-ups, so the
-        // preview, estimate and frame match the job that is sent
-        let x1;
-        let layer = if machine.family == "xtool-v2" && machine.motion == crate::machine::Motion::Gantry {
-            x1 = if crate::xtool_p3::p_series_rules(machine) {
-                crate::xtool_p3::p3_layer_for_job(layer)
-            } else {
-                crate::xtool_v2::x1_layer_for_job(layer)
-            };
-            &x1
-        } else {
-            layer
-        };
+        // the layer as the laser runs it (xTool's X1 and P-series scan no faster than they can, with
+        // xTool's run-ups), so the preview, estimate and frame match the job that is sent
+        let adjusted = plugin.layer_for_job(layer, machine);
+        let layer = adjusted.as_ref().unwrap_or(layer);
         // Overscan is the layer's own value, raised to the laser manufacturer's minimum where the driver
         // has one (`min_overscan`, applied above for xTools). "Auto" was dropped 2026-12-02 (the
         // user: if the manufacturer doesn't specify, the user rules); `overscan_auto` in old files
@@ -424,14 +416,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer) {
 /// has one: the run-up its manufacturer's own software uses (xTool Studio: X1 and P2 / P2S / P3). The
 /// layer's Overscan can be longer, never shorter. `None`: no minimum, the layer's value rules.
 pub fn min_overscan(machine: &Machine, speed_mm_s: f64) -> Option<f64> {
-    if machine.family != "xtool-v2" || machine.motion != crate::machine::Motion::Gantry {
-        return None;
-    }
-    Some(if crate::xtool_p3::p_series_rules(machine) {
-        crate::xtool_p3::raster_overscan(speed_mm_s)
-    } else {
-        crate::xtool_v2::x1_raster_overscan(speed_mm_s)
-    })
+    crate::plugin::plugin_for(machine).min_overscan(machine, speed_mm_s)
 }
 
 pub fn auto_overscan(speed_mm_s: f64, accel_mm_s2: f64) -> f64 {

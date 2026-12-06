@@ -15,6 +15,7 @@ pub mod model;
 pub mod nest;
 pub mod output;
 pub mod plan;
+pub mod plugin;
 pub mod raster;
 pub mod ruida;
 pub mod shapes;
@@ -74,20 +75,17 @@ fn burn_points(job: &plan::Job) -> Vec<model::Pt> {
 pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Output, String> {
     let job = plan::plan(doc, machine, images)?;
     let mut stats = gcode::estimate(&job, machine);
-    if machine.family == "xtool-v2" && machine.motion == machine::Motion::Gantry {
-        // the X1 also checks its air nozzle, moves its focus and homes: ~15 s a job
-        stats.time_s += xtool_v2::job_overhead_s(machine);
-    }
+    let plugin = plugin::plugin_for(machine);
+    // the laser's fixed start and end (the X1 checks its air nozzle, moves its focus and homes: ~15 s a job)
+    stats.time_s += plugin.job_overhead_s(machine);
     let mut warnings = Vec::new();
     // Every job goes through the controller's output driver. Drivers that are
     // not written yet fall back to GRBL so the job can still be simulated.
-    let driver = output::driver_for(machine.controller);
-    let gcode = match driver.emit(&job, machine) {
-        Ok(output::Payload::Text(t)) if matches!(machine.controller, machine::Controller::Grbl | machine::Controller::Xtool) => {
+    let gcode = match plugin.emit(&job, machine) {
+        Ok(output::Payload::Text(t)) => {
             stats.arcs = t.lines().filter(|l| l.starts_with("G2X") || l.starts_with("G3X")).count();
             t
         }
-        Ok(output::Payload::Text(t)) => t,
         Ok(output::Payload::Binary(b)) => format!("; binary job, {} bytes", b.len()),
         Err(e) => {
             warnings.push(format!("{e} Showing GRBL G-code so the job can be simulated."));

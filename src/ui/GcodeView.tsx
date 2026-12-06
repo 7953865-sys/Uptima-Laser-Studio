@@ -3,6 +3,7 @@ import { JobPreview } from "./JobPreview";
 import { useStore } from "../lib/store";
 import { exportMachineFile, generateNow } from "../lib/actions";
 import { fmtTime } from "./LaserPanel";
+import { driverOf } from "../lib/pidev/drivers";
 
 const MAX_LINES = 4000;
 
@@ -21,7 +22,8 @@ export function GcodeView() {
 
 
   const lines = out?.gcode.split("\n") ?? [];
-  const driver = drivers.find((d) => d.controller === machine?.controller);
+  // the laser's plug-in (by driver id; Ruida has no device driver yet: by controller)
+  const driver = drivers.find((d) => d.id === driverOf(machine)?.id) ?? drivers.find((d) => d.controller === machine?.controller);
   return (
     <div className="gcode-view">
       <div className="gcode-preview">

@@ -115,7 +115,7 @@ enum Payload { Text(String), Binary(Vec<u8>), Files(Vec<(String, Vec<u8>)>) }
 fn file_ext(&self) -> &str
 ```
 
-Today: the `OutputDriver` trait (`crates/core/src/output.rs`) covers GRBL and xTool G-code; the X1 zip
+Today: `LaserPlugin::emit` (`crates/core/src/plugin.rs`, step 2) covers GRBL and xTool G-code and the X1 zip; the X1 zip
 (`xtool_v2::build_job_zip`), P-series bgcode (`xtool_p3::build_bgcode`), F2 Ultra `.xf` (`xtool_gs::build_xf`), BSL
 (`bsl::encode_job`) and JCZ (`jcz::encode_job`) are built inside their sessions instead. All of them become `emit`,
 so Save Machine Code, the preview and the job size limit (`MAX_MOVES`) treat every laser the same.
@@ -178,9 +178,17 @@ Order (each step leaves PiLight working and tested):
    every catalog laser on every link. Left for later steps: how a job is sent (`startJob`/`sendJob` key on
    family + link: step 3), jogging in the laser test, and the X1's `bedBelowFocus` and P-series lift values, which
    are still in the camera data and Rust (step 4).
-2. **Rust plug-in registry.** `trait LaserPlugin` (§4.1, 4.3–4.5, 4.9) and `plugin_for(driver_id)`, replacing
-   `driver_for(Controller)`. Planning rules and `emit` move first (no hardware needed; tests compare the bytes
-   before and after for every laser in the catalog).
+2. **Rust plug-in registry.** *Done 2026-12-06.* `trait LaserPlugin` in `crates/core/src/plugin.rs` with one
+   plug-in per driver id (grbl, xtool-v2, xtool-d, xtool-s1, jcz, bsl, ruida); `plugin_for(machine)` and
+   `plugin_by_id` replace `output::driver_for(Controller)`. Behind it: the planning rules (`layer_for_job`,
+   `min_overscan`, `rapid_feed`, `accel_for`), `job_overhead_s` and `emit`; `plan.rs`, `gcode.rs` and `lib.rs`
+   no longer test the family. The app's driver list (`output_drivers`) gives each plug-in's id, so the G-code
+   pane names the X1's plug-in instead of the D-series'. Checked with `examples/job_bytes.rs`: all 220 catalog
+   lasers give the same output, preview, estimate and job file (X1 zip, P-series bgcode, F2 `.xf`, BSL, JCZ)
+   before and after. Still in the sessions, for step 3: the session-built job files (`.xf`, bgcode, BSL, JCZ)
+   and `send_xtool_v2_job`, which applies the X1 layer rule a second time before planning (with Overscan in %,
+   its run-ups follow the capped speed while the preview's follow the layer's speed: left as it is so the X1's
+   jobs don't change unseen).
 3. **Sessions.** `Session` trait (§4.2) over today's `Cmd` handling; `connect_inner` asks the plug-in.
 4. **Cameras and Measure** behind `Session::camera` / `measure` with the photo / height events.
 5. **Discovery** tables into the plug-ins.
@@ -206,7 +214,7 @@ before the old path is deleted; the laser runs only on the user's say-so.
 To clear in Phase 1 (from a survey on 2026-12-06):
 
 - ~~`xtoolProfileFor(m)` used as a capability~~: now only inside `capsFor` (as the device's camera data).
-- `family == "xtool-v2"` in `plan.rs`, `lib.rs`, `output.rs`; `controller` / `family` checks across the UI
+- ~~`family == "xtool-v2"` in `plan.rs`, `lib.rs`, `output.rs`~~ (step 2); `controller` / `family` checks across the UI
   (`LaserTestWizard`, `AddLaserWizard`, `LaserDeviceEditor`, `MachineDialog`).
 - ~~`GS_BED_Z` constant in `laser.ts`~~: driver data (step 1).
 - `knownLasers.ts` (maker + model patterns → facts such as laser kind): stays as import help for files that don't

@@ -532,6 +532,10 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   ok(es.some((e) => e.name === "Titan 1" && e.items.length > 1) && es.reduce((n, e) => n + e.items.length, 0) === titanMk.models.length, "the tree shows a device's versions as one model");
 }
 
+// every catalog laser, as the app gets it, for `cargo run -p pilight-core --example job_bytes` (byte checks of Rust
+// refactors, docs/PLUGINS.md §5)
+writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_CATALOG.flatMap((c) => c.models.map((x) => fromCatalog(profiles, c.maker, x, x.powers[0])).filter(Boolean))));
+
 // capabilities (src/lib/caps.ts) give every catalog laser, on every link, what the checks they replaced gave
 // (the old checks, as they were in src/lib/actions/laser.ts and the UI before 2026-12-06)
 {

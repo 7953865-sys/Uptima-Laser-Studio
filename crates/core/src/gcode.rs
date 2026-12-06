@@ -494,9 +494,8 @@ pub fn move_time(d: f64, feed: f64, accel: f64) -> f64 {
 /// 54 s instead of xTool Studio's 1 min 20 s.
 pub fn move_times(job: &Job, m: &Machine) -> Vec<f64> {
     // a laser that runs layers at their own acceleration (xTool P-series: lines vs pictures)
-    let accel_of = |sec: &crate::plan::Section| -> f64 {
-        if crate::xtool_p3::p_series_rules(m) { crate::xtool_p3::accel_for(&sec.layer) } else { m.accel }.max(1.0)
-    };
+    let plugin = crate::plugin::plugin_for(m);
+    let accel_of = |sec: &crate::plan::Section| -> f64 { plugin.accel_for(&sec.layer, m).max(1.0) };
     let mut a = job.sections.first().map(accel_of).unwrap_or(m.accel.max(1.0));
     let mut out = Vec::new();
     let mut pos = job.start;
