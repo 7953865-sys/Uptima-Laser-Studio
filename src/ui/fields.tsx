@@ -210,6 +210,8 @@ export function PopSelect(props: {
     const i = props.options.findIndex((o) => o.value === props.value);
     setHi(usable(i) ? i : Math.max(0, props.options.findIndex((o) => !o.disabled)));
     setOpen(true);
+    // WebKit (macOS) doesn't focus a button on click, so the arrow keys would scroll the panel behind (closing the list)
+    btn.current?.focus({ preventScroll: true });
   };
   const button = (
     <button

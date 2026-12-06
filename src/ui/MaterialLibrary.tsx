@@ -92,7 +92,7 @@ export function MaterialLibrary() {
   const finishImport = (maker: string, model: string) => {
     if (!pending) return;
     addEntries(forModel(pending.entries, maker, model));
-    toast(`Imported ${pending.entries.length} setting(s) for ${maker} ${model}${pending.lightburn ? " from LightBurn — marked untested; check speeds before use" : ""}.`);
+    toast(`Imported ${pending.entries.length} setting${pending.entries.length === 1 ? "" : "s"} for ${maker} ${model}${pending.lightburn ? " from LightBurn — marked untested; check speeds before use" : ""}.`);
     setPending(null);
   };
 
@@ -310,8 +310,8 @@ function ImportFor({ file, count, skipped, onImport, onCancel }: { file: string;
     <div className="modal-back" style={{ zIndex: 60 }} onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="modal gs-dialog" role="dialog" aria-label="Import materials">
         <header><h2>Import Materials</h2></header>
-        <div className="wiz-form">
-          <p className="wiz-lead">Which laser are the {count} setting{count === 1 ? "" : "s"} in {file} for?{skipped ? ` (${skipped} skipped)` : ""}</p>
+        <div className="gs-body">
+          <p className="wiz-lead">{count === 1 ? `Which laser is the setting in ${file} for?` : `Which laser are the ${count} settings in ${file} for?`}{skipped ? ` (${skipped} skipped)` : ""}</p>
           <LaserTree makers={makers} maker={maker} mi={Math.min(mi, models.length - 1)} onPick={(mk, i) => { setMaker(mk); setMi(i); }} height={240} />
           <div className="muted-text">Every laser you have of this model lists them, including ones you add later.</div>
           <div className="row">
