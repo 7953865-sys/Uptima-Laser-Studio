@@ -33,6 +33,7 @@ function OverscanField({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) =>
   const mm = (speed * shown) / 100;
   return (
     <Num
+      spin
       label="Overscan"
       unit="%"
       value={shown}
@@ -282,9 +283,9 @@ export function LayersPanel() {
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
               <div className="grid2 grid-row">
-                <Num label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
+                <Num spin label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
                   onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint="Lines (and dots) per inch: the same setting as the line interval" />
-                <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
+                <Num spin label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
               </div>
             )}
             {/* JCZ (EZCAD) lasers: the source's settings matter most, so they come right before Scan angle (the user) */}
@@ -300,7 +301,7 @@ export function LayersPanel() {
                 <OverscanField layer={layer} up={up} />
               </div>
             )}
-            {layer.mode === "fill" && !layer.offsetFill && <Num label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
+            {layer.mode === "fill" && !layer.offsetFill && <Num spin label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
             {layer.mode === "fill" && !layer.offsetFill && layer.passes > 1 && (
               <Num label="Angle per pass" unit="°" value={layer.angleStep} step={15} onChange={(angleStep) => up({ angleStep })} hint="Turn the scan lines this much on each further pass, so deep engravings come out smooth instead of ridged (e.g. 45° or 90°). 0 = every pass the same" />
             )}
@@ -321,6 +322,7 @@ export function LayersPanel() {
                 <Num label="Min power" unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint="Power used for the lightest gray" />
               ) : (
                 <Num
+                  spin
                   label="Dot width correction"
                   unit="mm"
                   value={layer.dotWidth}

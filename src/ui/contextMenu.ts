@@ -92,9 +92,9 @@ export async function showCanvasMenu(hit: Item | null) {
     if (images.length === 1) items.push({ text: "Adjust Image…", action: () => setState({ imageAdjustId: images[0].id }) });
     if (images.length) {
       items.push(
-        { text: "Trace Image to Vectors", action: () => traceSelection(true) },
-        { text: "Trace Centerlines", action: () => traceSelection(true, true) },
-        { text: "Trace Pixel-Exact", action: () => traceSelection(false) },
+        { text: "Trace Image Simple", action: () => traceSelection(true) },
+        { text: "Trace Image Centerlines", action: () => traceSelection(true, true) },
+        { text: "Trace Image Exact", action: () => traceSelection(false) },
       );
     }
     if (images.length === 1 && images[0].kind === "image" && images[0].mask?.length) {
@@ -122,7 +122,7 @@ export async function showCanvasMenu(hit: Item | null) {
         ],
       });
     }
-    if (editable) items.push({ text: "Convert to Path", action: run("arrange.toPath"), ...ic("arrange.toPath") });
+    if (editable) items.push({ text: "Convert to Path", action: run("arrange.toPath") });
     if (vectors.length) items.push({ text: "Convert to Bitmap", action: () => convertToBitmap() });
     items.push(SEP);
     if (sel.length > 1) items.push({ text: "Group", accelerator: "CmdOrCtrl+G", action: run("arrange.group"), ...ic("arrange.group") });

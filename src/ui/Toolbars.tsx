@@ -9,7 +9,7 @@ import { addPage, getState, removePage, type Page, renamePage, selectedItems, se
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
-  booleanSelection, breakApart, cleanUp, combineSelection, convertToPath, handleMenu, maskImage, maskPair, moveLaserToSelection,
+  booleanSelection, breakApart, cleanUp, combineSelection, handleMenu, maskImage, maskPair, moveLaserToSelection,
   moveSelectionTo, moveSelectionToLaser, putTextOnPath, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
 import { isGrbl } from "../lib/macros";
@@ -339,7 +339,6 @@ function ShapeBar() {
       <span className="tb-sep" />
       {btn("Break apart: one object per outline, holes stay with their shape (⌥⌘B)", <MenuIcon id="arrange.breakApart" />, breakApart, vecs > 0)}
       {btn("Combine: one object, so inner shapes act as holes (⌥⌘C)", <MenuIcon id="arrange.combine" />, combineSelection, vecs > 1)}
-      {btn("Convert to path: text, barcodes and editable shapes become node-editable outlines (⇧⌘P)", <MenuIcon id="arrange.toPath" />, convertToPath, vecs > 0)}
       <span className="tb-sep" />
       {btn(`Auto-join: weld open lines whose ends touch (within ${fmtLen(0.1, getState().units)}) into continuous outlines — fixes broken DXF / SVG imports`, <MenuIcon id="tools.join" />, () => cleanUp("join"), vecs > 0)}
       {btn("Delete duplicates: remove shapes and lines lying on top of each other, so nothing is cut twice", <MenuIcon id="tools.dedupe" />, () => cleanUp("dedupe"), vecs > 0)}

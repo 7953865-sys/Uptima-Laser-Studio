@@ -18,7 +18,7 @@ export function AboutDialog() {
         <div className="brand about-name"><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>
         {version && <div className="about-version">Version {version}</div>}
         <div className="about-legal">
-          Copyright © 2026 SlicedPi Design
+          Copyright © 2026 PiLight Developers
           <br />
           Licensed under MIT or Apache-2.0.
         </div>

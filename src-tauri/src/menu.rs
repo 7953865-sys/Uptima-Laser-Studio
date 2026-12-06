@@ -152,7 +152,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.dedupe", "Delete Duplicates", None)?)
         .item(&item(app, "tools.array", "Grid / Circular Array…", None)?)
         .separator()
-        .item(&item(app, "tools.trace", "Trace Image to Vectors", Some("CmdOrCtrl+T"))?)
+        .item(&item(app, "tools.trace", "Trace Image Simple", Some("CmdOrCtrl+T"))?)
         .item(&item(app, "tools.mask", "Mask Image to Shape", None)?)
         .item(&item(app, "tools.materialTest", "Material Test…", None)?)
         .item(&item(app, "tools.library", "Material Library…", Some("CmdOrCtrl+Shift+L"))?)
