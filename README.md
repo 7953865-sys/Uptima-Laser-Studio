@@ -46,6 +46,32 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.10.0
+
+- **Laser device files.** Every built-in laser is now a laser device file (.pidev). Set one up yourself with the
+  Laser Device Editor (Add Laser ▸ Set it up myself, or File ▸ New Laser Device…), share yours as a file (Laser
+  Settings ▸ Share This Laser…), drop a .pidev onto PiLight to add it, and manage them in File ▸ Laser Devices….
+  Look Online… gets lasers from PiLight's signed online list.
+- **Your changes stay yours.** When a laser's device file gets a newer version, PiLight brings in the new values only
+  where you haven't changed them. Laser Settings ▸ Machine lists your changes, each with "Use manufacturer's".
+- **Add Laser** has a searchable manufacturer ▸ model ▸ version list, and Find my Laser offers the devices that match
+  what it found.
+- **Galvo field calibration** (Laser Settings ▸ Advanced): print a sheet, burn a grid of dots on it, then measure it
+  with a phone photo, a flatbed scan or just a ruler. PiLight corrects the field's size, squareness and bulge. For JCZ
+  (EZCAD) and BSL galvos, on top of the manufacturer's lens correction. Not yet tried on a laser: test on scrap.
+- **Red dot alignment.** Galvo frames now follow the Red dot offset and scale; Align… burns a target and lets you
+  nudge the red frame onto it.
+- **Galvo timing test.** Laser timing ▸ Test… burns small squares at different delays; click the cleanest in each
+  row to set it.
+- **Material Test** shows the test's full size with labels, warns when it won't fit, and starts galvos at sensible
+  values.
+- **More lasers:** WeCreat Vision, Vision Pro, Vista, Lumos Fiber 50W and Lumos Flex; Aliencell X1; Longer Nano
+  galvos; newer xTools in Find my Laser. These are untested: please report how they go.
+- **Smaller main window.** The 3D view loads only in the Virtual Laser window.
+- **Smaller things.** Up / down buttons on every number field; start and end G-code take anything; drop-down lists
+  work with the arrow keys; macros open without a laser connected; the xTool X1 checks the material height before
+  Start; jobs too big for the work area are refused.
+
 ### 0.9.2
 
 - **No more first-runs power limit.** JCZ (EZCAD) fiber and MOPA lasers send power, frequency and Q-pulse from each
