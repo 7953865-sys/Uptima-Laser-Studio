@@ -1,11 +1,11 @@
 {
   "pidev": 1,
   "id": "com.aliencell.x1",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "Aliencell",
   "model": "X1",
   "author": "PiLight",
-  "about": "Diode laser on a GRBL controller over USB. PiLight reads its work area from the laser when it connects. The end G-code (park the axes, motors off) is from Aliencell's LightBurn files. Not tried with PiLight yet.",
+  "about": "Diode laser on a GRBL controller over USB. PiLight reads its work area from the laser when it connects. The end G-code (park the axes, motors off) and the macros are from Aliencell's LightBurn files (2026-01-30, 20 / 40 / 60 W). Not tried with PiLight yet.",
   "laser": {
     "kind": "diode",
     "motion": "gantry",
@@ -43,7 +43,7 @@
         ],
         "laser.workArea": {
           "x": 610,
-          "y": 475
+          "y": 465
         }
       }
     },
@@ -73,6 +73,23 @@
           "y": 455
         }
       }
+    }
+  ],
+  "macros": [
+    {
+      "id": "aliencell-detect",
+      "name": "Detect",
+      "gcode": "M368"
+    },
+    {
+      "id": "aliencell-ir-offset",
+      "name": "IR offset detect",
+      "gcode": "M1111"
+    },
+    {
+      "id": "aliencell-focal-length",
+      "name": "Laser focal length",
+      "gcode": "M1112"
     }
   ]
 }

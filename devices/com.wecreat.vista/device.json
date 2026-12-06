@@ -1,12 +1,12 @@
 {
   "pidev": 1,
   "id": "com.wecreat.vista",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "WeCreat",
   "model": "Vista",
   "author": "PiLight",
   "app": "WeCreat MakeIt",
-  "about": "Diode laser on WeCreat's GRBL-style controller, over USB at 500000 baud (PiLight sets that), with a motorized Z. The start and end G-code (WeCreat's M14 / M15 / M16 and M6) and the macros are from WeCreat's LightBurn file. Its camera isn't used by PiLight yet. Not tried with PiLight yet.",
+  "about": "Diode laser on WeCreat's GRBL-style controller, over USB at 500000 baud (PiLight sets that), with a motorized Z. The start and end G-code, power mode (M4) and macro are from WeCreat's LightBurn file. WeCreat's file also sends M16 after every rapid move, which PiLight doesn't do yet. Its camera isn't used by PiLight yet. Not tried with PiLight yet.",
   "laser": {
     "kind": "diode",
     "motion": "gantry",
@@ -15,7 +15,7 @@
     ],
     "workArea": {
       "x": 415,
-      "y": 290,
+      "y": 295,
       "origin": "rearLeft"
     },
     "features": {
@@ -27,15 +27,15 @@
     "settings": {
       "baud": 500000,
       "sMax": 1000,
-      "zReverse": true,
       "gcode": {
         "header": "",
-        "start": "M14S1\nM15S1\nM16",
-        "end": "M6",
+        "start": "M8\nM14 S1\nM15 S1\nM104X0\nG90\nM10U59.917155\nM32X1300Y500U80\nM107X13Y0",
+        "end": "G1S0\nM5\nM9\nM107X0Y0\nG0F15000\nG0Z0\nG0Y0\nG0X0\nM6\nM2\nM17",
         "fireCodes": true,
         "airOn": "",
         "airOff": ""
-      }
+      },
+      "dynamicPower": true
     }
   },
   "connect": {
@@ -47,16 +47,6 @@
       "id": "wecreat-reddot",
       "name": "Red dot on",
       "gcode": "M21S1"
-    },
-    {
-      "id": "wecreat-umode-on",
-      "name": "Enable U mode",
-      "gcode": "M16"
-    },
-    {
-      "id": "wecreat-umode-off",
-      "name": "Disable U mode",
-      "gcode": "M17"
     }
   ]
 }

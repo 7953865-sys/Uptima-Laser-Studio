@@ -32,10 +32,15 @@ same laser as before, for every power. Where the data came from:
 - Verified (run with PiLight):
   - Longer Nano / Nano Pro: the user's, 2026-12-05.
   - Every Sculpfun diode laser: the user's S30 covers the family (2026-12-05).
-- WeCreat Vision and Vista, Aliencell X1 (2026-12-06, from the manufacturers' LightBurn files the user has): work
-  areas, origin (rear left), USB speed (WeCreat 500000 baud), max power S1000 and WeCreat's macros. Their start / end
-  G-code too (WeCreat's M14 / M15 / M16 and M6, Aliencell's park and M84). The Aliencell X1 comes in 20 / 40 / 60 W versions with slightly different work areas (40 and 60 W from the
-  2026-01-30 files). WeCreat's Vision Pro (no file yet) and its galvos (Lumos…) aren't in.
+- WeCreat Vision, Vision Pro and Vista, Aliencell X1 (2026-12-06, from the manufacturers' LightBurn files the user has,
+  `~/Developer/lbdevs`): work areas, origin (rear left), USB speed (WeCreat 500000 baud), max power S1000, and the
+  manufacturers' macros. WeCreat's start / end G-code and M4 power mode come from the files' G-code blocks (`start_user`,
+  then `end_user` + `end_cmd`); their files also send M16 after every rapid move, which the GRBL driver can't do yet. The
+  Vision homes on connect, as its file says. The Aliencell X1 comes in 20 / 40 / 60 W versions with slightly different
+  work areas, and its macros (Detect, IR offset, focal length) and end G-code come from the 2026-01-30 files.
+  Checked against those files on 2026-12-06: the first version had guessed G-code and macros, so the three are at
+  version 1.1.0 (Vision Pro new at 1.0.0). WeCreat's Lumos galvos (Fiber 50W, Flex) aren't in: they're GRBL-style
+  galvos at 1000000 baud and the GRBL driver only drives gantries.
 - K40 on a GRBL board (MKS DLC32, FluidNC…): the stock M2 Nano board isn't supported.
 
 ## JCZ and BSL galvos
