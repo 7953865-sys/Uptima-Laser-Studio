@@ -46,6 +46,15 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.10.1
+
+- **Set Up My Laser** (Help menu): the things to do once with a new laser, in order, each with a button that opens
+  the tool, a tick and a note. For most lasers: connect and a first burn, focus, a material test and the camera. For
+  JCZ (EZCAD) and BSL galvos it opens Laser Settings ▸ Advanced: field calibration, red dot and laser timing.
+- **Save the field calibration as .cor** (JCZ lasers, Laser Settings ▸ Advanced): EZCAD or LightBurn on the same
+  laser can use PiLight's calibration, together with the manufacturer's lens correction. They need the same field
+  settings as PiLight. Not yet tried in EZCAD or LightBurn: test on scrap.
+
 ### 0.10.0
 
 - **Laser device files.** Every built-in laser is now a laser device file (.pidev). Set one up yourself with the
