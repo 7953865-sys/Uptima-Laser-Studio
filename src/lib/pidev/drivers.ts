@@ -184,8 +184,9 @@ const XTOOL_FIELDS = { default: ["speed", "power", "passes", "interval", "scanAn
 export const DRIVERS: DriverDescriptor[] = [
   {
     id: "grbl", version: 1, name: "GRBL / grblHAL / FluidNC", controller: "grbl", label: "GRBL",
-    motion: ["gantry"], kinds: ["diode", "co2"], links: ["usb", "wifi", "ethernet", "file"],
-    baseByKind: { diode: "diode-10w", co2: "co2-60w" },
+    // galvos too, when their controller takes G-code and moves its own mirrors (WeCreat Lumos)
+    motion: ["gantry", "galvo"], kinds: ["diode", "co2", "fiber"], links: ["usb", "wifi", "ethernet", "file"],
+    baseByKind: { diode: "diode-10w", co2: "co2-60w", fiber: "fiber-30w" },
     caps: { jog: true, grblCommands: true, gcodeJobs: true, recorder: "grbl" },
     layerFields: {
       default: ["speed", "power", "powerMin", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],

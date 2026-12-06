@@ -1,0 +1,60 @@
+{
+  "pidev": 1,
+  "id": "com.wecreat.lumos-flex",
+  "version": "1.0.0",
+  "manufacturer": "WeCreat",
+  "model": "Lumos Flex",
+  "author": "PiLight",
+  "about": "WeCreat's controller moves the mirrors itself and takes G-code, so PiLight drives it like a GRBL laser over USB at 1000000 baud (PiLight sets that). Its 116 mm field is laid out from the rear-left corner, as in WeCreat's LightBurn file. It has a 455 nm blue laser and a 1064 nm laser: the macros pick one, and vector or image mode, as WeCreat's LightBurn file (Lumos_Flex) does. Its start and end G-code are from the same file. Not tried with PiLight yet.",
+  "laser": {
+    "kind": "diode",
+    "motion": "galvo",
+    "watts": [],
+    "workArea": {
+      "x": 116,
+      "y": 116,
+      "origin": "rearLeft"
+    }
+  },
+  "driver": {
+    "id": "grbl",
+    "settings": {
+      "baud": 1000000,
+      "sMax": 1000,
+      "gcode": {
+        "header": "",
+        "start": "M15 S1\nM57A130B120\nM107X-58Y-58\nM57A450B30\nM19S0\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A300B150C230\nM25S1\nM26S1\nM24S15",
+        "end": "G0X58Y58\nM9\nG1 S0\nM5\nG90\nM6",
+        "fireCodes": true,
+        "airOn": "",
+        "airOff": ""
+      }
+    }
+  },
+  "connect": {
+    "start": "usb",
+    "usb": {}
+  },
+  "macros": [
+    {
+      "id": "wecreat-455-blue",
+      "name": "455 nm blue laser",
+      "gcode": "M18S1\nM19S1"
+    },
+    {
+      "id": "wecreat-1064",
+      "name": "1064 nm laser",
+      "gcode": "M18S0\nM19S1"
+    },
+    {
+      "id": "wecreat-vector-mode",
+      "name": "Vector mode (SVG)",
+      "gcode": "M1S1"
+    },
+    {
+      "id": "wecreat-image-mode",
+      "name": "Image mode (BMP)",
+      "gcode": "M1S0"
+    }
+  ]
+}

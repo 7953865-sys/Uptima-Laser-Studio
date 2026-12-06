@@ -390,7 +390,7 @@ const makerTab = (page: MakerPage, order: number): DeviceTab => ({
 // PiLight's own tabs
 registerDeviceTab({ id: "machine", label: "Machine & Work Area", order: 10, showFor: () => true, Page: MachinePage });
 registerDeviceTab({ id: "gcode", label: "G-code", order: 30, showFor: (m) => capsFor(m).gcodeJobs, Page: GcodeTab });
-registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: (m) => m.motion === "galvo", Page: GalvoTab });
+registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: (m) => m.motion === "galvo" && !capsFor(m).gcodeJobs, Page: GalvoTab });
 
 const NO_BLOCKS: GcodeBlocks ={ header: "", start: "", end: "", fireCodes: true, airOn: "", airOff: "" };
 

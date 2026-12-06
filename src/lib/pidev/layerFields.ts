@@ -60,7 +60,8 @@ export function layerFieldsFor(m: Machine | null | undefined): LayerFields {
   const hidden = new Set(lf.hide ?? []);
   if (m?.fixedPower) hidden.add("power");
   const galvo = m?.motion === "galvo" && driverOf(m)?.galvoCard ? m.galvo : undefined;
-  const xg = m?.motion === "galvo" ? m.galvo : undefined;
+  // the scan head's own limits; a G-code galvo's controller has its own (WeCreat Lumos)
+  const xg = m?.motion === "galvo" && !driverOf(m)?.caps?.gcodeJobs ? m.galvo : undefined;
   return {
     has: (k) => !hidden.has(k) && (!LASER_FIELDS.includes(k) || listed.has(k)),
     range: (k) => {

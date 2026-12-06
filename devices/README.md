@@ -39,8 +39,15 @@ same laser as before, for every power. Where the data came from:
   Vision homes on connect, as its file says. The Aliencell X1 comes in 20 / 40 / 60 W versions with slightly different
   work areas, and its macros (Detect, IR offset, focal length) and end G-code come from the 2026-01-30 files.
   Checked against those files on 2026-12-06: the first version had guessed G-code and macros, so the three are at
-  version 1.1.0 (Vision Pro new at 1.0.0). WeCreat's Lumos galvos (Fiber 50W, Flex) aren't in: they're GRBL-style
-  galvos at 1000000 baud and the GRBL driver only drives gantries.
+  version 1.1.0 (Vision Pro new at 1.0.0).
+- WeCreat Lumos Fiber 50W and Lumos Flex (2026-12-06, from WeCreat's LightBurn bundles in `~/Developer/lbdevs`): galvos
+  whose controller moves its own mirrors and takes G-code, so they're on the GRBL driver (1000000 baud, 116 mm field from
+  the rear-left corner, as LightBurn lays it out). Start / end G-code from the files; the Flex's macros pick the 455 nm or
+  1064 nm laser and vector or image mode. `WeCreat-Lumos-v1.5.lbdev` (a renamed Lumos copy whose start code differs:
+  M16, a 60 mm offset) wasn't used; the bundle was. Their LightBurn layer lists are blank defaults, so there are no material settings to take.
+- G-code galvos on the GRBL driver (2026-12-06, the user): the Longer Nano / Nano Pro and Nano Duo are galvo diode lasers
+  too, so they're galvo at version 1.1.0 (no jogging; the controller moves its own mirrors). Galvo-card settings (lens
+  corrections, delays, the Advanced tab) don't apply to these.
 - K40 on a GRBL board (MKS DLC32, FluidNC…): the stock M2 Nano board isn't supported.
 
 ## JCZ and BSL galvos

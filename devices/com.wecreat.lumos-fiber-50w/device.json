@@ -1,0 +1,41 @@
+{
+  "pidev": 1,
+  "id": "com.wecreat.lumos-fiber-50w",
+  "version": "1.0.0",
+  "manufacturer": "WeCreat",
+  "model": "Lumos Fiber 50W",
+  "author": "PiLight",
+  "about": "WeCreat's controller moves the mirrors itself and takes G-code, so PiLight drives it like a GRBL laser over USB at 1000000 baud (PiLight sets that). Its 116 mm field is laid out from the rear-left corner, as in WeCreat's LightBurn file. The start and end G-code are from WeCreat's LightBurn file (Lumos_Fiber_50W). Not tried with PiLight yet.",
+  "laser": {
+    "kind": "fiber",
+    "motion": "galvo",
+    "watts": [
+      50
+    ],
+    "workArea": {
+      "x": 116,
+      "y": 116,
+      "origin": "rearLeft"
+    }
+  },
+  "driver": {
+    "id": "grbl",
+    "settings": {
+      "baud": 1000000,
+      "sMax": 1000,
+      "maxRate": 15000,
+      "gcode": {
+        "header": "",
+        "start": "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0\nM18S0\nG90\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A180B56C230\nM25S1\nM26S1\nM24S15\nM1S1\nM3S1000\nM38F48\nG0F15000\nG1F120",
+        "end": "G0X58Y58\nM9\nG1S0\nM5\nG90\nM6",
+        "fireCodes": true,
+        "airOn": "",
+        "airOff": ""
+      }
+    }
+  },
+  "connect": {
+    "start": "usb",
+    "usb": {}
+  }
+}

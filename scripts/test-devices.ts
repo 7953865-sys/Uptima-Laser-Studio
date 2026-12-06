@@ -149,7 +149,7 @@ const bad = (change: (j: any) => void, expect: RegExp, what: string) => {
 bad((j) => delete j.model, /model is missing/, "a device with no model");
 bad((j) => (j.driver.id = "ruida"), /no "ruida" driver/, "a driver PiLight doesn't have");
 bad((j) => (j.driver.minDriverVersion = 99), /newer PiLight/, "a device needing a newer driver");
-bad((j) => (j.laser.kind = "fiber"), /doesn't drive fiber/, "a laser kind the driver can't drive");
+bad((j) => (j.laser.kind = "uv"), /doesn't drive uv/, "a laser kind the driver can't drive");
 bad((j) => (j.layerFields = { ranges: { power: { max: 150 } } }), /above the driver's 100/, "a range wider than the driver's");
 bad((j) => (j.layerFields = { show: ["qPulse"] }), /no optional "qPulse"/, "a field the driver doesn't offer");
 bad((j) => (j.driver.settings.maxRate = "fast"), /should be a number/, "a setting of the wrong type");
@@ -175,7 +175,8 @@ for (const t of ["$32=1", "$H", "G0 X10", "M3 S1000", "M500", "G10 L20 P1 X0"]) 
 
 // ---- layer fields (§5): every catalog laser shows the same fields as the layer pane's old rules
 const oldRules = (m: Machine) => {
-  const galvo = m.motion === "galvo";
+  // the old tables had no G-code galvos (WeCreat Lumos, 2026-12-06): their controller moves its own mirrors
+  const galvo = m.motion === "galvo" && m.controller !== "grbl";
   const jcz = m.controller === "bjjcz";
   const twoSources = m.controller === "xtool" && m.family === "xtool-v2" && galvo && m.kind === "mopa";
   return {
@@ -301,7 +302,7 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const nanoMine = { ...nano, macros: nano.macros!.filter((x) => x.id !== "longer-wifi").map((x) => (x.id === "longer-slide" ? { ...x, name: "Slide" } : x)) };
   const n2 = folderDevice(nanoDir);
   n2.json = structuredClone(n2.json);
-  n2.json.version = "1.0.1";
+  n2.json.version = "99.0.0"; // newer than the shipped one
   n2.json.macros = [...n2.json.macros.map((x: any) => (x.id === "longer-carve" || x.id === "longer-wifi" || x.id === "longer-slide" ? { ...x, gcode: x.gcode + "\nG4 P0.1" } : x)), { id: "longer-new", name: "New", gcode: "M8" }];
   addDevice(n2);
   const nu = updateFromDevice(profiles, nanoMine)!;
