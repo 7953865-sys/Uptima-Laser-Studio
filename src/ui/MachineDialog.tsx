@@ -7,7 +7,7 @@ import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
 import { openLaserTest, readDollars } from "../lib/actions";
-import { capsFor } from "../lib/caps";
+import { capsFor, galvoCard } from "../lib/caps";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
@@ -20,7 +20,7 @@ import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { GalvoCalibrate } from "./GalvoCalibrate";
 import { RedDotAlign } from "./RedDotAlign";
 import { DelayTest } from "./DelayTest";
-import { GalvoChecklist, type CheckId } from "./GalvoChecklist";
+import { ChecklistDialog, type CheckId } from "./SetupChecklist";
 import { calStale } from "../lib/galvoCal";
 import { defaultSpeedUnit, fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
@@ -31,7 +31,11 @@ export function MachineDialog() {
   const [m, setM] = useState<Machine | null>(draft);
   const [tab, setTab] = useState("machine");
   const [sharing, setSharing] = useState(false);
-  useEffect(() => setM(draft), [draft]);
+  useEffect(() => {
+    setM(draft);
+    // Help ▸ Set Up My Laser… on a galvo-card laser: straight to Advanced, where its checklist is
+    if (draft && getState().setupOpen) setTab("advanced");
+  }, [draft]);
   if (!draft || !m) return null;
   const close = () => setState({ machineDraft: null });
   const up = (p: Partial<Machine>) => setM({ ...m, ...p });
@@ -394,7 +398,7 @@ const makerTab = (page: MakerPage, order: number): DeviceTab => ({
 // PiLight's own tabs
 registerDeviceTab({ id: "machine", label: "Machine & Work Area", order: 10, showFor: () => true, Page: MachinePage });
 registerDeviceTab({ id: "gcode", label: "G-code", order: 30, showFor: (m) => capsFor(m).gcodeJobs, Page: GcodeTab });
-registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: (m) => m.motion === "galvo" && !capsFor(m).gcodeJobs, Page: GalvoTab });
+registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: galvoCard, Page: GalvoTab });
 
 const NO_BLOCKS: GcodeBlocks = { header: "", start: "", end: "", fireCodes: true, airOn: "", airOff: "", afterRapid: "" };
 
@@ -528,7 +532,9 @@ function GalvoTab({ m, up }: DeviceTabProps) {
   const [aligning, setAligning] = useState(false);
   const [timing, setTiming] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
-  const [checks, setChecks] = useState(false);
+  // opened from Help ▸ Set Up My Laser…
+  const [checks, setChecks] = useState(() => getState().setupOpen);
+  useEffect(() => { if (getState().setupOpen) setState({ setupOpen: false }); }, []);
   const openTool = (id: CheckId) => (id === "field" ? setCalibrating : id === "redDot" ? setAligning : setTiming)(true);
   const axis = (k: "galvo1" | "galvo2", label: string) => {
     const a = { ...AXIS, ...g[k] };
@@ -569,7 +575,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
           <span className="muted-text" style={{ flex: 1 }}>New laser? Calibrate the field, align the red dot and test the timing, in that order.</span>
           <button className="btn small" onClick={() => setChecks(true)}>Setup checklist…</button>
         </div>
-        {checks && <GalvoChecklist m={m} open={openTool} onClose={() => setChecks(false)} />}
+        {checks && <ChecklistDialog m={m} open={openTool} onClose={() => setChecks(false)} />}
         <section>
           <h3>Field</h3>
           <div className="grid2">

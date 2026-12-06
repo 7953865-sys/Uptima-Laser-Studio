@@ -4,7 +4,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
 import { pickable, getState, redo, setState, toast, undo } from "../store";
 import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, flip, groupSelection, pasteClipboard, rotateSelection, traceSelection, ungroupSelection } from "./arrange";
-import { openLaserTest, reportIssue } from "./help";
+import { openLaserTest, openSetupChecklist, reportIssue } from "./help";
 import { importDialog } from "./importing";
 import { connectLaser, disconnectLaser, exportMachineFile, frameJob, home, materialTest, pauseResume, startJob, stopLaser } from "./laser";
 import { exportArtworkSvg } from "./printAndCut";
@@ -124,6 +124,7 @@ export function handleMenu(id: string) {
     "help.assistant": () => setState({ helpOpen: "assistant" }),
     "help.report": () => reportIssue("bug"),
     "help.connection": () => openLaserTest(),
+    "help.setup": openSetupChecklist,
     "help.suggest": () => reportIssue("feature"),
     "help.feedback": () => setState({ helpOpen: "feedback" }),
     "help.virtualLaser": () => toast("Choose “Virtual” in the Laser panel and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),

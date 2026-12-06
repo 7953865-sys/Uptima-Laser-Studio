@@ -113,6 +113,8 @@ export interface AppState {
   /** the laser being tested in the Laser test wizard (null = closed) */
   laserTest: Machine | null;
   materialTestOpen: boolean;
+  /** Help ▸ Set Up My Laser… (galvo-card lasers: in Laser Settings ▸ Advanced) */
+  setupOpen: boolean;
   /** Tools ▸ Offset Shapes… dialog */
   offsetOpen: boolean;
   /** bumped by Tools ▸ Grid / Circular Array… to open the Array pop-up */
@@ -290,6 +292,7 @@ let state: AppState = {
   textEditId: null,
   laserTest: null,
   materialTestOpen: false,
+  setupOpen: false,
   offsetOpen: false,
   arrayAsk: 0,
   machineDraft: null,

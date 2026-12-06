@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { getState, setState, toast } from "../store";
 import type { Machine } from "../types";
+import { galvoCard } from "../caps";
 import { disconnectLaser } from "./laser";
 
 // ---------------------------------------------------------------- bug reports
@@ -15,6 +16,14 @@ const CONNECTION: Record<string, string> = {
 };
 
 /** Open a new report in the browser with PiLight's version, the computer and the laser filled in. */
+/** Help ▸ Set Up My Laser… (`SetupChecklist.tsx`): for the laser picked in the Laser panel. Galvo-card lasers keep
+ *  theirs in Laser Settings ▸ Advanced, so that opens there. */
+export function openSetupChecklist() {
+  const m = getState().machine;
+  if (!m) return toast("Add a laser first (the + button in the Laser panel).", "error");
+  setState(galvoCard(m) ? { machineDraft: m, setupOpen: true } : { setupOpen: true });
+}
+
 /** Laser test: walk through connecting, framing, a tiny burn, Measure and the camera, and send a report.
  *  For the given laser (just added), or the one picked in the Laser pane. */
 export function openLaserTest(m?: Machine) {

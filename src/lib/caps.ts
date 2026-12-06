@@ -132,3 +132,6 @@ export function linkCaps(s: { connKind?: string | null; machine?: Machine | null
     plannedJob: !!l.plannedJob && !!m && connKindsFor(m).some(([k]) => k === s.connKind),
   };
 }
+
+/** Lasers with a galvo card (JCZ, BSL…; not G-code galvos): their setup tools are in Laser Settings ▸ Advanced. */
+export const galvoCard = (m: Machine) => m.motion === "galvo" && !capsFor(m).gcodeJobs;

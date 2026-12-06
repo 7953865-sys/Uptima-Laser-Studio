@@ -28,6 +28,7 @@ import { BarcodeDialog } from "./ui/BarcodeTool";
 import { jobProgress, loadJobs } from "./lib/jobLog";
 import { systemFonts } from "./ui/FontPicker";
 import { MachineDialog } from "./ui/MachineDialog";
+import { SetupChecklist } from "./ui/SetupChecklist";
 import { DeviceOnlineWindow, LaserDeviceEditorWindow, LaserDevicesWindow } from "./ui/LaserDeviceEditor";
 import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { OffsetDialog } from "./ui/OffsetDialog";
@@ -350,6 +351,7 @@ export default function App() {
       <BoxMaker />
       <BarcodeDialog />
       <MachineDialog />
+      <SetupChecklist />
       <MaterialTestDialog />
       <OffsetDialog />
       <ArtLibrary />
