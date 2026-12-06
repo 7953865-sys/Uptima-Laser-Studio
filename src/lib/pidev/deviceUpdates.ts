@@ -74,6 +74,33 @@ export function deviceValues(profiles: Machine[], m: Machine, entry = deviceEntr
 
 const refOf = (x: CatalogModel) => ({ id: x.device!.id, version: x.device!.version, ...(x.device!.variant ? { variant: x.device!.variant } : {}) });
 
+/** The manufacturer's macros for a laser set up from a device (as its device gives them now), and how each stands
+ *  in the laser's list: the ones the user changed, and the ones they deleted. Undefined when its device has none. */
+export interface MakerMacros {
+  /** the manufacturer's name, for "Longer's version" */
+  by: string;
+  list: NonNullable<Machine["macros"]>;
+  /** ids the user changed */
+  edited: Set<string>;
+  /** the manufacturer's macros not in the laser's list (deleted) */
+  missing: NonNullable<Machine["macros"]>;
+}
+
+export function makerMacros(profiles: Machine[], m: Machine, mine = m.macros ?? []): MakerMacros | undefined {
+  if (!m.device) return undefined;
+  const now = deviceValues(profiles, m);
+  if (!now) return undefined;
+  const list = Object.entries(now).filter(([p]) => p.startsWith("macros#")).map(([, v]) => v) as NonNullable<Machine["macros"]>;
+  if (!list.length) return undefined;
+  const have = new Map(mine.map((x) => [x.id, x]));
+  return {
+    by: m.maker?.trim() || "the manufacturer",
+    list,
+    edited: new Set(list.filter((x) => have.has(x.id) && stamp(have.get(x.id)) !== stamp(x)).map((x) => x.id)),
+    missing: list.filter((x) => !have.has(x.id)),
+  };
+}
+
 /** What a laser's device update did: values it took, and values the manufacturer changed that the user had changed too. */
 export interface Updated {
   machine: Machine;

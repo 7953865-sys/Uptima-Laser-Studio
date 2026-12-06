@@ -504,6 +504,9 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .macro-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line); box-sizing: border-box; }
 .macro-name { white-space: nowrap; }
 .macro-fire { color: var(--laser); font-size: 11px; }
+.macro-from { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.macro-restore { padding: 7px 8px; margin-top: 2px; border-top: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+.macro-restore:hover { background: var(--panel-2); color: var(--text); }
 .macro-cmds { flex: 1; text-align: right; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .macro-edit { visibility: hidden; min-width: 22px; min-height: 22px; font-size: 14px; }
 .macro-item:hover .macro-edit { visibility: visible; }

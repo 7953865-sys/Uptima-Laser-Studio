@@ -4,13 +4,14 @@
 // The editor offers ready-made ones and says in plain words what the commands
 // will do (laser on, relative moves left on, settings written). Macros that
 // turn the laser on always ask first.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Menu } from "@tauri-apps/api/menu";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { toast, useStore } from "../lib/store";
-import { patchMachine } from "../lib/machineSettings";
+import { catalog, patchMachine } from "../lib/machineSettings";
+import { makerMacros } from "../lib/pidev/deviceUpdates";
 import { MACRO_COLORS, STARTERS, checkMacro, loadMacros, macroLines, newMacroId, isGrbl, type Macro } from "../lib/macros";
 import { Toggle } from "./fields";
 
@@ -23,6 +24,10 @@ export function MacroButton() {
   const own = useStore((s) => s.machine?.macros);
   const [starting, setStarting] = useState<Macro[]>([]);
   const macros = own ?? starting;
+  // a laser from a manufacturer's device: its macros are marked, and can be put back as the manufacturer gave them
+  const machine = useStore((s) => s.machine);
+  const mk = useMemo(() => (machine ? makerMacros(catalog(), machine, macros) : undefined), [machine, macros]);
+  const theirs = (id: string) => mk?.list.find((x) => x.id === id);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Macro | null>(null);
   useEffect(() => { loadMacros().then(setStarting); }, []);
@@ -90,7 +95,8 @@ export function MacroButton() {
   };
   const edit = (m: Macro) => { setOpen(false); setEditing(m); };
   const remove = async (m: Macro) => {
-    if (await ask(`Delete the macro “${m.name}”?`, { title: "Delete macro", kind: "warning", okLabel: "Delete", cancelLabel: "Cancel" })) {
+    const back = theirs(m.id) ? `\n\nIt's ${mk!.by}'s: you can bring it back from the bottom of the Macros list.` : "";
+    if (await ask(`Delete the macro “${m.name}”?${back}`, { title: "Delete macro", kind: "warning", okLabel: "Delete", cancelLabel: "Cancel" })) {
       store(macros.filter((x) => x.id !== m.id));
     }
   };
@@ -105,6 +111,9 @@ export function MacroButton() {
         { item: "Separator" },
         { text: "Move Up", enabled: i > 0, action: () => move(i - 1) },
         { text: "Move Down", enabled: i < macros.length - 1, action: () => move(i + 1) },
+        ...(mk?.edited.has(m.id)
+          ? [{ item: "Separator" as const }, { text: `Back to ${mk.by}'s Version`, action: () => store(macros.map((x) => (x.id === m.id ? theirs(m.id)! : x))) }]
+          : []),
         { item: "Separator" },
         { text: "Delete…", action: () => remove(m) },
       ],
@@ -133,6 +142,11 @@ export function MacroButton() {
               >
                 <span className="macro-dot" style={m.color ? { background: m.color } : undefined} />
                 <span className="macro-name">{m.name}</span>
+                {theirs(m.id) && (
+                  <span className="macro-from" title={mk!.edited.has(m.id) ? `${mk!.by}'s macro, changed by you (right-click to put theirs back)` : `${mk!.by}'s macro, as they made it`}>
+                    {mk!.by}{mk!.edited.has(m.id) ? " · edited" : ""}
+                  </span>
+                )}
                 {c.fires && <span className="macro-fire" title="Turns the laser on">✸</span>}
                 <span className="macro-cmds">{macroLines(m.gcode).join(" · ")}</span>
                 <button type="button" className="icon-btn macro-edit" title="Edit" onClick={(e) => { e.stopPropagation(); edit(m); }}>✎</button>
@@ -141,6 +155,11 @@ export function MacroButton() {
           })}
           {!macros.length && <div className="macro-empty muted-text">No macros yet.</div>}
           {why && <div className="macro-why muted-text">{why}</div>}
+          {!!mk?.missing.length && (
+            <div className="macro-restore" role="menuitem" title={mk.missing.map((x) => x.name).join(", ")} onClick={() => store([...macros, ...mk.missing])}>
+              ↺ Restore {mk.by}'s {mk.missing.length === 1 ? `macro “${mk.missing[0].name}”` : `${mk.missing.length} macros`}
+            </div>
+          )}
           <div className="macro-add" role="menuitem" onClick={() => edit({ id: newMacroId(), name: "", gcode: "" })}>＋ New macro…</div>
         </div>,
         document.body,

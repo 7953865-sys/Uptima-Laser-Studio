@@ -16,7 +16,7 @@ import { entriesOf } from "../src/ui/LaserTree";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
 import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
 import { DRIVERS, driverById, driverOptions } from "../src/lib/pidev/drivers";
-import { fillDriverOptions, rebaseOnDevice, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
+import { fillDriverOptions, makerMacros, rebaseOnDevice, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
@@ -289,6 +289,14 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const ids = nu.machine.macros!.map((x) => x.id);
   ok(same(ids, ["longer-carve", "longer-rotary", "longer-slide", "longer-new"]), `macros: deleted stays deleted, new one added (${ids.join(", ")})`);
   ok(nu.machine.macros![0].gcode.endsWith("G4 P0.1") && nu.machine.macros![2].name === "Slide" && !nu.machine.macros![2].gcode.endsWith("G4 P0.1"), "a changed macro is taken unless the user changed it");
+  // the Macros list marks the manufacturer's: which the user changed, which they deleted (to restore)
+  const mk = makerMacros(profiles, nu.machine)!;
+  ok(mk.by === "Longer" && mk.list.length === 5, `the manufacturer's macros, by name (${mk.by}, ${mk.list.length})`);
+  ok(same([...mk.edited], ["longer-slide"]) && same(mk.missing.map((x) => x.id), ["longer-wifi"]), `changed: ${[...mk.edited].join(", ")}; deleted: ${mk.missing.map((x) => x.id).join(", ")}`);
+  const restored = { ...nu.machine, macros: [...nu.machine.macros!.map((x) => (x.id === "longer-slide" ? mk.list.find((y) => y.id === x.id)! : x)), ...mk.missing] };
+  const mk2 = makerMacros(profiles, restored)!;
+  ok(mk2.edited.size === 0 && mk2.missing.length === 0 && userChanges(profiles, restored).every((c) => !c.path.startsWith("macros#")), "putting them back leaves nothing changed");
+  ok(makerMacros(profiles, { ...nu.machine, device: undefined }) === undefined && makerMacros(profiles, adopted.machine) === undefined, "none for a laser without a device, or a device without macros");
   addDevice(folderDevice(dir));
 }
 
