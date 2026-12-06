@@ -8,6 +8,7 @@ import { isSimWindow, requestPreview } from "../lib/simLink";
 import { angleFor, aroundFraction, circumference, rotaryOn, surfaceFrom } from "../lib/rotarySim";
 import { themeColor, useThemeSeq } from "../lib/themes";
 import type { Machine } from "../lib/types";
+import { WORDMARK_EM, WORDMARK_LEFT, WORDMARK_RIGHT } from "./wordmark";
 
 interface Mat {
   name: string;
@@ -615,26 +616,27 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   };
 }
 
+/** Letters of the wordmark (Montserrat outlines, wordmark.ts) at `size` px, starting at (x, base). */
+function drawWord(g: CanvasRenderingContext2D, word: { path: string }, x: number, base: number, size: number) {
+  g.save();
+  g.translate(x, base);
+  g.scale(size / WORDMARK_EM, size / WORDMARK_EM);
+  g.fill(new Path2D(word.path));
+  g.restore();
+}
+
 /** SlicedPi Design wordmark: "SlicedPi" · π pizza slice · "Design" in Montserrat. */
 async function drawLogo(g: CanvasRenderingContext2D, w: number, h: number, plate: () => void) {
-  try {
-    const f = new FontFace("SME Montserrat", "url(/fonts/Montserrat.ttf)", { weight: "100 900" });
-    document.fonts.add(await f.load());
-  } catch {
-    /* fall back to system sans */
-  }
   plate();
   const size = h * 0.74;
-  g.font = `400 ${size}px "SME Montserrat", Montserrat, sans-serif`;
   g.textBaseline = "alphabetic";
-  const left = "SlicedPi", right = "Design";
-  const lw = g.measureText(left).width, rw = g.measureText(right).width;
+  const lw = (WORDMARK_LEFT.advance * size) / WORDMARK_EM, rw = (WORDMARK_RIGHT.advance * size) / WORDMARK_EM;
   const slice = size * 1.18, gap = size * 0.12;
   const total = lw + gap + slice + gap + rw;
   let x = (w - total) / 2;
   const base = h * 0.76;
   g.fillStyle = "#0d0d0d";
-  g.fillText(left, x, base);
+  drawWord(g, WORDMARK_LEFT, x, base, size);
   x += lw + gap;
   // pizza-slice wedge: apex at the bottom, arc across the top
   const cx = x + slice / 2, apexY = h * 0.98, r = h * 0.93, spread = (27 * Math.PI) / 180;
@@ -650,7 +652,6 @@ async function drawLogo(g: CanvasRenderingContext2D, w: number, h: number, plate
   g.fillText("π", cx, h * 0.74);
   g.textAlign = "left";
   x += slice + gap;
-  g.font = `400 ${size}px "SME Montserrat", Montserrat, sans-serif`;
   g.fillStyle = "#0d0d0d";
-  g.fillText(right, x, base);
+  drawWord(g, WORDMARK_RIGHT, x, base, size);
 }
