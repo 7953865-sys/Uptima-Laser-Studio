@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.zbaitu.m81",
+  "version": "1.0.0",
+  "manufacturer": "Zbaitu",
+  "model": "M81",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10, 20], "workArea": { "x": 810, "y": 460 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

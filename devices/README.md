@@ -1,0 +1,78 @@
+# PiLight's laser devices
+
+Every laser in Add Laser's "By manufacturer and model" list is a folder here: `<id>/device.json` plus the files it
+refers to (lens corrections, calibrations, camera data, material settings). The format is in `docs/PIDEV.md`; a
+`.pidev` is the same folder zipped. Vite gathers the folders at build time (`src/lib/pidev/shipped.ts`) and
+`npm run test-devices` checks them all.
+
+A device names one driver and says only what differs from that driver's starting profile. It never refers to another
+laser, even one that shares its controller (the user, 2026-12-05).
+
+On 2026-12-06 the lasers that were tables in the code (`laserCatalog.ts`, `grblLasers.ts`, `galvoLasers.ts`,
+`src/lib/lensFiles/`) were written out as these folders by a one-off converter. Each was checked to set up exactly the
+same laser as before, for every power. Where the data came from:
+
+## GRBL lasers (mostly diode gantries)
+
+- Model names and work areas from Bernie's laser catalog (2026-12-05, with the user's OK). Each brand was checked to run
+  GRBL-compatible firmware (GRBL 1.1, Ortur OLF, ESP32 / MKS DLC32 GRBL) from manufacturers' manuals and LightBurn's
+  GRBL device pages. The work area the laser reports (`$130` / `$131`) wins when found.
+- Left out on purpose:
+  - galvos (AtomStack P2, Sculpfun G9);
+  - CO2 machines on Ruida;
+  - proprietary systems (LaserPecker, FLUX, Emblaser, Snapmaker 2.0 / Artisan);
+  - CNC laser modules;
+  - models whose controller couldn't be confirmed (AtomStack Wand / Wand Mini / Flex / P3 Pro / AE85, BlazeX M2 Pro,
+    FABOOL).
+- Longer Nano / Nano Pro and Nano Duo: 921600 baud, from Longer's LightBurn files (the user's, 2026-12-05). The Nano Pro's
+  macros (carving / rotary / slide mode, Wi-Fi reset) are from the same file. The Nano Duo's macros (pick the laser,
+  then the work mode) and its Z axis are from Longer's file on the LightBurn forum.
+- Acmer X1, X1 Plus and X1 Ultra: the autofocus probe macro and work light from Acmer's LightBurn files (the user's,
+  2026-12-05). The X1's motorized Z is from its file.
+- Verified (run with PiLight):
+  - Longer Nano / Nano Pro: the user's, 2026-12-05.
+  - Every Sculpfun diode laser: the user's S30 covers the family (2026-12-05).
+- K40 on a GRBL board (MKS DLC32, FluidNC…): the stock M2 Nano board isn't supported.
+
+## JCZ and BSL galvos
+
+- Model names and lens sizes from Bernie's catalog (2026-12-05, with the user's OK) and manufacturers' / LightBurn pages.
+  Each laser's card was checked from manufacturers' manuals and LightBurn forum reports.
+- Left out:
+  - EZCAD3 cards (Thunder Aurora 8 PRO);
+  - lasers whose card couldn't be found (WorldStarTech MOPA, AtomStack P2, ComMarker Titan 2).
+- The Omni X is BSL (the user, 2026-12-05). It's a fixed-power UV, 20–40 kHz, frame 3000 / jumps 4000 mm/s, with the
+  Omni 1's lenses (150 mm reaches 165, 70 mm reaches 80).
+- Lens sizes are not all confirmed. Field calibration (Laser Settings ▸ Advanced) corrects them, and a manufacturer's EZCAD
+  files load in Add Laser.
+
+## Lens files (`lens/*.json`)
+
+A lens file holds the manufacturer's lens corrections (`.cor`, read into `{unitsPerMm, dx, dy}` as `jcz::CorTable`),
+made for the lens field in `corrections.lens.fieldSize` (rounded to 0.01 mm, as `chooseCor` does). A calibration file
+is a PiLight Field calibration measured over it. Its `basis` must match `calBasis` for a laser fresh from the list, or
+it shows as needing redoing.
+
+- **ComMarker Omni 1**
+  - 150 mm lens: `jcz15.cor` from the user's Omni 1 USB stick, plus the user's calibration (2026-12-04).
+  - 70 mm lens: ComMarker's `jcz7.cor` only.
+- **ComMarker B6 MOPA, 150 mm lens** (2026-12-05): `jcz15.cor` from the EZCAD folder that came with the user's B6. It was
+  made for a 170 mm field, as its `markcfg7` FIELDSIZE says; the work area is 150 × 150 from EZCAD.CFG. The markcfg7
+  values are its driver settings: 1–4000 kHz, galvo 2 is X, red light 3000 mm/s, up to 10000 mm/s, tickle and first
+  pulse killer on.
+- **ComMarker Titan 1, 110 and 200 mm lenses** (2026-12-05): `jcz110.cor` and `jcz200.cor` from ComMarker's Titan 1
+  EZCAD folders (from the user). They were made for 122.5 and 220 mm fields; the work areas are 110 and 200 from
+  EZCAD.CFG. The markcfg7 values are the same as the B6's. The 300 mm lens has no files.
+
+## Material settings (`materials/*.json`)
+
+ComMarker Titan 1 (2026-12-05): ComMarker's LightBurn material libraries (`MarkParam.clb`, in their Titan 1 download's
+`Parameter-FIBER/For Lightburn`) for 60 W and 100 W, by lens. They were read with `importLightBurn` and kept only where
+they differ from `DEFAULT_SETTINGS`. Add Laser puts the chosen power's list into the new laser's library, untested.
+There's no 200 W library.
+
+## xTool
+
+- P2, P2S and P3 work the same way (the user, 2026-12-02): the F2 Ultra's request set over the V2 connection, and their
+  own camera.
+- The X1's `camera.json` holds its camera targets, red dot and Measure data, measured on the user's X1.

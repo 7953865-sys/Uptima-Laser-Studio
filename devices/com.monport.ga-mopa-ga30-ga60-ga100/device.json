@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.monport.ga-mopa-ga30-ga60-ga100",
+  "version": "1.0.0",
+  "manufacturer": "Monport",
+  "model": "GA MOPA (GA30 / GA60 / GA100)",
+  "author": "PiLight",
+  "about": "MOPA galvo on a BSL card. Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).",
+  "laser": { "kind": "mopa", "motion": "galvo", "watts": [30, 60, 100], "workArea": { "x": 175, "y": 175 } },
+  "driver": { "id": "bsl" },
+  "connect": { "start": "usb", "usb": {} },
+  "corrections": { "lens": { "fieldSize": 175 } }
+}

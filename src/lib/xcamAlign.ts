@@ -442,14 +442,3 @@ export function x1Place(m: X1Model, dots: DotSeen[], imageW: number, imageH: num
  * read 1.5–2 mm toward the center (rms 1.6 mm). With this lens: rms ~0.75 mm, and a lens
  * fitted on either grid checked at 0.8–0.9 mm on the other. */
 export const X1_LENS: X1Lens = { k1: 0.1295, k2: -1.0637, k3: 1.0451 };
-
-/** The xTool X1, measured on the user's machine 2026-11-30. */
-export const X1_PROFILE: XtoolProfile = {
-  targets: X1_TARGETS_DEFAULT,
-  priorImg: X1_PRIOR_IMG,
-  priorPlace: X1_PRIOR_PLACE,
-  survey: X1_SURVEY,
-  dotCorrection: X1_DOT_CORRECTION,
-  bedBelowFocus: -2.08, // 6 mm plywood (5.90–5.95 by calipers) read 147.31 by the red dot, bed focus 151.157 (2026-12-01)
-  lens: X1_LENS,
-};

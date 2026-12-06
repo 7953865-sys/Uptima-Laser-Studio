@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.elegoo.phecdalaser",
+  "version": "1.0.0",
+  "manufacturer": "Elegoo",
+  "model": "PhecdaLaser",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Connect it by USB: its Wi-Fi is for the manufacturer's phone app.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10, 20], "workArea": { "x": 400, "y": 400 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {} }
+}

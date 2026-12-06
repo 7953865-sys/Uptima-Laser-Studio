@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.ortur.laser-master-1",
+  "version": "1.0.0",
+  "manufacturer": "Ortur",
+  "model": "Laser Master 1",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 150, "y": 160 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

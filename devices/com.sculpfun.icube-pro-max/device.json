@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.sculpfun.icube-pro-max",
+  "version": "1.0.0",
+  "manufacturer": "Sculpfun",
+  "model": "iCube Pro Max",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "verified": true,
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10], "workArea": { "x": 120, "y": 120 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

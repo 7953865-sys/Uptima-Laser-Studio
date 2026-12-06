@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.lasertree.k1-max-plus",
+  "version": "1.0.0",
+  "manufacturer": "Laser Tree",
+  "model": "K1 Max Plus",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [60], "workArea": { "x": 1000, "y": 1500 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

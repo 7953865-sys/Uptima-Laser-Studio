@@ -1,0 +1,23 @@
+{
+  "pidev": 1,
+  "id": "com.longer.nano-nano-pro",
+  "version": "1.0.0",
+  "manufacturer": "Longer",
+  "model": "Nano / Nano Pro",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Its USB speed is 921600 baud (PiLight sets that).",
+  "verified": true,
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [6, 12], "workArea": { "x": 100, "y": 100 } },
+  "driver": { "id": "grbl", "settings": { "baud": 921600 } },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} },
+  "macros": [
+    { "id": "longer-carve", "name": "Switch carving mode", "gcode": "$nano/work/mode=1" },
+    {
+      "id": "longer-rotary",
+      "name": "Switch Rotary Extension",
+      "gcode": "$nano/work/workpiece=10\n$nano/work/mode=3"
+    },
+    { "id": "longer-slide", "name": "Switch Slide Extension", "gcode": "$nano/work/mode=4" },
+    { "id": "longer-wifi", "name": "Wifi reset", "gcode": "$radio/mode=ap\n$wifi/begin" }
+  ]
+}

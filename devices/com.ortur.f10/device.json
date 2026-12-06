@@ -1,0 +1,17 @@
+{
+  "pidev": 1,
+  "id": "com.ortur.f10",
+  "version": "1.0.0",
+  "manufacturer": "Ortur",
+  "model": "F10",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": {
+    "kind": "diode",
+    "motion": "gantry",
+    "watts": [10, 20, 40],
+    "workArea": { "x": 400, "y": 3000 }
+  },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

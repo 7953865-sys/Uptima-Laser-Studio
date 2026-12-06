@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.acmer.s1",
+  "version": "1.0.0",
+  "manufacturer": "Acmer",
+  "model": "S1",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [2.5, 6], "workArea": { "x": 130, "y": 130 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

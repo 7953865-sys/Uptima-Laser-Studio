@@ -1,7 +1,6 @@
 // Checks PiLight's laser device files (devices/<id>/, docs/PIDEV.md) and the .pidev loader:
 //   - every device passes the schema and its driver's checks, with no warnings;
-//   - a device that stands for a built-in catalog laser sets up exactly the same laser (every power) and brings
-//     the same notes, materials, camera data and Laser Settings pages;
+//   - each of its lasers sets up from its driver's profile, at every power, and joins the catalog once;
 //   - a .pidev zip reads the same as its folder, and bad devices and G-code templates are refused.
 // Run with `npm run test-devices` (bundled by esbuild, run by node; the built-in profiles come from Rust).
 import { execFileSync } from "node:child_process";
@@ -20,22 +19,12 @@ const ok = (cond: boolean, what: string) => {
     console.log(`✗ ${what}`);
   }
 };
-/** JSON-equal, undefined and missing alike (as when saved) */
+/** JSON-equal; undefined, null and missing alike */
 const same = (a: unknown, b: unknown) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
 function sortKeys(x: unknown): unknown {
   if (Array.isArray(x)) return x.map(sortKeys);
-  if (x && typeof x === "object") return Object.fromEntries(Object.keys(x).sort().filter((k) => (x as never)[k] !== undefined).map((k) => [k, sortKeys((x as never)[k])]));
+  if (x && typeof x === "object") return Object.fromEntries(Object.keys(x).sort().filter((k) => (x as never)[k] !== undefined && (x as never)[k] !== null).map((k) => [k, sortKeys((x as never)[k])]));
   return x;
-}
-function firstDiff(a: unknown, b: unknown, at = ""): string {
-  if (same(a, b)) return "";
-  if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a)) {
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      const d = firstDiff((a as never)[k], (b as never)[k], `${at}.${k}`);
-      if (d) return d;
-    }
-  }
-  return `${at}: ${JSON.stringify(a)?.slice(0, 80)} ≠ ${JSON.stringify(b)?.slice(0, 80)}`;
 }
 
 const root = new URL("..", import.meta.url).pathname;
@@ -52,7 +41,8 @@ const folderDevice = (dir: string): Device => ({
 });
 const devDir = join(root, "devices");
 const dirs = readdirSync(devDir).filter((d) => statSync(join(devDir, d)).isDirectory());
-let compared = 0;
+const names = new Map<string, string>();
+let models = 0;
 for (const d of dirs) {
   const dev = folderDevice(join(devDir, d));
   ok(dev.json.id === d, `${d}: the folder is named after the device's id (${dev.json.id})`);
@@ -60,24 +50,24 @@ for (const d of dirs) {
   ok(c.errors.length === 0, `${d}: ${c.errors.join("; ")}`);
   ok(c.warnings.length === 0, `${d}: warnings: ${c.warnings.join("; ")}`);
   if (c.errors.length) continue;
-  const { maker, models } = deviceModels(dev);
-  for (const m of models) {
-    const built: CatalogModel | undefined = LASER_CATALOG.find((x) => x.maker === maker)?.models.find((x) => x.model === m.model);
-    if (!built) continue;
-    compared++;
-    for (const w of built.powers.length ? built.powers : [undefined]) {
-      const a = fromCatalog(profiles, maker, built, w);
+  const { maker, models: ms } = deviceModels(dev);
+  for (const m of ms) {
+    models++;
+    const key = `${maker.toLowerCase()} ${m.model.toLowerCase()}`;
+    ok(!names.has(key), `${maker} ${m.model}: in two devices (${names.get(key)} and ${d})`);
+    names.set(key, d);
+    for (const w of m.powers.length ? m.powers : [undefined]) {
       const b = fromCatalog(profiles, maker, m, w);
+      ok(!!b, `${maker} ${m.model}: base profile ${m.base} exists`);
       ok(!!b?.device && b.device.id === dev.json.id, `${maker} ${m.model}: the laser remembers its device`);
-      if (b) delete b.device;
-      ok(!!a && !!b, `${maker} ${m.model}: base profile ${m.base} exists`);
-      ok(same(a, b), `${maker} ${m.model} ${w ?? ""} W sets up the same laser: ${firstDiff(a, b)}`);
+      ok(!w || b?.watts === w, `${maker} ${m.model}: set up at ${w} W`);
     }
-    for (const k of ["powers", "note", "verified", "group", "variant", "makerMaterials", "xtool", "pages"] as const)
-      ok(same(built[k], m[k]), `${maker} ${m.model}: same ${k}: ${firstDiff(built[k], m[k])}`);
   }
+  ok(addDevice(dev), `${d}: joins the catalog`);
 }
-ok(compared >= 5, `the devices stand for built-in lasers (${compared} compared)`);
+const listed = LASER_CATALOG.flatMap((c) => c.models).filter((m) => m.device).length;
+ok(listed === models, `every device's lasers are in the catalog (${listed} of ${models})`);
+ok(models > 200, `PiLight's lasers are all devices (${models})`);
 
 // ---- a .pidev (zip) reads the same as its folder
 function zip(entries: [string, Uint8Array][]): Uint8Array {
@@ -173,7 +163,6 @@ const oldRules = (m: Machine) => {
     freq: jcz && m.galvo?.maxFreqKhz ? [m.galvo.minFreqKhz || 1, m.galvo.maxFreqKhz] : undefined,
   };
 };
-for (const d of dirs) addDevice(folderDevice(join(devDir, d)));
 let lasers = 0;
 for (const c of LASER_CATALOG)
   for (const model of c.models)
@@ -202,5 +191,5 @@ ok(fine.layers[0] === fine.layers[0] && fine.held.length === 0, "values in range
 const diode = fromCatalog(profiles, "Ortur", LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.find((x) => x.model === "Aufero 2 S2")!, 10)!;
 ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 0, "fields a laser doesn't show aren't touched");
 
-console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${compared} catalog lasers compared, layer fields on ${lasers} lasers).`);
+console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);
 process.exit(failed ? 1 : 0);

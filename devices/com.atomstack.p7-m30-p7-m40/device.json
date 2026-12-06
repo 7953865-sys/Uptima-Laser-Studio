@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.p7-m30-p7-m40",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "P7 M30 / P7 M40",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [30, 40], "workArea": { "x": 200, "y": 200 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

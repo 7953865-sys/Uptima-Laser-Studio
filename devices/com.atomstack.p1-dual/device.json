@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.p1-dual",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "P1 Dual",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [5], "workArea": { "x": 110, "y": 110 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

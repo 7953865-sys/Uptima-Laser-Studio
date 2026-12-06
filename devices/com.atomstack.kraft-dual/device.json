@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.kraft-dual",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "Kraft Dual",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Connect it by USB: its Wi-Fi is for the manufacturer's phone app.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [20], "workArea": { "x": 500, "y": 320 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {} }
+}

@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atezr.l2",
+  "version": "1.0.0",
+  "manufacturer": "Atezr",
+  "model": "L2",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [24, 36], "workArea": { "x": 410, "y": 410 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

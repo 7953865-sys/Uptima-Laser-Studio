@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.k40.co2-40-w-grbl-fluidnc-dlc32-board",
+  "version": "1.0.0",
+  "manufacturer": "K40",
+  "model": "CO2 40 W (GRBL, FluidNC, DLC32 board)",
+  "author": "PiLight",
+  "about": "For a K40 converted to a GRBL board. The stock M2 Nano board isn't supported. Most K40s have no homing switches: leave homing off.",
+  "laser": { "kind": "co2", "motion": "gantry", "watts": [40], "workArea": { "x": 300, "y": 200 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

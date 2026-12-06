@@ -6,7 +6,7 @@ A `.pidev` file describes one laser product completely enough for PiLight to set
 
 ## 1. Why
 
-Today a laser is spread over several places in PiLight's code: a Rust preset (`machine.rs`), a catalog entry with a patch (`laserCatalog.ts`, `galvoLasers.ts`, `grblLasers.ts`), lens files (`src/lib/lensFiles`), manufacturer material tables, manufacturer Laser Settings pages (`deviceTabs.ts`), and rules in the layer pane that switch fields on by controller, family and kind (`jcz`, `twoSources`, `airLevels`, `fixedPower` in `LayersPanel.tsx`). Adding a laser means a code change and a release, and it is easy for one laser to end up borrowing another's settings.
+Before devices (until 2026-12-06), a laser was spread over several places in PiLight's code: a Rust preset (`machine.rs`), a catalog entry with a patch (`laserCatalog.ts`, `galvoLasers.ts`, `grblLasers.ts`), lens files (`src/lib/lensFiles`), manufacturer material tables, manufacturer Laser Settings pages (`deviceTabs.ts`), and rules in the layer pane that switch fields on by controller, family and kind (`jcz`, `twoSources`, `airLevels`, `fixedPower` in `LayersPanel.tsx`). Adding a laser means a code change and a release, and it is easy for one laser to end up borrowing another's settings.
 
 A device package turns all of that into one data file per laser:
 
@@ -67,6 +67,7 @@ Everything is optional unless marked **required**. Units: mm, mm/s, %, kHz, ns, 
   "about": "60–200 W MOPA galvo, JCZ (EZCAD) card",
   "image": "titan1.png",                       // in the zip
   "supportUrl": "https://…",
+  "app": "ComMarker Studio",                   // the manufacturer's own app (named in the laser test); LightBurn if not given
   "verified": false,                           // true only once run on a real laser with PiLight
 
   "laser": {                                   // what the laser is
@@ -196,7 +197,7 @@ Drivers stay code in PiLight, so a device file can't add new behaviour on its ow
 | --- | --- |
 | `grbl` | `sMax`, `maxRate`, `accel`, `baud`, `dynamicPower`, `arcFitting`, `homeOnConnect`, `zReverse`, `gcode` (header / footer / per-layer blocks) |
 | `xtool-v2` / `xtool-d` | `profile` (§6.3), its options (`camera.capture`, `focus`, `jobFormat`…), `homeFirst`, camera and Measure data (today's `XtoolProfile`), red-dot offset |
-| `jcz` | `fieldSize`, `galvo2IsX`, axis `reverse` / `scale`, `offset` / `angle`, delays, jump speeds, `frameSpeed`, `maxSpeed`, `tickle`, `fpk`, red-dot settings |
+| `jcz` | `maxRate` (top travel speed, mm/min, for time estimates), `fieldSize`, `galvo2IsX`, axis `reverse` / `scale`, `offset` / `angle`, delays, jump speeds, `frameSpeed`, `maxSpeed`, `tickle`, `fpk`, red-dot settings |
 | `bsl` | the same galvo block as `jcz`, plus `pwm` |
 | `ruida` | (when the driver exists) |
 
@@ -510,7 +511,7 @@ Costs and risks:
 2. **Loader**: `.pidev` → today's `CatalogModel` / `Machine`, so Add Laser and Find my Laser work unchanged. Add File ▸ Import Laser Device…
 3. **Proof with three lasers**: a GRBL diode, the Titan 1, the xTool X1 (one per driver style). Write them as files, load them, and compare against the built-in entries in a test.
 4. **Layer pane from the device**: replace the hard-coded field rules with the device's field list and ranges, and clamp to ranges before sending.
-5. **Move the shipped lasers out**: generate `devices/<id>/` folders from today's tables, check that they match, then delete the tables.
+5. **Move the shipped lasers out**: generate `devices/<id>/` folders from today's tables, check that they match, then delete the tables. *Done 2026-12-06*: 208 device folders (220 lasers, lenses as variants), each checked to set up the identical laser at every power before the tables were deleted; sources in `devices/README.md`.
 6. **User changes as overrides** and device updates (§10).
 7. **The Laser Device Editor** (§11): Set it up myself becomes the editor, writing a `.pidev`; Import LightBurn
    Laser Definitions becomes one of its starting points; Share This Laser saves through it.

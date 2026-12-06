@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.algolaser.diy-kit-mk3",
+  "version": "1.0.0",
+  "manufacturer": "AlgoLaser",
+  "model": "DIY Kit MK3",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [8, 15, 20], "workArea": { "x": 400, "y": 400 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

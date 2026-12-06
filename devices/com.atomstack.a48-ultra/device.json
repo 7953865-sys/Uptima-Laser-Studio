@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.a48-ultra",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "A48 Ultra",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [48], "workArea": { "x": 360, "y": 280 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

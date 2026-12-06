@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.ortur.h20-40-w",
+  "version": "1.0.0",
+  "manufacturer": "Ortur",
+  "model": "H20 (40 W)",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Connect it by USB: its Wi-Fi is for the manufacturer's phone app.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [40], "workArea": { "x": 410, "y": 275 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {} }
+}

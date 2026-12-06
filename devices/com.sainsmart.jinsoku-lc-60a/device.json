@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.sainsmart.jinsoku-lc-60a",
+  "version": "1.0.0",
+  "manufacturer": "SainSmart",
+  "model": "Jinsoku LC-60A",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [5.5], "workArea": { "x": 600, "y": 600 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

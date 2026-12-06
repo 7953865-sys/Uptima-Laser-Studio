@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.a5-v2-a10-v2",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "A5 V2 / A10 V2",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 410, "y": 400 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

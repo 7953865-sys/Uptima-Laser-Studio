@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.xtool.m2",
+  "version": "1.0.0",
+  "manufacturer": "xTool",
+  "model": "M2",
+  "author": "PiLight",
+  "app": "xTool Studio",
+  "about": "Set up here with its blue diode (it also takes a 3 W infrared module). Uses xTool's encrypted protocol: design and test on the virtual laser for now.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10, 20], "workArea": { "x": 426, "y": 320 } },
+  "driver": { "id": "xtool-v2", "settings": { "profile": "m2" } },
+  "connect": { "start": "wifi", "wifi": {}, "ethernet": {} }
+}

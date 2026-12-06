@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.tyvok.spider-s1-4x4",
+  "version": "1.0.0",
+  "manufacturer": "Tyvok",
+  "model": "Spider S1 4×4",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 1200, "y": 1220 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

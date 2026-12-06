@@ -5,6 +5,7 @@
   "manufacturer": "ComMarker",
   "model": "Titan 1",
   "author": "PiLight",
+  "app": "ComMarker Studio",
   "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…). ComMarker's material settings for 60 W and 100 W come with it.",
   "laser": {
     "kind": "mopa",

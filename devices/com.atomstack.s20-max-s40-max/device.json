@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.s20-max-s40-max",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "S20 Max / S40 Max",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [20, 40], "workArea": { "x": 850, "y": 400 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

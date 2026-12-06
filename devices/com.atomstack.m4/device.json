@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.m4",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "M4",
+  "author": "PiLight",
+  "about": "Fiber galvo on a BSL card. Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).",
+  "laser": { "kind": "fiber", "motion": "galvo", "watts": [20], "workArea": { "x": 70, "y": 70 } },
+  "driver": { "id": "bsl" },
+  "connect": { "start": "usb", "usb": {} },
+  "corrections": { "lens": { "fieldSize": 70 } }
+}

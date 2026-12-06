@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.glacier",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "Glacier",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [90, 120], "workArea": { "x": 800, "y": 800 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

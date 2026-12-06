@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.algolaser.alpha-mk2-extended",
+  "version": "1.0.0",
+  "manufacturer": "AlgoLaser",
+  "model": "Alpha MK2 Extended",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10, 20], "workArea": { "x": 400, "y": 825 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

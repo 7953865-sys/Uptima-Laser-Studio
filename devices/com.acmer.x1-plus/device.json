@@ -1,0 +1,21 @@
+{
+  "pidev": 1,
+  "id": "com.acmer.x1-plus",
+  "version": "1.0.0",
+  "manufacturer": "Acmer",
+  "model": "X1 Plus",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 1250, "y": 1250 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} },
+  "macros": [
+    {
+      "id": "acmer-focus",
+      "name": "Autofocus",
+      "gcode": "$X\n$HZ\nG21G90\nG38.2Z-90F1000\nG91\nG0Z8.5\nG90"
+    },
+    { "id": "acmer-led-on", "name": "LED Open", "gcode": "M145" },
+    { "id": "acmer-led-off", "name": "LED Close", "gcode": "M146" }
+  ]
+}

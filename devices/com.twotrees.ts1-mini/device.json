@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.twotrees.ts1-mini",
+  "version": "1.0.0",
+  "manufacturer": "TwoTrees",
+  "model": "TS1 mini",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [1.6], "workArea": { "x": 80, "y": 78 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

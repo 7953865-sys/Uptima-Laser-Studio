@@ -15,6 +15,7 @@
     "license": { "type": "string" },
     "about": { "type": "string" },
     "image": { "type": "string" },
+    "app": { "type": "string", "description": "the manufacturer's own app for its lasers (named in the laser test); LightBurn if not given" },
     "supportUrl": { "type": "string", "pattern": "^https://" },
     "verified": { "type": "boolean" },
     "laser": {

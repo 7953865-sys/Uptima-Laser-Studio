@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.ortur.laser-master-3-20-w-40-w",
+  "version": "1.0.0",
+  "manufacturer": "Ortur",
+  "model": "Laser Master 3 (20 W / 40 W)",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [20, 40], "workArea": { "x": 400, "y": 380 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

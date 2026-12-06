@@ -1,0 +1,30 @@
+{
+  "pidev": 1,
+  "id": "com.longer.nano-duo",
+  "version": "1.0.0",
+  "manufacturer": "Longer",
+  "model": "Nano Duo",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Two lasers, blue (450 nm) and infrared (1064 nm): the Console macros switch between them. Its USB speed is 921600 baud (PiLight sets that).",
+  "laser": {
+    "kind": "diode",
+    "motion": "gantry",
+    "watts": [],
+    "workArea": { "x": 160, "y": 140 },
+    "features": { "zAxis": true }
+  },
+  "driver": { "id": "grbl", "settings": { "baud": 921600, "zReverse": true } },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} },
+  "macros": [
+    { "id": "longer-ir", "name": "IR 1064nm", "gcode": "T1M6" },
+    { "id": "longer-blue", "name": "BL 450nm", "gcode": "T0M6" },
+    { "id": "longer-delay", "name": "Laser Switch Delay", "gcode": "G4D125" },
+    { "id": "longer-galvo", "name": "Galvo Engraving Mode", "gcode": "$nano/work/mode=1" },
+    {
+      "id": "longer-single",
+      "name": "Single-Axis Mode",
+      "gcode": "$nano/work/mode=3\n$nano/work/workpiece=10.0"
+    },
+    { "id": "longer-dual", "name": "Dual-Axis Mode", "gcode": "$nano/work/mode=4" }
+  ]
+}

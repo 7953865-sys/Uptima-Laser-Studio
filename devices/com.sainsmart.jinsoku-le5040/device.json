@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.sainsmart.jinsoku-le5040",
+  "version": "1.0.0",
+  "manufacturer": "SainSmart",
+  "model": "Jinsoku LE5040",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 500, "y": 400 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

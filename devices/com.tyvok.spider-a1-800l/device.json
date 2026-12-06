@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.tyvok.spider-a1-800l",
+  "version": "1.0.0",
+  "manufacturer": "Tyvok",
+  "model": "Spider A1 800L",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10, 20], "workArea": { "x": 400, "y": 800 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

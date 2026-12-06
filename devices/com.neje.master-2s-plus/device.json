@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.neje.master-2s-plus",
+  "version": "1.0.0",
+  "manufacturer": "NEJE",
+  "model": "Master 2S Plus",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Switch it to GRBL mode first (NEJE's app can switch it away from GRBL).",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 255, "y": 440 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

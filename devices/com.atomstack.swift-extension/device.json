@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.atomstack.swift-extension",
+  "version": "1.0.0",
+  "manufacturer": "Atomstack",
+  "model": "Swift Extension",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [7, 12], "workArea": { "x": 300, "y": 600 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

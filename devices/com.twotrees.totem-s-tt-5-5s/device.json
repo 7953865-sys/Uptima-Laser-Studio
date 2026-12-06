@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.twotrees.totem-s-tt-5-5s",
+  "version": "1.0.0",
+  "manufacturer": "TwoTrees",
+  "model": "Totem S / TT-5.5S",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [5.5], "workArea": { "x": 300, "y": 300 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

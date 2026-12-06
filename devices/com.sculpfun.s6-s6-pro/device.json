@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.sculpfun.s6-s6-pro",
+  "version": "1.0.0",
+  "manufacturer": "Sculpfun",
+  "model": "S6 / S6 Pro",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "verified": true,
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 410, "y": 420 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

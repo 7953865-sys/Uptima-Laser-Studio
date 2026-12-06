@@ -72,6 +72,7 @@ const b = (hint?: string): SettingSpec => ({ type: "boolean", hint });
 /** The galvo card settings JCZ and BSL share (LightBurn's galvo pages). The lens field and corrections come from
  *  `corrections.lens`; the frequency range and top speed from `layerFields.ranges`. */
 const GALVO_SETTINGS: Record<string, SettingSpec> = {
+  maxRate: n(1, undefined, "Top travel speed, mm/min (time estimates)"),
   offsetX: n(), offsetY: n(), angle: n(-360, 360),
   galvo2IsX: b("Galvo 2 moves X"),
   galvo1: { type: "object" }, galvo2: { type: "object" },

@@ -1,0 +1,27 @@
+{
+  "pidev": 1,
+  "id": "com.commarker.omni-x",
+  "version": "1.0.0",
+  "manufacturer": "ComMarker",
+  "model": "Omni X",
+  "author": "PiLight",
+  "app": "ComMarker Studio",
+  "about": "UV galvo with a fixed-power source (speed and frequency set the mark), on a BSL card. Connects and frames. PiLight doesn't know how the BSL card drives a UV source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).",
+  "laser": { "kind": "uv", "motion": "galvo", "watts": [6, 12] },
+  "driver": { "id": "bsl", "settings": { "frameSpeed": 3000, "qPulse": true } },
+  "connect": { "start": "usb", "usb": {} },
+  "layerFields": { "hide": ["power"], "ranges": { "frequency": { "min": 20, "max": 40 } } },
+  "variants": [
+    {
+      "id": "70",
+      "label": "70 mm lens",
+      "default": true,
+      "set": { "laser.workArea": { "x": 70, "y": 70 }, "corrections.lens": { "fieldSize": 80 } }
+    },
+    {
+      "id": "150",
+      "label": "150 mm lens",
+      "set": { "laser.workArea": { "x": 150, "y": 150 }, "corrections.lens": { "fieldSize": 165 } }
+    }
+  ]
+}

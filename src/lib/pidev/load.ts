@@ -295,6 +295,9 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
   if (Array.isArray(j.macros)) patch.macros = j.macros;
   let xtool: CatalogModel["xtool"];
   if (d.controller === "bjjcz" || d.controller === "bsl") {
+    // the top travel speed belongs to the laser, the rest to its galvo card
+    if (num(s.maxRate) !== undefined) patch.maxRate = s.maxRate;
+    delete s.maxRate;
     const r = lf.ranges ?? {};
     const lens = j.corrections?.lens ?? {};
     const cor = typeof lens.cor === "string" ? dev.read(lens.cor) : undefined;
@@ -340,8 +343,8 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
 }
 
 /** A checked device's catalog models, one per version (variant). */
-export function deviceModels(dev: Device): { maker: string; models: CatalogModel[] } {
-  return { maker: dev.json.manufacturer, models: versionsOf(dev.json).map(({ variant, json }) => toModel(dev, variant, json)) };
+export function deviceModels(dev: Device): { maker: string; app?: string; models: CatalogModel[] } {
+  return { maker: dev.json.manufacturer, ...(dev.json.app ? { app: dev.json.app } : {}), models: versionsOf(dev.json).map(({ variant, json }) => toModel(dev, variant, json)) };
 }
 
 /** Compare semver strings: >0 when a is newer. */

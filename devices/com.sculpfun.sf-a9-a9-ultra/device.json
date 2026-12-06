@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.sculpfun.sf-a9-a9-ultra",
+  "version": "1.0.0",
+  "manufacturer": "Sculpfun",
+  "model": "SF-A9 / A9 Ultra",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "verified": true,
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [40], "workArea": { "x": 400, "y": 400 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

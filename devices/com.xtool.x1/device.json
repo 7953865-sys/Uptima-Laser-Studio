@@ -5,6 +5,7 @@
   "manufacturer": "xTool",
   "model": "X1",
   "author": "PiLight",
+  "app": "xTool Studio",
   "about": "Set up here with its CO2 module. Connects over Wi-Fi; its camera lines itself up from the bed targets.",
   "verified": true,
   "laser": {
