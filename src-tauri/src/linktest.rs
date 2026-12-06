@@ -268,7 +268,7 @@ fn serial(port: &str, machine: &Machine) -> Result<String, String> {
         Ok(_) => Err(format!(
             "{port} opens, but no laser answered at any usual speed. Is the laser switched on, and is it a GRBL laser?"
         )),
-        Err(e) => Err(format!("Couldn't open {port}: {e}. Is another program (LightBurn, the maker's app) using it?")),
+        Err(e) => Err(format!("Couldn't open {port}: {e}. Is another program (LightBurn, the manufacturer's app) using it?")),
     }
 }
 

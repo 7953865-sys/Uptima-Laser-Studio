@@ -17,7 +17,7 @@ export interface DeviceTabProps {
 export interface DeviceTab {
   id: string;
   label: string;
-  /** PiLight's own tabs use 10–90; makers' pages come after */
+  /** PiLight's own tabs use 10–90; manufacturers' pages come after */
   order: number;
   showFor: (m: Machine) => boolean;
   Page: (p: DeviceTabProps) => ReactNode;
@@ -70,7 +70,7 @@ export interface MakerPage {
 
 const EMPTY: Record<MakerField["kind"], number | string | boolean> = { number: 0, text: "", toggle: false, choice: "", gcode: "" };
 
-/** A field's value on this laser: what the user set, else the maker's default. */
+/** A field's value on this laser: what the user set, else the manufacturer's default. */
 export function makerValue(m: Machine, page: string, f: MakerField): number | string | boolean {
   return m.makerSettings?.[page]?.[f.key] ?? f.default ?? (f.kind === "choice" ? f.options?.[0]?.[0] ?? "" : EMPTY[f.kind]);
 }
@@ -80,13 +80,13 @@ export function setMakerValue(m: Machine, page: string, key: string, v: number |
   return { makerSettings: { ...m.makerSettings, [page]: { ...m.makerSettings?.[page], [key]: v } } };
 }
 
-/** The maker's pages for a laser added from the catalog (by maker and model). */
+/** The manufacturer's pages for a laser added from the catalog (by maker and model). */
 export function makerPagesFor(m: { maker?: string; model?: string } | null | undefined): MakerPage[] {
   if (!m?.maker || !m.model) return [];
   return LASER_CATALOG.find((c) => c.maker === m.maker)?.models.find((x) => x.model === m.model)?.pages ?? [];
 }
 
-/** Every tab for this laser, in order: registered ones, then the maker's pages (`asTab` draws those). */
+/** Every tab for this laser, in order: registered ones, then the manufacturer's pages (`asTab` draws those). */
 export function deviceTabsFor(m: Machine, asTab: (p: MakerPage, order: number) => DeviceTab): DeviceTab[] {
   const ids = new Set<string>();
   const out: DeviceTab[] = [];

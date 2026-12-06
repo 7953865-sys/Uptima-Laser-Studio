@@ -42,7 +42,7 @@ impl Dialect {
         let (hx, hy) = m.to_machine(job.start.x, job.start.y);
         let end = crate::machine::GcodeBlocks::lines(&m.gcode.end);
         if !end.is_empty() {
-            // the maker's end block parks and finishes the machine itself
+            // the manufacturer's end block parks and finishes the machine itself
             return Dialect { header: vec![], footer: end };
         }
         Dialect { header: vec![], footer: vec![format!("G0 X{} Y{}", num(hx), num(hy)), "M2".into()] }

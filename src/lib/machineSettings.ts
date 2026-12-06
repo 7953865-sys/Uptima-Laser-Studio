@@ -41,7 +41,7 @@ export function fillMachine(m: Machine): Machine {
     maxHeight: 0, autoFocus: false, camera: false, homeOnConnect: false, connKind: "virtual", address: "",
     ...rest,
     ...(simulator && rest.virtualLaser === undefined ? { virtualLaser: true } : {}),
-    // what its maker's file left out (the Bambu Lab R1 is CO2, not the diode PiLight guessed)
+    // what its manufacturer's file left out (the Bambu Lab R1 is CO2, not the diode PiLight guessed)
     ...knownFacts(rest),
     ...jczDelays(rest),
   };

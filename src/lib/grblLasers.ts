@@ -1,6 +1,6 @@
 // GRBL lasers (mostly diode gantries) for the Add Laser wizard's catalog.
 // Model names and work areas were read from Bernie's laser catalog (2026-12-05, with the user's OK); each brand was
-// checked to run GRBL-compatible firmware (GRBL 1.1, Ortur OLF, ESP32 / MKS DLC32 GRBL) from makers' manuals and
+// checked to run GRBL-compatible firmware (GRBL 1.1, Ortur OLF, ESP32 / MKS DLC32 GRBL) from manufacturers' manuals and
 // LightBurn's GRBL device pages. Left out on purpose: galvos (AtomStack P2, Sculpfun G9), CO2 machines on Ruida,
 // proprietary systems (LaserPecker, FLUX, Emblaser, Snapmaker 2.0 / Artisan), CNC laser modules, and models whose
 // controller couldn't be confirmed (AtomStack Wand / Wand Mini / Flex / P3 Pro / AE85, BlazeX M2 Pro, FABOOL).
@@ -13,7 +13,7 @@ type Row = [string, number, number, number[], string?];
 
 const NEJE = "Switch it to GRBL mode first (NEJE's app can switch it away from GRBL).";
 const A1C = "Connect it by USB: its Wi-Fi uses Creality's own job upload, not GRBL.";
-const APP_WIFI = "Connect it by USB: its Wi-Fi is for the maker's phone app.";
+const APP_WIFI = "Connect it by USB: its Wi-Fi is for the manufacturer's phone app.";
 
 const ROWS: Record<string, Row[]> = {
   Acmer: [

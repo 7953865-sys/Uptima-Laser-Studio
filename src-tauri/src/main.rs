@@ -642,7 +642,7 @@ fn reset_main_window(app: AppHandle) {
     fit_default_window(&w);
 }
 
-/// What loading a maker's EZCAD settings gave: the galvo settings, the work area, what was read, and the
+/// What loading a manufacturer's EZCAD settings gave: the galvo settings, the work area, what was read, and the
 /// corrections file it names (with where it is, if it's next to it).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -654,7 +654,7 @@ struct MakerGalvo {
     cor_path: Option<String>,
 }
 
-/// Laser Settings ▸ Advanced ▸ Maker's settings, step 1: read an EZCAD `markcfg` file (from the maker's USB
+/// Laser Settings ▸ Advanced ▸ Manufacturer's settings, step 1: read an EZCAD `markcfg` file (from the manufacturer's USB
 /// stick or download) and EZCAD.CFG's work area. The corrections file is step 2 (`jcz_load_cor`): the user
 /// chooses it, PiLight only suggests the one the settings name. Nothing on the laser changes.
 #[tauri::command]
@@ -768,7 +768,7 @@ async fn find_link(address: String, tried: String) -> R<linktest::Found> {
     Ok(f)
 }
 
-/// Laser test: record the maker's app talking to the laser (Mac; asks for the system password).
+/// Laser test: record the manufacturer's app talking to the laser (Mac; asks for the system password).
 #[tauri::command]
 async fn recorder_start(app: AppHandle, host: String, ports: Option<Vec<u16>>, way: Option<recorder::Way>, baud: Option<u32>) -> R<String> {
     let (ports, way, baud) = (ports.unwrap_or_default(), way.unwrap_or(recorder::Way::Redirect), baud.unwrap_or(115200));
@@ -791,7 +791,7 @@ fn recorder_clear() {
     maker_job::clear();
 }
 
-/// Laser test: fetch the last job the maker's app sent to a newer xTool (it goes with the report).
+/// Laser test: fetch the last job the manufacturer's app sent to a newer xTool (it goes with the report).
 #[tauri::command]
 async fn maker_job_fetch(app: AppHandle, address: String, key: String) -> R<String> {
     tauri::async_runtime::spawn_blocking(move || maker_job::fetch(&app, &address, &key)).await.map_err(|e| e.to_string())?

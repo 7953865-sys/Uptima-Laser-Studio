@@ -74,7 +74,7 @@ pub struct Machine {
     /// Protocol family within a controller, e.g. "xtool-d", "xtool-s1",
     /// "xtool-v2" (empty for plain GRBL)
     pub family: String,
-    /// Maker and model (from the catalog, or what the laser says about itself, e.g. "P3"), for
+    /// Manufacturer and model (from the catalog, or what the laser says about itself, e.g. "P3"), for
     /// model-specific rules such as the xTool P-series' raster run-ups; empty when unknown
     pub maker: String,
     pub model: String,
@@ -89,7 +89,7 @@ pub struct Machine {
     pub z_axis: bool,
     /// deeper focus is +Z on this machine (bed moves up) rather than −Z (head moves down)
     pub z_reverse: bool,
-    /// the maker's own G-code around the job (e.g. from a LightBurn "Custom GCode" device)
+    /// the manufacturer's own G-code around the job (e.g. from a LightBurn "Custom GCode" device)
     pub gcode: GcodeBlocks,
     /// galvo scan-head settings (galvo lasers; as LightBurn's galvo device settings)
     pub galvo: GalvoSettings,
@@ -145,9 +145,9 @@ pub struct GalvoSettings {
     /// PiLight's own field calibration (burned grid + photo), applied before the card's units
     pub correction: Option<crate::galvo_cal::FieldCorrection>,
     /// the lens's full field, mm, which the card's 0…65535 spans (0 = the work area's width). From the
-    /// maker's EZCAD `markcfg` (FIELDSIZE): the Omni 1's 150 mm lens is a 165 mm field
+    /// manufacturer's EZCAD `markcfg` (FIELDSIZE): the Omni 1's 150 mm lens is a 165 mm field
     pub field_size: f64,
-    /// the maker's lens correction table (EZCAD `.cor`), read in when its settings file is loaded
+    /// the manufacturer's lens correction table (EZCAD `.cor`), read in when its settings file is loaded
     pub cor: Option<crate::jcz::CorTable>,
 }
 
@@ -550,7 +550,7 @@ pub fn presets() -> Vec<Machine> {
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
-            // as recorded from the maker's software (2026-12-04): frame 3000 mm/s, jumps 4000 mm/s, up to
+            // as recorded from the manufacturer's software (2026-12-04): frame 3000 mm/s, jumps 4000 mm/s, up to
             // 40 kHz; which mirror is X and the directions are a first guess (a frame shows them)
             galvo: GalvoSettings {
                 galvo2_is_x: true,
@@ -569,7 +569,7 @@ pub fn presets() -> Vec<Machine> {
                 max_jump_delay: 85.0,
                 jump_distance_limit: 10.0,
                 max_speed: 7000.0,
-                // the 150 mm lens reaches 165 mm (the maker's markcfg7 / jcz15.cor)
+                // the 150 mm lens reaches 165 mm (the manufacturer's markcfg7 / jcz15.cor)
                 field_size: 165.0,
                 ..GalvoSettings::default()
             },
@@ -661,7 +661,7 @@ impl Machine {
         let card = if self.controller == Controller::Bsl { "BSL" } else { "JCZ (EZCAD)" };
         Some(format!(
             "PiLight doesn't know how this laser's {card} card sets the power of its {} source yet, so it won't burn with it: \
-             framing works. Help ▸ Test My Laser can record the maker's software setting the power, so PiLight can learn it.",
+             framing works. Help ▸ Test My Laser can record the manufacturer's software setting the power, so PiLight can learn it.",
             match self.kind { LaserKind::Fiber => "fiber", LaserKind::Mopa => "MOPA", LaserKind::Uv => "UV", LaserKind::Co2 => "CO2", LaserKind::Diode => "diode" }
         ))
     }

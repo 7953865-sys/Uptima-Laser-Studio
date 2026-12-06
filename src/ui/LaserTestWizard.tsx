@@ -53,7 +53,7 @@ function stepsFor(m: Machine): StepDef[] {
   s.push({ id: "burn", title: "Tiny test burn", short: "Burn", question: "Did each square burn a mark, in the right place?" });
   if (canMeasureHeight({ ...getState(), machine: m })) s.push({ id: "measure", title: "Measure", short: "Measure", question: "Is the measured height close to the real thickness?" });
   if (v2) s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
-  // on the network, PiLight can learn what it couldn't do by recording the maker's app (xTool Studio, LightBurn…) doing it
+  // on the network, PiLight can learn what it couldn't do by recording the manufacturer's app (xTool Studio, LightBurn…) doing it
   const app = makerAppFor(m);
   if (recordWay(m) || v2)
     s.push({ id: "studio", title: `Show PiLight how ${app} does it`, short: app === "xTool Studio" ? "Studio" : "App", question: `Did ${app} do what PiLight couldn't?` });
@@ -61,7 +61,7 @@ function stepsFor(m: Machine): StepDef[] {
   return s;
 }
 
-/** How the maker's app can be recorded for this laser, if it can: xTool on the network through the Mac's redirect;
+/** How the manufacturer's app can be recorded for this laser, if it can: xTool on the network through the Mac's redirect;
  *  GRBL on the network through the redirect on a Mac or Linux, elsewhere by pointing the app at PiLight (127.0.0.1);
  *  GRBL on USB by adding it in the app as a network laser at 127.0.0.1 (PiLight passes it on to the USB port);
  *  a Ruida on the network by setting its address in the app to 127.0.0.1. */
@@ -134,14 +134,14 @@ function Wizard({ start }: { start: Machine }) {
   const [canSend, setCanSend] = useState(false);
   useEffect(() => { api.canSendReports().then(setCanSend).catch(() => setCanSend(false)); }, []);
   const page = useRef<{ test: string; back: string } | null>(null);
-  // the maker's app recording (studio step)
+  // the manufacturer's app recording (studio step)
   const [rec, setRec] = useState<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean; listen?: number | null } | null>(null);
   const [recBusy, setRecBusy] = useState(false);
-  /** the local port the maker's app was pointed at (to remind the tester to change it back) */
+  /** the local port the manufacturer's app was pointed at (to remind the tester to change it back) */
   const [pointedAt, setPointedAt] = useState<number | null>(null);
   /** the recording way used instead of the usual one (Linux, when the redirect couldn't be set up) */
   const [wayOverride, setWayOverride] = useState<"point" | null>(null);
-  /** the maker's last job, fetched back from the laser (what PiLight said about it), for newer xTools */
+  /** the manufacturer's last job, fetched back from the laser (what PiLight said about it), for newer xTools */
   const [job, setJob] = useState<string | null>(null);
   useEffect(() => {
     if (!rec?.recording) return;
@@ -306,7 +306,7 @@ function Wizard({ start }: { start: Machine }) {
           <>
             <p>
               PiLight connects to <b>{machine.name}</b> by {link ? LINK_LABEL[link] : connKind}
-              {address && !isUsbAddress(address) ? <> at <b>{address}</b></> : null}. Switch the laser on and quit the maker's app (it
+              {address && !isUsbAddress(address) ? <> at <b>{address}</b></> : null}. Switch the laser on and quit the manufacturer's app (it
               can hold the connection).
             </p>
             {link !== "usb" && connKind !== "virtual" && (
@@ -416,7 +416,7 @@ function Wizard({ start }: { start: Machine }) {
         const recStart = () => act("Start recording", async () => {
           setRecBusy(true);
           try {
-            // PiLight lets go of the laser so the maker's app can connect to it
+            // PiLight lets go of the laser so the manufacturer's app can connect to it
             if (getState().connected) { await disconnectLaser(); see(`PiLight disconnected so ${app} can connect`); }
             try {
               see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect", machine.baud));

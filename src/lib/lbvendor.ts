@@ -1,5 +1,5 @@
 // LightBurn manufacturer files (.lbvendor): a zip holding a manifest
-// (LightBurnSoftware.json), one or more device files (.lbdev) and the maker's
+// (LightBurnSoftware.json), one or more device files (.lbdev) and the manufacturer's
 // details (vendor.json: name, links, a picture of the laser). Imported makers
 // are remembered in vendors.json and join the wizard's manufacturer list.
 import { invoke } from "@tauri-apps/api/core";
@@ -7,7 +7,7 @@ import { parseLbdev, type LbDevice } from "./lbdev";
 import { knownFacts } from "./knownLasers";
 
 export interface VendorModel extends LbDevice {
-  /** the model's name without the maker's (e.g. "R1") */
+  /** the model's name without the manufacturer's (e.g. "R1") */
   model: string;
 }
 
@@ -99,7 +99,7 @@ export async function parseLbvendor(bytes: Uint8Array, file: string): Promise<Ve
     file,
     models: devices.map((d) => {
       const patch = { ...d.patch };
-      // a power in the maker's file header (Bambu: "laser_power":55)
+      // a power in the manufacturer's file header (Bambu: "laser_power":55)
       const w = /"laser_power"\s*:\s*(\d+(?:\.\d+)?)/.exec(patch.gcode?.header ?? "");
       if (w && !patch.watts) patch.watts = +w[1];
       const model = stripMaker(d.name, maker);
@@ -108,7 +108,7 @@ export async function parseLbvendor(bytes: Uint8Array, file: string): Promise<Ve
   };
 }
 
-/** A LightBurn settings bundle (.lbzip, File ▸ Export Prefs or a maker's download): a zip with settings.lbprefs and one
+/** A LightBurn settings bundle (.lbzip, File ▸ Export Prefs or a manufacturer's download): a zip with settings.lbprefs and one
  *  or more .lbdev files. Only the lasers are read. Throws with a readable message. */
 export async function parseLbzip(bytes: Uint8Array): Promise<LbDevice[]> {
   let files: Map<string, Uint8Array>;
@@ -125,7 +125,7 @@ export async function parseLbzip(bytes: Uint8Array): Promise<LbDevice[]> {
 /** The LightBurn files Add Laser reads wherever it offers one. */
 export const LIGHTBURN_EXTENSIONS = ["lbdev", "lbvendor", "lbzip"];
 
-/** Any of them: the lasers in it, and the maker's details for an .lbvendor. */
+/** Any of them: the lasers in it, and the manufacturer's details for an .lbvendor. */
 export async function readLightBurnFile(path: string, readText: (p: string) => Promise<string>, readBytes: (p: string) => Promise<Uint8Array>): Promise<{ devices: LbDevice[]; vendor?: Vendor; file: string }> {
   const file = path.split(/[\\/]/).pop() ?? path;
   if (/\.lbvendor$/i.test(path)) {
@@ -155,7 +155,7 @@ export async function loadVendors(): Promise<Vendor[]> {
     const raw = await invoke<string>("appdata_load", { name: "vendors.json" });
     const list = raw.trim() ? JSON.parse(raw) : [];
     vendors = Array.isArray(list) ? list : [];
-    // makers' files saved before a fact about their models was known
+    // manufacturers' files saved before a fact about their models was known
     vendors = vendors.map((v) => ({ ...v, models: v.models.map((m) => ({ ...m, patch: { ...m.patch, ...knownFacts({ maker: v.maker, model: m.model }) } })) }));
   } catch {
     vendors = [];
@@ -166,7 +166,7 @@ export async function loadVendors(): Promise<Vendor[]> {
 
 const persist = () => invoke("appdata_save", { name: "vendors.json", json: JSON.stringify(vendors, null, 2) }).catch(() => {});
 
-/** Remember a maker's file (a newer file for the same maker replaces its models of the same name). */
+/** Remember a manufacturer's file (a newer file for the same maker replaces its models of the same name). */
 export function addVendor(v: Vendor): Vendor[] {
   const old = vendors.find((x) => x.maker.toLowerCase() === v.maker.toLowerCase());
   const keep = old ? old.models.filter((m) => !v.models.some((n) => n.model === m.model)) : [];

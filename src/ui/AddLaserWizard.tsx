@@ -31,7 +31,7 @@ const ico = (d: string) => (
 );
 const PATHS: [Path, string, string, ReactNode][] = [
   ["find", "Find my Laser", "Switch it on, plugged in by USB or on your network. PiLight finds it and reads its settings.", ico("M10.5 10.5m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21M8 10.5h5M10.5 8v5")],
-  ["model", "By manufacturer and model", "Pick it from the list of known lasers, such as xTool, or add a maker's .lbvendor file (e.g. Bambu Lab R1).", ico("M4 5h16M4 12h16M4 19h10M18 17l2 2 3-4")],
+  ["model", "By manufacturer and model", "Pick it from the list of known lasers, such as xTool, or add a manufacturer's .lbvendor file (e.g. Bambu Lab R1).", ico("M4 5h16M4 12h16M4 19h10M18 17l2 2 3-4")],
   ["lbdev", "Import LightBurn Laser Definitions", "Use a LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip) from LightBurn or the manufacturer.", ico("M12 3v12M7 10l5 5 5-5M4 17v3h16v-3")],
   ["custom", "Set it up myself", "Choose the controller and enter the work area and features.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
 ];
@@ -81,7 +81,7 @@ export function AddLaserWizard() {
     // the other versions first (same connection), so the one set up here ends up selected
     const extra: string[] = [];
     // the material settings that come with a catalog laser, into that laser's library (not yet tested here): the
-    // maker's own for the chosen power, else a shared laser's
+    // manufacturer's own for the chosen power, else a shared laser's
     const withMaterials = (lm: Machine): number => {
       const cm = LASER_CATALOG.find((c) => c.maker.toLowerCase() === (draft.maker ?? "").toLowerCase())?.models.find((x) => x.model === lm.model);
       const maker = cm?.makerMaterials?.byPower[lm.watts ?? 0];
@@ -245,7 +245,7 @@ function Summary({ m }: { m: Machine }) {
 // ---------------------------------------------------------------- Find my Laser
 
 function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => void; onCustom: (preset: Partial<Machine>) => void; base: Machine }) {
-  // the maker's LightBurn file, if the user has one: its settings on top of what was found (not the connection)
+  // the manufacturer's LightBurn file, if the user has one: its settings on top of what was found (not the connection)
   const [dev, setDev] = useState<LbDevice | null>(null);
   const onPick = (m: Machine) => done(withLbdev(m, dev, true));
   const connected = useStore((s) => s.connected);
@@ -379,7 +379,7 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
       {connected && usbNote && <div className="muted-text">USB ports were skipped while a laser is connected.</div>}
       {none && (
         <div className="muted-text">
-          No laser answered. Check it's switched on, plugged in or on the same network as this computer, and that no other program (LightBurn, the maker's app) has it open, then look again. You can also add it by model.
+          No laser answered. Check it's switched on, plugged in or on the same network as this computer, and that no other program (LightBurn, the manufacturer's app) has it open, then look again. You can also add it by model.
         </div>
       )}
       {found && found.length > 0 && (
@@ -464,7 +464,7 @@ function GrblWhich({ said, where, onPick, onBack, makers = grblCatalog(catalog()
   );
 }
 
-/** A laser picked in the wizard, with the settings from the maker's LightBurn file on top (its own name stays).
+/** A laser picked in the wizard, with the settings from the manufacturer's LightBurn file on top (its own name stays).
  *  `keepConnection`: the laser was found, so how it was reached (and its USB speed) stays as found. */
 export function withLbdev(m: Machine, d: LbDevice | null, keepConnection: boolean): Machine {
   if (!d) return m;
@@ -515,13 +515,13 @@ function LbdevButton({ dev, set, onVendor }: { dev: LbDevice | null; set: (d: Lb
     // By manufacturer: the list already has the laser's settings, so this is a quiet extra
     <div className="muted-text">
       Not needed for lasers in the list: PiLight already has their settings.{" "}
-      <button className="link-btn" onClick={load}>Use a LightBurn file from the maker…</button>{" "}
-      (.lbdev, .lbvendor or .lbzip), e.g. to add a maker that isn't listed.
+      <button className="link-btn" onClick={load}>Use a LightBurn file from the manufacturer…</button>{" "}
+      (.lbdev, .lbvendor or .lbzip), e.g. to add a manufacturer that isn't listed.
     </div>
   ) : (
     <div className="row">
       <button className="btn" onClick={load}>Use a LightBurn file…</button>
-      <span className="muted-text">Optional: a .lbdev, .lbvendor or .lbzip from the maker or LightBurn; its settings are used.</span>
+      <span className="muted-text">Optional: a .lbdev, .lbvendor or .lbzip from the manufacturer or LightBurn; its settings are used.</span>
     </div>
   );
 }
@@ -583,7 +583,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
             <div><b>From {imp.file}</b></div>
             <div className="muted-text">Read: {imp.found.join(" · ")}</div>
             <div className="row">
-              {imp.supportUrl && <a href={imp.supportUrl} onClick={(e) => { e.preventDefault(); api.openUrl(imp.supportUrl!).catch(() => {}); }}>Maker's support</a>}
+              {imp.supportUrl && <a href={imp.supportUrl} onClick={(e) => { e.preventDefault(); api.openUrl(imp.supportUrl!).catch(() => {}); }}>Manufacturer's support</a>}
               <button className="btn small" onClick={forget} title="Take this model off the list (you can import the file again)">Remove from list</button>
             </div>
           </div>
@@ -635,7 +635,7 @@ function LbdevStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machi
   return (
     <div className="wiz-form">
       <p className="wiz-lead">Choose the LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip).</p>
-      <div className="muted-text">In LightBurn: Devices ▸ select the laser ▸ Export. Laser makers often supply one too.</div>
+      <div className="muted-text">In LightBurn: Devices ▸ select the laser ▸ Export. Laser manufacturers often supply one too.</div>
       <div className="row">
         <button className="btn primary" onClick={choose}>{devices ? "Choose another file…" : "Choose file…"}</button>
         {file && <span className="muted-text">{file}</span>}
@@ -799,7 +799,7 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
     return (
       <div className="wiz-form">
         {m.connKind === "file"
-          ? <p className="wiz-lead">PiLight saves each job as a G-code file, with the laser's own start and end code, for you to send with {m.maker ? `${m.maker}'s` : "the maker's"} app or copy to the laser.</p>
+          ? <p className="wiz-lead">PiLight saves each job as a G-code file, with the laser's own start and end code, for you to send with {m.maker ? `${m.maker}'s` : "the manufacturer's"} app or copy to the laser.</p>
           : <p className="wiz-lead">This laser shows its jobs burning in the Virtual Laser window.</p>}
         <Summary m={m} />
       </div>

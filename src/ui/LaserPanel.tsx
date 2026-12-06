@@ -367,7 +367,7 @@ export function LaserPane() {
         {kind === "file" ? (
           <>
             <div className="muted-text">
-              This laser takes jobs as a G-code file{machine?.maker ? ` (send it with ${machine.maker}'s app, or copy it to the laser's card or USB stick)` : " (send it with the maker's app, or copy it to the laser's card)"}. The maker's start and end code are added for you.
+              This laser takes jobs as a G-code file{machine?.maker ? ` (send it with ${machine.maker}'s app, or copy it to the laser's card or USB stick)` : " (send it with the manufacturer's app, or copy it to the laser's card)"}. The manufacturer's start and end code are added for you.
             </div>
             <button className="btn wide primary" onClick={exportMachineFile}>Save G-code file…</button>
           </>

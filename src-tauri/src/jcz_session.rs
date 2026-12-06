@@ -1,6 +1,6 @@
 //! A session with a JCZ galvo card (any laser on it): burns, the frame (the red pointer port; on some UV lasers that
 //! is the laser itself at low power), Stop and status,
-//! done in the order the maker's software did in our recording (2026-12-04). Messages come from
+//! done in the order the manufacturer's software did in our recording (2026-12-04). Messages come from
 //! `pilight_core::jcz`.
 //!
 //! Lists go to the card only while it says it has room (status bit 0x20); the card runs them once

@@ -12,7 +12,7 @@ import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
 
 /** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100). Some lasers' drivers set
- * a shortest run-up for a speed (the maker's own: xTool Studio's on the X1 and P3,
+ * a shortest run-up for a speed (the manufacturer's own: xTool Studio's on the X1 and P3,
  * `plan::min_overscan`); the field then shows and uses at least that. Otherwise the user's value
  * rules. Old layers in mm show as the % they come to at their speed until edited. */
 function OverscanField({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) => void }) {

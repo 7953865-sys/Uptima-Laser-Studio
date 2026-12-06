@@ -1,12 +1,12 @@
 // Galvo lasers on the two USB cards PiLight drives: JCZ (EZCAD2, LightBurn "JCZFiber") and BSL ("BSLFiber").
-// Model names and lens sizes from Bernie's catalog (2026-12-05, with the user's OK) and makers' / LightBurn pages;
-// each laser's card was checked from makers' manuals and LightBurn forum reports. Left out: EZCAD3 cards (Thunder
+// Model names and lens sizes from Bernie's catalog (2026-12-05, with the user's OK) and manufacturers' / LightBurn pages;
+// each laser's card was checked from manufacturers' manuals and LightBurn forum reports. Left out: EZCAD3 cards (Thunder
 // Aurora 8 PRO), and lasers whose card couldn't be found (WorldStarTech MOPA, AtomStack P2, ComMarker Titan 2). The Omni X is BSL (the user, 2026-12-05).
 //
 // Burning: JCZ fiber and MOPA burn with power, frequency and (MOPA) pulse width from the published EZCAD command
 // list (the user, 2026-12-05: the layer's values are sent as set, within the model's ranges; untested on a laser yet); JCZ UV as
 // recorded on the Omni 1. On BSL only the COX's RF CO2 is known: fiber, MOPA and UV there refuse to burn until
-// someone records the maker's software setting the power (Rust `Machine::power_unknown`). Lens sizes not all confirmed: Field calibration
+// someone records the manufacturer's software setting the power (Rust `Machine::power_unknown`). Lens sizes not all confirmed: Field calibration
 // (Laser Settings ▸ Advanced) corrects them, and a manufacturer's EZCAD files load in Add Laser.
 import type { CatalogMaker, CatalogModel } from "./laserCatalog";
 import type { LaserKind } from "./types";
@@ -98,12 +98,12 @@ const GALVO: Partial<Record<string, object>> = {
   ...Object.fromEntries(["Titan 1 (110 mm lens)", "Titan 1 (200 mm lens)"].map((m) => [m,
     { galvo2IsX: true, minFreqKhz: 1, maxFreqKhz: 4000, frameSpeed: 3000, maxSpeed: 10000, tickle: true, fpk: true }])),
 };
-/** The maker's lens corrections (.cor) shipped with a model (src/lib/lensFiles). */
+/** The manufacturer's lens corrections (.cor) shipped with a model (src/lib/lensFiles). */
 const COR: Partial<Record<string, unknown>> = {
   "B6 MOPA (150 mm lens)": b6150.cor, "Titan 1 (110 mm lens)": titan110.cor, "Titan 1 (200 mm lens)": titan200.cor,
 };
 
-/** The maker's material settings, by lens model and watts: ComMarker's LightBurn libraries for the Titan 1 (60 and
+/** The manufacturer's material settings, by lens model and watts: ComMarker's LightBurn libraries for the Titan 1 (60 and
  *  100 W; none for 200 W), one per lens (the user, 2026-12-05). */
 const titanLens = (lens: "110" | "200" | "300") => ({
   source: `ComMarker's LightBurn library for the ${lens} mm lens`,

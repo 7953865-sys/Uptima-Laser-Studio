@@ -1,4 +1,4 @@
-//! Laser test: fetch the last job the maker's app sent to a newer xTool. The laser keeps the job it last
+//! Laser test: fetch the last job the manufacturer's app sent to a newer xTool. The laser keeps the job it last
 //! ran (`last.xf` on the F2 Ultra family; tried on the user's F2 Ultra UV, 2026-12-03) and hands it back
 //! over its file transfer, so a tester runs one small job in xTool Studio and PiLight gets the exact job
 //! file, with no recording. Serial numbers, MAC and IP addresses and the like that Studio writes into the
@@ -46,7 +46,7 @@ pub fn fetch(app: &AppHandle, address: &str, key: &str) -> Result<String, String
             Err(e) => last_err = e,
         }
     }
-    Err(format!("The laser didn't hand over a job ({last_err}). Run a small job from the maker's app first."))
+    Err(format!("The laser didn't hand over a job ({last_err}). Run a small job from the manufacturer's app first."))
 }
 
 /// The fetched job (its name on the laser, the bytes), for the report.

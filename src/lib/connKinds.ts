@@ -5,7 +5,7 @@ import type { Machine } from "./types";
 export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser"> | null): [ConnKind, string][] {
   // a virtual laser is a laser of its own: it shows its jobs burning in the Virtual Laser window
   if (m?.virtualLaser) return [["virtual", "Virtual Laser"]];
-  // lasers that take a G-code file (e.g. Bambu Lab R1: sent from the maker's app or a card)
+  // lasers that take a G-code file (e.g. Bambu Lab R1: sent from the manufacturer's app or a card)
   if (m?.fileOnly) return [["file", "Save G-code file"]];
   const xt = m?.controller === "xtool" ? m.family : "";
   if (xt === "xtool-d") return [["serial", "USB"], ["xtool-wifi", "Wi-Fi"]];

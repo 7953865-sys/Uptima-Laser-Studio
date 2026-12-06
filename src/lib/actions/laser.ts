@@ -245,7 +245,7 @@ export async function startJob() {
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
   if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
-    return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the maker's software setting the power.`, "error");
+    return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the manufacturer's software setting the power.`, "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"

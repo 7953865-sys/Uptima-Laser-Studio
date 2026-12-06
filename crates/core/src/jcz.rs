@@ -51,7 +51,7 @@ pub fn qswitch_word(khz: f64) -> u16 {
     (2e4 / khz.max(0.1)).round().clamp(1.0, 65535.0) as u16
 }
 
-/// The card's timing values, from the laser's own galvo settings (a maker's EZCAD `markcfg` fills them, or the
+/// The card's timing values, from the laser's own galvo settings (a manufacturer's EZCAD `markcfg` fills them, or the
 /// card defaults).
 pub struct Timing {
     pub on_delay: u16,
@@ -116,7 +116,7 @@ pub const OP_STATUS: u16 = 0x07; // polled with 0x25 about every 4 ms
 pub const OP_STATUS2: u16 = 0x25;
 pub const RED: u16 = 0x0100;
 
-/// What the maker's software sent on connect (after reading the card's identity), in order.
+/// What the manufacturer's software sent on connect (after reading the card's identity), in order.
 pub fn hello() -> Vec<[u8; 12]> {
     vec![
         c0(0x09),
@@ -171,10 +171,10 @@ pub fn units_per_mm(m: &Machine) -> f64 {
 }
 
 /// Design point (mm) → card units: PiLight's mapping (offset, turn, which mirror, directions, scale,
-/// PiLight's own field calibration), then the maker's lens correction table if loaded.
+/// PiLight's own field calibration), then the manufacturer's lens correction table if loaded.
 pub fn to_units(f: &crate::bsl::Field, m: &Machine, p: (f64, f64)) -> (u16, u16) {
     let (x, y) = f.units(p.0, p.1);
-    // the maker's table, in the card's mirror order, its offsets taken away (how LightBurn reads it: worked out
+    // the manufacturer's table, in the card's mirror order, its offsets taken away (how LightBurn reads it: worked out
     // 2026-12-04 from the same 140 mm square burned with no table, PiLight's earlier readings and LightBurn's,
     // which this matches within 1 mm; added, or in X / Y order, it bent the square instead of straightening it)
     let (x, y) = match &m.galvo.cor {
@@ -281,7 +281,7 @@ fn max_piece(m: &Machine, k: f64) -> f64 {
 }
 
 /// A burn: a setting block per layer (speed and frequency; for fiber and MOPA also the power, per move, and the
-/// pulse width), jumps and marks as the maker's software wrote them, then back to the middle.
+/// pulse width), jumps and marks as the manufacturer's software wrote them, then back to the middle.
 pub fn encode_job(job: &Job, m: &Machine) -> Lists {
     let fiber = is_fiber(m);
     let fiber_set = |layer: &crate::model::Layer, power: f64| {
@@ -429,7 +429,7 @@ pub fn frame_end(m: &Machine, from: (u16, u16)) -> Lists {
     l
 }
 
-// ---- the maker's files (EZCAD): `markcfg<N>` settings and the `.cor` lens correction
+// ---- the manufacturer's files (EZCAD): `markcfg<N>` settings and the `.cor` lens correction
 
 /// A lens correction table ("JCZ_COR_2_1"): the units per mm it was made for, then 65 × 65 offsets
 /// (card units) on a grid every 1024 units over the whole 0…65535 range, in the card's mirror order (first number
@@ -482,7 +482,7 @@ impl CorTable {
     }
 }
 
-/// What PiLight takes from a maker's `markcfg` file (`[LMC_CFG]`, INI text).
+/// What PiLight takes from a manufacturer's `markcfg` file (`[LMC_CFG]`, INI text).
 #[derive(Clone, Debug, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarkCfg {
@@ -505,7 +505,7 @@ pub struct MarkCfg {
     pub max_speed: f64,
     pub tickle: bool,
     pub fpk: bool,
-    /// the correction file it names (just the file name; makers' paths are their own computers')
+    /// the correction file it names (just the file name; manufacturers' paths are their own computers')
     pub cor_name: Option<String>,
 }
 
@@ -590,7 +590,7 @@ mod tests {
     use crate::plan::{Job, Mv, Section};
 
     /// The Omni 1 as the EZCAD used for the recording had it: a 150 mm field, no lens correction (the
-    /// maker's own file says 165 mm for that lens; the preset has that).
+    /// manufacturer's own file says 165 mm for that lens; the preset has that).
     fn omni() -> Machine {
         let mut m = presets().into_iter().find(|m| m.id == "commarker-omni1").unwrap();
         assert_eq!(m.galvo.field_size, 165.0);

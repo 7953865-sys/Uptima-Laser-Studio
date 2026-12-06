@@ -1,0 +1,378 @@
+# PiLight laser device packages (`.pidev`) — draft specification
+
+Status: **draft for discussion** (2026-12-05). Nothing here is built yet. Format version: `pidev: 1`.
+
+A `.pidev` file describes one laser product completely enough for PiLight to set it up, show the right layer fields with the right ranges, drive it through one of PiLight's controller drivers, and start the user off with the manufacturer's materials, settings pages and corrections. Anyone can write one: a manufacturer for its lasers, a user for a laser nobody has added yet, or PiLight's own developers for the lasers PiLight ships with.
+
+## 1. Why
+
+Today a laser is spread over several places in PiLight's code: a Rust preset (`machine.rs`), a catalog entry with a patch (`laserCatalog.ts`, `galvoLasers.ts`, `grblLasers.ts`), lens files (`src/lib/lensFiles`), manufacturer material tables, manufacturer Laser Settings pages (`deviceTabs.ts`), and rules in the layer pane that switch fields on by controller, family and kind (`jcz`, `twoSources`, `airLevels`, `fixedPower` in `LayersPanel.tsx`). Adding a laser means a code change and a release, and it is easy for one laser to end up borrowing another's settings.
+
+A device package turns all of that into one data file per laser:
+
+- **Drivers are services; devices are data.** A driver (GRBL, xTool V2, JCZ, BSL, Ruida) knows how to talk to a controller and what it can send. A device says which driver, which of its fields, what ranges, which corrections. No device refers to another device.
+- **PiLight doesn't interpret field values.** It shows the fields the device asks for, keeps each value within the device's min / max, and the driver sends it as set. The laser's source knows its job.
+- **Manufacturers and users can add lasers without a PiLight release.** Drop a file in, or import it, and the laser joins Add Laser's manufacturer / model lists.
+- **Easier to verify.** A device is reviewed as one readable file. A test can load every shipped device and plan a job on each.
+
+Most files will be small. A generic GRBL diode laser is a dozen lines. A galvo like the ComMarker Titan 1 carries its lens field, correction tables, frequency and pulse ranges, and the manufacturer's material library.
+
+## 2. What PiLight already has to build on
+
+| Piece in this spec | Exists today as |
+| --- | --- |
+| Device metadata, power choices, variants (lenses) | `CatalogModel` (`model`, `powers`, `group` / `variant`, `verified`, `note`) |
+| Machine parameters | `Machine` / `GalvoSettings` (Rust `machine.rs`, TS `types.ts`) |
+| Manufacturer Laser Settings pages, as data | `MakerPage` / `MakerSection` / `MakerField` (`deviceTabs.ts`), values in `Machine.makerSettings` |
+| Manufacturer material library | `CatalogModel.makerMaterials` (by watts), `SharedMaterial` |
+| Lens corrections | `GalvoSettings.cor` (EZCAD `.cor` reader in `jcz.rs`), `GalvoSettings.correction` (PiLight's field calibration) |
+| Reading manufacturer files | `jcz::MarkCfg` (EZCAD `markcfg`), `.cor`, LightBurn `.lbdev` / `.lbvendor` / `.lbzip` (`lbdev.ts`, `lbvendor.ts`) |
+| A laser written out as a file | Share This Laser (`sharedLasers.ts`), contributed lasers (`src/lib/contributed/*.json`) |
+| Find my Laser matching | USB card numbers, GRBL banner (`guessMaker`), network family |
+
+So `.pidev` mostly gives these a single, documented, versioned home.
+
+## 3. The file
+
+A `.pidev` is either:
+
+- **plain JSON** (UTF-8, starts with `{`): enough for most lasers, or
+- **a zip** (starts with `PK`) holding `device.json` at its root plus any files it refers to: correction tables, the manufacturer's own setting files, pictures, material libraries. Paths inside `device.json` are relative to the zip's root and may not leave it (`..` is refused).
+
+PiLight tells them apart by the first bytes. Limits: 32 MB per package, 2,000 files, no nested zips.
+
+## 4. `device.json`
+
+Everything is optional unless marked **required**. Units: mm, mm/s, %, kHz, ns, µs, W.
+
+```
+{
+  "pidev": 1,                                  // required: format version
+  "id": "com.commarker.titan1",                // required: stable id, reverse-domain style, never reused
+  "version": "1.0.0",                          // required: this file's version (semver); newer replaces older
+  "manufacturer": "ComMarker",                 // required
+  "model": "Titan 1",                          // required
+  "author": "ComMarker",                       // who wrote the file (a manufacturer, a user, "PiLight")
+  "license": "CC-BY-4.0",
+  "about": "60–200 W MOPA galvo, JCZ (EZCAD) card",
+  "image": "titan1.png",                       // in the zip
+  "supportUrl": "https://…",
+  "verified": false,                           // true only once run on a real laser with PiLight
+
+  "laser": {                                   // what the laser is
+    "kind": "mopa",                            // required: diode | co2 | fiber | mopa | uv
+    "motion": "galvo",                         // required: gantry | galvo
+    "watts": [60, 100, 200],                   // power choices; the first is the default
+    "spot": 0.03,
+    "workArea": { "x": 110, "y": 110, "origin": "center" },
+    "maxHeight": 0,
+    "features": { "zAxis": true, "rotary": true, "airAssist": false, "camera": false, "autoFocus": false }
+  },
+
+  "driver": {                                  // required: which PiLight driver, and that driver's own settings
+    "id": "jcz",                               // grbl | xtool-v2 | xtool-d | jcz | bsl | ruida
+    "minDriverVersion": 1,                     // refuse to load on a PiLight whose driver is older
+    "settings": { … }                          // checked against the driver's schema (§6)
+  },
+
+  "connect": {                                 // every way it can connect; the user picks and can switch (§4.1)
+    "start": "usb",                            // the link Add Laser sets up first
+    "usb":  { "ids": [{ "vid": "0x9588", "pid": "0x9899" }] }
+  },
+
+  "layerFields": { … },                        // §5
+  "corrections": { … },                        // §7
+  "variants": [ … ],                           // §8
+  "settingsPages": [ … ],                      // MakerPage, exactly as deviceTabs.ts
+  "materials": { … },                          // §9
+  "macros": [ … ]                              // the manufacturer's starting macros (kept apart from the user's)
+}
+```
+
+### 4.1 Connections
+
+Many lasers can connect more than one way, and the user may change their mind later. An xTool starts on USB, and
+the user may move it to Wi-Fi a month later. So the device lists **every link it supports** and how each one works,
+and the link in use is **the user's choice**, not part of the device.
+
+```
+"connect": {
+  "start": "usb",                                   // what Add Laser sets up first; default: the first link listed
+  "usb":      { "ids": [{ "vid": "0x…", "pid": "0x…" }], "baud": 115200 },   // ids illustrative
+  "wifi":     { "discover": { "family": "xtool", "nameStartsWith": "F1" },
+                "setupVia": "usb",                  // its Wi-Fi is joined over USB or the manufacturer's app first
+                "note": "Join the laser to your Wi-Fi in xTool Studio or over USB first." },
+  "ethernet": { "port": 8080 },
+  "file":     { "extension": "gc" },                // jobs saved to a file or card instead of sent live
+  "grblBanner": ["D10"]                             // GRBL only: text in the welcome / $I that names this laser
+}
+```
+
+- **Links**: `usb`, `wifi`, `ethernet`, `file`. Each key present is a link the laser has. Its block holds only
+  what PiLight needs to find and open it: USB ids and baud, or network discovery hints and a port.
+- **The driver must support the link.** Each driver's descriptor lists its links (§6). A device can't offer a link
+  its driver can't speak, so the file is refused rather than failing on the user's first job.
+- **The chosen link and address are the user's.** `machines.json` keeps them with the laser (today's `link`,
+  `connKind` and `address`), like any other user change (§10). A device update never moves the user to another link.
+- **Switching keeps everything else.** Laser Settings ▸ Connection offers the device's links. Changing it keeps the
+  laser, its settings, materials, corrections and every layer value; only how PiLight reaches it changes. It's the
+  same laser, not a new one.
+- **`setupVia`** says a link needs setting up through another one first, such as joining Wi-Fi. PiLight shows the
+  `note` and, where the driver can do it, offers to do the setup over the current link.
+- **Find my Laser looks on every link.** If it finds a laser the user already has, on a link other than the one
+  saved, it offers to switch that laser to it instead of adding a second copy. Drivers that can read a serial
+  number use it to tell that it's the same laser.
+
+## 5. Layer fields
+
+Every driver publishes the **layer fields it can send** (§6) with sensible defaults. The device file only says what differs: fields to hide, fields to add from the driver's optional list, and ranges.
+
+```
+"layerFields": {
+  "hide": ["airAssist", "zOffset"],            // standard fields this laser doesn't use
+  "show": ["frequency", "qPulse"],             // optional fields the driver offers, switched on
+  "ranges": {
+    "speed":     { "min": 1,  "max": 10000, "step": 1,   "default": 1000 },
+    "power":     { "min": 0,  "max": 100,   "default": 50 },
+    "frequency": { "min": 1,  "max": 4000,  "step": 5,   "default": 40 },
+    "qPulse":    { "min": 2,  "max": 500,   "step": 1,   "default": 200, "hint": "Pulse width (shorter for color marking)" }
+  },
+  "custom": [                                  // new fields, only where the driver has a way to send them (§6.2)
+    { "key": "fan", "label": "Fan", "kind": "number", "unit": "%", "min": 0, "max": 100, "default": 100,
+      "send": { "gcodeBefore": "M106 S{fan*2.55}" } }
+  ]
+}
+```
+
+Rules:
+
+- PiLight shows exactly the driver's default fields, minus `hide`, plus `show` and `custom`.
+- Before a job is sent, every value is held to its range. Out-of-range values are clamped and the layer is flagged in the job check. PiLight doesn't change values for any other reason.
+- `ranges` can narrow a driver's limits, never widen them (the driver's are what the controller accepts).
+- Standard field keys: `speed`, `power`, `powerMin`, `passes`, `interval`, `scanAngle`, `overscan`, `bidir`, `dither`, `airAssist`, `airLevel`, `zOffset`, `zStep`, `frequency`, `qPulse`, `laserSource`, `wobble`, `crosshatch`, `tabs`, `overcut`, `leadIn`, `perforate`… (the `Layer` struct's fields; the spec's appendix lists them). Today's hard-coded rules become device data, e.g. the Omni 1's `"hide": ["power"]` replaces `fixedPower`.
+
+## 6. Drivers (PiLight's side of the contract)
+
+Drivers stay code in PiLight, so a device file can't add new behaviour on its own. Each driver publishes a **descriptor**:
+
+```
+{
+  "id": "jcz", "version": 1, "name": "JCZ (EZCAD) galvo card",
+  "motion": ["galvo"], "kinds": ["fiber", "mopa", "uv"],
+  "links": ["usb"],                                          // the links this driver can speak (§4.1)
+  "layerFields": {
+    "default":  ["speed", "power", "passes", "frequency", "interval", "scanAngle", "crosshatch", "wobble"],
+    "optional": ["qPulse"],                                  // a device turns these on with "show"
+    "limits":   { "frequency": { "min": 1, "max": 4000 }, "qPulse": { "min": 1, "max": 65535 }, "power": { "min": 0, "max": 100 } }
+  },
+  "settings": { "$schema": "…" },                            // JSON Schema for driver.settings
+  "custom": []                                               // how custom layer fields can be sent, if at all
+}
+```
+
+### 6.1 Driver settings, per driver
+
+| Driver | `driver.settings` holds |
+| --- | --- |
+| `grbl` | `sMax`, `maxRate`, `accel`, `baud`, `dynamicPower`, `arcFitting`, `homeOnConnect`, `zReverse`, `gcode` (header / footer / per-layer blocks) |
+| `xtool-v2` / `xtool-d` | protocol family, `homeFirst`, camera and Measure profile (today's `XtoolProfile`), red-dot offset |
+| `jcz` | `fieldSize`, `galvo2IsX`, axis `reverse` / `scale`, `offset` / `angle`, delays, jump speeds, `frameSpeed`, `maxSpeed`, `tickle`, `fpk`, red-dot settings |
+| `bsl` | the same galvo block as `jcz`, plus `pwm` |
+| `ruida` | (when the driver exists) |
+
+### 6.2 Custom layer fields
+
+A device can add a layer field only when its driver says how it gets to the laser:
+
+- **`grbl`**: G-code templates around the layer (`gcodeBefore` / `gcodeAfter`), with `{key}` and simple arithmetic. This covers fans, extra air valves, accessory outputs, Z moves and the like.
+- **`jcz` / `bsl`**: none for now. Their card commands are fixed, and new ones need driver code.
+- **`xtool-v2`**: none for now.
+
+Templates are shown on import (§11), because G-code can change how the machine behaves.
+
+## 7. Corrections
+
+```
+"corrections": {
+  "lens": {                                    // galvo lasers
+    "fieldSize": 122.5,
+    "cor": "110mm/jcz110.cor",                 // the manufacturer's EZCAD .cor, unchanged; PiLight converts it on load
+    "calibration": "110mm/pilight-cal.json"    // optional: a PiLight field calibration measured on top
+  },
+  "scale": { "x": 1.0, "y": 1.0, "skew": 0 }   // gantry lasers: small scale / squareness fixes, if needed
+}
+```
+
+A manufacturer can ship its own files as they are. `"import"` names files PiLight already knows how to read, so nobody has to retype them:
+
+```
+"import": [
+  { "format": "ezcad-markcfg", "file": "110mm/markcfg7" },  // fills driver.settings and corrections.lens
+  { "format": "ezcad-cor",     "file": "110mm/jcz110.cor" },
+  { "format": "lightburn-clb", "file": "materials/Titan1-60W.clb", "watts": 60 }
+]
+```
+
+Explicit values in `device.json` win over imported ones. Formats PiLight reads today: `ezcad-markcfg`, `ezcad-cor`, `lightburn-lbdev`, `lightburn-clb`.
+
+## 8. Variants
+
+One product often comes in versions: lenses, sources, powers. Variants are versions of **this** device, each changing only what differs. They never point at another device.
+
+```
+"variants": [
+  { "id": "110", "label": "110 mm lens", "default": true,
+    "set": { "laser.workArea": { "w": 110, "h": 110 }, "corrections.lens": { "fieldSize": 122.5, "cor": "110mm/jcz110.cor" } },
+    "materials": "110" },
+  { "id": "200", "label": "200 mm lens",
+    "set": { "laser.workArea": { "w": 200, "h": 200 }, "corrections.lens": { "fieldSize": 220, "cor": "200mm/jcz200.cor" } },
+    "materials": "200" }
+]
+```
+
+This replaces today's `group` / `variant` pairs of catalog models. Add Laser asks which version you have, and still offers to add the others too.
+
+## 9. Materials
+
+```
+"materials": {
+  "source": "ComMarker",
+  "sets": {
+    "110": { "60": "materials/110-60W.json", "100": "materials/110-100W.json" },
+    "200": { "60": "materials/200-60W.json" }
+  }
+}
+```
+
+Each file is a list of `SharedMaterial` entries (material, thickness, operation, layer settings, notes), or a LightBurn `.clb` through `import`. Settings hold only what differs from the layer defaults. They go into the new laser's library tagged with the manufacturer as the source, and stay apart from the user's own settings.
+
+## 10. Where devices come from, and updates
+
+| Source | Where | Notes |
+| --- | --- | --- |
+| Shipped with PiLight | `devices/*.pidev` in the repo, built in | reviewed in pull requests |
+| Installed by the user | `devices/` in PiLight's app data folder | File ▸ Import Laser Device…, or drag a file onto the window |
+| Converted on import | from `.lbdev` / `.lbvendor` / `.lbzip` | saved as a `.pidev` in app data |
+| Shared | Share This Laser writes a `.pidev` | sent to PiLight or saved as a file |
+
+- When two have the same `id`, the higher `version` wins. A user-installed file beats a shipped one of the same version.
+- **The user's changes are kept apart from the device.** A laser in `machines.json` records the device `id`, its version and variant, plus only the settings the user changed. When the device file is updated, the user gets the manufacturer's new values everywhere they haven't changed something, and Laser Settings can show "manufacturer's value" next to anything they did. The manufacturer's macros and materials work the same way. This is what the 2026-12-01 macros note asked for.
+- A user's laser keeps working if its device file goes away: PiLight keeps a copy of the device it was set up from.
+
+## 11. Safety
+
+- A `.pidev` is data only. It has no scripts and nothing to run.
+- PiLight checks it against the schema and the driver's descriptor. Unknown keys are kept but ignored (forward compatibility). A file that fails is refused with a readable reason.
+- Ranges can only narrow the driver's limits.
+- On import PiLight shows what it will add: manufacturer, model, driver, connection, any G-code templates in full, and the number of material settings. The user confirms.
+- Unverified devices show as "unverified", as catalog models do today.
+- Code plug-ins (the 2026-12-01 direction: cameras, focusing, job formats) are a separate, later mechanism. A `.pidev` may name a plug-in it needs (`"requires": ["xtool-camera"]`) but never contains one.
+
+## 12. Examples
+
+### 12.1 A generic GRBL diode laser
+
+```
+{
+  "pidev": 1,
+  "id": "com.example.diode-10w",
+  "version": "1.0.0",
+  "manufacturer": "Example",
+  "model": "D10",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10], "workArea": { "x": 400, "y": 400, "origin": "frontLeft" } },
+  "driver": { "id": "grbl", "settings": { "sMax": 1000, "maxRate": 10000 } },
+  "connect": { "usb": {}, "grblBanner": ["D10"] }
+}
+```
+
+Everything else comes from the GRBL driver: Speed, Power, Passes, Air assist, the image fields and the usual ranges.
+
+### 12.2 ComMarker Titan 1 (zip)
+
+```
+commarker-titan1.pidev
+├── device.json
+├── titan1.png
+├── 110mm/markcfg7      110mm/jcz110.cor
+├── 200mm/markcfg7      200mm/jcz200.cor
+└── materials/          110-60W.json  110-100W.json  200-60W.json …
+```
+
+```
+{
+  "pidev": 1,
+  "id": "com.commarker.titan1",
+  "version": "1.0.0",
+  "manufacturer": "ComMarker",
+  "model": "Titan 1",
+  "author": "ComMarker",
+  "image": "titan1.png",
+  "laser": { "kind": "mopa", "motion": "galvo", "watts": [60, 100, 200], "features": { "rotary": true } },
+  "driver": {
+    "id": "jcz",
+    "settings": { "galvo2IsX": true, "frameSpeed": 3000, "maxSpeed": 10000, "tickle": true, "fpk": true }
+  },
+  "connect": { "usb": { "ids": [{ "vid": "0x9588", "pid": "0x9899" }] } },
+  "layerFields": {
+    "show": ["qPulse"],
+    "ranges": {
+      "speed":     { "max": 10000 },
+      "frequency": { "min": 1, "max": 4000 },
+      "qPulse":    { "min": 2, "max": 500 }
+    }
+  },
+  "variants": [
+    { "id": "110", "label": "110 mm lens", "default": true,
+      "import": [{ "format": "ezcad-markcfg", "file": "110mm/markcfg7" }, { "format": "ezcad-cor", "file": "110mm/jcz110.cor" }],
+      "materials": "110" },
+    { "id": "200", "label": "200 mm lens",
+      "import": [{ "format": "ezcad-markcfg", "file": "200mm/markcfg7" }, { "format": "ezcad-cor", "file": "200mm/jcz200.cor" }],
+      "materials": "200" }
+  ],
+  "materials": {
+    "source": "ComMarker",
+    "sets": {
+      "110": { "60": "materials/110-60W.json", "100": "materials/110-100W.json" },
+      "200": { "60": "materials/200-60W.json", "100": "materials/200-100W.json" }
+    }
+  }
+}
+```
+
+(The Q-pulse range here is a placeholder: the Titan 1's markcfg doesn't say; the source's datasheet would. The USB ids shown are the common JCZ ones.) Manufacturer files like these go in a manufacturer's package; PiLight's own repo keeps only the converted JSON, as today.
+
+## 13. Is it worth it?
+
+**Yes.** Reasons:
+
+1. **It fixes the coupling at the root.** Lasers can't borrow from each other, because a device can only refer to a driver.
+2. **The layer pane's special cases become data.** `jcz`, `twoSources`, `airLevels` and `fixedPower` go away, and the next laser needs no new condition.
+3. **Most of the work exists.** The settings pages, manufacturer materials, `.cor` / markcfg / LightBurn readers, Share This Laser and the contributed-lasers folder already do the parts. This gives them one format.
+4. **It's an advantage over LightBurn.** `.lbdev` describes a machine's settings. It can't carry layer fields, ranges, manufacturer settings pages or a material library, and manufacturers can't ship corrections in their own formats.
+5. **Manufacturer updates without wiping the user's changes** (§10) is something users get straight away.
+
+Costs and risks:
+
+- **The schema has to stay stable.** Once manufacturers write files, changing a key breaks them. Hence `pidev: 1`, "unknown keys ignored", and a schema test in CI.
+- **Drivers need descriptors** (§6). That's new work per driver, mostly listing what each already does.
+- **Moving \~200 shipped lasers** (≈160 GRBL from a table, \~30 galvos, the xTools) needs a script plus a test proving each converted file sets up the same `Machine` as today's code.
+- **The xTool camera and Measure profiles** are data, but only xTool code reads them. They stay inside the `xtool-v2` driver settings, which is fine.
+- **Data only goes so far.** A laser that needs new behaviour still needs driver code or, later, a code plug-in.
+
+## 14. Suggested order of work
+
+1. **Schema and descriptors**: write the JSON Schema for `device.json` and a descriptor for each driver (layer fields, limits, settings schema). Add a test that validates every file in `devices/`.
+2. **Loader**: `.pidev` → today's `CatalogModel` / `Machine`, so Add Laser and Find my Laser work unchanged. Add File ▸ Import Laser Device…
+3. **Proof with three lasers**: a GRBL diode, the Titan 1, the xTool X1 (one per driver style). Write them as files, load them, and compare against the built-in entries in a test.
+4. **Layer pane from the device**: replace the hard-coded field rules with the device's field list and ranges, and clamp to ranges before sending.
+5. **Move the shipped lasers out**: generate `devices/*.pidev` from today's tables, check that they match, then delete the tables.
+6. **User changes as overrides** and device updates (§10).
+7. **Share This Laser and `.lbvendor` import write `.pidev`**.
+8. **Later**: code plug-ins, signed manufacturer packages, an online device index.
+
+## 15. Open questions
+
+- Should a package hold several models (a manufacturer's whole range, like `.lbvendor`), or one model with variants? This draft is one model per file. A `.pivendor` zip of several `.pidev` files could come later.
+- Signing: should manufacturer-signed packages show as "from ComMarker" rather than "unverified"?
+- Do we keep EZCAD's own field names (FIELDSIZE…) out of the spec entirely, as here, and support them only through `import`?
+- Where does `verified` live once devices are separate: in the file, or in a PiLight-kept list of confirmed device ids and versions (so a file can't claim it)?

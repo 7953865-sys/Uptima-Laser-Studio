@@ -2,7 +2,7 @@
 //! OUT 0x02 carries 12-byte commands and 3072-byte lists, IN 0x88 answers each command with 8 bytes
 //! (lists get no answer). From our recording, `captures/OMNI1-PROTOCOL-NOTES.md`; messages are built
 //! in `pilight_core::jcz`. Every transfer has a timeout, so a card that stops answering can't hang
-//! PiLight. macOS needs no driver; on Windows nusb needs WinUSB (the maker's driver is another one;
+//! PiLight. macOS needs no driver; on Windows nusb needs WinUSB (the manufacturer's driver is another one;
 //! not tried there).
 
 use std::future::Future;

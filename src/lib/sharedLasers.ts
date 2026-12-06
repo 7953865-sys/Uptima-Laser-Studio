@@ -2,7 +2,7 @@
 // Add Laser wizard's Manufacturer / Model list. Pure module (esbuild-testable).
 //
 // What's shared: everything that describes the model (work area, speeds, controller, connection kind,
-// galvo settings, the maker's pages, macros), plus how Find My Laser can recognize it (USB numbers).
+// galvo settings, the manufacturer's pages, macros), plus how Find My Laser can recognize it (USB numbers).
 // Galvo lasers also send their lens corrections table (the manufacturer's .cor as loaded) and PiLight Field
 // calibration made over it, so a model added from a share comes ready to burn (the user, 2026-12-04: whoever
 // picks it from the list shouldn't need the manufacturer's files; the calibration is from one unit, a close start).

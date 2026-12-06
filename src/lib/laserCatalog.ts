@@ -25,7 +25,7 @@ export interface CatalogModel {
   verified?: boolean;
   /** material settings that come with it (a shared laser's), added to the library when it's added */
   materials?: import("./sharedLasers").SharedMaterial[];
-  /** the maker's own material settings, by the laser power chosen (W); takes the place of `materials` for that power.
+  /** the manufacturer's own material settings, by the laser power chosen (W); takes the place of `materials` for that power.
    *  Settings hold only what differs from the library's defaults. */
   makerMaterials?: { source: string; byPower: Record<number, import("./sharedLasers").SharedMaterial[]> };
   /** versions of one laser (e.g. its lenses) share a group: adding one offers to add the others too */
@@ -34,7 +34,7 @@ export interface CatalogModel {
   variant?: string;
   /** xTool V2 models measured on a real machine: camera targets, red dot, Measure */
   xtool?: XtoolProfile;
-  /** the maker's own Laser Settings pages (deviceTabs.ts) */
+  /** the manufacturer's own Laser Settings pages (deviceTabs.ts) */
   pages?: import("./deviceTabs").MakerPage[];
   /** came from a manufacturer file (.lbvendor) the user imported */
   imported?: { file: string; found: string[]; image?: string; supportUrl?: string };
@@ -42,7 +42,7 @@ export interface CatalogModel {
 
 export interface CatalogMaker {
   maker: string;
-  /** the app this maker's lasers are normally used with, named in the laser test's recording step (LightBurn if not set) */
+  /** the app this manufacturer's lasers are normally used with, named in the laser test's recording step (LightBurn if not set) */
   app?: string;
   models: CatalogModel[];
 }
@@ -122,7 +122,7 @@ for (const s of CONTRIBUTED) {
 }
 CATALOG.sort((a, b) => a.maker.localeCompare(b.maker, undefined, { sensitivity: "base" }));
 
-/** The catalog with each maker's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). */
+/** The catalog with each manufacturer's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). */
 export const LASER_CATALOG: CatalogMaker[] = CATALOG.map((c) => ({
   ...c,
   models: [...c.models].sort((a, b) => a.model.localeCompare(b.model, undefined, { numeric: true, sensitivity: "base" })),

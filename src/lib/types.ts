@@ -227,9 +227,9 @@ export interface GalvoSettings {
   galvo1: GalvoAxis;
   galvo2: GalvoAxis;
   corFile: string;
-  /** the lens's full field, mm (0 = the work area's width); from the maker's EZCAD markcfg */
+  /** the lens's full field, mm (0 = the work area's width); from the manufacturer's EZCAD markcfg */
   fieldSize?: number;
-  /** the maker's lens correction table (EZCAD .cor), read in by Rust; PiLight only checks it's there */
+  /** the manufacturer's lens correction table (EZCAD .cor), read in by Rust; PiLight only checks it's there */
   cor?: { unitsPerMm: number; dx: number[]; dy: number[] } | null;
   frameSpeed: number;
   maxSpeed: number;
@@ -310,7 +310,7 @@ export interface Machine {
   zAxis: boolean;
   /** deeper focus is +Z on this machine (bed moves up) */
   zReverse: boolean;
-  /** the maker's own G-code around each job (LightBurn "Custom GCode" devices) */
+  /** the manufacturer's own G-code around each job (LightBurn "Custom GCode" devices) */
   gcode?: GcodeBlocks;
   /** galvo lasers: scan head and laser source settings */
   galvo?: GalvoSettings;
@@ -318,7 +318,7 @@ export interface Machine {
   macros?: import("./macros").Macro[];
   /** the user's saved material test presets for this laser (Material Test dialog), by name */
   testPresets?: import("./materialTest").TestSpec[];
-  /** values from the maker's own Laser Settings pages (deviceTabs.ts), by page id then field key */
+  /** values from the manufacturer's own Laser Settings pages (deviceTabs.ts), by page id then field key */
   makerSettings?: Record<string, Record<string, number | string | boolean>>;
   /** a job has finished on this laser in PiLight (an unverified catalog laser then asks whether it works) */
   jobDone?: boolean;
@@ -342,7 +342,7 @@ export interface Machine {
   virtualLaser?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */
   connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "usb-galvo" | "file";
-  /** jobs go to it as a saved G-code file (sent with the maker's app or a card), not a live connection */
+  /** jobs go to it as a saved G-code file (sent with the manufacturer's app or a card), not a live connection */
   fileOnly?: boolean;
   /** how it is physically connected (Add Laser wizard): USB, Wi-Fi or Ethernet */
   link?: "usb" | "wifi" | "ethernet";

@@ -123,7 +123,7 @@ pub fn test_report(app: &AppHandle, report: &Value) -> Result<Vec<u8>, String> {
     if let Some(r) = &rec {
         files.push(("maker-app-recording.zip", r));
     }
-    // the maker's last job, fetched back from the laser (private values already blanked)
+    // the manufacturer's last job, fetched back from the laser (private values already blanked)
     let job = crate::maker_job::last();
     let job_name = job.as_ref().map(|(n, _)| format!("maker-app-job.{}", n.rsplit('.').next().unwrap_or("bin")));
     if let (Some((_, b)), Some(n)) = (&job, &job_name) {
@@ -158,7 +158,7 @@ pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, Strin
     line("·", "sending the report");
     let (r, log) = report_and_log(app, report)?;
     let mut body = serde_json::json!({ "report": r, "log": String::from_utf8_lossy(&log) });
-    // the maker's app, recorded with private values blanked (a zip, sent as base64)
+    // the manufacturer's app, recorded with private values blanked (a zip, sent as base64)
     if let Some(rec) = crate::recorder::last() {
         use base64::Engine;
         body["recording"] = Value::String(base64::engine::general_purpose::STANDARD.encode(rec));

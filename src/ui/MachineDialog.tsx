@@ -122,7 +122,7 @@ function VerifyBanner({ m, set, close }: { m: Machine; set: (m: Machine) => void
           <textarea rows={3} autoFocus value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Anything to add? What you made, settings that worked, anything odd (optional)" />
           <input type="email" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Your email, if you'd like a reply (optional)" />
           <div className="row">
-            <span className="muted-text">The maker and model are listed publicly as working. Your comments and email stay private.</span>
+            <span className="muted-text">The manufacturer and model are listed publicly as working. Your comments and email stay private.</span>
             <span className="spacer" />
             <button className="btn small" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
             <button className="btn small primary" disabled={busy} onClick={works}>{busy ? "Sending…" : "Send"}</button>
@@ -257,7 +257,7 @@ function ControllerSection({ m, up }: DeviceTabProps) {
   );
 }
 
-/** A maker's page described as data: sections of fields in two columns. */
+/** A manufacturer's page described as data: sections of fields in two columns. */
 function MakerPageView({ m, up, page }: DeviceTabProps & { page: MakerPage }) {
   const field = (f: MakerField) => {
     const v = makerValue(m, page.id, f);
@@ -311,7 +311,7 @@ registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: (m) =
 
 const NO_BLOCKS: GcodeBlocks ={ header: "", start: "", end: "", fireCodes: true, airOn: "", airOff: "" };
 
-/** GRBL lasers: the maker's own G-code around each job, and how jobs go out (LightBurn's GCode page). */
+/** GRBL lasers: the manufacturer's own G-code around each job, and how jobs go out (LightBurn's GCode page). */
 function GcodeTab({ m, up }: DeviceTabProps) {
   const g = { ...NO_BLOCKS, ...m.gcode };
   const set = (p: Partial<GcodeBlocks>) => up({ gcode: { ...g, ...p } });
@@ -353,7 +353,7 @@ function GcodeTab({ m, up }: DeviceTabProps) {
             label="Jobs are saved as files"
             value={!!m.fileOnly}
             onChange={(fileOnly) => up({ fileOnly, connKind: fileOnly ? "file" : m.connKind === "file" ? undefined : m.connKind })}
-            hint="For lasers that take a G-code file sent with the maker's app or a card, rather than a live connection"
+            hint="For lasers that take a G-code file sent with the manufacturer's app or a card, rather than a live connection"
           />
         </section>
       </div>

@@ -384,7 +384,7 @@ fn overscan_is_the_layers_unless_the_laser_sets_a_minimum() {
         out.preview.iter().filter(|s| s[4] >= 0.0).map(|s| s[0].min(s[2]) as f64).fold(f64::INFINITY, f64::min)
     };
     assert!((run_out_start(&m, layer.clone()) - 47.0).abs() < 1e-3);
-    // an xTool P3 raises it to the maker's run-up (8.798 mm at 300 mm/s), never lowers it
+    // an xTool P3 raises it to the manufacturer's run-up (8.798 mm at 300 mm/s), never lowers it
     let mut p3 = m.clone();
     p3.controller = serde_json::from_value(serde_json::json!("xtool")).unwrap();
     p3.family = "xtool-v2".into();

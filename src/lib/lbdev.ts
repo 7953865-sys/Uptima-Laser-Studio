@@ -65,8 +65,8 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.baud = baud;
     found.push(`baud rate ${baud.toLocaleString()}`);
   }
-  // the maker's macros (LightBurn's Macro0…Macro9); ones that set up Wi-Fi carry a network name and password
-  // from the maker's own computer, so they're left out
+  // the manufacturer's macros (LightBurn's Macro0…Macro9); ones that set up Wi-Fi carry a network name and password
+  // from the manufacturer's own computer, so they're left out
   const macros: NonNullable<Machine["macros"]> = [];
   let privateMacros = 0;
   // older files keep them as Settings ▸ MacroN_Content / MacroN_Label, newer ones as a "Macros" list of
@@ -87,7 +87,7 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     found.push(`${macros.length} macro${macros.length > 1 ? "s" : ""} (${macros.map((m) => m.name).join(", ")})`);
   }
   if (privateMacros) notes.push(`Left out ${privateMacros === 1 ? "a macro" : `${privateMacros} macros`} with Wi-Fi network details.`);
-  // the maker's own G-code (LightBurn "Custom GCode" devices such as the Bambu Lab R1)
+  // the manufacturer's own G-code (LightBurn "Custom GCode" devices such as the Bambu Lab R1)
   const blocks = readBlocks(s.GCodeBlocks);
   if (blocks) {
     patch.gcode = blocks;

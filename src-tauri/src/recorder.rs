@@ -1,9 +1,9 @@
-//! Laser test, "Show PiLight how the maker's app does it": record xTool Studio (or another app) talking to the
-//! laser, so a tester can send what the maker's app does for a model PiLight doesn't know yet.
+//! Laser test, "Show PiLight how the manufacturer's app does it": record xTool Studio (or another app) talking to the
+//! laser, so a tester can send what the manufacturer's app does for a model PiLight doesn't know yet.
 //!
 //! PiLight runs the recorder (`xtool::capture`) on 127.0.0.1 on the laser's ports. On a Mac, a temporary pf rule
 //! (set with the system's own password prompt) sends this user's connections to the laser's address into it,
-//! whatever address the maker's app has stored. The rule only catches the usual ephemeral source ports
+//! whatever address the manufacturer's app has stored. The rule only catches the usual ephemeral source ports
 //! (49152–65535); the recorder reaches the laser from ports 40000–40999, so its own link goes straight through.
 //! The rule also removes itself after 20 minutes, in case it can't be removed at the end.
 //!
@@ -55,7 +55,7 @@ pub struct Status {
     pub seconds: u64,
     /// a finished recording is ready to go with the report
     pub ready: bool,
-    /// the local port the maker's app should connect to (`Way::Point`)
+    /// the local port the manufacturer's app should connect to (`Way::Point`)
     pub listen: Option<u16>,
 }
 
@@ -74,7 +74,7 @@ pub fn status() -> Status {
     }
 }
 
-/// How the maker's app's traffic reaches the recorder.
+/// How the manufacturer's app's traffic reaches the recorder.
 #[derive(serde::Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub enum Way {
@@ -103,18 +103,18 @@ pub fn start(app: &AppHandle, host: &str, ports: &[u16], way: Way, baud: u32) ->
     start_in(&dir, host, ports, way)
 }
 
-/// The local port the maker's app connects to: `first` if it's free, then 4023…, then any.
+/// The local port the manufacturer's app connects to: `first` if it's free, then 4023…, then any.
 fn local_listener(first: u16) -> Result<std::net::TcpListener, String> {
     [first, 4023, 4024, 4025, 4026, 0]
         .iter()
         .find_map(|&p| std::net::TcpListener::bind(("127.0.0.1", p)).ok())
-        .ok_or_else(|| "Couldn't open a port for the maker's app.".to_string())
+        .ok_or_else(|| "Couldn't open a port for the manufacturer's app.".to_string())
 }
 
 /// Opens the laser's USB port (once per app connection).
 type Opener = Box<dyn Fn() -> Result<Box<dyn serialport::SerialPort>, String> + Send>;
 
-/// Record the maker's app with a laser on USB serial (`port`, e.g. /dev/cu.usbserial-110 or COM3).
+/// Record the manufacturer's app with a laser on USB serial (`port`, e.g. /dev/cu.usbserial-110 or COM3).
 fn start_serial(dir: &std::path::Path, port: &str, baud: u32) -> Result<String, String> {
     let port = port.trim().to_string();
     if port.is_empty() {
@@ -140,9 +140,9 @@ fn start_bridge(dir: &std::path::Path, label: &str, open: Opener) -> Result<Stri
     let stop = Arc::new(AtomicBool::new(false));
     let (lb, lg, st) = (label.to_string(), log.clone(), stop.clone());
     let threads = vec![std::thread::spawn(move || serial_bridge(l, lp, &lb, open, &lg, &st))];
-    connlog::line("·", &format!("recording the maker's app: 127.0.0.1:{lp} goes to {label} through PiLight's recorder"));
+    connlog::line("·", &format!("recording the manufacturer's app: 127.0.0.1:{lp} goes to {label} through PiLight's recorder"));
     *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp), ruida: false });
-    Ok(format!("Recording. In the maker's app, connect to 127.0.0.1, port {lp}."))
+    Ok(format!("Recording. In the manufacturer's app, connect to 127.0.0.1, port {lp}."))
 }
 
 /// Accept the app's connections one at a time; for each, open the USB port and pass bytes both ways, recording
@@ -298,12 +298,12 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
     };
     let msg = match listen {
         Some(lp) => {
-            connlog::line("·", &format!("recording the maker's app: 127.0.0.1:{lp} goes to {host}:{} through PiLight's recorder", ports[0]));
-            format!("Recording. In the maker's app, connect to 127.0.0.1, port {lp}.")
+            connlog::line("·", &format!("recording the manufacturer's app: 127.0.0.1:{lp} goes to {host}:{} through PiLight's recorder", ports[0]));
+            format!("Recording. In the manufacturer's app, connect to 127.0.0.1, port {lp}.")
         }
         None => {
-            connlog::line("·", &format!("recording the maker's app: connections to {host} (ports {ports:?}) go through PiLight's recorder"));
-            format!("Recording. Open the maker's app and use the laser at {host}.")
+            connlog::line("·", &format!("recording the manufacturer's app: connections to {host} (ports {ports:?}) go through PiLight's recorder"));
+            format!("Recording. Open the manufacturer's app and use the laser at {host}.")
         }
     };
     *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen, ruida: false });
@@ -335,7 +335,7 @@ pub fn stop() -> Result<String, String> {
         &format!("recording stopped: {conns} connections, {} KB from {} in {secs} s; {hidden} private values blanked", bytes / 1024, r.host),
     );
     let mut msg = if conns == 0 {
-        "Stopped. Nothing reached the recorder: was the maker's app connected to the laser while recording?".to_string()
+        "Stopped. Nothing reached the recorder: was the manufacturer's app connected to the laser while recording?".to_string()
     } else {
         format!("Recorded {conns} connections ({} KB). It goes with your report.", (bytes / 1024).max(1))
     };
@@ -363,7 +363,7 @@ pub fn clear() {
 
 // ------------------------------------------------------------------ Ruida (UDP)
 
-/// Record the maker's app with a Ruida on the network. The app (its laser address set to 127.0.0.1) sends to
+/// Record the manufacturer's app with a Ruida on the network. The app (its laser address set to 127.0.0.1) sends to
 /// 127.0.0.1:`listen`; PiLight passes each packet to `host`:`to_laser` from this computer's network address, port
 /// `from_laser` (where a Ruida answers), and passes the answers back. The app keeps its own `from_laser` port on
 /// every address (*:40200); PiLight's is bound to the one network address, which the system prefers for the
@@ -382,7 +382,7 @@ fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, fr
         .map_err(|_| "This computer has no route to the laser. Is it on the same network?".to_string())?
         .ip();
     let app_side = UdpSocket::bind(("127.0.0.1", listen))
-        .map_err(|e| format!("Couldn't open port {listen} for the maker's app ({e}). Is another program using it?"))?;
+        .map_err(|e| format!("Couldn't open port {listen} for the manufacturer's app ({e}). Is another program using it?"))?;
     let laser_side = {
         let s = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, Some(socket2::Protocol::UDP)).map_err(|e| e.to_string())?;
         s.set_reuse_address(true).ok();
@@ -440,7 +440,7 @@ fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, fr
             }
         }));
     }
-    connlog::line("·", &format!("recording the maker's app: Ruida at {host} through PiLight's recorder (127.0.0.1)"));
+    connlog::line("·", &format!("recording the manufacturer's app: Ruida at {host} through PiLight's recorder (127.0.0.1)"));
     *NOW.lock().unwrap() = Some(Running {
         stop,
         log,
@@ -452,7 +452,7 @@ fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, fr
         listen: Some(listen),
         ruida: true,
     });
-    Ok("Recording. In the maker's app, set the laser's address to 127.0.0.1.".into())
+    Ok("Recording. In the manufacturer's app, set the laser's address to 127.0.0.1.".into())
 }
 
 /// Unscramble a Ruida recording so it can be read and blanked: the app's packets keep their 2 checksum bytes, the
@@ -558,7 +558,7 @@ fn linux_redirect_on(host: &str, ports: &[u16]) -> Result<(), String> {
     );
     match linux_admin(&script) {
         Ok(()) => Ok(()),
-        Err(e) if e == "canceled" => Err("Recording needs your permission: PiLight asks for your password to send the maker's app through its recorder.".into()),
+        Err(e) if e == "canceled" => Err("Recording needs your permission: PiLight asks for your password to send the manufacturer's app through its recorder.".into()),
         Err(e) => Err(format!("Couldn't set up the recording: {e}")),
     }
 }
@@ -604,9 +604,9 @@ fn mac_redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> 
          (sleep 1200; pfctl -a {ANCHOR} -F all; pfctl -X $(cat '{t}')) >/dev/null 2>&1 & \
          cat '{t}'"
     );
-    match admin(&script, "PiLight wants to record the maker's app talking to your laser. It undoes this when you stop (or in 20 minutes).") {
+    match admin(&script, "PiLight wants to record the manufacturer's app talking to your laser. It undoes this when you stop (or in 20 minutes).") {
         Ok(token) => Ok(Some(token).filter(|t| !t.is_empty())),
-        Err(e) if e == "canceled" => Err("Recording needs your permission: PiLight asks for your Mac's password to send the maker's app through its recorder.".into()),
+        Err(e) if e == "canceled" => Err("Recording needs your permission: PiLight asks for your Mac's password to send the manufacturer's app through its recorder.".into()),
         Err(e) => Err(format!("Couldn't set up the recording: {e}")),
     }
 }
@@ -836,7 +836,7 @@ mod tests {
         assert!(!vals.iter().any(|v| v.contains("192.168")), "{vals:?}");
     }
 
-    /// The maker's app pointed at PiLight (127.0.0.1): everything reaches the laser and back, and is recorded.
+    /// The manufacturer's app pointed at PiLight (127.0.0.1): everything reaches the laser and back, and is recorded.
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]

@@ -101,7 +101,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         } else {
             layer
         };
-        // Overscan is the layer's own value, raised to the laser maker's minimum where the driver
+        // Overscan is the layer's own value, raised to the laser manufacturer's minimum where the driver
         // has one (`min_overscan`, applied above for xTools). "Auto" was dropped 2026-12-02 (the
         // user: if the manufacturer doesn't specify, the user rules); `overscan_auto` in old files
         // is ignored.
@@ -398,7 +398,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer) {
 /// the acceleration distance v²/2a, plus a quarter for the controller's
 /// look-ahead and half a millimeter, capped at 50 mm.
 /// The shortest overscan a laser's driver allows for fill and picture rows at `speed_mm_s`, if it
-/// has one: the run-up its maker's own software uses (xTool Studio: X1 and P2 / P2S / P3). The
+/// has one: the run-up its manufacturer's own software uses (xTool Studio: X1 and P2 / P2S / P3). The
 /// layer's Overscan can be longer, never shorter. `None`: no minimum, the layer's value rules.
 pub fn min_overscan(machine: &Machine, speed_mm_s: f64) -> Option<f64> {
     if machine.family != "xtool-v2" || machine.motion != crate::machine::Motion::Gantry {
