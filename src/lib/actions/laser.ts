@@ -4,6 +4,7 @@ import { defaultSpeedUnit, fmtLen } from "../units";
 import { capsFor, linkCaps, measureHow } from "../caps";
 import { hideSimWindow, openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
+import { connectionOf } from "../connKinds";
 import { getPrefs } from "../prefs";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
@@ -213,10 +214,11 @@ export async function autoConnect() {
   const s = getState();
   const m = s.machine;
   if (!m || s.connected || !getPrefs().autoConnect) return;
-  const k = m.connKind;
-  if (!k || k === "file" || m.fileOnly) return;
-  if (k !== "virtual" && k !== "serial" && !m.address) return; // never connected anywhere yet
-  setState({ connKind: k, address: m.address ?? "" });
+  // the same rule as picking it in the Laser pane: only a connection its driver offers, where it has connected before
+  const c = connectionOf(m);
+  if (!c.auto) return;
+  const k = c.kind;
+  setState({ connKind: k, address: c.address });
   try {
     const address = k === "serial" ? await findSerialPort(m.address ?? "") : m.address ?? "";
     if (address !== (m.address ?? "")) { setState({ address }); patchMachine({ address }); }

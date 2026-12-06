@@ -13,7 +13,7 @@ const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).to
 import { CameraPanel } from "./CameraPanel";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
-import { USB_ADDRESS, connKindsFor, isUsbAddress, linksFor } from "../lib/connKinds";
+import { USB_ADDRESS, connKindsFor, connectionOf, isUsbAddress, linksFor } from "../lib/connKinds";
 import type { Machine, StartFrom } from "../lib/types";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
@@ -234,12 +234,10 @@ export function LaserPane() {
     }
     setState({ machine: m, output: null });
     if (!m) return;
-    const ks = connKindsFor(m);
-    const k = ks.some(([x]) => x === m.connKind) ? m.connKind! : ks[0][0];
-    const addr = k === m.connKind ? m.address ?? "" : "";
-    setState({ connKind: k, address: addr });
+    const c = connectionOf(m);
+    setState({ connKind: c.kind, address: c.address });
     // only where it has connected before (a USB laser's port is found again)
-    if (auto && k !== "file" && !m.fileOnly && (k === "virtual" || k === "serial" || addr)) await connectLaser();
+    if (auto && c.auto) await connectLaser();
   };
   /** change the connection, and remember it on the laser */
   const setConn = (p: { connKind?: ConnKind; address?: string }) => {

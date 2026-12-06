@@ -12,6 +12,19 @@ export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnl
   return (ownDriver(m)?.connect ?? DEFAULT_CONNECT).kinds as [ConnKind, string][];
 }
 
+/** How a laser connects when PiLight connects it by itself (at launch, or picked in the Laser pane): the connection it
+ *  used last if its driver still offers it, else the driver's first with no address. `auto` only where it has connected
+ *  there before (a USB serial laser's port is found again, also one never connected yet; the virtual laser always): a
+ *  saved connection its driver doesn't offer (a galvo once set to serial) never connects by itself, so it can't pick up
+ *  another laser's USB port. */
+export function connectionOf(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "connKind" | "address">): { kind: ConnKind; address: string; auto: boolean } {
+  const ks = connKindsFor(m);
+  const kind = ks.some(([x]) => x === m.connKind) ? m.connKind! : ks[0][0];
+  const address = kind === m.connKind ? m.address ?? "" : "";
+  const auto = kind !== "file" && !m.fileOnly && (kind === "virtual" || (kind === "serial" && (!m.connKind || m.connKind === "serial")) || !!address);
+  return { kind, address, auto };
+}
+
 /** A laser found answering on a connection type that a driver for its controller offers: that driver's protocol
  *  family (an xTool set up as a D-series that answers as a V2 switches to the V2). Undefined when no driver with
  *  profiles offers it (a plain network laser stays as it is). */

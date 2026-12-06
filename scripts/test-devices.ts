@@ -21,7 +21,7 @@ import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
 import { capsFor, linkCaps, measureHow } from "../src/lib/caps";
-import { connKindsFor, familyFor, fitsFound, linksFor } from "../src/lib/connKinds";
+import { connKindsFor, connectionOf, familyFor, fitsFound, linksFor } from "../src/lib/connKinds";
 import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
@@ -774,6 +774,31 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const spec = (cell: number) => ({ name: "t", rows: defaultAxis("speed", true), cols: defaultAxis("power", true), mode: "fill" as const, base: { speed: 100, power: 50, interval: 0.1, passes: 1, frequency: 30 }, cell, gap: 3, x: 0, y: 0, labels: true, labelSize: 2 });
   const fits = (cell: number) => { const p = planTest(spec(cell)); return p.fullWidth <= 110 && p.fullHeight <= 110; };
   ok(fits(8) && !fits(20), `material test fit check: 8 mm squares fit a 110 mm field (${fits(8)}), 20 mm squares don't (${!fits(20)})`);
+}
+
+// connecting by itself (at launch and when picked in the Laser pane, `connectionOf`): only a connection the laser's
+// driver offers, and only where it has connected before. A galvo whose saved connection is a stale "serial" (the
+// ComMarker B4 on 2026-12-06 tried the USB serial port search at launch) must not connect by itself.
+{
+  const bad: string[] = [];
+  for (const c of LASER_CATALOG)
+    for (const model of c.models) {
+      const m = fromCatalog(profiles, c.maker, model, model.powers[0]);
+      if (!m) continue;
+      const kinds = connKindsFor(m).map(([k]) => k);
+      for (const [connKind, address] of [[undefined, undefined], ["serial", "/dev/cu.x"], ["tcp", ""], ["tcp", "10.0.0.2"], ["usb-galvo", "usb"], ["virtual", ""], ["file", ""]] as const) {
+        const r = connectionOf({ ...m, connKind: connKind as Machine["connKind"], address });
+        const offered = kinds.includes(connKind as string);
+        const name = `${c.maker} ${model.model} saved ${connKind ?? "none"} ${address ?? ""}`;
+        if (!kinds.includes(r.kind)) bad.push(`${name}: ${r.kind} isn't one of its connections`);
+        if (connKind && !offered && r.auto && r.kind !== "virtual") bad.push(`${name}: connects by itself on ${r.kind}, which it never used`);
+        if (offered && connKind === "tcp" && address === "10.0.0.2" && !r.auto) bad.push(`${name}: doesn't reconnect where it connected before`);
+        if (offered && connKind === "tcp" && !address && r.auto) bad.push(`${name}: connects with no address`);
+      }
+    }
+  const galvo = profiles.find((p) => p.controller === "bjjcz")!;
+  const stale = connectionOf({ ...galvo, connKind: "serial", address: "/dev/cu.debug-console" });
+  ok(bad.length === 0 && !stale.auto && stale.kind !== "serial", `lasers connect by themselves only on their own connections, where they connected before (a JCZ galvo with a stale serial: ${stale.kind}, auto ${stale.auto}):\n    ${bad.slice(0, 10).join("\n    ")}`);
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);
