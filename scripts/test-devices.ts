@@ -12,7 +12,7 @@ import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from
 import { DRIVERS, driverById, driverOptions } from "../src/lib/pidev/drivers";
 import { fillDriverOptions, rebaseOnDevice, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
-import { checkDevice, deviceModels, readPidev, templateProblems, type Device } from "../src/lib/pidev/load";
+import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
 
 let failed = 0;
@@ -360,6 +360,48 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   ok(rebased.device?.version === "9.1.0" && userChanges(profiles, rebased).length === 0, `saved to the device, they're its values now (${userChanges(profiles, rebased).map((c) => c.path).join(", ")})`);
   removeDevice(orturId);
   addDevice(ortur);
+}
+
+// ---- custom layer fields (§6.2), versions and materials as the editor writes them (§8, §9)
+{
+  const fan = { key: "fan", label: "Fan", kind: "number", unit: "%", min: 0, max: 100, default: 80, send: { gcodeBefore: "M106 S{fan*2.55}", gcodeAfter: "M107" } };
+  const pump = { key: "pump", label: "Water pump", kind: "boolean", default: true, send: { gcodeBefore: "M62 P{pump}" } };
+  const withFields = (custom: unknown[], driverId = "grbl") => ({ ...structuredClone(ortur.json), id: "user.test.fields", driver: { ...ortur.json.driver, id: driverId }, layerFields: { ...(ortur.json.layerFields ?? {}), custom } });
+  const good = { json: withFields([fan, pump]), read: ortur.read };
+  ok(checkDevice(good).errors.length === 0, `a GRBL device may add fields (${checkDevice(good).errors.join("; ")})`);
+  const cm = deviceModels({ ...good, source: "t" } as Device).models[0];
+  ok(same(cm.patch?.customFields?.map((f) => [f.key, f.kind, f.default]), [["fan", "number", 80], ["pump", "boolean", 1]]), "the laser keeps them (on / off as 1 / 0)");
+  const lm = { ...fromCatalog(profiles, "Ortur", cm, 10)!, id: "laser-fields" };
+  const lf = layerFieldsFor(lm);
+  ok(same(lf.custom.map((f) => f.key), ["fan", "pump"]), "the layer pane shows them");
+  const held = heldToRanges([makeLayer(0, { custom: { fan: 150, pump: 5 } })], lm);
+  ok(held.layers[0].custom?.fan === 100 && held.layers[0].custom?.pump === 1 && held.held.length === 2, `values are held to the field's range (${held.held.join("; ")})`);
+  const back = deviceFromMachine(profiles, lm, { manufacturer: "Ortur", model: "Fields" });
+  ok(same(back.json.layerFields.custom.map((f: any) => [f.key, f.default]), [["fan", 80], ["pump", true]]), "and they're written back into a device");
+  const errs = (custom: unknown[], driverId = "grbl") => checkDevice({ json: withFields(custom, driverId), read: ortur.read }).errors.join(" | ");
+  ok(/no field "speed"/.test(errs([{ ...fan, send: { gcodeBefore: "M106 S{speed}" } }])), "a template may only use the fields' keys");
+  ok(/\$ commands/.test(errs([{ ...fan, send: { gcodeBefore: "$32=1" } }])), "no $ settings");
+  ok(/standard field/.test(errs([{ ...fan, key: "speed" }])), "a standard field's key can't be reused");
+  ok(/same key/.test(errs([fan, fan])), "keys are unique");
+  ok(/has no way to send/.test(errs([fan], "jcz")), "only GRBL can send them");
+  ok(templateValueProblem("M106 S{(fan+1)*2}", ["fan"]) === "" && templateValueProblem("M106 S{fan*}", ["fan"]) !== "" && templateValueProblem("M106 S{fan", ["fan"]) !== "", "template values are read as Rust reads them");
+  // versions, as the editor writes them: each changes only what differs, with its own materials
+  const titanBase = folderDevice(join(devDir, "com.commarker.titan1"));
+  const j = structuredClone(ortur.json);
+  j.id = "user.test.versions";
+  j.laser.watts = [10];
+  j.variants = [
+    { id: "small", label: "Small bed", default: true, set: { "laser.workArea": { x: 200, y: 150 } }, materials: "small" },
+    { id: "big", label: "Big bed", set: { "laser.workArea": { x: 600 }, "laser.watts": [20, 40] } },
+  ];
+  j.materials = { source: "Tester", sets: { small: { byWatts: { 10: "materials/small-10W.json" } } } };
+  const mats = { "materials/small-10W.json": [{ material: "Plywood", thickness: 3, settings: { speed: 10 }, notes: "" }] };
+  const vd = { json: j, read: (p: string) => (mats as Record<string, unknown>)[p] ?? ortur.read(p), source: "t" } as Device;
+  ok(checkDevice(vd).errors.length === 0, `versions as the editor writes them are fine (${checkDevice(vd).errors.join("; ")})`);
+  const vm = deviceModels(vd).models;
+  ok(vm.length === 2 && vm.every((x) => x.group === ortur.json.model) && vm[0].patch?.bedW === 200 && vm[0].patch?.bedH === 150 && vm[1].patch?.bedW === 600 && same(vm[1].powers, [20, 40]), "each version is a model of the group with its own values");
+  ok(vm[0].makerMaterials?.byPower[10]?.length === 1 && !vm[1].makerMaterials, "materials go with their version");
+  ok(titanBase.json.variants.length > 1, "the Titan's own versions still load");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

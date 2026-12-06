@@ -78,6 +78,8 @@ pub struct Machine {
     /// xTool gantry plans rasters (`rasterRules`), its job format, camera and focus. Drivers branch on these and
     /// never on manufacturer or model names. Missing options take the driver's default.
     pub options: std::collections::BTreeMap<String, String>,
+    /// layer fields of the laser's own (GRBL devices, docs/PIDEV.md §6.2): G-code sent around each layer
+    pub custom_fields: Vec<CustomField>,
     /// Manufacturer and model, for showing; drivers never branch on them (docs/PIDEV.md §6.3)
     pub maker: String,
     pub model: String,
@@ -96,6 +98,23 @@ pub struct Machine {
     pub gcode: GcodeBlocks,
     /// galvo scan-head settings (galvo lasers; as LightBurn's galvo device settings)
     pub galvo: GalvoSettings,
+}
+
+/// A layer field a laser's device adds (docs/PIDEV.md §6.2): its key, its value when a layer hasn't set one, and the
+/// G-code sent before and after each layer. `{…}` in the G-code is worked out from the layer's values (`{fan*2.55}`).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomField {
+    pub key: String,
+    pub default: f64,
+    pub send: CustomSend,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomSend {
+    pub gcode_before: String,
+    pub gcode_after: String,
 }
 
 /// A galvo laser's scan head and laser source, as LightBurn's "Galvo and Basic Settings" and
@@ -401,6 +420,7 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: true,
             family: String::new(),
             options: Default::default(),
+            custom_fields: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -430,6 +450,7 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: true,
             family: String::new(),
             options: Default::default(),
+            custom_fields: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -469,6 +490,7 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: true,
             family: String::new(),
             options: Default::default(),
+            custom_fields: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -498,6 +520,7 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: true,
             family: String::new(),
             options: Default::default(),
+            custom_fields: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -527,6 +550,7 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: true,
             family: String::new(),
             options: Default::default(),
+            custom_fields: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -558,6 +582,7 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: true,
             family: String::new(),
             options: Default::default(),
+            custom_fields: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -612,6 +637,7 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: true,
             family: String::new(),
             options: Default::default(),
+            custom_fields: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -648,6 +674,7 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         arc_fitting: false,
         family: family.into(),
         options: Default::default(),
+        custom_fields: Vec::new(),
         maker: String::new(),
         model: String::new(),
         home_first: false,

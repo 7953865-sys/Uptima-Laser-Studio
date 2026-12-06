@@ -55,7 +55,7 @@ export const api = {
   readText: (path: string) => invoke<string>("read_text_file", { path }),
   readB64: (path: string) => invoke<string>("read_file_b64", { path }),
   writeB64: (path: string, b64: string) => invoke<void>("write_file_b64", { path, b64 }),
-  listPorts: () => invoke<{ name: string; desc: string }[]>("list_ports"),
+  listPorts: () => invoke<{ name: string; desc: string; vid?: number | null; pid?: number | null }[]>("list_ports"),
   /** Find my Laser: USB ports with a laser controller on them, and what it said */
   testLink: (kind: string, address: string, machine: Machine) => invoke<string>("test_link", { kind, address, machine }),
   /** the USB speed a GRBL laser answers at on this port (its setting first, then the usual ones) */

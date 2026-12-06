@@ -17,6 +17,8 @@ import { PICTURE_TYPES, checkDevice, deviceModels, readPidev } from "../lib/pide
 import { blankDevice, deviceFromMachine, galvoToDevice, nextVersion, startingProfile, suggestId, type Files } from "../lib/pidev/write";
 import type { GalvoSettings, LaserKind, Machine } from "../lib/types";
 import type { Installed } from "../lib/pidev/installed";
+import { shareMaterials, type SharedMaterial } from "../lib/sharedLasers";
+import { DEFAULT_SETTINGS } from "../lib/library";
 import { PopSelect, Segmented, Toggle } from "./fields";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -69,6 +71,22 @@ export function packageFromMachine(m: Machine): DevicePackage {
     manufacturer: m.maker ?? "", model: m.model ?? m.name, watts: entry?.powers.length ? entry.powers : [m.watts], about: entry?.note,
   }, { xtool: xtoolProfileFor(m) ?? undefined });
   return { json: { ...w.json, id: "", author: "" }, files: w.files };
+}
+
+/** Share This Laser: the laser as a device someone else can import, named as the user named it, with its USB card's
+ *  ids and (if chosen) the user's material settings for it. */
+export function sharePackage(m: Machine, maker: string, model: string, opts: { usb?: { vid: number; pid: number }; materials?: SharedMaterial[] } = {}): DevicePackage {
+  const p = packageFromMachine({ ...m, maker: maker.trim(), model: model.trim() });
+  const json = { ...p.json, id: suggestId(maker, model), manufacturer: maker.trim(), model: model.trim(), author: "" };
+  const files: Files = { ...p.files };
+  if (opts.usb && json.connect?.usb) json.connect = { ...json.connect, usb: { ...json.connect.usb, ids: [{ vid: hex4(opts.usb.vid), pid: hex4(opts.usb.pid) }] } };
+  if (opts.materials?.length && m.watts) {
+    const path = `materials/default-${m.watts}W.json`;
+    files[path] = slim(opts.materials);
+    json.materials = { source: maker.trim(), sets: { default: { byWatts: { [m.watts]: path } } } };
+  }
+  if (m.worksSent) json.verified = true;
+  return { json, files };
 }
 
 export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
@@ -164,7 +182,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
     setBusy(true);
     try {
       const { installDevice } = await import("../lib/pidev/installed");
-      const dev = await installDevice(pkg.json, pkg.files);
+      const dev = await installDevice(forSaving(pkg.json), pkg.files);
       const { maker, models } = deviceModels(dev);
       const model = models.find((m) => m.variant === undefined || (dev.json.variants ?? []).find((v: Json) => v.default)?.label === m.variant) ?? models[0];
       if (andAdd && onAdd) {
@@ -184,7 +202,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
     if (!pkg || !check || check.errors.length) return;
     const { saveDeviceFile } = await import("../lib/pidev/installed");
     try {
-      const path = await saveDeviceFile(pkg.json, pkg.files);
+      const path = await saveDeviceFile(forSaving(pkg.json), pkg.files);
       if (path) { toast(`Saved ${path.split(/[\\/]/).pop()}.`); api.revealFile(path).catch(() => {}); }
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
@@ -319,10 +337,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
               <Segmented<string> value={j.connect?.start ?? ""} onChange={(v) => set("connect.start", v)} options={LINKS.filter(([l]) => j.connect?.[l] !== undefined) as [string, string][]} />
             </div>
             {j.connect?.usb !== undefined && (
-              <Text label="USB ids (optional)" value={(j.connect.usb.ids ?? []).map((x: Json) => `${x.vid}:${x.pid}`).join(", ")} onChange={(v) => {
-                const ids = v.split(/[,\s]+/).map((x) => x.match(/^(0x[0-9a-f]{4}):(0x[0-9a-f]{4})$/i)).filter(Boolean).map((m) => ({ vid: m![1].toLowerCase(), pid: m![2].toLowerCase() }));
-                set("connect.usb.ids", ids.length ? ids : undefined);
-              }} hint="vendor:product, e.g. 0x1a86:0x7523 (Find my Laser shows them), so PiLight can tell it's this laser" />
+              <UsbIds ids={j.connect.usb.ids ?? []} galvo={d.controller === "bjjcz" || d.controller === "bsl"} onChange={(ids) => set("connect.usb.ids", ids.length ? ids : undefined)} />
             )}
             {d.id === "grbl" && (
               <Text label="What its controller says when it starts (optional)" value={(j.connect?.grblBanner ?? []).join(", ")} onChange={(v) => set("connect.grblBanner", v.trim() ? v.split(/\s*,\s*/).filter(Boolean) : undefined)} hint="Words from its start-up line, e.g. OLF for Ortur, so Find my Laser can name it" />
@@ -330,7 +345,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
           </div>
         )}
 
-        {j && d && step === "more" && <MoreStep j={j} d={d} set={set} />}
+        {j && d && step === "more" && <MoreStep j={j} d={d} set={set} files={pkg!.files} setPkg={(json, files) => setPkg({ json, files: files ?? pkg!.files })} />}
 
         {j && step === "check" && check && (
           <div className="wiz-form">
@@ -521,7 +536,7 @@ const labelFor = (k: string) => {
 };
 
 /** Optional: which layer fields show and their ranges, and the manufacturer's macros. */
-function MoreStep({ j, d, set }: { j: Json; d: DriverDescriptor; set: (path: string, v: unknown) => void }) {
+function MoreStep({ j, d, set, files, setPkg }: { j: Json; d: DriverDescriptor; set: (path: string, v: unknown) => void; files: Files; setPkg: (json: Json, files?: Files) => void }) {
   const lf = j.layerFields ?? {};
   const listed = driverFields(d, j.laser.kind, j.laser.motion);
   const standard = STANDARD_FIELDS.filter((k) => !LASER_FIELDS.includes(k) || listed.has(k) || (j.laser.features?.zAxis && (k === "zOffset" || k === "zStep")));
@@ -566,8 +581,244 @@ function MoreStep({ j, d, set }: { j: Json; d: DriverDescriptor; set: (path: str
         ))}
         <button className="btn small" onClick={() => set("macros", [...macros, { id: `m${Date.now().toString(36)}`, name: "", gcode: "" }])}>Add a macro</button>
       </div>
+      {d.id === "grbl" && <CustomFieldsEdit j={j} set={set} />}
+      <VariantsEdit j={j} d={d} files={files} setPkg={setPkg} />
+      <MaterialsEdit j={j} files={files} setPkg={setPkg} />
       <Toggle label="It has run jobs with PiLight (verified)" value={!!j.verified} onChange={(v) => set("verified", v || undefined)} />
     </div>
+  );
+}
+
+const hex4 = (n: number) => `0x${n.toString(16).padStart(4, "0")}`;
+
+/** USB vendor:product ids, typed or read from a laser that's plugged in (so Find my Laser can name it). */
+function UsbIds({ ids, galvo, onChange }: { ids: { vid: string; pid: string }[]; galvo: boolean; onChange: (ids: { vid: string; pid: string }[]) => void }) {
+  const shown = ids.map((x) => `${x.vid}:${x.pid}`).join(", ");
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const [found, setFound] = useState<{ label: string; vid: string; pid: string }[] | null>(null);
+  const parse = (v: string) => v.split(/[,\s]+/).map((x) => x.match(/^(0x[0-9a-f]{1,4}):(0x[0-9a-f]{1,4})$/i)).filter(Boolean).map((m) => ({ vid: hex4(parseInt(m![1], 16)), pid: hex4(parseInt(m![2], 16)) }));
+  const bad = text.trim() !== "" && parse(text).length !== text.split(/[,\s]+/).filter(Boolean).length;
+  const look = async () => {
+    const list = galvo
+      ? (await api.findUsbLasers().catch(() => [])).map((u) => ({ label: `${u.maker} ${u.product}`.trim() || u.name, vid: hex4(u.vid), pid: hex4(u.pid) }))
+      : (await api.listPorts().catch(() => [])).filter((p) => p.vid != null && p.pid != null).map((p) => ({ label: `${p.desc || "USB serial"} (${p.name})`, vid: hex4(p.vid!), pid: hex4(p.pid!) }));
+    setFound(list);
+  };
+  const take = (f: { vid: string; pid: string }) => {
+    if (!ids.some((x) => x.vid === f.vid && x.pid === f.pid)) onChange([...ids, { vid: f.vid, pid: f.pid }]);
+    setFound(null);
+  };
+  return (
+    <div className="field">
+      <span className="field-label">USB ids (optional)</span>
+      <div className="row">
+        <input style={{ flex: 1 }} value={text} placeholder="vendor:product, e.g. 0x1a86:0x7523" onChange={(e) => setText(e.target.value)} onBlur={() => { if (!bad) onChange(parse(text)); }} />
+        <button className="btn small" onClick={look}>Read from the laser…</button>
+      </div>
+      {bad && <div className="warning">Write each as vendor:product in hex, e.g. 0x1a86:0x7523.</div>}
+      {found && (found.length ? (
+        <div className="device-usb-found">
+          <span className="muted-text">Plug the laser in and pick it:</span>
+          {found.map((f, i) => <button key={i} className="btn small" onClick={() => take(f)}>{f.label} · {f.vid}:{f.pid}</button>)}
+        </div>
+      ) : <div className="muted-text">No USB {galvo ? "galvo card" : "serial device"} found. Is the laser plugged in and switched on?</div>)}
+      <div className="muted-text">So PiLight can tell it's this laser. Many lasers share a USB chip (CH340 is 0x1a86:0x7523), so the ids alone may not name it.</div>
+    </div>
+  );
+}
+
+/** device.json without the editor's own notes (which keys and ids were typed by hand). */
+function forSaving(j: Json): Json {
+  const out = structuredClone(j);
+  for (const f of out.layerFields?.custom ?? []) delete f.keyEdited;
+  for (const v of out.variants ?? []) delete v.idEdited;
+  return out;
+}
+
+const slugKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "") || "field";
+
+/** GRBL lasers: layer fields of their own, sent as G-code around each layer (docs/PIDEV.md §6.2). */
+function CustomFieldsEdit({ j, set }: { j: Json; set: (path: string, v: unknown) => void }) {
+  const list: Json[] = j.layerFields?.custom ?? [];
+  const put = (i: number, patch: Json) => set("layerFields.custom", list.map((x, n) => (n === i ? { ...x, ...patch } : x)));
+  const add = () => {
+    const keys = new Set(list.map((f) => f.key));
+    let k = "fan", n = 2;
+    while (keys.has(k)) k = `fan${n++}`;
+    set("layerFields.custom", [...list, { key: k, label: "Fan", kind: "number", unit: "%", min: 0, max: 100, default: 100, send: { gcodeBefore: `M106 S{${k}*2.55}`, gcodeAfter: "M107" } }]);
+  };
+  return (
+    <div className="field">
+      <span className="field-label">Layer settings of its own (sent as G-code around each layer)</span>
+      <div className="muted-text">{"For fans, extra air, outputs and Z moves. Put a value in braces: M106 S{fan*2.55}. Only air, fan, output, dwell and Z commands are allowed."}</div>
+      {list.map((f, i) => (
+        <div key={i} className="device-custom">
+          <div className="grid2">
+            <Text label="Name" value={f.label ?? ""} onChange={(v) => put(i, { label: v, ...(f.keyEdited ? {} : { key: slugKey(v) }) })} />
+            <Text label="Key (in the G-code)" value={f.key ?? ""} onChange={(v) => put(i, { key: v, keyEdited: true })} />
+          </div>
+          <div className="row">
+            <Segmented<string> value={f.kind ?? "number"} onChange={(kind) => put(i, kind === "boolean" ? { kind, unit: undefined, min: undefined, max: undefined, default: !!f.default } : { kind, default: Number(f.default) || 0 })} options={[["number", "Number"], ["boolean", "On / off"]]} />
+          </div>
+          {f.kind !== "boolean" ? (
+            <div className="grid4">
+              <Text label="Unit" value={f.unit ?? ""} onChange={(v) => put(i, { unit: v || undefined })} />
+              <NumIn label="From" value={f.min} onChange={(v) => put(i, { min: v })} />
+              <NumIn label="To" value={f.max} onChange={(v) => put(i, { max: v })} />
+              <NumIn label="Starts at" value={f.default} onChange={(v) => put(i, { default: v ?? 0 })} />
+            </div>
+          ) : (
+            <Toggle label="On for new layers" value={!!f.default} onChange={(v) => put(i, { default: v })} />
+          )}
+          <div className="grid2">
+            <label className="field"><span className="field-label">Before the layer</span><textarea rows={2} value={f.send?.gcodeBefore ?? ""} onChange={(e) => put(i, { send: { ...f.send, gcodeBefore: e.target.value || undefined } })} /></label>
+            <label className="field"><span className="field-label">After the layer</span><textarea rows={2} value={f.send?.gcodeAfter ?? ""} onChange={(e) => put(i, { send: { ...f.send, gcodeAfter: e.target.value || undefined } })} /></label>
+          </div>
+          <button className="btn small" onClick={() => set("layerFields.custom", list.length > 1 ? list.filter((_, n) => n !== i) : undefined)}>Remove</button>
+        </div>
+      ))}
+      <button className="btn small" onClick={add}>Add a layer setting</button>
+    </div>
+  );
+}
+
+const slugId = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "v";
+
+/** Versions of this laser (lenses, sources, powers), each changing only what differs (docs/PIDEV.md §8). */
+function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; files: Files; setPkg: (json: Json, files?: Files) => void }) {
+  const vs: Json[] = j.variants ?? [];
+  const galvo = j.laser.motion === "galvo" && (d.controller === "bjjcz" || d.controller === "bsl");
+  const put = (list: Json[] | undefined, nf?: Files) => setPkg(list?.length ? { ...j, variants: list } : (({ variants: _v, ...rest }) => rest)(j), nf);
+  const putOne = (i: number, v: Json) => put(vs.map((x, n) => (n === i ? v : x)));
+  const setIn = (i: number, key: string, value: unknown) => {
+    const set = { ...(vs[i].set ?? {}) };
+    if (value === undefined || (typeof value === "object" && value && !Array.isArray(value) && !Object.values(value).some((x) => x !== undefined))) delete set[key];
+    else set[key] = value;
+    putOne(i, { ...vs[i], set });
+  };
+  const start = () => put([
+    { id: "a", label: "Version 1", default: true, set: {} },
+    { id: "b", label: "Version 2", set: {} },
+  ]);
+  const lensFile = async (i: number) => {
+    const { chooseCor } = await import("../lib/jczFiles");
+    const g = await chooseCor({ fieldSize: vs[i].set?.["corrections.lens"]?.fieldSize ?? j.corrections?.lens?.fieldSize ?? j.laser.workArea?.x } as GalvoSettings);
+    if (!g?.cor) return;
+    const path = `lens/${vs[i].id}.json`;
+    const nf = { ...files, [path]: g.cor };
+    const set = { ...(vs[i].set ?? {}), "corrections.lens": { ...(vs[i].set?.["corrections.lens"] ?? {}), fieldSize: g.fieldSize, cor: path } };
+    put(vs.map((x, n) => (n === i ? { ...x, set } : x)), nf);
+  };
+  return (
+    <div className="field">
+      <span className="field-label">Versions (lenses, sources, powers)</span>
+      {!vs.length ? (
+        <div className="row">
+          <span className="muted-text" style={{ flex: 1 }}>One version. Add versions when the laser comes with different lenses or powers: Add Laser then asks which one.</span>
+          <button className="btn small" onClick={start}>Add versions</button>
+        </div>
+      ) : (
+        <>
+          {vs.map((v, i) => {
+            const wa = v.set?.["laser.workArea"] ?? {};
+            const lens = v.set?.["corrections.lens"] ?? {};
+            return (
+              <div key={i} className="device-custom">
+                <div className="grid2">
+                  <Text label="Name" value={v.label ?? ""} onChange={(label) => putOne(i, { ...v, label, ...(v.idEdited ? {} : { id: slugId(label) }) })} />
+                  <Text label="Id" value={v.id ?? ""} onChange={(id) => putOne(i, { ...v, id, idEdited: true })} />
+                </div>
+                <div className="grid4">
+                  <NumIn label="Width" value={wa.x} placeholder={String(j.laser.workArea?.x ?? "")} onChange={(x) => setIn(i, "laser.workArea", { ...wa, x })} />
+                  <NumIn label="Height" value={wa.y} placeholder={String(j.laser.workArea?.y ?? "")} onChange={(y) => setIn(i, "laser.workArea", { ...wa, y })} />
+                  <Text label="Powers (W)" value={(v.set?.["laser.watts"] ?? []).join(", ")} hint={(j.laser.watts ?? []).join(", ")} onChange={(t) => { const w = t.split(/[ ,]+/).map(Number).filter((x) => x > 0); setIn(i, "laser.watts", w.length ? w : undefined); }} />
+                  {galvo && <NumIn label="Lens field" value={lens.fieldSize} placeholder={String(j.corrections?.lens?.fieldSize ?? "")} onChange={(fieldSize) => setIn(i, "corrections.lens", { ...lens, fieldSize })} />}
+                </div>
+                <div className="row">
+                  <label className="toggle"><input type="radio" checked={!!v.default} onChange={() => put(vs.map((x, n) => ({ ...x, default: n === i ? true : undefined })))} /><span>Picked first</span></label>
+                  {galvo && <button className="btn small" onClick={() => lensFile(i)}>{lens.cor ? "Lens corrections read · Change…" : "Lens corrections (.cor)…"}</button>}
+                  <span className="spacer" />
+                  <button className="btn small" onClick={() => put(vs.length > 2 ? vs.filter((_, n) => n !== i) : undefined)}>{vs.length > 2 ? "Remove" : "Back to one version"}</button>
+                </div>
+              </div>
+            );
+          })}
+          <button className="btn small" onClick={() => put([...vs, { id: `v${vs.length + 1}`, label: `Version ${vs.length + 1}`, set: {} }])}>Add a version</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The manufacturer's material settings, by version and power (docs/PIDEV.md §9): from a laser's library, a
+ *  LightBurn library (.clb) or PiLight's JSON. Each setting keeps only what differs from the defaults. */
+function MaterialsEdit({ j, files, setPkg }: { j: Json; files: Files; setPkg: (json: Json, files?: Files) => void }) {
+  const machines = useStore((s) => s.machines);
+  const library = useStore((s) => s.library);
+  const vs: Json[] = j.variants ?? [];
+  const sets = vs.length ? vs.map((v) => ({ name: v.id as string, label: v.label as string, watts: (v.set?.["laser.watts"] ?? j.laser.watts ?? []) as number[] })) : [{ name: "default", label: "", watts: (j.laser.watts ?? []) as number[] }];
+  const fileOf = (set: string, w: number) => `materials/${set}-${w}W.json`;
+  const count = (set: string, w: number) => (files[j.materials?.sets?.[set]?.byWatts?.[w]] as unknown[] | undefined)?.length ?? 0;
+  const store = async (set: string, w: number, list: SharedMaterial[] | null) => {
+    const nf = { ...files };
+    const path = fileOf(set, w);
+    let json = structuredClone(j);
+    const byWatts = { ...(json.materials?.sets?.[set]?.byWatts ?? {}) };
+    if (list?.length) { nf[path] = list; byWatts[w] = path; } else { delete nf[path]; delete byWatts[w]; }
+    const allSets = { ...(json.materials?.sets ?? {}) };
+    if (Object.keys(byWatts).length) allSets[set] = { ...(allSets[set] ?? {}), byWatts };
+    else delete allSets[set];
+    if (Object.keys(allSets).length) json.materials = { source: json.materials?.source ?? json.manufacturer, ...json.materials, sets: allSets };
+    else delete json.materials;
+    if (vs.length) json.variants = json.variants.map((v: Json) => ({ ...v, materials: allSets[v.id] ? v.id : undefined }));
+    setPkg(json, nf);
+  };
+  const fromLaser = (id: string, set: string, w: number) => {
+    const m = machines.find((x) => x.id === id);
+    if (m) store(set, w, slim(shareMaterials(library.entries, m)));
+  };
+  const fromFile = async (set: string, w: number) => {
+    const p = await openFile({ filters: [{ name: "Material library (.clb, .json)", extensions: ["clb", "json"] }] });
+    if (!p || Array.isArray(p)) return;
+    try {
+      const text = await api.readText(p);
+      const lib = await import("../lib/library");
+      const entries = /\.clb$/i.test(p) ? lib.importLightBurn(text, null).entries : lib.importJson(text);
+      store(set, w, slim(entries.map((e) => ({ material: e.material, thickness: e.thickness, name: e.name, settings: e.settings, notes: e.notes, tested: e.tested }))));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    }
+  };
+  return (
+    <div className="field">
+      <span className="field-label">Material settings it comes with</span>
+      <TextInput label="From (shown in the library)" value={j.materials?.source ?? ""} placeholder={j.manufacturer} disabled={!j.materials} onChange={(v) => setPkg({ ...j, materials: { ...j.materials, source: v || undefined } })} />
+      {sets.map((st) => (!st.watts.length ? (
+        <div key={st.name} className="muted-text">{st.label ? `${st.label}: ` : ""}Give the laser its power choices first: material settings go by power.</div>
+      ) : st.watts.map((w) => (
+        <div key={`${st.name}-${w}`} className="row device-materials">
+          <span style={{ flex: 1 }}>{st.label ? `${st.label}, ` : ""}{w} W: {count(st.name, w) ? `${count(st.name, w)} settings` : "none"}</span>
+          <PopSelect value="" onChange={(id) => fromLaser(id, st.name, w)} options={[{ value: "", label: "From my laser…" }, ...machines.filter((m) => !m.virtualLaser).map((m) => ({ value: m.id, label: m.name }))]} />
+          <button className="btn small" onClick={() => fromFile(st.name, w)}>From a file…</button>
+          {count(st.name, w) > 0 && <button className="btn small" onClick={() => store(st.name, w, null)}>Clear</button>}
+        </div>
+      ))))}
+    </div>
+  );
+}
+
+/** Material settings with only what differs from the defaults (as devices keep them). */
+function slim(list: SharedMaterial[]): SharedMaterial[] {
+  return list.map((e) => ({ ...e, settings: Object.fromEntries(Object.entries(e.settings ?? {}).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((DEFAULT_SETTINGS as Json)[k]))) as SharedMaterial["settings"] }));
+}
+
+function TextInput({ label, value, onChange, placeholder, disabled }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; disabled?: boolean }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <input value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+    </label>
   );
 }
 

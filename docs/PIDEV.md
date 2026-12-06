@@ -459,12 +459,23 @@ DIY user can save after step 4.
     keep their settings.
   - **Drag and drop:** a `.pidev` dropped on the window is imported like File ▸ Import Laser Device….
   - **Add Laser** lists a device's variants as one model with a Version choice (manufacturer ▸ model ▸ version).
+  - **Custom layer fields** (§6.2, GRBL): the editor's More step adds them (name, key, number or on / off, range,
+    starting value, G-code before and after the layer). Template values are checked: only numbers, the fields'
+    keys, + − × ÷ and brackets. A laser keeps them as `customFields` (TS and Rust) and its layers' values as
+    `Layer.custom`. The layer pane shows them, values are held to their range before a job, and the G-code writer
+    (`gcode.rs`, `expand_template`) sends the before-code ahead of each layer's first section and the after-code
+    after its last. Lines with `$` are dropped there too.
+  - **Versions** (§8): More ▸ Versions turns one version into several. Each has a name, id, work area, power
+    choices and, on galvos, its lens field and lens corrections (`.cor`), and one is picked first.
+  - **Materials** (§9): More ▸ Material settings fills each version's list per power: from one of the user's lasers'
+    library, a LightBurn `.clb` or PiLight's JSON. Settings are kept only where they differ from the defaults.
+  - **USB ids:** Connections ▸ Read from the laser… lists plugged-in USB serial devices (or galvo cards) with
+    their vendor and product ids. `list_ports` now returns them.
+  - **Share This Laser** saves a `.pidev` (Save as File…) or opens the laser in the editor (Edit as a Device…),
+    with its USB card's ids and, if chosen, the user's material settings. Send to PiLight is unchanged.
 - **Not yet:**
-  - editing variants (a device's variants are kept as they are);
-  - materials and Laser Settings pages in the editor;
-  - GRBL custom fields;
-  - reading USB ids from a connected laser;
-  - Share This Laser through the editor.
+  - Laser Settings pages in the editor;
+  - a per-version editor for anything beyond work area, powers and lens (other settings still need device.json).
 
 ## 12. Safety
 

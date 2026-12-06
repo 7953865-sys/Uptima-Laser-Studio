@@ -559,6 +559,9 @@ fn read_text_file(path: String) -> R<String> {
 struct PortInfo {
     name: String,
     desc: String,
+    /// USB vendor and product ids (USB serial ports only)
+    vid: Option<u16>,
+    pid: Option<u16>,
 }
 
 #[tauri::command]
@@ -568,13 +571,15 @@ fn list_ports() -> Vec<PortInfo> {
         .into_iter()
         .filter(|p| !p.port_name.contains("Bluetooth") && !p.port_name.starts_with("/dev/tty."))
         .map(|p| {
-            let desc = match p.port_type {
-                serialport::SerialPortType::UsbPort(u) => {
-                    format!("{} {}", u.manufacturer.unwrap_or_default(), u.product.unwrap_or_default()).trim().to_string()
-                }
-                _ => String::new(),
+            let (desc, vid, pid) = match p.port_type {
+                serialport::SerialPortType::UsbPort(u) => (
+                    format!("{} {}", u.manufacturer.unwrap_or_default(), u.product.unwrap_or_default()).trim().to_string(),
+                    Some(u.vid),
+                    Some(u.pid),
+                ),
+                _ => (String::new(), None, None),
             };
-            PortInfo { name: p.port_name, desc }
+            PortInfo { name: p.port_name, desc, vid, pid }
         })
         .collect()
 }

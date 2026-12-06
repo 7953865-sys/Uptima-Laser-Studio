@@ -30,6 +30,8 @@ export interface Layer {
   airAssist: boolean;
   /** air assist strength, % (lasers that set it per layer, e.g. the xTool X1) */
   airLevel?: number;
+  /** values of the laser's own layer fields (`Machine.customFields`), by key */
+  custom?: Record<string, number>;
   enabled: boolean;
   frequencyKhz: number;
   pulseNs: number;
@@ -283,6 +285,20 @@ export interface FieldCorrection {
   basis: string;
 }
 
+/** A layer field a laser's device adds (docs/PIDEV.md §6.2). Yes/no fields hold 1 or 0. */
+export interface CustomField {
+  key: string;
+  label: string;
+  kind: "number" | "boolean";
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  default: number;
+  hint?: string;
+  send: { gcodeBefore?: string; gcodeAfter?: string };
+}
+
 export interface Machine {
   id: string;
   name: string;
@@ -306,6 +322,9 @@ export interface Machine {
   profile?: string;
   /** its driver's options (docs/PIDEV.md §6.3): the driver branches on these, never on the model's name */
   options?: Record<string, string>;
+  /** layer fields of its own (GRBL devices, docs/PIDEV.md §6.2): shown in the layer pane, sent as G-code around
+   *  each layer */
+  customFields?: CustomField[];
   /** xTool: home first and use absolute coordinates */
   homeFirst: boolean;
   rotary: Rotary;

@@ -462,6 +462,17 @@ export function LayersPanel() {
               {has("power") && <Num label="Outline power" unit="%" value={layer.outlinePower} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
             </div>
           )}
+          {fields.custom.length > 0 && (
+            <div className="grid2">
+              {fields.custom.map((cf) => {
+                const v = layer.custom?.[cf.key] ?? cf.default;
+                const set = (x: number) => up({ custom: { ...(layer.custom ?? {}), [cf.key]: x } });
+                return cf.kind === "boolean"
+                  ? <Toggle key={cf.key} label={cf.label} value={!!v} onChange={(on) => set(on ? 1 : 0)} hint={cf.hint} />
+                  : <Num key={cf.key} label={cf.label} unit={cf.unit} value={v} min={cf.min} max={cf.max} step={cf.step ?? 1} onChange={set} hint={cf.hint} />;
+              })}
+            </div>
+          )}
           {has("airLevel") && layer.airAssist && (
             <Num label="Air strength" unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint="How hard the air assist blows for this layer. Lower it if light pieces get blown around" />
           )}

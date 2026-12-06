@@ -3,7 +3,8 @@
 // (no power control, a Z axis, the galvo's frequency range and top speed as set in Laser Settings). The layer pane
 // asks this instead of checking controllers, and jobs are held to these ranges before they're sent.
 import { LASER_CATALOG, type CatalogModel } from "../laserCatalog";
-import type { Layer, Machine } from "../types";
+import type { CustomField, Layer, Machine } from "../types";
+import { customFieldsOf } from "./load";
 import { LASER_FIELDS, driverFields, driverOf, type DriverDescriptor } from "./drivers";
 
 export interface FieldRange {
@@ -21,6 +22,8 @@ export interface LayerFields {
   range(key: string): FieldRange;
   /** the source's settings (frequency, Q-pulse) sit with Speed */
   sourceFirst: boolean;
+  /** the laser's own fields (GRBL devices), shown after the standard ones */
+  custom: CustomField[];
   driver?: DriverDescriptor;
 }
 
@@ -68,6 +71,7 @@ export function layerFieldsFor(m: Machine | null | undefined): LayerFields {
       return r;
     },
     sourceFirst: !!d?.layerFields.sourceFirst,
+    custom: (m?.customFields ?? customFieldsOf(lf) ?? []).filter((f) => !hidden.has(f.key)),
     driver: d,
   };
 }
@@ -99,6 +103,16 @@ export function heldToRanges<L extends Layer>(layers: L[], m: Machine | null | u
       if (c !== v) {
         changed = { ...(changed ?? {}), [key]: c };
         if (l.enabled) held.push(`${l.name}: ${label} ${v} → ${c}`);
+      }
+    }
+    // the laser's own fields
+    for (const cf of f.custom) {
+      const v = l.custom?.[cf.key];
+      if (typeof v !== "number") continue;
+      const c = cf.kind === "boolean" ? (v ? 1 : 0) : Math.min(cf.max ?? Infinity, Math.max(cf.min ?? -Infinity, v));
+      if (c !== v) {
+        changed = { ...(changed ?? {}), custom: { ...(changed?.custom ?? l.custom), [cf.key]: c } };
+        if (l.enabled) held.push(`${l.name}: ${cf.label} ${v} → ${c}`);
       }
     }
     return changed ? { ...l, ...(changed as object) } : l;

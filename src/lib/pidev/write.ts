@@ -80,6 +80,7 @@ export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, e
   const layerFields: Json = {};
   let corrections: Json;
   if (m.fixedPower && !B.fixedPower) layerFields.hide = ["power"];
+  if (m.customFields?.length) layerFields.custom = m.customFields.map((f) => ({ ...f, ...(f.kind === "boolean" ? { default: !!f.default } : {}) }));
   if (d.controller === "grbl") {
     for (const k of Object.keys(d.settings)) if (!same((m as Json)[k], (B as Json)[k])) settings[k] = (m as Json)[k];
   } else if (d.controller === "bjjcz" || d.controller === "bsl") {

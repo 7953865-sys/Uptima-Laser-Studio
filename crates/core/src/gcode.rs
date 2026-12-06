@@ -157,8 +157,18 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             false
         }
     };
+    // the laser's own layer fields: G-code before a layer's first section and after its last
+    let mut open_layer: Option<&crate::model::Layer> = None;
     for sec in &job.sections {
         let l = &sec.layer;
+        if open_layer.map(|o| o.id != l.id).unwrap_or(true) {
+            if let Some(o) = open_layer {
+                custom_gcode(&mut out, m, o, false);
+            }
+            custom_gcode(&mut out, m, l, true);
+            open_layer = Some(l);
+            last_g = -1;
+        }
         if z_to(&mut out, sec.depth, &mut depth) {
             let _ = writeln!(out, "; focus {} mm below the surface", num(sec.depth));
             last_g = -1;
@@ -290,6 +300,9 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             i = j;
         }
     }
+    if let Some(o) = open_layer {
+        custom_gcode(&mut out, m, o, false);
+    }
     let _ = writeln!(out, "{air_off}");
     if blocks.fire_codes {
         out.push_str("M5\n");
@@ -315,6 +328,127 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
         }
     }
     out
+}
+
+/// The G-code a laser's own layer fields send before (or after) a layer, with the layer's values filled in.
+fn custom_gcode(out: &mut String, m: &Machine, l: &crate::model::Layer, before: bool) {
+    if m.custom_fields.is_empty() {
+        return;
+    }
+    let values: std::collections::BTreeMap<String, f64> =
+        m.custom_fields.iter().map(|f| (f.key.clone(), l.custom.get(&f.key).copied().unwrap_or(f.default))).collect();
+    for f in &m.custom_fields {
+        let t = if before { &f.send.gcode_before } else { &f.send.gcode_after };
+        for line in t.lines().map(str::trim).filter(|x| !x.is_empty()) {
+            // a device's templates never change the controller's settings (checked on import; refused here too)
+            if line.contains('$') {
+                continue;
+            }
+            match expand_template(line, &values) {
+                Ok(g) => {
+                    let _ = writeln!(out, "{g}");
+                }
+                Err(e) => {
+                    let _ = writeln!(out, "; {}: {e}", f.key);
+                }
+            }
+        }
+    }
+}
+
+/// A template line with each `{…}` worked out: numbers, the fields' keys, + − × ÷ and brackets ("M106 S{fan*2.55}").
+pub fn expand_template(line: &str, values: &std::collections::BTreeMap<String, f64>) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(a) = rest.find('{') {
+        out.push_str(&rest[..a]);
+        let b = rest[a..].find('}').ok_or("a { without its }")? + a;
+        let v = Expr { s: rest[a + 1..b].as_bytes(), i: 0, values }.whole()?;
+        out.push_str(&num(v));
+        rest = &rest[b + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+struct Expr<'a> {
+    s: &'a [u8],
+    i: usize,
+    values: &'a std::collections::BTreeMap<String, f64>,
+}
+
+impl Expr<'_> {
+    fn whole(mut self) -> Result<f64, String> {
+        let v = self.sum()?;
+        self.ws();
+        if self.i < self.s.len() {
+            return Err(format!("can't read \"{}\"", String::from_utf8_lossy(&self.s[self.i..])));
+        }
+        if !v.is_finite() {
+            return Err("the value isn't a number (divided by 0?)".into());
+        }
+        Ok(v)
+    }
+    fn ws(&mut self) {
+        while self.i < self.s.len() && self.s[self.i].is_ascii_whitespace() {
+            self.i += 1;
+        }
+    }
+    fn peek(&mut self) -> Option<u8> {
+        self.ws();
+        self.s.get(self.i).copied()
+    }
+    fn sum(&mut self) -> Result<f64, String> {
+        let mut v = self.product()?;
+        while let Some(c @ (b'+' | b'-')) = self.peek() {
+            self.i += 1;
+            let r = self.product()?;
+            v = if c == b'+' { v + r } else { v - r };
+        }
+        Ok(v)
+    }
+    fn product(&mut self) -> Result<f64, String> {
+        let mut v = self.unary()?;
+        while let Some(c @ (b'*' | b'/')) = self.peek() {
+            self.i += 1;
+            let r = self.unary()?;
+            v = if c == b'*' { v * r } else { v / r };
+        }
+        Ok(v)
+    }
+    fn unary(&mut self) -> Result<f64, String> {
+        match self.peek() {
+            Some(b'-') => {
+                self.i += 1;
+                Ok(-self.unary()?)
+            }
+            Some(b'(') => {
+                self.i += 1;
+                let v = self.sum()?;
+                if self.peek() != Some(b')') {
+                    return Err("a ( without its )".into());
+                }
+                self.i += 1;
+                Ok(v)
+            }
+            Some(c) if c.is_ascii_digit() || c == b'.' => {
+                let st = self.i;
+                while self.i < self.s.len() && (self.s[self.i].is_ascii_digit() || self.s[self.i] == b'.') {
+                    self.i += 1;
+                }
+                std::str::from_utf8(&self.s[st..self.i]).unwrap().parse().map_err(|_| "a number it can't read".to_string())
+            }
+            Some(c) if c.is_ascii_alphabetic() || c == b'_' => {
+                let st = self.i;
+                while self.i < self.s.len() && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_') {
+                    self.i += 1;
+                }
+                let k = std::str::from_utf8(&self.s[st..self.i]).unwrap();
+                self.values.get(k).copied().ok_or_else(|| format!("no field \"{k}\""))
+            }
+            _ => Err("something missing".into()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -437,5 +571,51 @@ mod timing_tests {
         let t = estimate(&job, &m).time_s;
         assert!((t - move_time(10.0, 18000.0, 3000.0)).abs() < 1e-9, "{t}");
         assert!((move_times(&job, &m).iter().sum::<f64>() - t).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod custom_field_tests {
+    use super::*;
+    use crate::machine::{CustomField, CustomSend};
+    use crate::model::Layer;
+    use crate::plan::{Job, Mv, Section};
+
+    #[test]
+    fn templates_work_out_their_values() {
+        let v: std::collections::BTreeMap<String, f64> = [("fan".to_string(), 50.0), ("out".to_string(), 2.0)].into();
+        assert_eq!(expand_template("M106 S{fan*2.55}", &v).unwrap(), "M106 S127.5");
+        assert_eq!(expand_template("M62 P{out} ; {(out+1)*-2}", &v).unwrap(), "M62 P2 ; -6");
+        assert_eq!(expand_template("G4 P0.5", &v).unwrap(), "G4 P0.5");
+        assert!(expand_template("M106 S{speed}", &v).is_err());
+        assert!(expand_template("M106 S{fan*}", &v).is_err());
+        assert!(expand_template("M106 S{fan/0}", &v).is_err());
+    }
+
+    #[test]
+    fn sent_around_each_layer() {
+        let m = Machine {
+            custom_fields: vec![CustomField {
+                key: "fan".into(),
+                default: 100.0,
+                send: CustomSend { gcode_before: "M106 S{fan*2.55}\n$32=1".into(), gcode_after: "M107".into() },
+            }],
+            ..Default::default()
+        };
+        let cut = |x: f64| Mv { x, y: 0.0, power: 0.5, feed: 600.0, rapid: false };
+        let a = Layer { id: "a".into(), custom: [("fan".to_string(), 40.0)].into(), ..Default::default() };
+        let b = Layer { id: "b".into(), ..Default::default() };
+        // layer a in two sections (passes), then layer b
+        let job = Job {
+            sections: vec![
+                Section { layer: a.clone(), moves: vec![cut(1.0)], depth: 0.0 },
+                Section { layer: a, moves: vec![cut(2.0)], depth: 0.0 },
+                Section { layer: b, moves: vec![cut(3.0)], depth: 0.0 },
+            ],
+            ..Default::default()
+        };
+        let g = emit_gcode(&job, &m, &Dialect::grbl(&job, &m), &mut 0);
+        let lines: Vec<&str> = g.lines().filter(|l| l.starts_with("M106") || l.starts_with("M107") || l.contains('$')).collect();
+        assert_eq!(lines, ["M106 S102", "M107", "M106 S255", "M107"], "{g}");
     }
 }

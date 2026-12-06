@@ -169,6 +169,8 @@ pub struct Layer {
     pub air_assist: bool,
     /// air assist strength, percent (lasers that set it per layer, e.g. the xTool X1; others are on/off)
     pub air_level: f64,
+    /// values of the laser's own layer fields (`Machine::custom_fields`), by key; missing ones take the field's default
+    pub custom: std::collections::BTreeMap<String, f64>,
     pub enabled: bool,
     // ---- galvo / fiber / MOPA ----
     pub frequency_khz: f64,
@@ -267,6 +269,7 @@ impl Default for Layer {
             overscan_auto: false,
             air_assist: true,
             air_level: 100.0,
+            custom: Default::default(),
             enabled: true,
             frequency_khz: 30.0,
             pulse_ns: 200.0,

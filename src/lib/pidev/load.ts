@@ -5,7 +5,7 @@ import schema from "./pidev.schema.json";
 import { LASER_FIELDS, STANDARD_FIELDS, driverById, driverFields, driverOptions, type DriverDescriptor, type Limit } from "./drivers";
 import { unzip } from "../lbvendor";
 import type { CatalogModel } from "../laserCatalog";
-import type { Machine } from "../types";
+import type { CustomField, Machine } from "../types";
 import type { SharedMaterial } from "../sharedLasers";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -87,6 +87,46 @@ export function templateProblems(t: string): string[] {
     if (!ALLOWED_GCODE.test(cmd) && !zMove) out.push(`"${raw.trim()}" isn't allowed in a device's G-code (only air, fans, outputs, dwell and Z moves)`);
   }
   return out;
+}
+
+/** Values in a template (`{fan*2.55}`): numbers, the fields' keys, + − × ÷ and brackets. Returns the problem, or "". */
+export function templateValueProblem(t: string, keys: string[]): string {
+  for (const m of t.matchAll(/\{([^}]*)\}?/g)) {
+    if (!m[0].endsWith("}")) return `"${t.trim()}" has a { without its }`;
+    const toks = m[1].match(/\s*([0-9.]+|[A-Za-z_][A-Za-z0-9_]*|[-+*/()]|\S)/g)?.map((x) => x.trim()) ?? [];
+    let i = 0;
+    const bad = (why: string) => { throw new Error(`{${m[1]}}: ${why}`); };
+    const unary = (): void => {
+      const x = toks[i++];
+      if (x === "-") return unary();
+      if (x === "(") { sum(); if (toks[i++] !== ")") bad("a ( without its )"); return; }
+      if (x === undefined) return bad("something missing");
+      if (/^[0-9.]+$/.test(x)) { if (Number.isNaN(Number(x))) bad(`can't read ${x}`); return; }
+      if (/^[A-Za-z_]/.test(x)) { if (!keys.includes(x)) bad(`there's no field "${x}"`); return; }
+      bad(`can't read "${x}"`);
+    };
+    const product = () => { unary(); while (toks[i] === "*" || toks[i] === "/") { i++; unary(); } };
+    const sum = () => { product(); while (toks[i] === "+" || toks[i] === "-") { i++; product(); } };
+    try {
+      sum();
+      if (i < toks.length) bad(`can't read "${toks.slice(i).join("")}"`);
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }
+  return "";
+}
+
+/** A device's custom layer fields as a laser keeps them (numbers; yes/no as 1 / 0). */
+export function customFieldsOf(lf: Json): CustomField[] | undefined {
+  if (!Array.isArray(lf?.custom) || !lf.custom.length) return undefined;
+  return lf.custom.map((f: Json): CustomField => ({
+    key: f.key, label: f.label, kind: f.kind === "boolean" ? "boolean" : "number",
+    ...(f.unit ? { unit: f.unit } : {}), ...(num(f.min) !== undefined ? { min: f.min } : {}), ...(num(f.max) !== undefined ? { max: f.max } : {}),
+    ...(num(f.step) !== undefined ? { step: f.step } : {}), ...(f.hint ? { hint: f.hint } : {}),
+    default: typeof f.default === "boolean" ? (f.default ? 1 : 0) : num(f.default) ?? (f.kind === "boolean" ? 0 : f.min ?? 0),
+    send: { ...(typeof f.send?.gcodeBefore === "string" ? { gcodeBefore: f.send.gcodeBefore } : {}), ...(typeof f.send?.gcodeAfter === "string" ? { gcodeAfter: f.send.gcodeAfter } : {}) },
+  }));
 }
 
 // ---------------------------------------------------------------- variants
@@ -194,8 +234,18 @@ function checkFields(lf: Json, d: DriverDescriptor, c: Check, at: string, laser:
     if (lim.max !== undefined && r.max !== undefined && r.max > lim.max) c.errors.push(`layerFields.ranges.${k}.max ${r.max} is above the driver's ${lim.max}${at}`);
   }
   if (custom.length && d.id !== "grbl") c.errors.push(`layerFields.custom: the ${d.name} driver has no way to send new fields`);
-  for (const f of lf.custom ?? [])
-    for (const t of [f.send?.gcodeBefore, f.send?.gcodeAfter]) if (typeof t === "string") for (const p of templateProblems(t)) c.errors.push(`layerFields.custom ${f.key}: ${p}`);
+  if (new Set(custom).size !== custom.length) c.errors.push("layerFields.custom: two fields have the same key");
+  for (const f of lf.custom ?? []) {
+    if (typeof f.key !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(f.key)) c.errors.push(`layerFields.custom: "${f.key}" can't be a key (letters, digits and _, starting with a letter)`);
+    else if (STANDARD_FIELDS.includes(f.key)) c.errors.push(`layerFields.custom ${f.key}: that's a standard field's key`);
+    if (f.kind !== "number" && f.kind !== "boolean") c.errors.push(`layerFields.custom ${f.key}: kind should be number or boolean`);
+    if (num(f.min) !== undefined && num(f.max) !== undefined && f.min > f.max) c.errors.push(`layerFields.custom ${f.key}: min is above max`);
+    if (!f.send?.gcodeBefore && !f.send?.gcodeAfter) c.warnings.push(`layerFields.custom ${f.key} sends nothing (no send.gcodeBefore or gcodeAfter)`);
+    for (const t of [f.send?.gcodeBefore, f.send?.gcodeAfter]) if (typeof t === "string") {
+      for (const p of templateProblems(t)) c.errors.push(`layerFields.custom ${f.key}: ${p}`);
+      for (const line of t.split(/\r?\n/)) { const p = templateValueProblem(line, custom); if (p) c.errors.push(`layerFields.custom ${f.key}: ${p}`); }
+    }
+  }
 }
 
 /** Everything wrong with a device (errors refuse it), and things that are only ignored (warnings). */
@@ -336,6 +386,8 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
   const lf = j.layerFields ?? {};
   if ((lf.hide ?? []).includes("power")) patch.fixedPower = true;
   if (Array.isArray(j.macros)) patch.macros = j.macros;
+  const customFields = customFieldsOf(lf);
+  if (customFields) patch.customFields = customFields;
   let xtool: CatalogModel["xtool"];
   if (d.controller === "bjjcz" || d.controller === "bsl") {
     // the top travel speed belongs to the laser, the rest to its galvo card
