@@ -19,6 +19,7 @@ import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { GalvoCalibrate } from "./GalvoCalibrate";
 import { RedDotAlign } from "./RedDotAlign";
 import { DelayTest } from "./DelayTest";
+import { GalvoChecklist, type CheckId } from "./GalvoChecklist";
 import { calStale } from "../lib/galvoCal";
 import { defaultSpeedUnit, fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
@@ -462,8 +463,7 @@ export const DEFAULT_GALVO: GalvoSettings = {
 /** Galvo lasers: the scan head and the laser source, as LightBurn's "Galvo and Basic Settings" and
  * "Ports and Laser Settings" pages. A catalog entry or a LightBurn device file fills them in. */
 /** Advanced tab: PiLight's own field calibration (burned card + photo), `GalvoCalibrate.tsx`. */
-function FieldCalibration({ m, up }: DeviceTabProps) {
-  const [open, setOpen] = useState(false);
+function FieldCalibration({ m, up, open, setOpen }: DeviceTabProps & { open: boolean; setOpen: (v: boolean) => void }) {
   const units = useStore((s) => s.units);
   const c = m.galvo?.correction ?? null;
   const g = { ...DEFAULT_GALVO, ...m.galvo };
@@ -511,6 +511,9 @@ function GalvoTab({ m, up }: DeviceTabProps) {
   const fiber = m.kind === "fiber" || m.kind === "mopa";
   const [aligning, setAligning] = useState(false);
   const [timing, setTiming] = useState(false);
+  const [calibrating, setCalibrating] = useState(false);
+  const [checks, setChecks] = useState(false);
+  const openTool = (id: CheckId) => (id === "field" ? setCalibrating : id === "redDot" ? setAligning : setTiming)(true);
   const axis = (k: "galvo1" | "galvo2", label: string) => {
     const a = { ...AXIS, ...g[k] };
     const setA = (p: Partial<GalvoAxis>) => set({ [k]: { ...a, ...p } });
@@ -546,6 +549,11 @@ function GalvoTab({ m, up }: DeviceTabProps) {
           Advanced settings for the scan head and laser source. PiLight fills them in when you add a known laser or import
           a LightBurn device file: most people never need to look here.
         </div>
+        <div className="row">
+          <span className="muted-text" style={{ flex: 1 }}>New laser? Calibrate the field, align the red dot and test the timing, in that order.</span>
+          <button className="btn small" onClick={() => setChecks(true)}>Setup checklist…</button>
+        </div>
+        {checks && <GalvoChecklist m={m} open={openTool} onClose={() => setChecks(false)} />}
         <section>
           <h3>Field</h3>
           <div className="grid2">
@@ -586,7 +594,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             </div>
           </div>}
         </section>
-        <FieldCalibration m={m} up={up} />
+        <FieldCalibration m={m} up={up} open={calibrating} setOpen={setCalibrating} />
         {axis("galvo1", "Galvo 1")}
         {axis("galvo2", "Galvo 2")}
       </div>
