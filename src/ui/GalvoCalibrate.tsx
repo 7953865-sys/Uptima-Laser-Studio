@@ -2,7 +2,7 @@
 // of dots on it, measure one edge with a ruler, drop in a phone photo; PiLight fits the field and
 // corrects it in software. The printed targets let it take the phone's angle and lens out first.
 // Rust does the reading and fitting (`crates/core/src/galvo_cal.rs`); see `src/lib/galvoCal.ts`.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
@@ -229,7 +229,10 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
       setReading(false);
     }
   };
-  useEffect(() => takeDrops((paths) => paths[0] && readPhoto(paths[0])), []);
+  // drops go to the latest readPhoto (the paper chosen now, not when this step opened)
+  const readLatest = useRef(readPhoto);
+  readLatest.current = readPhoto;
+  useEffect(() => takeDrops((paths) => paths[0] && readLatest.current(paths[0])), []);
   const choose = async () => {
     const f = await openFile({ multiple: false, filters: [{ name: "Photo", extensions: ["jpg", "jpeg", "png", "heic", "heif", "webp", "tif", "tiff"] }] });
     if (typeof f === "string") readPhoto(f);
