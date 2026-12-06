@@ -714,6 +714,13 @@ fn jcz_load_cor(path: String, field_size: f64) -> R<(pilight_core::jcz::CorTable
     Ok((t, warn))
 }
 
+/// PiLight's field calibration (with the manufacturer's table, if loaded) written as an EZCAD `.cor` file.
+#[tauri::command]
+fn jcz_save_cor(machine: Machine, path: String) -> R<()> {
+    let t = pilight_core::jcz::cor_with_calibration(&machine)?;
+    std::fs::write(&path, t.to_bytes()).map_err(|e| format!("Couldn't save {path}: {e}"))
+}
+
 /// Galvo cards plugged in on raw USB (BSL, EZCAD): found by their USB numbers, nothing opened.
 #[tauri::command]
 async fn find_usb_lasers() -> R<Vec<usbscan::UsbLaser>> {
@@ -1131,6 +1138,7 @@ fn main() {
             find_usb_lasers,
             jcz_load_settings,
             jcz_load_cor,
+            jcz_save_cor,
             send_laser_share,
             send_works_report,
             send_feedback,

@@ -482,6 +482,20 @@ impl CorTable {
         65536.0 / self.units_per_mm
     }
 
+    /// The file EZCAD and LightBurn read: "JCZ_COR_2_1", the units per mm at 0x1c, the 65 × 65 offset pairs, and the
+    /// four bytes every manufacturer's file seen ends with (7).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut b = b"JCZ_COR_2_1".to_vec();
+        b.resize(0x1c, 0);
+        b.extend_from_slice(&self.units_per_mm.to_le_bytes());
+        for i in 0..COR_N * COR_N {
+            b.extend_from_slice(&self.dx[i].to_le_bytes());
+            b.extend_from_slice(&self.dy[i].to_le_bytes());
+        }
+        b.extend_from_slice(&7u32.to_le_bytes());
+        b
+    }
+
     /// Card units with the correction applied: the table's offsets (bilinear between the grid's points) taken
     /// away, first number from the first mirror's word.
     pub fn apply(&self, u: f64, v: f64) -> (f64, f64) {
@@ -495,6 +509,47 @@ impl CorTable {
         };
         (u - lerp(&self.dx), v - lerp(&self.dy))
     }
+}
+
+/// PiLight's field calibration (and the manufacturer's table, if loaded) as one lens correction table, for EZCAD or
+/// LightBurn on the same laser: at each grid point, the offset that turns where the laser's settings alone would aim
+/// into where PiLight aims. It assumes the other program has the same field settings (offset, turn, mirror order,
+/// directions, scale) as this laser in PiLight. Beyond the calibrated area the correction's edge shift carries on.
+pub fn cor_with_calibration(m: &Machine) -> Result<CorTable, String> {
+    let c = m.galvo.correction.as_ref().filter(|c| c.usable()).ok_or("This laser has no field calibration in use.")?;
+    let k = units_per_mm(m);
+    let mut plain_m = m.clone();
+    plain_m.galvo.correction = None;
+    let plain = crate::bsl::Field::with_units_per_mm(&plain_m, k);
+    let cal = crate::bsl::Field::with_units_per_mm(m, k);
+    // the settings alone are a straight (affine) map: undo it to find the design point for a grid point
+    let o = plain.units_f(0.0, 0.0);
+    let ex = { let p = plain.units_f(1.0, 0.0); (p.0 - o.0, p.1 - o.1) };
+    let ey = { let p = plain.units_f(0.0, 1.0); (p.0 - o.0, p.1 - o.1) };
+    let det = ex.0 * ey.1 - ey.0 * ex.1;
+    if det.abs() < 1e-9 {
+        return Err("This laser's field settings don't make sense (a scale of 0?).".into());
+    }
+    let (cx, cy) = (m.bed_w / 2.0, m.bed_h / 2.0);
+    let step = 65536.0 / (COR_N - 1) as f64;
+    let (mut dx, mut dy) = (Vec::with_capacity(COR_N * COR_N), Vec::with_capacity(COR_N * COR_N));
+    for j in 0..COR_N {
+        for i in 0..COR_N {
+            let n = (i as f64 * step, j as f64 * step);
+            let (a, b) = (n.0 - o.0, n.1 - o.1);
+            let p = ((a * ey.1 - b * ey.0) / det, (b * ex.0 - a * ex.1) / det);
+            let pc = (p.0.clamp(cx - c.hx, cx + c.hx), p.1.clamp(cy - c.hy, cy + c.hy));
+            let (f, q, r) = (cal.units_f(pc.0, pc.1), plain.units_f(p.0, p.1), plain.units_f(pc.0, pc.1));
+            let aim = (f.0 + q.0 - r.0, f.1 + q.1 - r.1);
+            let aim = match &m.galvo.cor {
+                Some(t) => t.apply(aim.0, aim.1),
+                None => aim,
+            };
+            dx.push((n.0 - aim.0).round() as i32);
+            dy.push((n.1 - aim.1).round() as i32);
+        }
+    }
+    Ok(CorTable { units_per_mm: k, dx, dy })
 }
 
 /// What PiLight takes from a manufacturer's `markcfg` file (`[LMC_CFG]`, INI text).
@@ -856,11 +911,53 @@ mod tests {
         assert_eq!(words(0x8008), vec![t.off_delay; 3]);
     }
 
+    #[test]
+    fn the_calibration_saves_as_a_cor_that_aims_the_same() {
+        use crate::galvo_cal::FieldCorrection;
+        // a calibration that sends everything 2 % further out left–right and 1 mm down, over the middle 100 mm
+        let mut px = vec![0.0; 10];
+        let mut py = vec![0.0; 10];
+        px[1] = 1.02 * 50.0;
+        py[0] = 1.0;
+        py[2] = 50.0;
+        let fc = FieldCorrection { on: true, hx: 50.0, hy: 50.0, px, py, ..Default::default() };
+        let mut m = omni();
+        m.galvo.cor = None;
+        m.galvo.offset_x = 1.5;
+        m.galvo.angle = 2.0;
+        assert!(cor_with_calibration(&m).is_err());
+        m.galvo.correction = Some(fc);
+        let t = cor_with_calibration(&m).unwrap();
+        let bytes = t.to_bytes();
+        assert_eq!(bytes.len(), 33840);
+        let back = CorTable::parse(&bytes).unwrap();
+        assert_eq!(back, t);
+        // the table on the plain settings lands where PiLight's calibration does, within a unit or two
+        let mut plain = m.clone();
+        plain.galvo.correction = None;
+        plain.galvo.cor = Some(back);
+        let f = |m: &Machine| crate::bsl::Field::with_units_per_mm(m, units_per_mm(m));
+        for p in [(m.bed_w / 2.0, m.bed_h / 2.0), (40.0, 50.0), (120.0, 30.0), (70.0, 110.0)] {
+            let (a, b) = (to_units(&f(&m), &m, p), to_units(&f(&plain), &plain, p));
+            assert!((a.0 as i32 - b.0 as i32).abs() <= 2 && (a.1 as i32 - b.1 as i32).abs() <= 2, "{p:?} {a:?} {b:?}");
+        }
+        // and with the manufacturer's table loaded too, both go into the one file
+        let old = CorTable { units_per_mm: units_per_mm(&m), dx: vec![100; COR_N * COR_N], dy: vec![-40; COR_N * COR_N] };
+        m.galvo.cor = Some(old);
+        plain.galvo.cor = Some(cor_with_calibration(&m).unwrap());
+        let p = (60.0, 90.0);
+        let (a, b) = (to_units(&f(&m), &m, p), to_units(&f(&plain), &plain, p));
+        assert!((a.0 as i32 - b.0 as i32).abs() <= 2 && (a.1 as i32 - b.1 as i32).abs() <= 2, "{a:?} {b:?}");
+    }
+
     /// `PILIGHT_COR=<file.cor> cargo test -p pilight-core read_a_real_cor -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn read_a_real_cor() {
-        let t = CorTable::parse(&std::fs::read(std::env::var("PILIGHT_COR").unwrap()).unwrap()).unwrap();
+        let b = std::fs::read(std::env::var("PILIGHT_COR").unwrap()).unwrap();
+        let t = CorTable::parse(&b).unwrap();
+        // written back, byte for byte the same file
+        assert!(t.to_bytes() == b, "to_bytes differs from the file");
         println!("field {:.3} mm; middle {:?}; corners {:?}", t.field_mm(), t.apply(32768.0, 32768.0), [t.apply(0.0, 0.0), t.apply(65536.0, 65536.0)]);
     }
 }

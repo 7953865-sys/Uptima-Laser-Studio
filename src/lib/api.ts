@@ -77,6 +77,8 @@ export const api = {
   jczLoadSettings: (path: string, galvo: import("./types").GalvoSettings) =>
     invoke<{ galvo: import("./types").GalvoSettings; workArea: [number, number] | null; found: string[]; corName: string | null; corPath: string | null }>("jcz_load_settings", { path, galvo }),
   /** a lens corrections file (.cor): the table, and a warning if it's for another lens field */
+  /** PiLight's field calibration (and the loaded .cor, if any) saved as an EZCAD .cor file */
+  jczSaveCor: (machine: Machine, path: string) => invoke<void>("jcz_save_cor", { machine, path }),
   jczLoadCor: (path: string, fieldSize: number) =>
     invoke<[NonNullable<import("./types").GalvoSettings["cor"]>, string | null]>("jcz_load_cor", { path, fieldSize }),
   /** laser test: record the manufacturer's app talking to the laser (Mac; the system asks for the password) */

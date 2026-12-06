@@ -1,7 +1,8 @@
 // Machine Settings: add, duplicate, edit and delete machines; fill the GRBL
 // numbers straight from the controller's `$$` settings.
 import { useEffect, useMemo, useState } from "react";
-import { open as openFile } from "@tauri-apps/plugin-dialog";
+import { open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
+import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
@@ -473,6 +474,16 @@ function FieldCalibration({ m, up, open, setOpen }: DeviceTabProps & { open: boo
     // saved straight away (not on OK): it took a burn and a photo to make
     if (getState().machines.some((x) => x.id === m.id)) saveMachine(next);
   };
+  const saveCor = async () => {
+    const path = await saveFile({ defaultPath: `${m.name.replace(/[\\/:*?"<>|]/g, "")} field.cor`, filters: [{ name: "Lens correction", extensions: ["cor"] }] });
+    if (!path) return;
+    try {
+      await api.jczSaveCor({ ...m, galvo: g }, path);
+      toast(`Saved ${path.split(/[\\/]/).pop()}. In EZCAD or LightBurn, choose it as the lens correction file, with the same field settings as here.`);
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
   return (
     <section>
       <h3>Field calibration</h3>
@@ -486,6 +497,11 @@ function FieldCalibration({ m, up, open, setOpen }: DeviceTabProps & { open: boo
           <div className="row">
             <button className="btn small" onClick={() => setOpen(true)}>Recalibrate…</button>
             <button className="btn small" onClick={() => setC(null)}>Remove</button>
+            {capsFor(m).corFile && c.on && (
+              <button className="btn small" onClick={saveCor} title="For EZCAD or LightBurn on this laser: the calibration (and the lens corrections loaded here, if any) as one lens correction file">
+                Save as .cor…
+              </button>
+            )}
           </div>
         </>
       ) : (

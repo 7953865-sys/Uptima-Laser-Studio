@@ -151,6 +151,13 @@ impl Field {
 
     /// Field units (first, second) for design point x, y (mm).
     pub fn units(&self, x: f64, y: f64) -> (u32, u32) {
+        let (u, v) = self.units_f(x, y);
+        let r = |t: f64| t.round().clamp(0.0, 65535.0) as u32;
+        (r(u), r(v))
+    }
+
+    /// The same, not rounded or held to the card's range (for making a correction table).
+    pub fn units_f(&self, x: f64, y: f64) -> (f64, f64) {
         let g = &self.g;
         let (a, s) = (g.angle.to_radians().cos(), g.angle.to_radians().sin());
         // PiLight's field calibration first (it was measured with the settings below in place)
@@ -164,7 +171,7 @@ impl Field {
         let (g1, g2) = if g.galvo2_is_x { (v, u) } else { (u, v) };
         let f = |val: f64, ax: &crate::machine::GalvoAxis| {
             let val = if ax.reverse { -val } else { val };
-            (CENTRE as f64 + val * self.k * ax.scale / 100.0).round().clamp(0.0, 65535.0) as u32
+            CENTRE as f64 + val * self.k * ax.scale / 100.0
         };
         (f(g1, &g.galvo1), f(g2, &g.galvo2))
     }
