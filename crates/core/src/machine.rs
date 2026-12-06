@@ -66,6 +66,9 @@ pub struct Machine {
     pub spot: f64,
     /// laser output, watts (informational, used by the virtual laser)
     pub watts: f64,
+    /// the owner has said this laser works in PiLight (Laser Settings ▸ Test OK…): lifts the first-runs power
+    /// limit on JCZ fiber / MOPA lasers (`jcz::FIRST_RUNS_MAX_POWER`)
+    pub works_sent: bool,
     /// M4 dynamic power (true) or M3 constant power
     pub dynamic_power: bool,
     pub baud: u32,
@@ -386,6 +389,7 @@ pub fn presets() -> Vec<Machine> {
             accel: 1000.0,
             spot: 0.08,
             watts: 10.0,
+            works_sent: false,
             dynamic_power: true,
             baud: 115200,
             arc_fitting: true,
@@ -414,6 +418,7 @@ pub fn presets() -> Vec<Machine> {
             accel: 3000.0,
             spot: 0.15,
             watts: 60.0,
+            works_sent: false,
             dynamic_power: true,
             baud: 115200,
             arc_fitting: true,
@@ -452,6 +457,7 @@ pub fn presets() -> Vec<Machine> {
             accel: 100000.0,
             spot: 0.03,
             watts: 30.0,
+            works_sent: false,
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
@@ -480,6 +486,7 @@ pub fn presets() -> Vec<Machine> {
             accel: 100000.0,
             spot: 0.03,
             watts: 60.0,
+            works_sent: false,
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
@@ -508,6 +515,7 @@ pub fn presets() -> Vec<Machine> {
             accel: 100000.0,
             spot: 0.02,
             watts: 5.0,
+            works_sent: false,
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
@@ -538,6 +546,7 @@ pub fn presets() -> Vec<Machine> {
             accel: 100000.0,
             spot: 0.02,
             watts: 5.0,
+            works_sent: false,
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
@@ -591,6 +600,7 @@ pub fn presets() -> Vec<Machine> {
             accel: 100000.0,
             spot: 0.1,
             watts: 40.0,
+            works_sent: false,
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
@@ -625,6 +635,7 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         accel: if motion == Motion::Galvo { 100000.0 } else { 3000.0 },
         spot: 0.08,
         watts,
+        works_sent: false,
         dynamic_power: true,
         baud,
         // G2/G3 support on xTool firmware is not documented — send lines
@@ -644,14 +655,14 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
 
 impl Machine {
     /// Galvo cards whose power control PiLight hasn't learned for this laser source refuse to burn
-    /// (the user, 2026-12-05): the JCZ driver sends no power at all (right only for fixed-power UV sources,
-    /// the Omni 1), and the BSL power mapping was worked out on the ComMarker COX's RF CO2 tube. A fiber or
-    /// MOPA source on either card would burn at an unknown power. Framing (red light) is unaffected.
-    /// Returns why, or None when burning is allowed. Lift a case only after recording its maker's software
-    /// changing power on that card.
+    /// (the user, 2026-12-05). JCZ: UV as recorded on the Omni 1; fiber and MOPA from the published EZCAD (LMC)
+    /// command list (the user's choice, 2026-12-05: power, Q-switch period, MOPA pulse width, master oscillator;
+    /// untested on a laser, so limited to low power on first runs, `jcz::FIRST_RUNS_MAX_POWER`). BSL: the power
+    /// mapping was worked out on the ComMarker COX's RF CO2 tube, so a fiber or MOPA source there would burn at
+    /// an unknown power. Framing (red light) is unaffected. Returns why, or None when burning is allowed.
     pub fn power_unknown(&self) -> Option<String> {
         let known = match self.controller {
-            Controller::Bjjcz => self.kind == LaserKind::Uv,
+            Controller::Bjjcz => matches!(self.kind, LaserKind::Uv | LaserKind::Fiber | LaserKind::Mopa),
             Controller::Bsl => self.kind == LaserKind::Co2,
             _ => true,
         };
@@ -694,7 +705,8 @@ mod power_tests {
         assert!(get("commarker-omni1").power_unknown().is_none());
         assert!(get("commarker-cox").power_unknown().is_none());
         assert!(get("diode-10w").power_unknown().is_none());
-        assert!(get("fiber-30w").power_unknown().is_some());
+        assert!(get("fiber-30w").power_unknown().is_none());
+        assert!(get("mopa-60w").power_unknown().is_none());
         let mut bsl_fiber = get("commarker-cox");
         bsl_fiber.kind = LaserKind::Fiber;
         assert!(bsl_fiber.power_unknown().unwrap().contains("BSL"));

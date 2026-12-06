@@ -276,9 +276,9 @@ export function LayersPanel() {
           <>
           <MaterialPicker layerId={layer.id} />
           <div className="grid2">
-            <Num label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} />
-            {!machine?.fixedPower && <Num label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />}
-            <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
+            <Num spin label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} />
+            {!machine?.fixedPower && <Num spin label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />}
+            <Num spin label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
               <div className="grid2 grid-row">
@@ -290,8 +290,8 @@ export function LayersPanel() {
             {/* JCZ (EZCAD) lasers: the source's settings matter most, so they come right before Scan angle (the user) */}
             {jcz && (
               <>
-                <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={machine?.galvo?.minFreqKhz || 1} max={machine?.galvo?.maxFreqKhz || undefined} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} hint={machine?.galvo?.maxFreqKhz ? `This laser takes ${machine.galvo.minFreqKhz || 1}–${machine.galvo.maxFreqKhz} kHz` : undefined} />
-                <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint={machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)"} />
+                <Num spin label="Frequency" unit="kHz" value={layer.frequencyKhz} min={machine?.galvo?.minFreqKhz || 1} max={machine?.galvo?.maxFreqKhz || undefined} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} hint={machine?.galvo?.maxFreqKhz ? `This laser takes ${machine.galvo.minFreqKhz || 1}–${machine.galvo.maxFreqKhz} kHz` : undefined} />
+                <Num spin label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint={machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)"} />
               </>
             )}
             {/* Overscan starts its own line, on the left, with Scan angle beside it (the user, 2026-12-04) */}
@@ -377,7 +377,7 @@ export function LayersPanel() {
               )}
               {!jcz && !(twoSources && layer.laserSource === "diode") && (
                 <div className="grid2">
-                  <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
+                  <Num spin label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
                   {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
                   {(machine?.kind === "mopa" || (machine?.kind === "uv" && machine?.controller !== "xtool")) && (
                     <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for color marking" />
@@ -392,8 +392,8 @@ export function LayersPanel() {
               <div className="grid-cut-ends">
                 {!layer.perforate && !layer.tabs && (
                   <>
-                    <Num label="Overcut" unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint="Carry closed cuts past where they started, so the last bit is sure to be through" />
-                    <Num label="Lead-in" unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint="Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off" />
+                    <Num spin label="Overcut" unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint="Carry closed cuts past where they started, so the last bit is sure to be through" />
+                    <Num spin label="Lead-in" unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint="Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off" />
                   </>
                 )}
                 <div className="grid-toggle">

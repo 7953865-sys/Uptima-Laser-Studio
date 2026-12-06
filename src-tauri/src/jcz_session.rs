@@ -58,6 +58,8 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
     let mut run: Option<Run> = None;
     let mut last_prog = Instant::now();
     let mut failures = 0;
+    // a fiber / MOPA source's master oscillator was switched on this session (switched off on disconnect)
+    let mut mo_used = false;
 
     // start a set of lists: red pointer on (frame) or off, new list, position as the card reports it
     let begin = |link: &mut JczLink, red: bool| -> Result<(), String> {
@@ -95,6 +97,23 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
                     if let Err(e) = begin(&mut link, false) {
                         console("error", format!("The laser didn't take the job: {e}"));
                         continue;
+                    }
+                    // fiber and MOPA: the master oscillator on before the lists (off once the card is idle)
+                    if jcz::is_fiber(&machine) {
+                        if let Err(e) = link.command(&jcz::fiber_mo(true)) {
+                            console("error", format!("The laser didn't take the job: {e}"));
+                            continue;
+                        }
+                        mo_used = true;
+                        if !machine.works_sent {
+                            console(
+                                "info",
+                                format!(
+                                    "First runs: power is limited to {:.0}% until you confirm this laser works (Laser Settings ▸ Test OK…).",
+                                    jcz::FIRST_RUNS_MAX_POWER * 100.0
+                                ),
+                            );
+                        }
                     }
                     let total_us = lists.total_us();
                     let secs = total_us as f64 / 1e6;
@@ -233,6 +252,9 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
                             let stopped = r.stopping;
                             let total = r.total_us;
                             let took = r.started.elapsed().as_secs_f64();
+                            if jcz::is_fiber(&r.machine) {
+                                let _ = link.command(&jcz::fiber_mo(false));
+                            }
                             for c in jcz::after_burn() {
                                 let _ = link.command(&c);
                             }
@@ -269,8 +291,11 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
         }
         std::thread::sleep(Duration::from_millis(if run.is_some() { 3 } else { 30 }));
     }
-    // frame light off and lists stopped, whatever was going on
+    // frame light off, lists stopped and a fiber source's master oscillator off, whatever was going on
     let _ = link.command(&jcz::c0(jcz::OP_STOP));
+    if mo_used {
+        let _ = link.command(&jcz::fiber_mo(false));
+    }
     let _ = link.command(&jcz::c0(jcz::OP_PORT));
     crate::session::closed(&app);
     console("info", "Disconnected.".into());
@@ -281,6 +306,9 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
 /// off once the card is idle (`after_burn`).
 fn stop(link: &mut JczLink, framing: bool, m: &Machine) -> Result<(), String> {
     link.command(&jcz::c0(jcz::OP_STOP))?;
+    if jcz::is_fiber(m) {
+        link.command(&jcz::fiber_mo(false))?;
+    }
     let cs = jcz::before_lists(framing);
     let mut pos = (jcz::CENTRE, jcz::CENTRE);
     for c in &cs {

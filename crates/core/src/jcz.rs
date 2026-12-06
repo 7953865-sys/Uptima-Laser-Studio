@@ -27,6 +27,30 @@ pub const SPEED_PER_UNIT: f64 = 0.001_277_8;
 /// the recording, so how it maps to the setting isn't known yet).
 pub const Q_WORD: u16 = 0x0190;
 
+/// JCZ fiber and MOPA sources (from the published EZCAD / LMC command list, not a recording; the user's choice,
+/// 2026-12-05): power as the mark current (0x8012, 0–4095 = 0–100 %), the frequency as the Q-switch period
+/// (0x801b, 20000 ÷ kHz), a MOPA's pulse width in ns (0x8026), and the master oscillator switched on before a
+/// burn and off after it (card command 0x33). UV keeps what the Omni 1 recording sent (0x800a / 0x801e / 0x800b).
+pub fn is_fiber(m: &Machine) -> bool {
+    matches!(m.kind, crate::machine::LaserKind::Fiber | crate::machine::LaserKind::Mopa)
+}
+pub const OP_FIBER_MO: u16 = 0x33;
+/// Master oscillator on (before a fiber burn) or off (after it, on Stop, on disconnect).
+pub fn fiber_mo(on: bool) -> [u8; 12] {
+    cmd(OP_FIBER_MO, [on as u16, 0, 0, 0, 0])
+}
+/// Until the owner says a JCZ fiber / MOPA laser works (Test OK…), burns go at no more than this share of
+/// full power: its power control comes from the published command list and hasn't been tried on a laser.
+pub const FIRST_RUNS_MAX_POWER: f64 = 0.2;
+/// Mark current word: 0..1 of full power → 0–4095.
+pub fn power_word(p: f64) -> u16 {
+    (p.clamp(0.0, 1.0) * 4095.0).round() as u16
+}
+/// Q-switch period word for fiber sources: 20000 ÷ kHz.
+pub fn qswitch_word(khz: f64) -> u16 {
+    (2e4 / khz.max(0.1)).round().clamp(1.0, 65535.0) as u16
+}
+
 /// A card's timing values. Generic: they come from the laser's galvo settings, which a maker's
 /// configuration file (EZCAD `markcfg`) will fill; the Omni 1 preset holds what the recording sent.
 pub struct Timing {
@@ -219,14 +243,29 @@ impl Lists {
     }
 }
 
-/// The settings sent at the start of a burn and again when a layer's speed or frequency changes.
-fn settings(l: &mut Lists, t: &Timing, khz: f64, mark_speed: u16, jump_speed: u16) {
-    let p = period_word(khz);
-    // the second word pair: a fifth of the period both times (333 → 67, 250 → 50)
-    let w = ((p as f64) * 0.2).round() as u16;
-    l.push(cmd(0x800a, [p, 0, 0, 0, 0]), 0.0);
-    l.push(cmd(0x801e, [w, w, 0, 0, 0]), 0.0);
-    l.push(cmd(0x800b, [Q_WORD, 0, 0, 0, 0]), 0.0);
+/// What a fiber / MOPA burn sets besides speed and frequency: the power word and (MOPA) the pulse width, ns.
+#[derive(Clone, Copy, PartialEq)]
+struct FiberSet {
+    power: u16,
+    pulse_ns: Option<u16>,
+}
+
+/// The settings sent at the start of a burn and again when a layer's speed, frequency or (fiber) power changes.
+fn settings(l: &mut Lists, t: &Timing, khz: f64, mark_speed: u16, jump_speed: u16, fiber: Option<FiberSet>) {
+    if let Some(f) = fiber {
+        l.push(cmd(0x801b, [qswitch_word(khz), 0, 0, 0, 0]), 0.0);
+        l.push(cmd(0x8012, [f.power, 0, 0, 0, 0]), 0.0);
+        if let Some(ns) = f.pulse_ns {
+            l.push(cmd(0x8026, [ns, 0, 0, 0, 0]), 0.0);
+        }
+    } else {
+        let p = period_word(khz);
+        // the second word pair: a fifth of the period both times (333 → 67, 250 → 50)
+        let w = ((p as f64) * 0.2).round() as u16;
+        l.push(cmd(0x800a, [p, 0, 0, 0, 0]), 0.0);
+        l.push(cmd(0x801e, [w, w, 0, 0, 0]), 0.0);
+        l.push(cmd(0x800b, [Q_WORD, 0, 0, 0, 0]), 0.0);
+    }
     l.push(cmd(0x8006, [jump_speed, 0, 0, 0, 0]), 0.0);
     l.push(cmd(0x800c, [mark_speed, 0, 0, 0, 0]), 0.0);
     l.push(cmd(0x8007, [t.on_delay, 0, 0, 0, 0]), 0.0);
@@ -241,9 +280,17 @@ fn max_piece(m: &Machine, k: f64) -> f64 {
     if m.galvo.correction.is_some() || m.galvo.cor.is_some() { k } else { 30000.0 }
 }
 
-/// A burn: one setting block per layer (speed and frequency; this card has no power), jumps and marks
-/// as the maker's software wrote them, then back to the middle.
+/// A burn: a setting block per layer (speed and frequency; for fiber and MOPA also the power, per move, and the
+/// pulse width), jumps and marks as the maker's software wrote them, then back to the middle.
 pub fn encode_job(job: &Job, m: &Machine) -> Lists {
+    let fiber = is_fiber(m);
+    let cap = if m.works_sent { 1.0 } else { FIRST_RUNS_MAX_POWER };
+    let fiber_set = |layer: &crate::model::Layer, power: f64| {
+        fiber.then(|| FiberSet {
+            power: power_word(power.min(cap)),
+            pulse_ns: (m.kind == crate::machine::LaserKind::Mopa).then(|| layer.pulse_ns.round().clamp(1.0, 65535.0) as u16),
+        })
+    };
     let f = crate::bsl::Field::with_units_per_mm(m, units_per_mm(m));
     let k = units_per_mm(m);
     let g = &m.galvo;
@@ -255,7 +302,7 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
     let mut at = (CENTRE, CENTRE);
     let mut at_mm = (m.bed_w / 2.0, m.bed_h / 2.0);
     let mut marking = false;
-    let mut last_set: Option<(u16, u16)> = None;
+    let mut last_set: Option<(u16, u16, Option<FiberSet>)> = None;
     let unit = |p: (f64, f64)| to_units(&f, m, p);
     for s in &job.sections {
         if !s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0) {
@@ -271,13 +318,13 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
             let burn = !mv.rapid && mv.power > 0.0;
             if burn {
                 let speed = (mv.feed / 60.0).max(0.1);
-                let set = (period_word(khz), speed_word(speed, k));
+                let set = (period_word(khz), speed_word(speed, k), fiber_set(&s.layer, mv.power));
                 if last_set != Some(set) {
                     if marking {
                         l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64 * 10.0);
                         marking = false;
                     }
-                    settings(&mut l, &t, khz, set.1, jump);
+                    settings(&mut l, &t, khz, set.1, jump, set.2);
                     last_set = Some(set);
                 }
                 let pieces = (d_mm * k / max_piece(m, k)).ceil().max(1.0) as usize;
@@ -292,9 +339,11 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
             } else {
                 if last_set.is_none() {
                     // the settings go first, with the speed of this layer's first burned line
-                    let speed = s.moves.iter().find(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.feed / 60.0).unwrap_or(s.layer.speed).max(0.1);
-                    settings(&mut l, &t, khz, speed_word(speed, k), jump);
-                    last_set = Some((period_word(khz), speed_word(speed, k)));
+                    let first = s.moves.iter().find(|mv| !mv.rapid && mv.power > 0.0);
+                    let speed = first.map(|mv| mv.feed / 60.0).unwrap_or(s.layer.speed).max(0.1);
+                    let fs = fiber_set(&s.layer, first.map(|mv| mv.power).unwrap_or(0.0));
+                    settings(&mut l, &t, khz, speed_word(speed, k), jump, fs);
+                    last_set = Some((period_word(khz), speed_word(speed, k), fs));
                 }
                 if marking {
                     l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64 * 10.0);
@@ -616,6 +665,34 @@ mod tests {
         assert_eq!(p[0].0.len(), 3072);
         assert_eq!(hex(&p[0].0[3060..]), "028000000000000000000000");
         let _ = GalvoSettings::default();
+    }
+
+    /// Fiber and MOPA (the published command list): Q-switch period, mark current and (MOPA) pulse width
+    /// instead of the UV's recorded words; power held to the first-runs limit until the laser is confirmed.
+    #[test]
+    fn mopa_sets_power_frequency_and_pulse() {
+        let mut m = omni();
+        m.kind = crate::machine::LaserKind::Mopa;
+        let (a, b) = (65.0, 85.0);
+        let mut moves = vec![Mv { x: a, y: a, rapid: true, power: 0.0, feed: 30000.0 }];
+        moves.push(Mv { x: b, y: a, rapid: false, power: 0.8, feed: 1000.0 * 60.0 });
+        moves.push(Mv { x: b, y: b, rapid: false, power: 0.1, feed: 1000.0 * 60.0 });
+        let mut layer = crate::model::Layer::default();
+        layer.frequency_khz = 40.0;
+        layer.pulse_ns = 100.0;
+        let job = Job { sections: vec![Section { layer, moves, depth: 0.0 }], ..Default::default() };
+        let words = |m: &Machine, op: u16| -> Vec<u16> {
+            encode_job(&job, m).cmds.iter().filter(|c| u16::from_le_bytes([c[0], c[1]]) == op).map(|c| u16::from_le_bytes([c[2], c[3]])).collect()
+        };
+        assert_eq!(words(&m, 0x801b), vec![500, 500]); // 20000 / 40 kHz, in both blocks (one per power)
+        assert_eq!(words(&m, 0x8012), vec![819, 410]); // 80 % held to 20 % (819); 10 % as asked
+        assert_eq!(words(&m, 0x8026), vec![100, 100]);
+        assert!(words(&m, 0x800a).is_empty() && words(&m, 0x800b).is_empty());
+        m.works_sent = true;
+        assert_eq!(words(&m, 0x8012), vec![3276, 410]);
+        m.kind = crate::machine::LaserKind::Fiber;
+        assert!(words(&m, 0x8026).is_empty(), "a Q-switched fiber source has no pulse width setting");
+        assert_eq!(fiber_mo(true)[..4], [0x33, 0, 1, 0]);
     }
 
     #[test]

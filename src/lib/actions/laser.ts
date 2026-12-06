@@ -231,9 +231,10 @@ export async function disconnectLaser() {
 const UPLOADS = new Set(["xtool-v2", "xtool-wifi"]);
 
 /** Galvo cards whose power control PiLight hasn't learned for this source (mirrors Rust `Machine::power_unknown`):
- *  JCZ sends no power (only right for fixed-power UV), BSL's mapping is the COX's RF CO2. */
+ *  JCZ drives UV (as recorded) and fiber / MOPA (published command list, first runs at low power); BSL's mapping is
+ *  the COX's RF CO2. */
 export function galvoPowerUnknown(m: Pick<Machine, "controller" | "kind">): boolean {
-  if (m.controller === "bjjcz") return m.kind !== "uv";
+  if (m.controller === "bjjcz") return !(m.kind === "uv" || m.kind === "fiber" || m.kind === "mopa");
   if (m.controller === "bsl") return m.kind !== "co2";
   return false;
 }
