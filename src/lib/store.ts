@@ -65,6 +65,10 @@ export interface AppState {
   session: number;
   /** material height (mm) for lasers that set their own focus (xTool X1 …) */
   materialHeight: number;
+  /** where the material height came from: the laser it's for, measured or typed, when (saved with it) */
+  heightSet: { machineId: string; how: "measured" | "typed"; at: number } | null;
+  /** the height was measured or typed since the last Start: Start doesn't ask about it */
+  heightOk: boolean;
   /** a red-dot height measurement is running */
   measuring: boolean;
   /** the material-height target is shown on the canvas to be placed (Measure pressed) */
@@ -257,6 +261,15 @@ let state: AppState = {
       return 0;
     }
   })(),
+  heightSet: (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("pilight.materialHeightSet") ?? "null");
+      return v && typeof v.machineId === "string" && typeof v.at === "number" ? v : null;
+    } catch {
+      return null;
+    }
+  })(),
+  heightOk: false,
   measuring: false,
   heightPicking: false,
   headCam: { open: false, src: null, busy: false, picking: false, at: "" },

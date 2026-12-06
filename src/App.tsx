@@ -207,7 +207,7 @@ export default function App() {
       events.height(({ height }) => {
         // the target is only shown while measuring
         setState({ measuring: false, heightPicking: false });
-        if (height != null) setMaterialHeight(height);
+        if (height != null) setMaterialHeight(height, "measured");
         // xTool galvos (F2 Ultra): the camera rides on the lift, so its photo is right for the surface
         // it just focused on: take a fresh one, as xTool Studio does after measuring
         const st = getState();

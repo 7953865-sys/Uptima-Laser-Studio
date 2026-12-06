@@ -1,11 +1,11 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
 import { pageSendsFor } from "../deviceTabs";
-import { defaultSpeedUnit } from "../units";
+import { defaultSpeedUnit, fmtLen } from "../units";
 import { capsFor, linkCaps, measureHow } from "../caps";
 import { hideSimWindow, openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
 import { getPrefs } from "../prefs";
-import { save } from "@tauri-apps/plugin-dialog";
+import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { rectPath, translate, unionBox } from "../geom";
 import { commit, getState, makeLayer, newId, setState, toast, log } from "../store";
@@ -255,6 +255,7 @@ export async function startJob() {
     return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the manufacturer's software setting the power.`, "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
+  if (!(await heightReady())) return;
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
   const out = await generateNow();
   if (!out) return;
@@ -284,7 +285,8 @@ export async function startJob() {
     throw e;
   }
   const st = getState();
-  setState({ series: onStart(st.series, st.seriesCfg) });
+  // the next Start asks about the material height again
+  setState({ series: onStart(st.series, st.seriesCfg), heightOk: false });
   jobStarted({
     project: st.projectPath ? st.projectPath.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/, "") : "Untitled",
     machine: st.machine?.name ?? "",
@@ -498,14 +500,52 @@ export const canMeasureHeight = (s = getState()) => capsFor(s.machine).measure !
 /** Lasers that set their own focus height from the material height. */
 export const setsOwnFocus = (s = getState()) => capsFor(s.machine).ownFocus;
 
-export function setMaterialHeight(h: number) {
+export function setMaterialHeight(h: number, how: "measured" | "typed" = "typed") {
   const v = Math.max(0, Math.round(h * 10) / 10);
-  setState({ materialHeight: v });
+  const m = getState().machine;
+  const heightSet = m ? { machineId: m.id, how, at: Date.now() } : null;
+  setState({ materialHeight: v, heightSet, heightOk: true });
   try {
     localStorage.setItem("pilight.materialHeight", String(v));
+    localStorage.setItem("pilight.materialHeightSet", JSON.stringify(heightSet));
   } catch {
     /* not saved; fine */
   }
+}
+
+/** "5 minutes ago", "today at 10:42", "on Dec 4". */
+function whenSaid(at: number): string {
+  const min = Math.round((Date.now() - at) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === new Date().toDateString()) return `today at ${time}`;
+  return `on ${d.toLocaleDateString([], { month: "short", day: "numeric" })} at ${time}`;
+}
+
+/** Lasers whose jobs focus from a red-dot material height (the xTool X1): before Start, make sure the height is the material's.
+ *  None for this laser yet: measure or type it first. Not measured or typed since the last Start: ask whether
+ *  it's still the material on the laser (the user, 2026-12-06: the X1's first Start went with an old height). */
+async function heightReady(): Promise<boolean> {
+  const s = getState();
+  // lasers that measure with the red dot at a point (the X1): their jobs set the head's focus from the number
+  // (the user, 2026-12-06: X1 only; the P-series and the xTool galvos don't ask)
+  const fromHeight = capsFor(s.machine).measure === "atPoint";
+  if (!s.machine || s.connKind === "virtual" || !setsOwnFocus(s) || !fromHeight || s.heightOk) return true;
+  const set = s.heightSet?.machineId === s.machine.id ? s.heightSet : null;
+  const measure = canMeasureHeight(s);
+  if (!set) {
+    await message(
+      `PiLight doesn't know how thick the material is yet, and this laser focuses for it.\n\n${measure ? "Press Measure in the Job pane to measure it, or type its height there" : "Type its height in the Job pane"}, then press Start again.`,
+      { title: "Material height", kind: "warning" },
+    );
+    return false;
+  }
+  return ask(
+    `The material height is ${fmtLen(s.materialHeight, s.units)}, ${set.how} ${whenSaid(set.at)}.\n\nIs that the material on the laser now? If not, cancel and ${measure ? "measure it again" : "type its height"} in the Job pane.`,
+    { title: "Material height", kind: "info", okLabel: "Start", cancelLabel: "Cancel" },
+  );
 }
 
 /** Show the material-height target so it can be placed (then "Measure here" measures). */
