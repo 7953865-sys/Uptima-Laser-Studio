@@ -1,0 +1,214 @@
+# PiLight laser plug-ins — extension points (design)
+
+Status: **design, nothing built** (2026-12-06). Decided with the user: *built-in first, sandbox later*. One plug-in
+interface; PiLight's own model-specific code (xTool, BSL, JCZ) moves behind it inside the app first, with
+manufacturers contributing reviewed code as today. Later the same interface opens to separate plug-ins that run
+sandboxed (WebAssembly), can only talk to their own laser, and are signed through PiLight's online list. A `.pidev`
+stays data only (docs/PIDEV.md §6.4, §12).
+
+## 1. Why
+
+The user's direction (CLAUDE.md, "Direction", 2026-12-01): model-specific behaviour should become plug-in libraries,
+so a manufacturer can ship its own for its lasers, and PiLight becomes much more flexible than LightBurn. Today that
+behaviour is spread through the app and chosen by `controller`, `family`, `connKind`, driver options and, in a few
+places, by manufacturer + model (§9). Adding a laser that behaves differently means editing many files.
+
+## 2. Words
+
+- **Device** (`.pidev`): data about one laser product. Names a driver, its profile and options. Never code.
+- **Driver**: what PiLight uses to work a kind of controller. Today a *descriptor* (data: `DRIVERS` in
+  `src/lib/pidev/drivers.ts`: connections, layer fields, settings, profiles, options) plus code scattered through
+  Rust and TS.
+- **Plug-in**: the code half of a driver, behind the interface in this document. A driver = descriptor + plug-in.
+  `grbl`, `xtool-v2`, `xtool-d`, `xtool-s1`, `bsl` and `jcz` become the first plug-ins.
+- **Host**: PiLight itself: the design, planning, preview, UI, safety rules and transports.
+
+## 3. Rules
+
+1. **Data picks, code does.** A device chooses a driver and sets its options; a plug-in branches only on its
+   options and the device's data, never on manufacturer or model names (PIDEV §6.3). The places that still key on
+   names (§9) move to options or device data as part of this work.
+2. **The host owns safety.** The laser fires only from a user's action in PiLight: Start, Frame (where framing
+   fires, it is the laser's red dot or low power the user chose), a macro or test the user confirmed. A plug-in
+   cannot start a job, frame or fire on its own; it answers host commands. MCP assistants never fire the laser
+   (unchanged). **Stop always works**: the host sends Stop to the plug-in and, if it doesn't answer in time, closes
+   the transport.
+3. **The host owns the transport.** A plug-in gets a link to its own laser (serial, TCP, HTTP/WebSocket to the
+   laser's address, USB device by the ids its descriptor lists) and nothing else: no files, no other addresses.
+   Built-in plug-ins keep to this too, so moving them into the sandbox later changes nothing.
+4. **Capabilities, not checks.** The UI asks the plug-in what it can do (§4.1) instead of testing controller or
+   family names.
+5. **Data in the device, not constants in code.** Bed constants, camera targets, red-dot offsets and the like are
+   device data (e.g. `GS_BED_Z` today is a constant in `laser.ts`).
+
+## 4. Extension points
+
+Each hook: what the host gives, what the plug-in returns, and where that code lives today. Rust signatures are
+sketches.
+
+### 4.1 Capabilities
+
+```rust
+fn capabilities(&self, m: &Machine) -> Caps
+struct Caps {
+  connect: Vec<ConnKind>,            // ways to connect (today connKindsFor / linksFor)
+  job: JobDelivery,                  // Stream (line by line) | Upload (whole file, then start)
+  progress: Progress,                // Acked (lines) | ByTime (estimate) | Reported (the laser says)
+  has_position: bool,                // status reports head position (xTool Wi-Fi / V2 don't)
+  pause: Pause,                      // None | PauseResume | PauseOnly (resumes from the laser's button)
+  frame: Frame,                      // Lines (host sends G-code) | Plugin (plug-in builds it) | Loops (galvo)
+  measure: Measure,                  // None | AtPoint (red dot) | Center (galvo) | BedLift (sensor + bed)
+  auto_focus: bool,                  // Focus button (BSL today)
+  cameras: Vec<CameraKind>,          // Overview | Field (pre-warped) | Head (close-up) | LidOpen (asks first)
+  sends_lines: bool,                 // macros and the console command box (GRBL-like)
+}
+```
+
+Replaces: `setsOwnFocus`, `canMeasureHeight`, `focusesByBedLift`, `canAutoFocus`, `autoFocusMatters`,
+`cameraFromDriver` (`src/lib/actions/laser.ts`), `UPLOADS` and the upload decider in `startJob`, `buttonResumes`
+(`LaserPanel.tsx`), `headCamOk` / `fieldCam` / `hasCamera` (`CameraPanel.tsx`), `isGrbl` for macros, `xtoolProfileFor`
+used as a capability.
+
+### 4.2 Connect and session
+
+```rust
+fn connect(&self, link: Link, m: &Machine, events: Events) -> Result<Box<dyn Session>>
+trait Session {
+  fn job(&mut self, payload: Payload, est_s: f64) -> Result<()>;
+  fn frame(&mut self, path: FramePath, looping: bool) -> Result<()>;
+  fn stop(&mut self);  fn pause(&mut self);  fn resume(&mut self);
+  fn line(&mut self, s: &str) -> Result<()>;           // when caps.sends_lines
+  fn measure(&mut self, at: Option<Pt>) -> Result<()>;  // result as an event
+  fn camera(&mut self, which: CameraKind) -> Result<()>;// photo as an event
+  fn prompt_ok(&mut self);                              // the user answered a prompt (lid open…)
+}
+Events: status, progress, console line, measured height, photo, prompt ("Open the lid…"), laser model reported
+```
+
+The host opens the link (`Link` in `src-tauri/src/link.rs`: serial, TCP, virtual; plus HTTP/WebSocket and USB),
+logs it (`link::Logged`, the connection log) and runs the session on its own thread, as today.
+
+Today: `connect_inner` (`src-tauri/src/main.rs`) picks by `connKind` and family; the `Cmd` enum
+(`src-tauri/src/session/mod.rs`) is already one message set for every session (`run_grbl`, `run_xtool_http`,
+`run_xtool_v2`, `run_bsl`, `run_jcz`). The `Session` trait is that enum as methods, and `is_gs()` (protocol detected
+at connect) stays inside the xTool plug-in.
+
+### 4.3 Planning rules
+
+```rust
+fn layer_for_job(&self, l: &Layer, m: &Machine) -> Layer   // speed caps, run-ups (X1 ≤ 600 mm/s, P-series rules)
+fn min_overscan(&self, l: &Layer, m: &Machine) -> Option<f64>
+fn rapid_feed(&self, m: &Machine) -> f64                    // X1 travel at 30000 mm/min
+fn accel_for(&self, l: &Layer, m: &Machine) -> f64          // P-series 420 / 2700
+```
+
+Today: `plan.rs` (`x1_layer_for_job`, `p3_layer_for_job`, `min_overscan`, `rapid_feed`), the duplicate rewrite in
+`send_xtool_v2_job` (main.rs), `gcode.rs` accel per layer. The host still does all planning; the plug-in only adjusts
+a layer's values, and the result still goes through the layer field ranges (PIDEV §5).
+
+### 4.4 Job output
+
+```rust
+fn emit(&self, job: &Job, m: &Machine, ctx: &JobCtx) -> Result<Payload>   // ctx: material height, bed focus …
+enum Payload { Text(String), Binary(Vec<u8>), Files(Vec<(String, Vec<u8>)>) }
+fn file_ext(&self) -> &str
+```
+
+Today: the `OutputDriver` trait (`crates/core/src/output.rs`) covers GRBL and xTool G-code; the X1 zip
+(`xtool_v2::build_job_zip`), P-series bgcode (`xtool_p3::build_bgcode`), F2 Ultra `.xf` (`xtool_gs::build_xf`), BSL
+(`bsl::encode_job`) and JCZ (`jcz::encode_job`) are built inside their sessions instead. All of them become `emit`,
+so Save Machine Code, the preview and the job size limit (`MAX_MOVES`) treat every laser the same.
+
+### 4.5 Estimate
+
+```rust
+fn job_overhead_s(&self, m: &Machine) -> f64     // X1 15 s, P-series 30 s
+```
+
+Today: `lib.rs` `generate` and `xtool_v2::job_overhead_s`. The host's estimate stays the base; progress by time
+(§4.1) uses it.
+
+### 4.6 Framing
+
+`frame` in the session (§4.2), with `caps.frame` saying who builds it. Today: TS `frameJob` builds G-code for
+GRBL / xTool D (with xTool's `M28` / `G92`), `build_frame_zip` with the red-dot offset for the X1,
+`gs_frame_gcode` for the F2 Ultra, `bsl::encode_frame` and `jcz::frame_loops` loop until Stop.
+
+### 4.7 Focus and Measure
+
+`caps.measure` / `caps.auto_focus` and `Session::measure`. The bed constants become device data (`focus` block in the
+driver settings): `bedBelowFocus` (X1, today in the catalog's xTool profile), the F2 Ultra's bed height (today
+`GS_BED_Z` in `laser.ts`), P-series bed lift values (today `xtool_p3::BED_FOCUS_V` etc.), BSL focus target.
+
+### 4.8 Cameras
+
+`caps.cameras` and `Session::camera`, answered with a photo event: the image plus how to straighten it
+(`Identity` when the laser straightened it, `Grid` with the targets found, `Profile` with the device's camera data).
+The host does the warping and the overlay (`crates/core/src/xcam.rs`, `CameraPanel`); the plug-in only takes the
+picture. X1 extras (look at a spot, learn camera) are `CameraKind::Head` with a target.
+
+### 4.9 Discovery
+
+```rust
+fn usb_ids(&self) -> &[(u16, u16, &str)]               // today usbscan.rs's table
+fn probe(&self, link: &mut Link) -> Option<Found>      // banner / $I / machineInfo → model, firmware
+fn network_ports(&self) -> &[u16]                      // today linktest's port list
+```
+
+The match from what a laser reports to a device stays data: the devices' USB ids, `grblBanner`, model names
+(`devicesMatching`, `reportedModelPatch`).
+
+### 4.10 Laser Settings pages and macros
+
+Stay data: device pages (`MakerPage`, PIDEV §11.6, including fields that send G-code), driver settings in the
+descriptor, macros in the device. Built-in plug-ins may still register a custom tab (`registerDeviceTab`) where data
+can't describe it (the galvo calibration); sandboxed plug-ins get data pages only, no UI code.
+
+## 5. Phase 1: built in
+
+Order (each step leaves PiLight working and tested):
+
+1. **Capabilities in TS.** One `capsFor(machine)` from the driver descriptor (data), replacing the checks listed in
+   §4.1. Move `GS_BED_Z` and the other constants of §4.7 to device data.
+2. **Rust plug-in registry.** `trait LaserPlugin` (§4.1, 4.3–4.5, 4.9) and `plugin_for(driver_id)`, replacing
+   `driver_for(Controller)`. Planning rules and `emit` move first (no hardware needed; tests compare the bytes
+   before and after for every laser in the catalog).
+3. **Sessions.** `Session` trait (§4.2) over today's `Cmd` handling; `connect_inner` asks the plug-in.
+4. **Cameras and Measure** behind `Session::camera` / `measure` with the photo / height events.
+5. **Discovery** tables into the plug-ins.
+
+Each move is checked on the lasers PiLight has been tried on (X1, F2 Ultra, P3, ComMarker Omni 1, the virtual lasers)
+before the old path is deleted; the laser runs only on the user's say-so.
+
+## 6. Phase 2: sandboxed plug-ins (later)
+
+- **What it is:** a WebAssembly module (wasmtime) implementing the same interface, with a small manifest (id,
+  version, the driver ids it serves, `pluginApi` version, USB ids, network ports).
+- **What it can do:** only call host functions: read / write its link, emit events, ask the user a question (shown
+  by PiLight), log to the Console. No files, no network beyond its link, no clock beyond what the host gives, memory
+  and time limits; Stop closes the link if the plug-in doesn't answer.
+- **How it arrives:** listed in PiLight's signed online list (docs/PIDEV.md §10.1, the PiLight-devices repo) with
+  its size and SHA-256, like a device package, after review. A device names a plug-in by driver id and version
+  range; PiLight offers to install it, never silently.
+- **Where it stops:** no UI code (pages are data), no access to the design or other lasers, no firing outside
+  host commands (§3).
+
+## 7. Places that key on names today
+
+To clear in Phase 1 (from a survey on 2026-12-06):
+
+- `xtoolProfileFor(m)` (catalog lookup by manufacturer + model) used as a capability in `laser.ts`, `CameraPanel.tsx`,
+  `CameraAlign.tsx`, `HeadCamera.tsx`.
+- `family == "xtool-v2"` in `plan.rs`, `lib.rs`, `output.rs`; `controller` / `family` checks across the UI
+  (`LaserTestWizard`, `AddLaserWizard`, `LaserDeviceEditor`, `MachineDialog`).
+- `GS_BED_Z` constant in `laser.ts`.
+- `knownLasers.ts` (maker + model patterns → facts such as laser kind): stays as import help for files that don't
+  say, but devices should carry the facts.
+
+## 8. Open questions
+
+- Phase 2 runtime: wasmtime in Rust (one runtime, all platforms) is the working assumption; confirm when Phase 2
+  starts.
+- Review: who reviews a manufacturer's plug-in before it is listed, and whether manufacturers can list updates
+  without a PiLight release (probably yes, as for devices).
+- Whether a manufacturer can take over a built-in plug-in's maintenance (PIDEV §6.4 allows it for drivers).
