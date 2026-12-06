@@ -1,0 +1,1349 @@
+[
+ {
+  "material": "Aluminum",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 65,
+   "powerMin": 65,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Aluminum",
+  "thickness": null,
+  "name": "Dark",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 73,
+   "powerMin": 65,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Aluminum",
+  "thickness": null,
+  "name": "White Finish",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Aluminum",
+  "thickness": null,
+  "name": "Brilliance Laser Ink",
+  "settings": {
+   "mode": "fill",
+   "speed": 110,
+   "powerMax": 27,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Aluminum",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "speed": 2500,
+   "powerMax": 73,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 37
+  },
+  "tested": false
+ },
+ {
+  "material": "Brass",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 40,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Brass",
+  "thickness": null,
+  "name": "Black Deep",
+  "settings": {
+   "mode": "fill",
+   "speed": 120,
+   "powerMax": 73,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Brass",
+  "thickness": null,
+  "name": "Details",
+  "settings": {
+   "mode": "image",
+   "speed": 250,
+   "powerMax": 73,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 50
+  },
+  "tested": false
+ },
+ {
+  "material": "Copper",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 120,
+   "powerMax": 73,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Electro Plating",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 65,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "General",
+  "settings": {
+   "mode": "fill",
+   "speed": 5000,
+   "powerMax": 16,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Black",
+  "settings": {
+   "mode": "fill",
+   "speed": 3800,
+   "powerMax": 32,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "White",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 16,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 90,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Tan",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 9,
+   "powerMin": 9,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Stipple",
+  "settings": {
+   "mode": "fill",
+   "speed": 3000,
+   "powerMax": 32,
+   "powerMin": 9,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 2000,
+   "powerMax": 24,
+   "powerMin": 9,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "White",
+  "settings": {
+   "mode": "fill",
+   "speed": 1800,
+   "powerMax": 14,
+   "powerMin": 9,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "General",
+  "settings": {
+   "mode": "fill",
+   "speed": 1800,
+   "powerMax": 14,
+   "powerMin": 9,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 40,
+   "powerMin": 9,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Gray",
+  "settings": {
+   "mode": "fill",
+   "speed": 220,
+   "powerMax": 8,
+   "powerMin": 8,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Silver",
+  "settings": {
+   "mode": "fill",
+   "speed": 330,
+   "powerMax": 8,
+   "powerMin": 8,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 2500,
+   "powerMax": 57,
+   "powerMin": 8,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Mark",
+  "settings": {
+   "mode": "fill",
+   "speed": 3050,
+   "powerMax": 16,
+   "powerMin": 8,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 90,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Mark",
+  "settings": {
+   "mode": "fill",
+   "speed": 1750,
+   "powerMax": 13,
+   "powerMin": 8,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Gray",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 73,
+   "powerMin": 9,
+   "interval": 0.01,
+   "scanAngle": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Experimental",
+  "thickness": null,
+  "name": "Remove 1 Layer",
+  "settings": {
+   "mode": "fill",
+   "speed": 355,
+   "powerMax": 49,
+   "powerMin": 9,
+   "interval": 0.01,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Base",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 32,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Cleanup",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Anneal White",
+  "settings": {
+   "mode": "fill",
+   "speed": 2500,
+   "powerMax": 40,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Gold Sparkle (to .001)",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Black (to .001)",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "1 Base",
+  "settings": {
+   "mode": "image",
+   "speed": 500,
+   "powerMax": 32,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "2 White",
+  "settings": {
+   "mode": "image",
+   "speed": 2500,
+   "powerMax": 40,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 190
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "3 Details",
+  "settings": {
+   "mode": "image",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Base",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 32,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Cleanup",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Bright",
+  "settings": {
+   "mode": "fill",
+   "speed": 2500,
+   "powerMax": 40,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Medium (to .001)",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Dark (to .001)",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Base",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 32,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Cleanup",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Bright",
+  "settings": {
+   "mode": "fill",
+   "speed": 2500,
+   "powerMax": 40,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Medium (to .001)",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "Dark (to .001)",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "1 Base",
+  "settings": {
+   "mode": "image",
+   "speed": 500,
+   "powerMax": 32,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "2 Cleanup",
+  "settings": {
+   "mode": "image",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 45
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "3 Details",
+  "settings": {
+   "mode": "image",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Gold",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "speed": 100,
+   "powerMax": 73,
+   "powerMin": 12,
+   "interval": 0.002,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 37
+  },
+  "tested": false
+ },
+ {
+  "material": "Granite",
+  "thickness": null,
+  "name": "Gray",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 65,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Leather",
+  "thickness": null,
+  "name": "Gentle",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Leather",
+  "thickness": null,
+  "name": "Gentle",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Leather",
+  "thickness": null,
+  "name": "General",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 24,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Leather",
+  "thickness": null,
+  "name": "General",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 24,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Leather",
+  "thickness": null,
+  "name": "Resistant",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 32,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Leather",
+  "thickness": null,
+  "name": "Resistant",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 32,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Leather",
+  "thickness": null,
+  "name": "*Large Projects",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 49,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 200,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "PMAG",
+  "thickness": null,
+  "name": "Tan (to 7500)",
+  "settings": {
+   "mode": "fill",
+   "speed": 5000,
+   "powerMax": 20,
+   "passes": 2,
+   "interval": 0.05,
+   "scanAngle": 45,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "PMAG",
+  "thickness": null,
+  "name": "Brown",
+  "settings": {
+   "mode": "fill",
+   "speed": 2000,
+   "scanAngle": 45,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "PMAG",
+  "thickness": null,
+  "name": "Gray (to 6000)",
+  "settings": {
+   "mode": "fill",
+   "speed": 5000,
+   "powerMax": 12,
+   "powerMin": 12,
+   "interval": 0.08,
+   "scanAngle": 45,
+   "frequencyKhz": 50,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Polyester",
+  "thickness": null,
+  "name": "Thin Sheet",
+  "settings": {
+   "speed": 1000,
+   "powerMax": 65,
+   "powerMin": 12,
+   "interval": 0.08,
+   "scanAngle": 45,
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Powder Coat",
+  "thickness": null,
+  "name": "Project Removal (Multi-pass Required)",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 40,
+   "powerMin": 12,
+   "interval": 0.025,
+   "bidir": false,
+   "frequencyKhz": 150
+  },
+  "tested": false
+ },
+ {
+  "material": "Powder Coat",
+  "thickness": null,
+  "name": "Rotary Removal",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 49,
+   "powerMin": 12,
+   "interval": 0.02,
+   "bidir": false,
+   "frequencyKhz": 80
+  },
+  "tested": false
+ },
+ {
+  "material": "Powder Coat",
+  "thickness": null,
+  "name": "Heavy Coat",
+  "settings": {
+   "mode": "image",
+   "speed": 500,
+   "powerMax": 73,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Silver",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 28,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Silver",
+  "thickness": null,
+  "name": "Dark Deep",
+  "settings": {
+   "mode": "fill",
+   "speed": 300,
+   "powerMax": 49,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Silver",
+  "thickness": null,
+  "name": "Satin Finish",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Silver",
+  "thickness": null,
+  "name": "1 Base",
+  "settings": {
+   "mode": "image",
+   "speed": 100,
+   "powerMax": 73,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Silver",
+  "thickness": null,
+  "name": "2 White",
+  "settings": {
+   "mode": "image",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 50
+  },
+  "tested": false
+ },
+ {
+  "material": "Silver",
+  "thickness": null,
+  "name": "3 Details",
+  "settings": {
+   "mode": "image",
+   "speed": 150,
+   "powerMax": 73,
+   "powerMin": 14,
+   "interval": 0.025,
+   "dither": "halftone",
+   "frequencyKhz": 25
+  },
+  "tested": false
+ },
+ {
+  "material": "Slate",
+  "thickness": null,
+  "name": "Light Gray",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 65,
+   "powerMin": 12,
+   "interval": 0.01,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Slate",
+  "thickness": null,
+  "name": "White",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 65,
+   "powerMin": 12,
+   "interval": 0.01,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Slate",
+  "thickness": null,
+  "name": "Tan",
+  "settings": {
+   "mode": "fill",
+   "speed": 150,
+   "powerMax": 73,
+   "powerMin": 12,
+   "interval": 0.01,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Steel",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 73,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Steel",
+  "thickness": null,
+  "name": "White Finish",
+  "settings": {
+   "mode": "fill",
+   "speed": 750,
+   "powerMax": 20,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Steel",
+  "thickness": null,
+  "name": "Z-Mark Black",
+  "settings": {
+   "mode": "fill",
+   "speed": 50,
+   "powerMax": 28,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Steel",
+  "thickness": null,
+  "name": "Anneal",
+  "settings": {
+   "mode": "fill",
+   "speed": 330,
+   "powerMax": 24,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Steel",
+  "thickness": null,
+  "name": "Deep",
+  "settings": {
+   "mode": "fill",
+   "speed": 1900,
+   "powerMax": 73,
+   "powerMin": 12,
+   "interval": 0.01,
+   "scanAngle": 45,
+   "frequencyKhz": 37,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Titanium",
+  "thickness": null,
+  "name": "",
+  "settings": {
+   "mode": "fill",
+   "speed": 1300,
+   "powerMax": 57,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Titanium",
+  "thickness": null,
+  "name": "Z-Mark Black",
+  "settings": {
+   "mode": "fill",
+   "speed": 250,
+   "powerMax": 40,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Titanium",
+  "thickness": null,
+  "name": "Anneal Gold",
+  "settings": {
+   "mode": "fill",
+   "speed": 330,
+   "powerMax": 24,
+   "powerMin": 12,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 190,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Wood",
+  "thickness": null,
+  "name": "Black",
+  "settings": {
+   "mode": "fill",
+   "speed": 35,
+   "powerMax": 32,
+   "powerMin": 12,
+   "interval": 0.2,
+   "frequencyKhz": 50
+  },
+  "tested": false
+ },
+ {
+  "material": "Zinc",
+  "thickness": null,
+  "name": "Core Darken",
+  "settings": {
+   "mode": "fill",
+   "speed": 500,
+   "powerMax": 65,
+   "powerMin": 20,
+   "interval": 0.025,
+   "scanAngle": 45,
+   "bidir": false,
+   "frequencyKhz": 25,
+   "crosshatch": true
+  },
+  "tested": false
+ }
+]

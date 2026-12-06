@@ -157,6 +157,8 @@ Every driver publishes the **layer fields it can send** (§6) with sensible defa
 Rules:
 
 - PiLight shows exactly the driver's default fields, minus `hide`, plus `show` and `custom`.
+- For galvos, `ranges.frequency` is the card's frequency range and `ranges.speed.max` its top speed, so they're
+  given once, here, and not again in the driver settings.
 - Before a job is sent, every value is held to its range. Out-of-range values are clamped and the layer is flagged in the job check. PiLight doesn't change values for any other reason.
 - `ranges` can narrow a driver's limits, never widen them (the driver's are what the controller accepts).
 - Standard field keys: `speed`, `power`, `powerMin`, `passes`, `interval`, `scanAngle`, `overscan`, `bidir`, `dither`, `airAssist`, `airLevel`, `zOffset`, `zStep`, `frequency`, `qPulse`, `laserSource`, `wobble`, `crosshatch`, `tabs`, `overcut`, `leadIn`, `perforate`… (the `Layer` struct's fields; the spec's appendix lists them). Today's hard-coded rules become device data, e.g. the Omni 1's `"hide": ["power"]` replaces `fixedPower`.
@@ -223,6 +225,8 @@ camera photo, sends jobs in a different format and measures focus differently fr
   device file is the only place a model is described.
 - **New behaviour means driver code.** The descriptor gains the profile or option, and devices that use it set
   `minDriverVersion`, so an older PiLight refuses them cleanly instead of misbehaving.
+- **Measured data is a file.** The X1's camera targets, red dot and Measure data are `driver.settings.camera`, a
+  JSON file in the package.
 - **Screens stay general.** Behaviour comes from the driver or the laser itself. The P3 already works this way:
   the laser asks for the lid to be opened, and PiLight shows its general "the laser needs you to do something"
   prompt, so the camera screen knows nothing about P3s.
@@ -243,12 +247,15 @@ files would not be.
 "corrections": {
   "lens": {                                    // galvo lasers
     "fieldSize": 122.5,
-    "cor": "110mm/jcz110.cor",                 // the manufacturer's EZCAD .cor, unchanged; PiLight converts it on load
+    "cor": "lens/110.json",                    // the lens corrections table, PiLight's JSON form {unitsPerMm, dx, dy}
     "calibration": "110mm/pilight-cal.json"    // optional: a PiLight field calibration measured on top
   },
   "scale": { "x": 1.0, "y": 1.0, "skew": 0 }   // gantry lasers: small scale / squareness fixes, if needed
 }
 ```
+
+(Built so far: the JSON form. Reading the manufacturer's EZCAD `.cor` and `markcfg` straight from the package,
+below, comes later.)
 
 A manufacturer can ship its own files as they are. `"import"` names files PiLight already knows how to read, so nobody has to retype them:
 
@@ -277,21 +284,23 @@ One product often comes in versions: lenses, sources, powers. Variants are versi
 ]
 ```
 
-This replaces today's `group` / `variant` pairs of catalog models. Add Laser asks which version you have, and still offers to add the others too.
+`set` takes dotted paths. An object merges into what's there (so `"driver.settings": {…}` adds settings), anything
+else replaces it. This replaces today's `group` / `variant` pairs of catalog models. Add Laser asks which version you have, and still offers to add the others too.
 
 ## 9. Materials
 
 ```
 "materials": {
-  "source": "ComMarker",
+  "source": "ComMarker",                       // default for sets without their own
   "sets": {
-    "110": { "60": "materials/110-60W.json", "100": "materials/110-100W.json" },
-    "200": { "60": "materials/200-60W.json" }
+    "110": { "source": "ComMarker's LightBurn library for the 110 mm lens",
+             "byWatts": { "60": "materials/110-60W.json", "100": "materials/110-100W.json" } },
+    "200": { "byWatts": { "60": "materials/200-60W.json" } }
   }
 }
 ```
 
-Each file is a list of `SharedMaterial` entries (material, thickness, operation, layer settings, notes), or a LightBurn `.clb` through `import`. Settings hold only what differs from the layer defaults. They go into the new laser's library tagged with the manufacturer as the source, and stay apart from the user's own settings.
+A variant names its set (`"materials": "110"`); a device without variants uses the set named `default`. Each file is a list of `SharedMaterial` entries (material, thickness, operation, layer settings, notes), or a LightBurn `.clb` through `import`. Settings hold only what differs from the layer defaults. They go into the new laser's library tagged with the manufacturer as the source, and stay apart from the user's own settings.
 
 ## 10. Where devices come from, and updates
 
@@ -323,6 +332,8 @@ Add Laser becomes one path that falls through three steps, instead of four ways 
 
 1. **Look it up in the device library.** Search or pick by manufacturer and model among every `.pidev` PiLight
    has: shipped, installed, and later an online index. Most people stop here.
+   The library is shown as a **tree, manufacturer ▸ model ▸ variant** (lens, source, power), with a search box
+   above it, in place of today's row of pulldowns (the user, 2026-12-06).
 2. **Not listed? Find my Laser.** PiLight scans USB and the network. If what it finds matches a device in the
    library (USB ids, GRBL banner, network name), it offers that device. If not, it keeps what it read for step 3.
 3. **Still not known? Set it up myself.** The Laser Device Editor opens, with anything Find my Laser read already

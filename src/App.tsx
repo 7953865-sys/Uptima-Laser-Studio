@@ -132,6 +132,8 @@ export default function App() {
 
   // an unverified laser's first finished job asks whether it works (verifyLaser.ts)
   useEffect(() => watchFirstJobs(), []);
+  // laser devices the user installed (.pidev) join Add Laser's list
+  useEffect(() => { import("./lib/pidev/installed").then((m) => m.loadInstalledDevices()).catch(() => {}); }, []);
 
   // bootstrap + backend events
   useEffect(() => {

@@ -1,0 +1,25 @@
+{
+  "pidev": 1,
+  "id": "com.xtool.x1",
+  "version": "1.0.0",
+  "manufacturer": "xTool",
+  "model": "X1",
+  "author": "PiLight",
+  "about": "Set up here with its CO2 module. Connects over Wi-Fi; its camera lines itself up from the bed targets.",
+  "verified": true,
+  "laser": {
+    "kind": "co2",
+    "motion": "gantry",
+    "watts": [55],
+    "workArea": { "x": 615, "y": 320, "origin": "rearLeft" }
+  },
+  "driver": {
+    "id": "xtool-v2",
+    "settings": { "profile": "x1", "camera": "camera.json" }
+  },
+  "connect": {
+    "start": "wifi",
+    "wifi": {},
+    "ethernet": {}
+  }
+}

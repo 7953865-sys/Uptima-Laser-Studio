@@ -1,0 +1,108 @@
+// Laser devices the user installed (File ▸ Import Laser Device…): the .pidev files, kept as they came in
+// PiLight's app data (devices.json), loaded into the catalog at start.
+import { invoke } from "@tauri-apps/api/core";
+import { ask, message, open as openFile } from "@tauri-apps/plugin-dialog";
+import { api } from "../api";
+import { toast } from "../store";
+import { LASER_CATALOG, addDevice } from "../laserCatalog";
+import { checkDevice, describeGcode, deviceModels, deviceTemplates, newer, readPidev, type Device } from "./load";
+import { driverById } from "./drivers";
+
+interface Stored {
+  file: string;
+  b64: string;
+}
+
+let stored: Stored[] = [];
+let loaded: Promise<void> | null = null;
+
+const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const persist = () => invoke("appdata_save", { name: "devices.json", json: JSON.stringify(stored) }).catch(() => {});
+
+/** Load the user's devices into the catalog (once; later calls wait for the first). */
+export function loadInstalledDevices(): Promise<void> {
+  loaded ??= (async () => {
+    try {
+      const raw = await invoke<string>("appdata_load", { name: "devices.json" });
+      const list = raw.trim() ? JSON.parse(raw) : [];
+      stored = Array.isArray(list) ? list : [];
+    } catch {
+      stored = [];
+    }
+    for (const s of stored) {
+      try {
+        addDevice(await readPidev(bytesOf(s.b64), s.file));
+      } catch (e) {
+        console.warn(`Laser device ${s.file} not loaded:`, e);
+      }
+    }
+  })();
+  return loaded;
+}
+
+/** What a device adds, for the user to confirm before it's installed (docs/PIDEV.md §12). */
+function summary(dev: Device): string {
+  const j = dev.json;
+  const { models } = deviceModels(dev);
+  const d = driverById(j.driver.id);
+  const links = ["usb", "wifi", "ethernet", "file"].filter((l) => j.connect?.[l] !== undefined).map((l) => ({ usb: "USB", wifi: "Wi-Fi", ethernet: "Ethernet", file: "a saved file" })[l]);
+  const materials = models.reduce((n, m) => n + Object.values(m.makerMaterials?.byPower ?? {}).reduce((k, l) => k + (l?.length ?? 0), 0), 0);
+  const lines = [
+    `${j.manufacturer} ${j.model}, version ${j.version}${j.author ? ` (by ${j.author})` : ""}`,
+    models.length > 1 ? `Versions: ${models.map((m) => m.variant).join(", ")}` : "",
+    `Driver: ${d?.name ?? j.driver.id}`,
+    links.length ? `Connects over: ${links.join(", ")}` : "",
+    materials ? `Material settings: ${materials}` : "",
+    j.verified ? "Its author says it has been run on a real laser with PiLight." : "Not yet run on a real laser with PiLight (unverified).",
+  ];
+  const templates = deviceTemplates(j);
+  if (templates.length) {
+    lines.push("", "G-code it sends:");
+    for (const t of templates) for (const g of t.gcode.split(/\r?\n/).filter((x) => x.trim())) lines.push(`• ${t.where}: ${describeGcode(g)}   [${g.trim()}]`);
+  }
+  return lines.filter((l, i) => l || i > 0).join("\n");
+}
+
+/** File ▸ Import Laser Device…: choose a .pidev, check it, show what it adds, and install it. */
+export async function importLaserDevice(): Promise<void> {
+  const path = await openFile({ multiple: false, title: "Import a laser device file", filters: [{ name: "PiLight laser device", extensions: ["pidev"] }] });
+  if (typeof path !== "string") return;
+  const file = path.split(/[\\/]/).pop() ?? path;
+  await loadInstalledDevices();
+  let dev: Device;
+  let b64: string;
+  try {
+    b64 = await api.readB64(path);
+    dev = await readPidev(bytesOf(b64), file);
+  } catch (e) {
+    await message(String((e as Error).message ?? e), { title: "Can't use that file", kind: "error" });
+    return;
+  }
+  const c = checkDevice(dev);
+  if (c.errors.length) {
+    await message(`PiLight can't use this laser device:\n\n• ${c.errors.slice(0, 12).join("\n• ")}${c.errors.length > 12 ? `\n…and ${c.errors.length - 12} more` : ""}`, { title: `${file}`, kind: "error" });
+    return;
+  }
+  const have = LASER_CATALOG.flatMap((m) => m.models).find((m) => m.device?.id === dev.json.id)?.device;
+  if (have && newer(have.version, dev.json.version) > 0) {
+    await message(`PiLight already has version ${have.version} of the ${dev.json.manufacturer} ${dev.json.model}, which is newer than this file's ${dev.json.version}.`, { title: file, kind: "info" });
+    return;
+  }
+  const notes = c.warnings.length ? `\n\nIgnored:\n• ${c.warnings.join("\n• ")}` : "";
+  const go = await ask(`${summary(dev)}${notes}\n\nAdd it to PiLight's lasers?`, { title: "Import laser device", kind: "info", okLabel: "Add It", cancelLabel: "Cancel" });
+  if (!go) return;
+  addDevice(dev);
+  stored = [...stored.filter((s) => s.file !== file && !sameId(s, dev.json.id)), { file, b64 }];
+  persist();
+  toast(`Added the ${dev.json.manufacturer} ${dev.json.model} to Add Laser's list.`);
+}
+
+const ids = new Map<string, string>();
+function sameId(s: Stored, id: string): boolean {
+  if (!ids.has(s.b64)) {
+    // the id of a stored device, read once (the catalog holds the parsed device)
+    const m = LASER_CATALOG.flatMap((c) => c.models).find((x) => x.device?.source === s.file);
+    ids.set(s.b64, m?.device?.id ?? "");
+  }
+  return ids.get(s.b64) === id;
+}

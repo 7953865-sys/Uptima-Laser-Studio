@@ -1,0 +1,384 @@
+// Laser device files (.pidev, docs/PIDEV.md): check one against the schema and its driver, then turn it into the
+// catalog models Add Laser already uses (one per variant). A .pidev is a zip with device.json at its root; PiLight's
+// own devices are the same layout unpacked, in devices/<id>/ (shipped.ts).
+import schema from "./pidev.schema.json";
+import { STANDARD_FIELDS, driverById, type DriverDescriptor, type Limit } from "./drivers";
+import { unzip } from "../lbvendor";
+import type { CatalogModel } from "../laserCatalog";
+import type { Machine } from "../types";
+import type { SharedMaterial } from "../sharedLasers";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Json = any;
+
+/** Reads a JSON file in the device's package by its path there; undefined if it isn't there. */
+export type ReadJson = (path: string) => unknown;
+
+/** A device as loaded: its device.json and a way to read the package's other files. */
+export interface Device {
+  json: Json;
+  read: ReadJson;
+  /** where it came from: "shipped" (in PiLight), or the file name it was imported from */
+  source: string;
+}
+
+export interface Check {
+  errors: string[];
+  warnings: string[];
+}
+
+export const MAX_PACKAGE_BYTES = 32 * 1024 * 1024;
+export const MAX_PACKAGE_FILES = 2000;
+
+// ---------------------------------------------------------------- the schema (a small JSON Schema reader)
+
+function schemaErrors(v: unknown, s: Json, at: string, out: string[]) {
+  if (s.$ref) s = (schema as Json).$defs[String(s.$ref).split("/").pop()!];
+  const type = s.type as string | undefined;
+  const isObj = (x: unknown) => typeof x === "object" && x !== null && !Array.isArray(x);
+  const typeOk =
+    !type ||
+    (type === "object" ? isObj(v) : type === "array" ? Array.isArray(v) : type === "integer" ? Number.isInteger(v) : type === "number" ? typeof v === "number" && Number.isFinite(v) : typeof v === type);
+  if (!typeOk) {
+    out.push(`${at || "device.json"} should be ${type === "integer" ? "a whole number" : type === "object" ? "an object ({…})" : type === "array" ? "a list ([…])" : `a ${type}`}`);
+    return;
+  }
+  if (s.enum && !s.enum.includes(v)) out.push(`${at} should be one of ${s.enum.map((e: unknown) => JSON.stringify(e)).join(", ")}`);
+  if (typeof v === "number") {
+    if (s.minimum !== undefined && v < s.minimum) out.push(`${at} should be at least ${s.minimum}`);
+    if (s.maximum !== undefined && v > s.maximum) out.push(`${at} should be at most ${s.maximum}`);
+  }
+  if (typeof v === "string") {
+    if (s.minLength && v.length < s.minLength) out.push(`${at} is empty`);
+    if (s.pattern && !new RegExp(s.pattern).test(v)) out.push(`${at} ("${v}") isn't in the right form`);
+  }
+  if (Array.isArray(v) && s.items) v.forEach((x, i) => schemaErrors(x, s.items, `${at}[${i}]`, out));
+  if (isObj(v)) {
+    const o = v as Record<string, unknown>;
+    for (const k of s.required ?? []) if (o[k] === undefined) out.push(`${at ? at + "." : ""}${k} is missing`);
+    for (const [k, x] of Object.entries(o)) {
+      const sub = s.properties?.[k] ?? (typeof s.additionalProperties === "object" ? s.additionalProperties : null);
+      if (sub && x !== undefined) schemaErrors(x, sub, at ? `${at}.${k}` : k, out);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- G-code templates (§6.2)
+
+/** Commands a GRBL device's templates may use: air, fans and accessory outputs, dwell, Z moves. */
+const ALLOWED_GCODE = /^(M7|M8|M9|M62|M63|M64|M65|M106|M107|G4|G90|G91)$/;
+
+/** Problems with a G-code template: `$` settings, firmware commands, or anything not on the allowed list. */
+export function templateProblems(t: string): string[] {
+  const out: string[] = [];
+  for (const raw of t.split(/\r?\n/)) {
+    const line = raw.replace(/\(.*?\)|;.*$/g, "").trim();
+    if (!line) continue;
+    if (line.includes("$")) { out.push(`"${raw.trim()}" changes the controller's settings ($ commands aren't allowed)`); continue; }
+    const words = line.toUpperCase().replace(/\{[^}]*\}/g, "0").match(/[A-Z][-+0-9.]*/g) ?? [];
+    const cmd = words[0]?.replace(/^([GM])0*(\d)/, "$1$2") ?? "";
+    const zMove = /^G[01]$/.test(cmd) && words.slice(1).every((w) => /^[ZF]/.test(w));
+    if (!ALLOWED_GCODE.test(cmd) && !zMove) out.push(`"${raw.trim()}" isn't allowed in a device's G-code (only air, fans, outputs, dwell and Z moves)`);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- variants
+
+const SET_ROOTS = ["about", "verified", "laser", "driver", "connect", "layerFields", "corrections", "settingsPages", "macros"];
+const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+
+function merge(a: unknown, b: unknown): unknown {
+  if (!isPlain(a) || !isPlain(b)) return structuredClone(b);
+  const out: Record<string, unknown> = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = merge(a[k], v);
+  return out;
+}
+
+/** device.json with one variant's changes applied (`set`: dotted paths; objects merge, anything else replaces). */
+export function withVariant(json: Json, v: Json | null): Json {
+  const out = structuredClone(json);
+  delete out.variants;
+  if (!v) return out;
+  if (v.about !== undefined) out.about = v.about;
+  if (v.verified !== undefined) out.verified = v.verified;
+  for (const [path, value] of Object.entries(v.set ?? {})) {
+    const keys = path.split(".");
+    let o = out;
+    for (const k of keys.slice(0, -1)) o = isPlain(o[k]) ? o[k] : (o[k] = {});
+    const last = keys[keys.length - 1];
+    o[last] = merge(o[last], value);
+  }
+  return out;
+}
+
+/** The versions a device describes: each variant, or the device itself when it has none. */
+export function versionsOf(json: Json): { variant: Json | null; json: Json }[] {
+  const vs: Json[] = Array.isArray(json.variants) ? json.variants : [];
+  return vs.length ? vs.map((v) => ({ variant: v, json: withVariant(json, v) })) : [{ variant: null, json: withVariant(json, null) }];
+}
+
+// ---------------------------------------------------------------- checking
+
+function checkVersion(j: Json, label: string, read: ReadJson, c: Check) {
+  const at = label ? ` (${label})` : "";
+  const d = driverById(j.driver?.id);
+  if (!d) {
+    c.errors.push(`This PiLight has no "${j.driver?.id}" driver`);
+    return;
+  }
+  if ((j.driver.minDriverVersion ?? 1) > d.version) c.errors.push(`It needs a newer PiLight (its ${d.name} driver version ${j.driver.minDriverVersion})`);
+  if (!d.kinds.includes(j.laser.kind)) c.errors.push(`The ${d.name} driver doesn't drive ${j.laser.kind} lasers${at}`);
+  if (!d.motion.includes(j.laser.motion)) c.errors.push(`The ${d.name} driver doesn't drive ${j.laser.motion} lasers${at}`);
+  const s: Record<string, unknown> = j.driver.settings ?? {};
+  if (d.profiles) {
+    if (typeof s.profile !== "string" || !d.profiles[s.profile]) c.errors.push(`driver.settings.profile should be one of ${Object.keys(d.profiles).join(", ")}${at}`);
+  } else if (!d.baseByKind?.[j.laser.kind as keyof typeof d.baseByKind]) c.errors.push(`The ${d.name} driver has no starting profile for ${j.laser.kind} lasers${at}`);
+  for (const [k, v] of Object.entries(s)) {
+    if (k === "profile" && d.profiles) continue;
+    const spec = d.settings[k];
+    if (!spec) { c.warnings.push(`driver.settings.${k} isn't a ${d.name} setting; it's ignored`); continue; }
+    if (spec.type === "object" ? !isPlain(v) : typeof v !== spec.type) c.errors.push(`driver.settings.${k} should be a ${spec.type}${at}`);
+    else if (typeof v === "number" && ((spec.min !== undefined && v < spec.min) || (spec.max !== undefined && v > spec.max)))
+      c.errors.push(`driver.settings.${k} is ${v}, outside ${spec.min ?? "…"}–${spec.max ?? "…"}${at}`);
+  }
+  if (d.id === "grbl" && isPlain(s.gcode))
+    for (const [k, t] of Object.entries(s.gcode)) if (typeof t === "string") for (const p of templateProblems(t)) c.errors.push(`driver.settings.gcode.${k}: ${p}`);
+  checkConnect(j.connect, d, c);
+  checkFields(j.layerFields, d, c, at);
+  const lens = j.corrections?.lens;
+  if (d.controller === "xtool" && typeof s.camera === "string" && !isPlain(read(s.camera))) c.errors.push(`${s.camera} isn't in the package${at}`);
+  for (const f of [lens?.cor, lens?.calibration]) if (typeof f === "string" && read(f) === undefined) c.errors.push(`${f} isn't in the package${at}`);
+  if (lens?.cor && d.motion.every((m) => m !== "galvo")) c.warnings.push(`corrections.lens is for galvo lasers; the ${d.name} driver ignores it`);
+}
+
+function checkConnect(cn: Json, d: DriverDescriptor, c: Check) {
+  if (!cn || typeof cn !== "object") return;
+  const links = ["usb", "wifi", "ethernet", "file"].filter((l) => cn[l] !== undefined);
+  for (const l of links) if (!d.links.includes(l as never)) c.errors.push(`The ${d.name} driver can't connect over ${l}`);
+  if (cn.start && !links.includes(cn.start)) c.errors.push(`connect.start is "${cn.start}", but connect has no ${cn.start} link`);
+  if (cn.grblBanner && d.id !== "grbl") c.warnings.push("connect.grblBanner is only used for GRBL lasers");
+}
+
+function checkFields(lf: Json, d: DriverDescriptor, c: Check, at: string) {
+  if (!lf || typeof lf !== "object") return;
+  const custom: string[] = Array.isArray(lf.custom) ? lf.custom.map((f: Json) => f.key) : [];
+  for (const k of lf.hide ?? []) if (!STANDARD_FIELDS.includes(k) && !custom.includes(k)) c.errors.push(`layerFields.hide: "${k}" isn't a layer field`);
+  for (const k of lf.show ?? []) if (!d.layerFields.optional.includes(k)) c.errors.push(`layerFields.show: the ${d.name} driver has no optional "${k}" field`);
+  const shown = new Set([...d.layerFields.default, ...(lf.show ?? []), ...custom]);
+  for (const [k, r] of Object.entries((lf.ranges ?? {}) as Record<string, Json>)) {
+    if (!shown.has(k)) { c.errors.push(`layerFields.ranges.${k}: the laser doesn't show a "${k}" field`); continue; }
+    const lim: Limit = d.layerFields.limits[k] ?? {};
+    if (r.min !== undefined && r.max !== undefined && r.min > r.max) c.errors.push(`layerFields.ranges.${k}: min is above max${at}`);
+    if (lim.min !== undefined && r.min !== undefined && r.min < lim.min) c.errors.push(`layerFields.ranges.${k}.min ${r.min} is below the driver's ${lim.min}${at}`);
+    if (lim.max !== undefined && r.max !== undefined && r.max > lim.max) c.errors.push(`layerFields.ranges.${k}.max ${r.max} is above the driver's ${lim.max}${at}`);
+  }
+  if (custom.length && d.id !== "grbl") c.errors.push(`layerFields.custom: the ${d.name} driver has no way to send new fields`);
+  for (const f of lf.custom ?? [])
+    for (const t of [f.send?.gcodeBefore, f.send?.gcodeAfter]) if (typeof t === "string") for (const p of templateProblems(t)) c.errors.push(`layerFields.custom ${f.key}: ${p}`);
+}
+
+/** Everything wrong with a device (errors refuse it), and things that are only ignored (warnings). */
+export function checkDevice(dev: Pick<Device, "json" | "read">): Check {
+  const c: Check = { errors: [], warnings: [] };
+  const j = dev.json;
+  schemaErrors(j, schema, "", c.errors);
+  if (c.errors.length) return c;
+  const vs: Json[] = j.variants ?? [];
+  const ids = vs.map((v) => v.id);
+  if (new Set(ids).size !== ids.length) c.errors.push("Two variants have the same id");
+  if (vs.filter((v) => v.default).length > 1) c.errors.push("More than one variant is the default");
+  for (const v of vs) for (const p of Object.keys(v.set ?? {})) if (!SET_ROOTS.includes(p.split(".")[0])) c.errors.push(`Variant ${v.id}: "${p}" can't be changed by a variant`);
+  const sets = j.materials?.sets ?? {};
+  for (const v of vs) if (v.materials && !sets[v.materials]) c.errors.push(`Variant ${v.id}: there's no materials set "${v.materials}"`);
+  for (const [name, set] of Object.entries(sets as Record<string, Json>))
+    for (const [w, f] of Object.entries(set.byWatts as Record<string, string>)) {
+      if (!Number.isFinite(Number(w))) c.errors.push(`materials.sets.${name}: "${w}" isn't a power in watts`);
+      if (!Array.isArray(dev.read(f))) c.errors.push(`${f} isn't in the package, or isn't a list of material settings`);
+    }
+  for (const { variant, json } of versionsOf(j)) {
+    const before = c.errors.length;
+    schemaErrors(json, schema, "", c.errors);
+    if (c.errors.length === before) checkVersion(json, variant?.label ?? "", dev.read, c);
+  }
+  c.errors = [...new Set(c.errors)];
+  c.warnings = [...new Set(c.warnings)];
+  return c;
+}
+
+// ---------------------------------------------------------------- reading a package
+
+const safePath = (p: string) => !p.startsWith("/") && !p.startsWith("\\") && !/^[a-zA-Z]:/.test(p) && !p.split(/[\\/]/).includes("..");
+
+/** A .pidev file (a zip). Throws a readable error if it isn't one, or is too big; check it with `checkDevice`. */
+export async function readPidev(bytes: Uint8Array, source: string): Promise<Device> {
+  if (bytes.length > MAX_PACKAGE_BYTES) throw new Error("That laser device file is over 32 MB.");
+  let files: Map<string, Uint8Array>;
+  try {
+    files = await unzip(bytes);
+  } catch {
+    throw new Error("That isn't a laser device file (.pidev is a zip with device.json inside).");
+  }
+  if (files.size > MAX_PACKAGE_FILES) throw new Error("That laser device file holds over 2,000 files.");
+  for (const name of files.keys()) {
+    if (!safePath(name)) throw new Error(`That laser device file has a file outside it (${name}).`);
+    if (/\.(zip|pidev)$/i.test(name)) throw new Error("A laser device file can't hold another zip.");
+  }
+  const text = (p: string) => {
+    const b = files.get(p.replace(/^\.\//, ""));
+    return b ? new TextDecoder().decode(b) : undefined;
+  };
+  const dj = text("device.json");
+  if (dj === undefined) throw new Error("That laser device file has no device.json at its top.");
+  let json: Json;
+  try {
+    json = JSON.parse(dj);
+  } catch (e) {
+    throw new Error(`Its device.json isn't valid JSON (${(e as Error).message}).`);
+  }
+  const cache = new Map<string, unknown>();
+  const read: ReadJson = (p) => {
+    if (!safePath(p)) return undefined;
+    if (!cache.has(p)) {
+      const t = text(p);
+      let v: unknown;
+      try { v = t === undefined ? undefined : JSON.parse(t); } catch { v = undefined; }
+      cache.set(p, v);
+    }
+    return cache.get(p);
+  };
+  return { json, read, source };
+}
+
+// ---------------------------------------------------------------- into the catalog
+
+/** What a catalog model remembers about the device it came from. */
+export interface DeviceRef {
+  id: string;
+  version: string;
+  /** "shipped", or the file it was imported from */
+  source: string;
+  variant?: string;
+  connect?: Json;
+  layerFields?: Json;
+}
+
+const num = (x: unknown) => (typeof x === "number" ? x : undefined);
+
+/** One version of a device as the catalog model Add Laser uses: the driver's starting profile plus everything
+ *  the device says. */
+function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
+  const d = driverById(j.driver.id)!;
+  const s: Record<string, Json> = { ...(j.driver.settings ?? {}) };
+  const prof = d.profiles ? d.profiles[s.profile] : undefined;
+  delete s.profile;
+  const base = prof?.base ?? d.baseByKind![j.laser.kind as keyof typeof d.baseByKind]!;
+  const L = j.laser;
+  const patch: Partial<Machine> = { kind: L.kind, motion: L.motion, controller: d.controller };
+  if (prof?.family !== undefined) patch.family = prof.family;
+  if (L.workArea) {
+    patch.bedW = L.workArea.x;
+    patch.bedH = L.workArea.y;
+    if (L.workArea.origin) patch.origin = L.workArea.origin;
+  }
+  if (num(L.spot) !== undefined) patch.spot = L.spot;
+  if (num(L.maxHeight) !== undefined) patch.maxHeight = L.maxHeight;
+  for (const k of ["zAxis", "camera", "autoFocus"] as const) if (typeof L.features?.[k] === "boolean") patch[k] = L.features[k];
+  const lf = j.layerFields ?? {};
+  if ((lf.hide ?? []).includes("power")) patch.fixedPower = true;
+  if (Array.isArray(j.macros)) patch.macros = j.macros;
+  let xtool: CatalogModel["xtool"];
+  if (d.controller === "bjjcz" || d.controller === "bsl") {
+    const r = lf.ranges ?? {};
+    const lens = j.corrections?.lens ?? {};
+    const cor = typeof lens.cor === "string" ? dev.read(lens.cor) : undefined;
+    const cal = typeof lens.calibration === "string" ? dev.read(lens.calibration) : undefined;
+    patch.galvo = {
+      ...(num(lens.fieldSize) !== undefined ? { fieldSize: lens.fieldSize } : {}),
+      ...s,
+      ...(num(r.frequency?.min) !== undefined ? { minFreqKhz: r.frequency.min } : {}),
+      ...(num(r.frequency?.max) !== undefined ? { maxFreqKhz: r.frequency.max } : {}),
+      ...(num(r.speed?.max) !== undefined ? { maxSpeed: r.speed.max } : {}),
+      // only this device's own lens corrections and calibration; none means none
+      cor: (cor as never) ?? undefined,
+      correction: (cal as never) ?? undefined,
+    } as never;
+  } else if (d.controller === "xtool") {
+    if (typeof s.homeFirst === "boolean") patch.homeFirst = s.homeFirst;
+    if (typeof s.camera === "string") xtool = dev.read(s.camera) as never;
+  } else {
+    for (const k of Object.keys(d.settings)) if (s[k] !== undefined) (patch as Record<string, unknown>)[k] = s[k];
+  }
+  const setName = variant ? variant.materials : "default";
+  const set = setName ? j.materials?.sets?.[setName] : undefined;
+  const makerMaterials = set
+    ? {
+        source: set.source ?? j.materials.source ?? j.manufacturer,
+        byPower: Object.fromEntries(Object.entries(set.byWatts as Record<string, string>).map(([w, f]) => [Number(w), dev.read(f) as SharedMaterial[]])),
+      }
+    : undefined;
+  const device: DeviceRef = { id: j.id, version: j.version, source: dev.source, ...(variant ? { variant: variant.id } : {}), connect: j.connect, layerFields: j.layerFields };
+  return {
+    model: variant ? `${j.model} (${variant.label})` : j.model,
+    base,
+    powers: Array.isArray(L.watts) ? L.watts : [],
+    patch,
+    ...(j.about ? { note: j.about } : {}),
+    ...(j.verified ? { verified: true } : {}),
+    ...(makerMaterials ? { makerMaterials } : {}),
+    ...(variant ? { group: j.model, variant: variant.label } : {}),
+    ...(xtool ? { xtool } : {}),
+    ...(Array.isArray(j.settingsPages) && j.settingsPages.length ? { pages: j.settingsPages } : {}),
+    device,
+  };
+}
+
+/** A checked device's catalog models, one per version (variant). */
+export function deviceModels(dev: Device): { maker: string; models: CatalogModel[] } {
+  return { maker: dev.json.manufacturer, models: versionsOf(dev.json).map(({ variant, json }) => toModel(dev, variant, json)) };
+}
+
+/** Compare semver strings: >0 when a is newer. */
+export function newer(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  return 0;
+}
+
+// ---------------------------------------------------------------- in plain words (the import summary)
+
+/** A G-code template line in plain words ("turns on output 2"); the raw line is shown beneath it. */
+export function describeGcode(line: string): string {
+  const l = line.replace(/\(.*?\)|;.*$/g, "").trim().toUpperCase();
+  const p = l.match(/\bP\s*([-0-9.{][^\s]*)/)?.[1];
+  const s = l.match(/\bS\s*([-0-9.{][^\s]*)/)?.[1];
+  const z = l.match(/\bZ\s*([-0-9.{][^\s]*)/)?.[1];
+  const cmd = l.split(/\s+/)[0]?.replace(/^([GM])0*(\d)/, "$1$2");
+  switch (cmd) {
+    case "M7": return "turns on mist / air assist";
+    case "M8": return "turns on air assist";
+    case "M9": return "turns off air assist";
+    case "M62": case "M64": return `turns on output ${p ?? ""}`.trim();
+    case "M63": case "M65": return `turns off output ${p ?? ""}`.trim();
+    case "M106": return s ? `sets the fan to ${s}` : "turns on the fan";
+    case "M107": return "turns off the fan";
+    case "G4": return `waits ${p ?? s ?? ""} s`.replace("  ", " ");
+    case "G90": return "uses absolute positions";
+    case "G91": return "uses relative positions";
+    case "G0": case "G1": return z ? `moves Z to ${z} mm` : "moves";
+    default: return "(not allowed)";
+  }
+}
+
+/** Every G-code template a device carries, by where it's used. */
+export function deviceTemplates(json: Json): { where: string; gcode: string }[] {
+  const out: { where: string; gcode: string }[] = [];
+  for (const { variant, json: j } of versionsOf(json)) {
+    const at = variant ? ` (${variant.label})` : "";
+    for (const [k, t] of Object.entries((j.driver?.settings?.gcode ?? {}) as Record<string, unknown>)) if (typeof t === "string" && t.trim()) out.push({ where: `Job ${k}${at}`, gcode: t });
+    for (const f of j.layerFields?.custom ?? [])
+      for (const [k, t] of Object.entries((f.send ?? {}) as Record<string, unknown>)) if (typeof t === "string" && t.trim()) out.push({ where: `${f.label} field, ${k === "gcodeBefore" ? "before" : "after"} the layer${at}`, gcode: t });
+  }
+  return out.filter((x, i) => out.findIndex((y) => y.where.replace(/ \(.*\)$/, "") === x.where.replace(/ \(.*\)$/, "") && y.gcode === x.gcode) === i);
+}

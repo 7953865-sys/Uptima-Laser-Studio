@@ -1,0 +1,62 @@
+{
+  "pidev": 1,
+  "id": "com.commarker.titan1",
+  "version": "1.0.0",
+  "manufacturer": "ComMarker",
+  "model": "Titan 1",
+  "author": "PiLight",
+  "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…). ComMarker's material settings for 60 W and 100 W come with it.",
+  "laser": {
+    "kind": "mopa",
+    "motion": "galvo",
+    "watts": [60, 100, 200],
+    "features": { "rotary": true }
+  },
+  "driver": {
+    "id": "jcz",
+    "settings": { "pwm": false }
+  },
+  "connect": {
+    "start": "usb",
+    "usb": { "ids": [{ "vid": "0x9588", "pid": "0x9899" }] }
+  },
+  "variants": [
+    {
+      "id": "110", "label": "110 mm lens", "default": true,
+      "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…). Comes set up with ComMarker's own lens corrections and settings (from the EZCAD software shipped with it). ComMarker's material settings for 60 W and 100 W come with it.",
+      "set": {
+        "laser.workArea": { "x": 110, "y": 110, "origin": "center" },
+        "driver.settings": { "galvo2IsX": true, "frameSpeed": 3000, "tickle": true, "fpk": true },
+        "layerFields.ranges": { "speed": { "max": 10000 }, "frequency": { "min": 1, "max": 4000 } },
+        "corrections.lens": { "fieldSize": 122.5, "cor": "lens/110.json" }
+      },
+      "materials": "110"
+    },
+    {
+      "id": "200", "label": "200 mm lens",
+      "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…). Comes set up with ComMarker's own lens corrections and settings (from the EZCAD software shipped with it). ComMarker's material settings for 60 W and 100 W come with it.",
+      "set": {
+        "laser.workArea": { "x": 200, "y": 200, "origin": "center" },
+        "driver.settings": { "galvo2IsX": true, "frameSpeed": 3000, "tickle": true, "fpk": true },
+        "layerFields.ranges": { "speed": { "max": 10000 }, "frequency": { "min": 1, "max": 4000 } },
+        "corrections.lens": { "fieldSize": 220, "cor": "lens/200.json" }
+      },
+      "materials": "200"
+    },
+    {
+      "id": "300", "label": "300 mm lens",
+      "set": {
+        "laser.workArea": { "x": 300, "y": 300, "origin": "center" },
+        "corrections.lens": { "fieldSize": 300 }
+      },
+      "materials": "300"
+    }
+  ],
+  "materials": {
+    "sets": {
+      "110": { "source": "ComMarker's LightBurn library for the 110 mm lens", "byWatts": { "60": "materials/110-60W.json", "100": "materials/110-100W.json" } },
+      "200": { "source": "ComMarker's LightBurn library for the 200 mm lens", "byWatts": { "60": "materials/200-60W.json", "100": "materials/200-100W.json" } },
+      "300": { "source": "ComMarker's LightBurn library for the 300 mm lens", "byWatts": { "60": "materials/300-60W.json", "100": "materials/300-100W.json" } }
+    }
+  }
+}

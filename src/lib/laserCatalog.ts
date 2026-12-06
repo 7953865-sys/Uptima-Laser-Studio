@@ -10,6 +10,8 @@ import { GRBL_LASERS, K40_GRBL } from "./grblLasers";
 import { GALVO_LASERS } from "./galvoLasers";
 import omni150 from "./lensFiles/commarker-omni1-150.json";
 import omni70 from "./lensFiles/commarker-omni1-70.json";
+import { checkDevice, deviceModels, newer, type Device, type DeviceRef } from "./pidev/load";
+import { shippedDevices } from "./pidev/shipped";
 
 export interface CatalogModel {
   model: string;
@@ -36,6 +38,8 @@ export interface CatalogModel {
   xtool?: XtoolProfile;
   /** the manufacturer's own Laser Settings pages (deviceTabs.ts) */
   pages?: import("./deviceTabs").MakerPage[];
+  /** came from a laser device file (.pidev, docs/PIDEV.md): PiLight's own, or one the user installed */
+  device?: DeviceRef;
   /** came from a manufacturer file (.lbvendor) the user imported */
   imported?: { file: string; found: string[]; image?: string; supportUrl?: string };
 }
@@ -122,11 +126,38 @@ for (const s of CONTRIBUTED) {
 }
 CATALOG.sort((a, b) => a.maker.localeCompare(b.maker, undefined, { sensitivity: "base" }));
 
-/** The catalog with each manufacturer's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). */
-export const LASER_CATALOG: CatalogMaker[] = CATALOG.map((c) => ({
-  ...c,
-  models: [...c.models].sort((a, b) => a.model.localeCompare(b.model, undefined, { numeric: true, sensitivity: "base" })),
-}));
+const byModel = (a: CatalogModel, b: CatalogModel) => a.model.localeCompare(b.model, undefined, { numeric: true, sensitivity: "base" });
+
+/** The catalog with each manufacturer's models in name order ("F2" before "F2 Ultra", "M1" before "M2"). Laser
+ *  device files (shipped, then the user's) join it with `addDevice`. */
+export const LASER_CATALOG: CatalogMaker[] = CATALOG.map((c) => ({ ...c, models: [...c.models].sort(byModel) }));
+
+/** Put a device's models in the catalog. They take the place of a built-in entry of the same manufacturer and
+ *  model, and of an older version of the same device; a newer version already there is kept. Returns false (and
+ *  changes nothing) if the device has errors. */
+export function addDevice(dev: Device): boolean {
+  const check = checkDevice(dev);
+  if (check.errors.length) {
+    console.warn(`Laser device ${dev.json?.id ?? dev.source} not loaded:`, check.errors);
+    return false;
+  }
+  const { maker, models } = deviceModels(dev);
+  const same = (m: CatalogModel) => m.device?.id === dev.json.id;
+  const have = LASER_CATALOG.flatMap((c) => c.models).find(same);
+  if (have?.device && newer(have.device.version, dev.json.version) > 0) return true;
+  for (const c of LASER_CATALOG) c.models = c.models.filter((m) => !same(m));
+  let mk = LASER_CATALOG.find((c) => c.maker.toLowerCase() === maker.toLowerCase());
+  if (!mk) {
+    mk = { maker, models: [] };
+    LASER_CATALOG.push(mk);
+    LASER_CATALOG.sort((a, b) => a.maker.localeCompare(b.maker, undefined, { sensitivity: "base" }));
+  }
+  const names = new Set(models.map((m) => m.model.toLowerCase()));
+  mk.models = [...mk.models.filter((m) => !names.has(m.model.toLowerCase())), ...models].sort(byModel);
+  return true;
+}
+
+for (const d of shippedDevices()) addDevice(d);
 
 /** The built-in list plus the makers imported from .lbvendor files. */
 export function catalogWith(vendors: Vendor[]): CatalogMaker[] {
