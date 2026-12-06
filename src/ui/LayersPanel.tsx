@@ -12,20 +12,23 @@ import { api } from "../lib/api";
 import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
 
-/** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100). Some lasers' drivers set
- * a shortest run-up for a speed (the manufacturer's own: xTool Studio's on the X1 and P3,
- * `plan::min_overscan`); the field then shows and uses at least that. Otherwise the user's value
- * rules. Old layers in mm show as the % they come to at their speed until edited. */
+/** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100): of the speed the laser runs the
+ * layer at (an X1 fill set faster than it scans runs at 600 mm/s). Some lasers' drivers set a shortest run-up for a
+ * speed (the manufacturer's own: xTool Studio's on the X1 and P3, `plan::min_overscan`); the field then shows and
+ * uses at least that. Otherwise the user's value rules. Old layers in mm show as the % they come to at their speed
+ * until edited. */
 function OverscanField({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) => void }) {
   const machine = useStore((s) => s.machine);
-  const [min, setMin] = useState<number | null>(null);
+  const [run, setRun] = useState<{ speed: number; minOverscan: number | null } | null>(null);
   useEffect(() => {
     let live = true;
-    if (!machine) return setMin(null);
-    api.minOverscan(machine, layer.speed).then((m) => live && setMin(m ?? null)).catch(() => live && setMin(null));
+    if (!machine) return setRun(null);
+    api.layerRun(machine, layer).then((r) => live && setRun(r)).catch(() => live && setRun(null));
     return () => { live = false; };
-  }, [machine, layer.speed]);
-  const speed = Math.max(0.1, layer.speed);
+  }, [machine, layer.speed, layer.mode, layer.dither]);
+  const min = run?.minOverscan ?? null;
+  // the speed the laser runs the layer at (the % is of this)
+  const speed = Math.max(0.1, run?.speed ?? layer.speed);
   const pct = layer.overscanPct ?? (layer.overscan / speed) * 100;
   const minPct = min != null ? Math.ceil((min / speed) * 100 * 10) / 10 : 0;
   const su = useSpeedUnit();

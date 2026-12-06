@@ -103,8 +103,8 @@ fn rapid_feed(&self, m: &Machine) -> f64                    // X1 travel at 3000
 fn accel_for(&self, l: &Layer, m: &Machine) -> f64          // P-series 420 / 2700
 ```
 
-Today: `plan.rs` (`x1_layer_for_job`, `p3_layer_for_job`, `min_overscan`, `rapid_feed`), the duplicate rewrite in
-`send_xtool_v2_job` (main.rs), `gcode.rs` accel per layer. The host still does all planning; the plug-in only adjusts
+Today: `plan.rs` (`x1_layer_for_job`, `p3_layer_for_job`, `min_overscan`, `rapid_feed`), `gcode.rs` accel per
+layer. (The duplicate rewrite in `send_xtool_v2_job` is gone since 2026-12-06; see §6 step 3.) The host still does all planning; the plug-in only adjusts
 a layer's values, and the result still goes through the layer field ranges (PIDEV §5).
 
 ### 4.4 Job output
@@ -200,7 +200,13 @@ Order (each step leaves PiLight working and tested):
    a serial / TCP connection for a non-GRBL laser is refused before the port is opened. Not done (needs runs on the
    lasers): the `Session` trait itself, splitting the 780-line `run_xtool_v2` loop, and the session's upload path
    still follows the protocol the laser answered with (`gs`) while the file follows its device data (the same for
-   every catalog laser). Still open from step 2: `send_xtool_v2_job` applies the X1 layer rule twice.
+   every catalog laser). *X1 double cap fixed 2026-12-06:* `send_xtool_v2_job` used to apply the X1 layer rule
+   before planning and the planner applied it again, so a layer's Overscan % was taken of the capped 600 mm/s on
+   the laser but of the layer's own speed in the preview, estimate and frame. Now the planner takes the % of the
+   speed the laser runs the layer at (`layer_for_job`), `send_xtool_v2_job` just plans, and the Overscan field asks
+   `min_overscan` (now `api.layerRun`: the run speed and the minimum). The X1's bytes are unchanged (the
+   `x1_overscan_pct` test plans both ways at 0–40 %; `job_bytes` unchanged for all 220 lasers); what changed is
+   that the preview now shows what was sent.
 4. **Cameras and Measure** behind `Session::camera` / `measure` with the photo / height events. *Measure seam done
    2026-12-06:* a Measure request says how (`MeasureHow`: `atPoint` with the device's dot level, `center` with the
    bare-bed lift, `bedLift`, `sensor`), built by `measureHow(capsFor(m))` in `src/lib/caps.ts`; the xTool session

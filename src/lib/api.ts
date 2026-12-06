@@ -55,7 +55,8 @@ export const api = {
   devicePackageFetch: (file: string) => invoke<string>("device_package_fetch", { file }),
   generate: (doc: Doc, machine: Machine) => invoke<Output>("generate", { doc, machine }),
   /** the shortest overscan the laser's driver allows at this speed (mm), or null: none */
-  minOverscan: (machine: Machine, speed: number) => invoke<number | null>("min_overscan", { machine, speed }),
+  /** How the laser runs a layer: the speed it runs at (Overscan in % is of this) and its shortest run-up, mm. */
+  layerRun: (machine: Machine, layer: Layer) => invoke<{ speed: number; minOverscan: number | null }>("min_overscan", { machine, layer }),
   writeText: (path: string, contents: string) => invoke<void>("write_text_file", { path, contents }),
   readText: (path: string) => invoke<string>("read_text_file", { path }),
   readB64: (path: string) => invoke<string>("read_file_b64", { path }),

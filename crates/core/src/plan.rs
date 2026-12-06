@@ -85,11 +85,14 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     let mut sections = Vec::new();
 
     for layer in doc.layers.iter().filter(|l| l.burns()) {
-        // Overscan in % of the speed (LightBurn's way; new layers) → mm
+        // Overscan in % of the speed (LightBurn's way; new layers) → mm: of the speed the laser runs the layer at
+        // (an X1 fill set faster than it scans runs at 600 mm/s, so its run-ups are a share of that, as the job
+        // sent to it always had them; before 2026-12-06 the preview took the share of the layer's own speed)
         let pct;
         let layer = match layer.overscan_pct {
             Some(p) => {
-                pct = Layer { overscan: layer.speed.max(0.0) * p.max(0.0) / 100.0, ..layer.clone() };
+                let runs_at = plugin.layer_for_job(layer, machine).map_or(layer.speed, |l| l.speed);
+                pct = Layer { overscan: runs_at.max(0.0) * p.max(0.0) / 100.0, ..layer.clone() };
                 &pct
             }
             None => layer,

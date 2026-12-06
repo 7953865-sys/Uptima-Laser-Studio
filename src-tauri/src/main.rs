@@ -52,10 +52,22 @@ fn b64(s: &str) -> R<Vec<u8>> {
 
 // ------------------------------------------------------------------ design
 
-/// The shortest overscan this laser allows at a layer speed (mm), or none (`plan::min_overscan`).
+/// How this laser runs a layer, for its Overscan field: the speed it runs at (an X1 fill set faster than it scans
+/// runs at 600 mm/s; Overscan in % is of this speed) and the shortest run-up it allows (mm), if any.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LayerRun {
+    speed: f64,
+    min_overscan: Option<f64>,
+}
+
 #[tauri::command]
-fn min_overscan(machine: Machine, speed: f64) -> Option<f64> {
-    pilight_core::plan::min_overscan(&machine, speed)
+fn min_overscan(machine: Machine, layer: pilight_core::model::Layer) -> LayerRun {
+    let plugin = pilight_core::plugin::plugin_for(&machine);
+    LayerRun {
+        speed: plugin.layer_for_job(&layer, &machine).map_or(layer.speed, |l| l.speed),
+        min_overscan: plugin.min_overscan(&machine, layer.speed),
+    }
 }
 
 #[tauri::command]
@@ -316,12 +328,8 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, do
     }
     let (job, machine) = tauri::async_runtime::spawn_blocking(move || -> R<_> {
         let store = images.lock().unwrap();
-        // fill and image layers need the X1's long raster run-up (not the P3's: before 2026-12-02 this
-        // gave P3 pictures the X1's 40 mm run-ups at 300 mm/s instead of Studio's 8.8)
-        let mut doc = doc;
-        if machine.motion == pilight_core::machine::Motion::Gantry && !p_series {
-            doc.layers = doc.layers.iter().map(pilight_core::xtool_v2::x1_layer_for_job).collect();
-        }
+        // planned as the preview is: the laser's plug-in applies its speed cap and run-ups (before 2026-12-06 the X1
+        // rule was also applied here first, so with Overscan in % the preview's run-ups differed from the job's)
         let job = pilight_core::plan::plan(&doc, &machine, &store)?;
         Ok((job, machine))
     })
