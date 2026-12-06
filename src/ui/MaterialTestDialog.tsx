@@ -8,13 +8,17 @@ import { axisValues, defaultAxis, fmtValue, PARAM_INFO, planTest, testName, with
 import type { LayerMode } from "../lib/types";
 import { Num, PopSelect, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
 import { fmtSizeU } from "../lib/units";
+import { layerFieldsFor } from "../lib/pidev/layerFields";
 
 let remembered: TestSpec | null = null;
 
-function AxisFields({ title, axis, onChange, exclude, galvo }: { title: string; axis: Axis; onChange: (a: Axis) => void; exclude: TestParam; galvo: boolean }) {
+/** the settings a test can vary on this laser (no Power on a fixed-power laser, Frequency only where it has one) */
+const FIELD: Record<TestParam, string> = { speed: "speed", power: "power", interval: "interval", passes: "passes", frequency: "frequency" };
+
+function AxisFields({ title, axis, onChange, exclude, galvo, shows }: { title: string; axis: Axis; onChange: (a: Axis) => void; exclude: TestParam; galvo: boolean; shows: (p: TestParam) => boolean }) {
   const info = PARAM_INFO[axis.param];
   const su = useSpeedUnit();
-  const params = (Object.keys(PARAM_INFO) as TestParam[]).filter((p) => p !== exclude && (p !== "frequency" || galvo));
+  const params = (Object.keys(PARAM_INFO) as TestParam[]).filter((p) => p !== exclude && shows(p));
   const unit = info.unit === "mm" ? "mm" : info.unit === "mm/s" ? "mm/s" : undefined;
   return (
     <div className="test-axis">
@@ -36,12 +40,14 @@ export function MaterialTestDialog() {
   const units = useStore((s) => s.units);
   const machine = useStore((s) => s.machine);
   const galvo = machine?.motion === "galvo";
+  const fields = layerFieldsFor(machine);
+  const shows = (p: TestParam) => fields.has(FIELD[p]);
   const [spec, setSpec] = useState<TestSpec>(
     () =>
       remembered ?? {
         name: "Material test",
         rows: defaultAxis("speed", galvo),
-        cols: defaultAxis("power", galvo),
+        cols: defaultAxis(fields.has("power") ? "power" : "frequency", galvo),
         mode: "fill",
         base: { speed: galvo ? 1000 : 100, power: 50, interval: galvo ? 0.03 : 0.1, passes: 1, frequency: 30 },
         cell: galvo ? 8 : 10,
@@ -112,8 +118,8 @@ export function MaterialTestDialog() {
             )}
           </div>
           <div className="grid2">
-            <AxisFields title="Down the rows" axis={spec.rows} exclude={spec.cols.param} galvo={galvo} onChange={(rows) => set({ rows })} />
-            <AxisFields title="Across the columns" axis={spec.cols} exclude={spec.rows.param} galvo={galvo} onChange={(cols) => set({ cols })} />
+            <AxisFields title="Down the rows" axis={spec.rows} exclude={spec.cols.param} galvo={galvo} shows={shows} onChange={(rows) => set({ rows })} />
+            <AxisFields title="Across the columns" axis={spec.cols} exclude={spec.rows.param} galvo={galvo} shows={shows} onChange={(cols) => set({ cols })} />
           </div>
           <div className="mini-title">Everything else</div>
           <Segmented<LayerMode> value={spec.mode} onChange={(mode) => set({ mode })} options={[["fill", "Engrave (fill)"], ["line", "Cut / score (line)"]]} />
@@ -122,7 +128,7 @@ export function MaterialTestDialog() {
             {!varied.has("power") && <Num spin label="Power" unit="%" value={b.power} min={0} max={100} onChange={(power) => set({ base: { ...b, power } })} />}
             {!varied.has("interval") && spec.mode === "fill" && <Num spin label="Interval" unit="mm" value={b.interval} min={0.001} step={0.01} onChange={(interval) => set({ base: { ...b, interval } })} />}
             {!varied.has("passes") && <Num spin label="Passes" value={b.passes} min={1} max={50} step={1} onChange={(v) => set({ base: { ...b, passes: Math.round(v) } })} />}
-            {galvo && !varied.has("frequency") && <Num spin label="Frequency" unit="kHz" value={b.frequency} min={1} onChange={(frequency) => set({ base: { ...b, frequency } })} />}
+            {fields.has("frequency") && !varied.has("frequency") && <Num spin label="Frequency" unit="kHz" value={b.frequency} min={1} onChange={(frequency) => set({ base: { ...b, frequency } })} />}
           </div>
           <div className="mini-title">Layout</div>
           <div className="grid3">

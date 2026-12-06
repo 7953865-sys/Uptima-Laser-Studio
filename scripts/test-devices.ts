@@ -7,7 +7,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { LASER_CATALOG, fromCatalog, type CatalogModel } from "../src/lib/laserCatalog";
+import { LASER_CATALOG, addDevice, fromCatalog, type CatalogModel } from "../src/lib/laserCatalog";
+import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
+import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
 
@@ -66,6 +68,8 @@ for (const d of dirs) {
     for (const w of built.powers.length ? built.powers : [undefined]) {
       const a = fromCatalog(profiles, maker, built, w);
       const b = fromCatalog(profiles, maker, m, w);
+      ok(!!b?.device && b.device.id === dev.json.id, `${maker} ${m.model}: the laser remembers its device`);
+      if (b) delete b.device;
       ok(!!a && !!b, `${maker} ${m.model}: base profile ${m.base} exists`);
       ok(same(a, b), `${maker} ${m.model} ${w ?? ""} W sets up the same laser: ${firstDiff(a, b)}`);
     }
@@ -150,5 +154,53 @@ ok(cx.errors.some((e) => /profile should be one of/.test(e)), "refuses an xTool 
 for (const t of ["M8", "M106 S{fan*2.55}", "G4 P0.5", "G0 Z-1 F600", "M62 P2", "M9 ; air off"]) ok(templateProblems(t).length === 0, `allows "${t}"`);
 for (const t of ["$32=1", "$H", "G0 X10", "M3 S1000", "M500", "G10 L20 P1 X0"]) ok(templateProblems(t).length > 0, `refuses "${t}"`);
 
-console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${compared} catalog lasers compared).`);
+// ---- layer fields (§5): every catalog laser shows the same fields as the layer pane's old rules
+const oldRules = (m: Machine) => {
+  const galvo = m.motion === "galvo";
+  const jcz = m.controller === "bjjcz";
+  const twoSources = m.controller === "xtool" && m.family === "xtool-v2" && galvo && m.kind === "mopa";
+  return {
+    power: !m.fixedPower,
+    frequency: jcz || galvo,
+    qPulse: jcz || (galvo && (m.kind === "mopa" || (m.kind === "uv" && m.controller !== "xtool"))),
+    laserSource: twoSources,
+    airLevel: m.controller === "xtool" && m.family === "xtool-v2" && m.motion === "gantry",
+    zOffset: !!m.zAxis,
+    zStep: !!m.zAxis,
+    wobble: galvo,
+    sourceFirst: jcz,
+    speedMax: galvo ? m.galvo?.maxSpeed || undefined : undefined,
+    freq: jcz && m.galvo?.maxFreqKhz ? [m.galvo.minFreqKhz || 1, m.galvo.maxFreqKhz] : undefined,
+  };
+};
+for (const d of dirs) addDevice(folderDevice(join(devDir, d)));
+let lasers = 0;
+for (const c of LASER_CATALOG)
+  for (const model of c.models)
+    for (const w of model.powers.length ? model.powers : [undefined]) {
+      const m = fromCatalog(profiles, c.maker, model, w);
+      if (!m) continue;
+      lasers++;
+      const f = layerFieldsFor(m);
+      const o = oldRules(m);
+      for (const k of ["power", "frequency", "qPulse", "laserSource", "airLevel", "zOffset", "zStep", "wobble"] as const)
+        ok(f.has(k) === o[k], `${c.maker} ${model.model}: ${k} ${f.has(k) ? "shows" : "hidden"} (was ${o[k] ? "shown" : "hidden"})`);
+      ok(f.sourceFirst === o.sourceFirst, `${c.maker} ${model.model}: frequency placement`);
+      ok(f.range("speed").max === o.speedMax || (o.speedMax === undefined && f.range("speed").max === undefined), `${c.maker} ${model.model}: top speed ${f.range("speed").max} (was ${o.speedMax})`);
+      if (o.freq) ok(f.range("frequency").min === o.freq[0] && f.range("frequency").max === o.freq[1], `${c.maker} ${model.model}: frequency ${f.range("frequency").min}–${f.range("frequency").max} (was ${o.freq.join("–")})`);
+    }
+ok(lasers > 200, `layer fields compared on every catalog laser (${lasers})`);
+
+// ---- values outside a laser's range are held to it before sending
+const titan = fromCatalog(profiles, "ComMarker", LASER_CATALOG.find((c) => c.maker === "ComMarker")!.models.find((x) => x.model === "Titan 1 (110 mm lens)")!, 60)!;
+const L = makeLayer(0, { name: "Fast", speed: 25000, powerMax: 120, frequencyKhz: 5000, pulseNs: 200 });
+const h = heldToRanges([L], titan);
+ok(h.layers[0].speed === 10000 && h.layers[0].powerMax === 100 && h.layers[0].frequencyKhz === 4000 && h.layers[0].pulseNs === 200, `Titan 1: held to 10000 mm/s, 100 %, 4000 kHz (got ${h.layers[0].speed}, ${h.layers[0].powerMax}, ${h.layers[0].frequencyKhz})`);
+ok(h.held.length === 3, `says which values were held (${h.held.join("; ")})`);
+const fine = heldToRanges([makeLayer(0, { speed: 1000, powerMax: 50, frequencyKhz: 30 })], titan);
+ok(fine.layers[0] === fine.layers[0] && fine.held.length === 0, "values in range are sent unchanged");
+const diode = fromCatalog(profiles, "Ortur", LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.find((x) => x.model === "Aufero 2 S2")!, 10)!;
+ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 0, "fields a laser doesn't show aren't touched");
+
+console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${compared} catalog lasers compared, layer fields on ${lasers} lasers).`);
 process.exit(failed ? 1 : 0);

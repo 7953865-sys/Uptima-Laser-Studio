@@ -2,7 +2,8 @@ import { commit, getState, layerName, makeLayer, setState, toast, updateLayer, u
 import type { Layer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { layerFieldsFor } from "../lib/pidev/layerFields";
 import { differences, isFavorite, summary, thicknessLabel, typeAndName } from "../lib/library";
 import { MODE_CHOICES, modeChoice, modeLabel, modePatch, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
@@ -54,13 +55,14 @@ export function LayersPanel() {
   const sel = useStore((s) => s.selection);
   const machine = useStore((s) => s.machine);
   const units = useStore((s) => s.units);
-  const galvo = machine?.motion === "galvo";
-  // lasers with two sources (xTool F2 Ultra: MOPA + diode) pick one per layer
+  // which laser-specific fields show, and their ranges: from the laser's driver and device file (pidev/layerFields.ts)
+  const fields = useMemo(() => layerFieldsFor(machine), [machine]);
+  const has = fields.has;
+  const rng = fields.range;
   /** JCZ (EZCAD) cards: frequency and Q-pulse sit with speed, before Scan angle */
-  const jcz = machine?.controller === "bjjcz";
-  const twoSources = machine?.controller === "xtool" && machine?.family === "xtool-v2" && machine?.motion === "galvo" && machine?.kind === "mopa";
-  // xTool network lasers set the air assist strength per layer
-  const airLevels = machine?.controller === "xtool" && machine?.family === "xtool-v2" && machine?.motion === "gantry";
+  const sourceFirst = fields.sourceFirst;
+  // lasers with two sources (xTool F2 Ultra: MOPA + diode) pick one per layer; the diode has no frequency
+  const twoSources = has("laserSource");
   const layer = layers.find((l) => l.id === active) ?? layers[0];
   const counts = new Map<string, number>();
   items.forEach((i) => counts.set(i.layerId, (counts.get(i.layerId) ?? 0) + 1));
@@ -151,6 +153,13 @@ export function LayersPanel() {
 
   const su = useSpeedUnit();
   const up = (p: Partial<Layer>) => layer && updateLayer(layer.id, p);
+  const frequencyField = () => {
+    const r = rng("frequency");
+    return (
+      <Num spin label="Frequency" unit="kHz" value={layer.frequencyKhz} min={r.min ?? 1} max={r.max} step={r.step ?? 5} onChange={(frequencyKhz) => up({ frequencyKhz })}
+        hint={r.hint ?? (r.max !== undefined && sourceFirst ? `This laser takes ${r.min ?? 1}–${r.max} kHz` : undefined)} />
+    );
+  };
   // hiding / locking a layer also lets go of anything selected on it
   const setLayerFlag = (id: string, p: Partial<Layer>) => {
     updateLayer(id, p);
@@ -205,7 +214,7 @@ export function LayersPanel() {
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
               <div className="layer-sub">
-                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{modeLabel(l).toLowerCase()} · {fmtSpeed(l.speed, su)} · {machine?.fixedPower ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`}{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
+                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{modeLabel(l).toLowerCase()} · {fmtSpeed(l.speed, su)} · {!has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`}{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
               </div>
             </div>
             <button
@@ -277,8 +286,8 @@ export function LayersPanel() {
           <>
           <MaterialPicker layerId={layer.id} />
           <div className="grid2">
-            <Num spin label="Speed" unit="mm/s" value={layer.speed} min={0.1} max={machine?.motion === "galvo" ? machine.galvo?.maxSpeed || undefined : undefined} step={1} onChange={(speed) => up({ speed })} />
-            {!machine?.fixedPower && <Num spin label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />}
+            <Num spin label="Speed" unit="mm/s" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
+            {has("power") && <Num spin label="Power" unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
             <Num spin label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
@@ -289,10 +298,10 @@ export function LayersPanel() {
               </div>
             )}
             {/* JCZ (EZCAD) lasers: the source's settings matter most, so they come right before Scan angle (the user) */}
-            {jcz && (
+            {sourceFirst && (
               <>
-                <Num spin label="Frequency" unit="kHz" value={layer.frequencyKhz} min={machine?.galvo?.minFreqKhz || 1} max={machine?.galvo?.maxFreqKhz || undefined} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} hint={machine?.galvo?.maxFreqKhz ? `This laser takes ${machine.galvo.minFreqKhz || 1}–${machine.galvo.maxFreqKhz} kHz` : undefined} />
-                <Num spin label="Q-Pulse" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint={machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)"} />
+                {has("frequency") && frequencyField()}
+                {has("qPulse") && <Num spin label="Q-Pulse" unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)")} />}
               </>
             )}
             {/* Overscan starts its own line, on the left, with Scan angle beside it (the user, 2026-12-04) */}
@@ -366,7 +375,7 @@ export function LayersPanel() {
             </div>
           )}
           {/* galvo / fiber: the laser source and pulse frequency, above the cut settings */}
-          {galvo && (
+          {!sourceFirst && (has("frequency") || twoSources) && (
             <>
               {twoSources && (
                 <Select<"mopa" | "diode">
@@ -377,12 +386,12 @@ export function LayersPanel() {
                   hint="Which of the laser's two sources burns this layer"
                 />
               )}
-              {!jcz && !(twoSources && layer.laserSource === "diode") && (
+              {has("frequency") && !(twoSources && layer.laserSource === "diode") && (
                 <div className="grid2">
-                  <Num spin label="Frequency" unit="kHz" value={layer.frequencyKhz} min={1} step={5} onChange={(frequencyKhz) => up({ frequencyKhz })} />
+                  {frequencyField()}
                   {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
-                  {(machine?.kind === "mopa" || (machine?.kind === "uv" && machine?.controller !== "xtool")) && (
-                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={1} step={1} onChange={(pulseNs) => up({ pulseNs })} hint="MOPA only — shorter pulses for color marking" />
+                  {has("qPulse") && (
+                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? "MOPA only — shorter pulses for color marking"} />
                   )}
                 </div>
               )}
@@ -432,10 +441,10 @@ export function LayersPanel() {
               )}
             </>
           )}
-          {machine?.zAxis && (
+          {(has("zOffset") || has("zStep")) && (
             <div className="grid2">
-              <Num label="Focus offset" unit="mm" value={layer.zOffset} step={0.5} onChange={(zOffset) => up({ zOffset })} hint="Move the focus this far into the material (negative = above it, to defocus)" />
-              {layer.passes > 1 && (
+              {has("zOffset") && <Num label="Focus offset" unit="mm" value={layer.zOffset} step={0.5} onChange={(zOffset) => up({ zOffset })} hint="Move the focus this far into the material (negative = above it, to defocus)" />}
+              {has("zStep") && layer.passes > 1 && (
                 <Num label="Z step per pass" unit="mm" value={layer.zStep} min={0} step={0.5} onChange={(zStep) => up({ zStep })} hint="Lower the focus this much after each pass — for cutting thick material. The head returns to focus at the end of the job" />
               )}
             </div>
@@ -450,13 +459,13 @@ export function LayersPanel() {
           {layer.mode === "fill" && layer.outline && (
             <div className="grid2">
               <Num label="Outline speed" unit="mm/s" value={layer.outlineSpeed} min={0.1} step={1} onChange={(outlineSpeed) => up({ outlineSpeed })} />
-              {!machine?.fixedPower && <Num label="Outline power" unit="%" value={layer.outlinePower} min={0} max={100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
+              {has("power") && <Num label="Outline power" unit="%" value={layer.outlinePower} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
             </div>
           )}
-          {airLevels && layer.airAssist && (
+          {has("airLevel") && layer.airAssist && (
             <Num label="Air strength" unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint="How hard the air assist blows for this layer. Lower it if light pieces get blown around" />
           )}
-          {galvo && (
+          {has("wobble") && (
             <>
               {layer.mode === "line" && (
                 <>

@@ -16,6 +16,7 @@ import { controllerChanges, parseDollars } from "../grblSettings";
 import { withGroups } from "./arrange";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { textToPaths } from "./text";
+import { heldToRanges } from "../pidev/layerFields";
 
 // ---------------------------------------------------------------- output
 
@@ -35,6 +36,13 @@ function placedMachine(m: Machine): Machine {
   if (!getState().connected || !st?.hasPos) return { ...m, startFrom: { ...sf, mode: "absolute" } };
   return { ...m, startFrom: { ...sf, headX: st.x, headY: st.y } };
 }
+/** The document as it goes to the laser: every layer value held to its field's range on this laser
+ *  (docs/PIDEV.md §5). PiLight changes values for no other reason. */
+function withinRanges<D extends { layers: import("../types").Layer[] }>(doc: D, m: Machine): D {
+  const { layers } = heldToRanges(doc.layers, m);
+  return layers === doc.layers || layers.every((l, i) => l === doc.layers[i]) ? doc : { ...doc, layers };
+}
+
 const headKey = (m: Machine) => (m.startFrom?.mode === "current" ? `${m.startFrom.mode}:${m.startFrom.headX.toFixed(2)},${m.startFrom.headY.toFixed(2)}` : "");
 
 export async function generateNow() {
@@ -47,7 +55,7 @@ export async function generateNow() {
   const sk = only ? only.slice().sort().join(",") : "";
   if (s.output && s.outputFor === s.doc && outputMachine === s.machine && outputHead === hk && outputSel === sk) return s.output;
   const seq = ++genSeq;
-  const doc = only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc;
+  const doc = withinRanges(only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc, s.machine);
   setState({ generating: true, genError: null });
   try {
     const out = await api.generate(doc, placed);
@@ -252,6 +260,12 @@ export async function startJob() {
   const out = await generateNow();
   if (!out) return;
   if (!out.stats.moves) return toast("Nothing to burn — add shapes and enable a layer.", "error");
+  // values outside what this laser takes go at its limit: say which
+  const held = s.machine ? heldToRanges(s.doc.layers, s.machine).held : [];
+  if (held.length) {
+    log({ dir: "info", text: `Outside this laser's range, sent at its limit: ${held.join("; ")}.` });
+    toast(`${held.length === 1 ? "One setting is" : `${held.length} settings are`} outside this laser's range and will be sent at its limit: ${held.slice(0, 3).join("; ")}${held.length > 3 ? "…" : ""}`, "info");
+  }
   if (s.connKind === "virtual") await openSimWindow(); // watch it burn, from the first move
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)
   const uploads = !!s.connKind && UPLOADS.has(s.connKind);
@@ -261,7 +275,7 @@ export async function startJob() {
     // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
     // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
     const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
-    const jobDoc = only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc;
+    const jobDoc = withinRanges(only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc, s.machine);
     await api.sendXtoolV2Job(jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
     await api.startJob(out.gcode);
@@ -296,7 +310,7 @@ async function frameOutput() {
     layers: s.doc.layers.map((l) => (l.mode === "tool" ? { ...l, mode: "line" as const, passes: 1 } : l)),
   };
   try {
-    return await api.generate(doc, placedMachine(s.machine));
+    return await api.generate(withinRanges(doc, s.machine), placedMachine(s.machine));
   } catch (e) {
     toast(String(e), "error");
     return null;

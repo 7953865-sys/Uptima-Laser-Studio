@@ -156,10 +156,18 @@ Every driver publishes the **layer fields it can send** (§6) with sensible defa
 
 Rules:
 
-- PiLight shows exactly the driver's default fields, minus `hide`, plus `show` and `custom`.
+- Most fields (speed, power, passes, interval, overscan, tabs…) show on every laser. The laser-specific ones
+  (`frequency`, `qPulse`, `laserSource`, `airLevel`, `zOffset`, `zStep`, `wobble`) show only where the driver lists
+  them, for all its lasers or by kind and motion (`when`: the xTool V2 driver adds frequency and wobble to its
+  galvos, and Q-pulse and laser source to its MOPA galvo), or the device `show`s them. Z fields come with
+  `features.zAxis`. Then the device's `hide` applies.
+- Built (2026-12-06): the layer pane, the material test and the material library ask `layerFieldsFor` (in
+  `src/lib/pidev/layerFields.ts`) instead of checking controllers. A test checks it shows every catalog laser the
+  same fields as before.
 - For galvos, `ranges.frequency` is the card's frequency range and `ranges.speed.max` its top speed, so they're
   given once, here, and not again in the driver settings.
-- Before a job is sent, every value is held to its range. Out-of-range values are clamped and the layer is flagged in the job check. PiLight doesn't change values for any other reason.
+- Before a job is sent, every value is held to its range. Out-of-range values are sent at the limit, and Start says
+  which ones (a message and a console line). PiLight doesn't change values for any other reason.
 - `ranges` can narrow a driver's limits, never widen them (the driver's are what the controller accepts).
 - Standard field keys: `speed`, `power`, `powerMin`, `passes`, `interval`, `scanAngle`, `overscan`, `bidir`, `dither`, `airAssist`, `airLevel`, `zOffset`, `zStep`, `frequency`, `qPulse`, `laserSource`, `wobble`, `crosshatch`, `tabs`, `overcut`, `leadIn`, `perforate`… (the `Layer` struct's fields; the spec's appendix lists them). Today's hard-coded rules become device data, e.g. the Omni 1's `"hide": ["power"]` replaces `fixedPower`.
 

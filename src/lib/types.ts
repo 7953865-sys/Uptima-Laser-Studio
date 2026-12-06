@@ -328,6 +328,8 @@ export interface Machine {
   /** maker and model, when it came from the catalog */
   maker?: string;
   model?: string;
+  /** the laser device file (.pidev) it was set up from: its id, version and variant (docs/PIDEV.md §10) */
+  device?: { id: string; version: string; variant?: string };
   /** tallest object that fits under the head, mm (0 = not known / doesn't matter) */
   maxHeight?: number;
   autoFocus?: boolean;

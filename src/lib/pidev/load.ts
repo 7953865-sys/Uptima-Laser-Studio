@@ -2,7 +2,7 @@
 // catalog models Add Laser already uses (one per variant). A .pidev is a zip with device.json at its root; PiLight's
 // own devices are the same layout unpacked, in devices/<id>/ (shipped.ts).
 import schema from "./pidev.schema.json";
-import { STANDARD_FIELDS, driverById, type DriverDescriptor, type Limit } from "./drivers";
+import { LASER_FIELDS, STANDARD_FIELDS, driverById, driverFields, type DriverDescriptor, type Limit } from "./drivers";
 import { unzip } from "../lbvendor";
 import type { CatalogModel } from "../laserCatalog";
 import type { Machine } from "../types";
@@ -145,7 +145,7 @@ function checkVersion(j: Json, label: string, read: ReadJson, c: Check) {
   if (d.id === "grbl" && isPlain(s.gcode))
     for (const [k, t] of Object.entries(s.gcode)) if (typeof t === "string") for (const p of templateProblems(t)) c.errors.push(`driver.settings.gcode.${k}: ${p}`);
   checkConnect(j.connect, d, c);
-  checkFields(j.layerFields, d, c, at);
+  checkFields(j.layerFields, d, c, at, j.laser);
   const lens = j.corrections?.lens;
   if (d.controller === "xtool" && typeof s.camera === "string" && !isPlain(read(s.camera))) c.errors.push(`${s.camera} isn't in the package${at}`);
   for (const f of [lens?.cor, lens?.calibration]) if (typeof f === "string" && read(f) === undefined) c.errors.push(`${f} isn't in the package${at}`);
@@ -160,12 +160,18 @@ function checkConnect(cn: Json, d: DriverDescriptor, c: Check) {
   if (cn.grblBanner && d.id !== "grbl") c.warnings.push("connect.grblBanner is only used for GRBL lasers");
 }
 
-function checkFields(lf: Json, d: DriverDescriptor, c: Check, at: string) {
+function checkFields(lf: Json, d: DriverDescriptor, c: Check, at: string, laser: Json) {
   if (!lf || typeof lf !== "object") return;
   const custom: string[] = Array.isArray(lf.custom) ? lf.custom.map((f: Json) => f.key) : [];
   for (const k of lf.hide ?? []) if (!STANDARD_FIELDS.includes(k) && !custom.includes(k)) c.errors.push(`layerFields.hide: "${k}" isn't a layer field`);
   for (const k of lf.show ?? []) if (!d.layerFields.optional.includes(k)) c.errors.push(`layerFields.show: the ${d.name} driver has no optional "${k}" field`);
-  const shown = new Set([...d.layerFields.default, ...(lf.show ?? []), ...custom]);
+  const shown = new Set([
+    ...STANDARD_FIELDS.filter((k) => !LASER_FIELDS.includes(k)),
+    ...driverFields(d, laser?.kind, laser?.motion),
+    ...(laser?.features?.zAxis ? ["zOffset", "zStep"] : []),
+    ...(lf.show ?? []),
+    ...custom,
+  ]);
   for (const [k, r] of Object.entries((lf.ranges ?? {}) as Record<string, Json>)) {
     if (!shown.has(k)) { c.errors.push(`layerFields.ranges.${k}: the laser doesn't show a "${k}" field`); continue; }
     const lim: Limit = d.layerFields.limits[k] ?? {};

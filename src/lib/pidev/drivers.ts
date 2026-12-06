@@ -41,15 +41,23 @@ export interface DriverDescriptor {
   /** named profiles; a device picks one with `driver.settings.profile` */
   profiles?: Record<string, DriverProfile>;
   layerFields: {
-    /** shown for every laser on this driver */
+    /** shown for every laser on this driver (LASER_FIELDS not listed here are left out) */
     default: string[];
+    /** shown for lasers of a kind or motion on this driver (the F2 Ultra's two sources, xTool air strength…) */
+    when?: { kind?: LaserKind[]; motion?: Motion; show: string[] }[];
     /** a device switches these on with `layerFields.show` */
     optional: string[];
     /** what the controller accepts; a device's `ranges` may only narrow them */
     limits: Record<string, Limit>;
+    /** the source's settings (frequency, Q-pulse) sit with Speed rather than below the fill settings */
+    sourceFirst?: boolean;
   };
   settings: Record<string, SettingSpec>;
 }
+
+/** Fields only some lasers have: shown only where a driver or device lists them (and Z only with a Z axis). Every
+ *  other standard field shows on every laser unless a device hides it. */
+export const LASER_FIELDS = ["frequency", "qPulse", "laserSource", "airLevel", "zOffset", "zStep", "wobble"];
 
 /** Layer field keys every driver shares (the `Layer` settings in the layer pane). */
 export const STANDARD_FIELDS = [
@@ -77,13 +85,14 @@ const GALVO_SETTINGS: Record<string, SettingSpec> = {
 };
 
 const GALVO_FIELDS = ["speed", "power", "passes", "frequency", "interval", "scanAngle", "crosshatch", "wobble"];
+const Z = ["zOffset", "zStep"];
 const GALVO_BASES: Partial<Record<LaserKind, string>> = { fiber: "fiber-30w", mopa: "mopa-60w", uv: "uv-5w" };
 
 const XTOOL_SETTINGS: Record<string, SettingSpec> = {
   homeFirst: b("Home first and use absolute coordinates"),
   camera: { type: "string", hint: "A JSON file in the package: camera targets, red dot and Measure data measured on a real machine" },
 };
-const XTOOL_FIELDS = { default: ["speed", "power", "passes", "interval", "scanAngle", "bidir", "airAssist"], optional: ["frequency", "laserSource"], limits: { power: { min: 0, max: 100 } } };
+const XTOOL_FIELDS = { default: ["speed", "power", "passes", "interval", "scanAngle", "bidir", "airAssist"], optional: Z, limits: { power: { min: 0, max: 100 } } };
 
 export const DRIVERS: DriverDescriptor[] = [
   {
@@ -92,7 +101,7 @@ export const DRIVERS: DriverDescriptor[] = [
     baseByKind: { diode: "diode-10w", co2: "co2-60w" },
     layerFields: {
       default: ["speed", "power", "powerMin", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
-      optional: ["zOffset", "zStep", "airLevel"],
+      optional: [...Z, "airLevel"],
       limits: { power: { min: 0, max: 100 }, speed: { min: 0 } },
     },
     settings: {
@@ -108,8 +117,9 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv"], links: ["usb"],
     baseByKind: GALVO_BASES,
     layerFields: {
-      default: GALVO_FIELDS, optional: ["qPulse"],
+      default: [...GALVO_FIELDS, "qPulse"], optional: Z,
       limits: { power: { min: 0, max: 100 }, frequency: { min: 1, max: 4000 }, qPulse: { min: 1, max: 65535 }, speed: { min: 1, max: 20000 } },
+      sourceFirst: true,
     },
     settings: GALVO_SETTINGS,
   },
@@ -118,7 +128,8 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv", "co2"], links: ["usb"],
     baseByKind: { ...GALVO_BASES, co2: "commarker-cox" },
     layerFields: {
-      default: GALVO_FIELDS, optional: ["qPulse"],
+      default: GALVO_FIELDS, optional: ["qPulse", ...Z],
+      when: [{ kind: ["mopa", "uv"], show: ["qPulse"] }],
       limits: { power: { min: 0, max: 100 }, frequency: { min: 1, max: 4000 }, speed: { min: 1, max: 20000 } },
     },
     settings: GALVO_SETTINGS,
@@ -137,7 +148,16 @@ export const DRIVERS: DriverDescriptor[] = [
       m1: { base: "xtool-m1", family: "xtool-v2" },
       m2: { base: "xtool-m2", family: "xtool-v2" },
     },
-    layerFields: XTOOL_FIELDS,
+    layerFields: {
+      ...XTOOL_FIELDS,
+      when: [
+        { motion: "galvo", show: ["frequency", "wobble"] },
+        // the F2 Ultra: a MOPA and a diode, picked per layer; the MOPA takes a pulse width
+        { motion: "galvo", kind: ["mopa"], show: ["qPulse", "laserSource"] },
+        // network gantry lasers set the air assist strength per layer
+        { motion: "gantry", show: ["airLevel"] },
+      ],
+    },
     settings: XTOOL_SETTINGS,
   },
   {
@@ -157,3 +177,23 @@ export const DRIVERS: DriverDescriptor[] = [
 ];
 
 export const driverById = (id: string): DriverDescriptor | undefined => DRIVERS.find((d) => d.id === id);
+
+/** The driver a laser runs on (from its controller and protocol family). */
+export function driverOf(m: { controller?: string; family?: string } | null | undefined): DriverDescriptor | undefined {
+  switch (m?.controller) {
+    case "grbl": return driverById("grbl");
+    case "bjjcz": return driverById("jcz");
+    case "bsl": return driverById("bsl");
+    case "xtool": return driverById(m.family === "xtool-d" ? "xtool-d" : m.family === "xtool-s1" ? "xtool-s1" : "xtool-v2");
+    default: return undefined;
+  }
+}
+
+/** The laser-specific fields a driver shows for a kind and motion of laser, before the device's own changes. */
+export function driverFields(d: DriverDescriptor | undefined, kind?: string, motion?: string): Set<string> {
+  if (!d) return new Set();
+  const out = new Set(d.layerFields.default);
+  for (const w of d.layerFields.when ?? [])
+    if ((!w.kind || w.kind.includes(kind as LaserKind)) && (!w.motion || w.motion === motion)) w.show.forEach((k) => out.add(k));
+  return out;
+}

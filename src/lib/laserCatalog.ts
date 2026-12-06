@@ -196,7 +196,8 @@ export function fromCatalog(profiles: Machine[], maker: string, model: CatalogMo
   const power = model.powers.length ? ` ${w} W` : "";
   // a model may change a few galvo settings (the lens field…) without wiping the rest
   const galvo = model.patch?.galvo && base.galvo ? { ...base.galvo, ...model.patch.galvo } : (model.patch?.galvo ?? base.galvo);
-  return { ...base, ...model.patch, ...(galvo ? { galvo } : {}), watts: w, maker, model: model.model, name: `${maker} ${model.model.split(" / ")[0]}${power}` };
+  const device = model.device ? { id: model.device.id, version: model.device.version, ...(model.device.variant ? { variant: model.device.variant } : {}) } : undefined;
+  return { ...base, ...model.patch, ...(galvo ? { galvo } : {}), watts: w, maker, model: model.model, name: `${maker} ${model.model.split(" / ")[0]}${power}`, ...(device ? { device } : {}) };
 }
 
 /** The measured xTool profile for a laser added from the catalog (by maker and model), if any. */

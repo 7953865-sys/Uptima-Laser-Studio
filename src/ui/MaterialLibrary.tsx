@@ -9,6 +9,7 @@ import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, up
 import type { Dither } from "../lib/types";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
 import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
+import { layerFieldsFor } from "../lib/pidev/layerFields";
 
 const ORDER = MODE_CHOICES.map(([c]) => c);
 
@@ -256,7 +257,7 @@ export function MaterialLibrary() {
                       <Select<Dither> label="Image mode" value={current.settings.dither} onChange={(dither) => upS({ dither })}
                         options={[["jarvis", "Jarvis"], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", "Atkinson"], ["ordered", "Ordered"], ["threshold", "Threshold"], ["grayscale", "Grayscale"]]} />
                     )}
-                    {(machine?.motion === "galvo" || current.settings.frequencyKhz !== 30) && (
+                    {(layerFieldsFor(machine).has("frequency") || current.settings.frequencyKhz !== 30) && (
                       <Num label="Frequency" unit="kHz" value={current.settings.frequencyKhz} min={1} onChange={(frequencyKhz) => upS({ frequencyKhz })} />
                     )}
                   </div>
