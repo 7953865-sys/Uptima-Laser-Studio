@@ -1,6 +1,6 @@
 # PiLight laser plug-ins — extension points (design)
 
-Status: Phase 1 built (§5); Phase 2 step 1, the sandbox host and a sample plug-in, built 2026-12-06 (§6). Originally a design (2026-12-06). Decided with the user: *built-in first, sandbox later*. One plug-in
+Status: Phase 1 built (§5). Phase 2 (sandboxed plug-ins) is **parked out of the app** (the user, 2026-12-06, §6.0): the sandbox host and a sample plug-in are built and tested in the repo, but PiLight doesn't include them. Originally a design (2026-12-06). Decided with the user: *built-in first, sandbox later*. One plug-in
 interface; PiLight's own model-specific code (xTool, BSL, JCZ) moves behind it inside the app first, with
 manufacturers contributing reviewed code as today. Later the same interface opens to separate plug-ins that run
 sandboxed (WebAssembly), can only talk to their own laser, and are signed through PiLight's online list. A `.pidev`
@@ -249,7 +249,26 @@ Order (each step leaves PiLight working and tested):
 Each move is checked on the lasers PiLight has been tried on (X1, F2 Ultra, P3, ComMarker Omni 1, the virtual lasers)
 before the old path is deleted; the laser runs only on the user's say-so.
 
-## 6. Phase 2: sandboxed plug-ins (later)
+## 6. Phase 2: sandboxed plug-ins (parked)
+
+### 6.0 Parked out of the app (the user, 2026-12-06)
+
+The user: "So we're going to haul a lot of baggage around on the the off-chance that a manufacturer wants to create
+a plugin?? … they will be 0.1% of all users." The runtime added about 1.7 MB per architecture to a release build
+(about 10% of the Mac download), plus a "Runs with" choice every G-code laser's Laser Settings showed. So PiLight
+ships **without** plug-in support:
+
+- `crates/plugin-host` and `plugins/sample-stream` stay in the repo, built and tested by `cargo test --workspace`
+  (the sample on the GRBL emulator, the misbehaving plug-ins). Nothing in `src-tauri` uses them: the app doesn't
+  link wasmi.
+- The app's plug-in session (`src-tauri/src/session/wasm.rs`, tested on the virtual laser) was removed from main;
+  it is in commit dc85ad6. Step 2 (a laser runs with a plug-in: Laser Settings ▸ Controller ▸ Runs with, Install
+  Plug-in…, a device's `driver.settings.plugin`, installed plug-ins in `<app data>/plugins/<id>/`) is on the branch
+  `parked/plugin-picker` (commit 7b066c8), never on main; §6.2 below describes it.
+- **If a manufacturer asks** (the user, 2026-12-06): give them **PiLight for Developers**, a separate version of
+  the app with plug-in support built in (the name is the user's), not the regular PiLight. Otherwise, a plug-in runner downloaded on demand (a
+  small helper program fetched the first time someone installs a plug-in; PiLight relays the laser's link to it)
+  keeps it out of everyone else's copy. Both need the same ABI (§6.1), so a plug-in written now still works.
 
 - **What it is:** a WebAssembly module (wasmtime) implementing the same interface, with a small manifest (id,
   version, the driver ids it serves, `pluginApi` version, USB ids, network ports).
@@ -262,7 +281,7 @@ before the old path is deleted; the laser runs only on the user's say-so.
 - **Where it stops:** no UI code (pages are data), no access to the design or other lasers, no firing outside
   host commands (§3).
 
-### 6.1 Step 1 (built 2026-12-06): the host and a sample plug-in
+### 6.1 Step 1 (built 2026-12-06, in the repo, not in the app): the host and a sample plug-in
 
 - **Runtime: wasmi** (the user chose it 2026-12-06 over wasmtime): a pure-Rust interpreter, small, quick to build,
   runs on every platform, counts instructions. Plug-ins mostly talk to a link and planning stays in PiLight, so an
@@ -284,12 +303,21 @@ before the old path is deleted; the laser runs only on the user's say-so.
   so the tests don't need the wasm32 target): streams G-code a line at a time, waiting for each `ok`; Stop sends a
   GRBL soft reset. Its `src/pilight.rs` is the ABI's Rust side, for manufacturers to copy. Building it needs
   `rustup target add wasm32-unknown-unknown`.
-- **In the app:** `src-tauri/src/session/wasm.rs`: `WasmSession` (a `Session`) and `run_plugin`, tested with the
-  sample on the virtual laser (a job runs to the end and burns, Stop mid-job, a module that won't load). Not yet
-  reachable from the UI.
+- **In the app (removed, §6.0):** `src-tauri/src/session/wasm.rs` (commit dc85ad6): `WasmSession` (a `Session`)
+  and `run_plugin`, tested with the sample on the virtual laser (a job runs to the end and burns, Stop mid-job, a
+  module that won't load).
 - **Tests:** `cargo test -p pilight-plugin-host` (the sample on the GRBL emulator; misbehaving plug-ins written as
   WebAssembly text: endless loop, endless waiting on the link, writing with no job, a `stop` that never returns,
   traps, wild pointers, bad JSON, too much memory, wrong API, missing exports, WASI imports).
+
+### 6.2 Step 2 (built 2026-12-06, parked on branch `parked/plugin-picker`): a laser runs with a plug-in
+
+Never on main. The user and a device could both pick one: Laser Settings ▸ Machine & Work Area ▸ Controller ▸
+"Runs with" (PiLight's own driver or an installed plug-in), Install Plug-in… (a plug-in's `plugin.json`, loaded
+first to check it) and Remove; a GRBL device's `driver.settings.plugin`; `Machine.plugin`; `connect::with_plugin`
+over USB, the network or the virtual laser; installed plug-ins in `<app data>/plugins/<id>/`
+(`src-tauri/src/plugins.rs`). Only G-code lasers; no pause, no planned jobs, a frame runs as a job. Tested in Rust
+and test-devices, never seen on screen.
 
 Next steps: a laser names a sandboxed plug-in (a device's driver id served by an installed plug-in, plus a TS driver
 descriptor for it from data), installing one from a file (then from the signed list, §6 "How it arrives"), pause /

@@ -3122,7 +3122,6 @@ dependencies = [
  "nusb",
  "objc2",
  "pilight-core",
- "pilight-plugin-host",
  "resvg",
  "ring",
  "serde",

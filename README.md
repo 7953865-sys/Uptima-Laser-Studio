@@ -235,7 +235,7 @@ a 30 px/mm `corner-closeup.png` (blue = design outline, black = burn). `test-cut
 | `crates/core` | Document model, machine profiles, geometry, dithering, bitmap tracing, toolpath planner, output drivers (`output.rs`), G-code + time estimate, xTool / BSL / JCZ job formats, galvo calibration |
 | `crates/xtool` | xTool clients (D1 HTTP, newer lasers' WebSocket protocol), virtual D1 server (`virtual-xtool`) |
 | `crates/grbl-sim` | Virtual GRBL 1.1 controller (real protocol, real-time motion, burn events) + `virtual-laser` TCP server |
-| `crates/plugin-host` | Runs sandboxed laser plug-ins (WebAssembly, wasmi) under limits; the plug-in ABI (docs/PLUGINS.md §6.1) |
+| `crates/plugin-host` | Sandboxed laser plug-ins (WebAssembly, wasmi) under limits, and the plug-in ABI. Parked: not in the app (docs/PLUGINS.md §6.0) |
 | `plugins/sample-stream` | Sample sandboxed plug-in in Rust (`npm run build-plugins`) |
 | `src-tauri` | Desktop shell: native menus (`menu.rs`), transports (`link.rs`), laser sessions (`session/`, `bsl_session.rs`, `jcz_session.rs`), MCP server (`mcp.rs`), updater, commands (`main.rs`) |
 | `src` | UI: design canvas, layers & cut settings, laser panel, Virtual Laser (Three.js), machine-code view |
