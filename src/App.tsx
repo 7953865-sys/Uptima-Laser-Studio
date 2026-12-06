@@ -132,8 +132,6 @@ export default function App() {
 
   // an unverified laser's first finished job asks whether it works (verifyLaser.ts)
   useEffect(() => watchFirstJobs(), []);
-  // laser devices the user installed (.pidev) join Add Laser's list
-  useEffect(() => { import("./lib/pidev/installed").then((m) => m.loadInstalledDevices()).catch(() => {}); }, []);
 
   // bootstrap + backend events
   useEffect(() => {
@@ -142,6 +140,8 @@ export default function App() {
       api.presets().then((list) => {
         const ms = machineList(list);
         setState({ machines: ms, machine: getState().machine ?? ms.find((m) => m.id === lastMachineId()) ?? ms[0] ?? null });
+        // laser devices the user installed join the list; then lasers set up from devices take newer versions' values
+        import("./lib/pidev/installed").then(async (d) => { await d.loadInstalledDevices(); d.updateLasersFromDevices(); }).catch(() => {});
         // machines are known now, so a recovered project can pick its own
         offerRecovery();
         // no lasers yet: set one up first; otherwise the welcome, if it's due

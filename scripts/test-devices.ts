@@ -8,6 +8,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { LASER_CATALOG, addDevice, fromCatalog, type CatalogModel } from "../src/lib/laserCatalog";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
+import { stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
@@ -190,6 +191,60 @@ const fine = heldToRanges([makeLayer(0, { speed: 1000, powerMax: 50, frequencyKh
 ok(fine.layers[0] === fine.layers[0] && fine.held.length === 0, "values in range are sent unchanged");
 const diode = fromCatalog(profiles, "Ortur", LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.find((x) => x.model === "Aufero 2 S2")!, 10)!;
 ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 0, "fields a laser doesn't show aren't touched");
+
+// ---- the user's changes are kept apart from the device's values (§10)
+{
+  const titanModel = () => LASER_CATALOG.find((c) => c.maker === "ComMarker")!.models.find((x) => x.model === "Titan 1 (110 mm lens)")!;
+  const fresh = { ...fromCatalog(profiles, "ComMarker", titanModel(), 60)!, id: "laser-test" };
+  // a laser added before it remembered its device (or from the old tables) starts to, changing nothing
+  const old = { ...fresh, device: undefined };
+  const adopted = updateFromDevice(profiles, old)!;
+  ok(!!adopted?.machine.deviceBase && adopted.machine.device?.id === "com.commarker.titan1" && adopted.machine.device?.variant === "110" && adopted.taken.length === 0, "a laser without a remembered device finds it and remembers its values");
+  ok(same({ ...adopted.machine, device: undefined, deviceBase: undefined }, old), "remembering changes no setting");
+  ok(Object.values(adopted.machine.deviceBase!).every((v) => v.length <= 400), `lens corrections are remembered as a short stamp (${stamp(fresh.galvo?.cor).slice(0, 20)}…)`);
+  ok(updateFromDevice(profiles, adopted.machine) === undefined, "nothing to do when the device hasn't changed");
+  // the user changes three things
+  const mine = { ...adopted.machine, bedW: 100, connKind: "usb-galvo" as const, galvo: { ...adopted.machine.galvo!, frameSpeed: 2500, fpk: false } };
+  const ch = userChanges(profiles, mine);
+  ok(same(ch.map((c) => c.path).sort(), ["bedW", "galvo.fpk", "galvo.frameSpeed"]), `lists what the user changed, not how they connect (${ch.map((c) => c.path).join(", ")})`);
+  ok(ch.find((c) => c.path === "galvo.frameSpeed")?.maker === 3000, "with the manufacturer's value");
+  const back = withMakerValue(profiles, mine, "galvo.fpk");
+  ok(back.galvo?.fpk === true && back.galvo?.frameSpeed === 2500 && userChanges(profiles, back).length === 2, "one setting goes back to the manufacturer's");
+  ok(userChanges(profiles, withMakerValue(profiles, mine)).length === 0, "all of them go back");
+  // ComMarker ships version 1.1.0: a new frame speed and tickle off for the 110 mm lens, and a new lens field
+  const dir = join(devDir, "com.commarker.titan1");
+  const v2 = folderDevice(dir);
+  v2.json = structuredClone(v2.json);
+  v2.json.version = "1.1.0";
+  const s110 = v2.json.variants[0].set;
+  s110["driver.settings"] = { ...s110["driver.settings"], frameSpeed: 3500, tickle: false };
+  s110["corrections.lens"] = { ...s110["corrections.lens"], fieldSize: 123 };
+  ok(addDevice(v2), "the newer Titan 1 replaces the old one in the catalog");
+  const u = updateFromDevice(profiles, mine)!;
+  ok(u?.from === "1.0.0" && u.to === "1.1.0", "a newer device version updates the laser");
+  ok(same(u.taken.sort(), ["galvo.fieldSize", "galvo.tickle"]), `takes the new values the user hadn't changed (${u.taken.join(", ")})`);
+  ok(same(u.kept, ["galvo.frameSpeed"]), `keeps the user's where the manufacturer changed them too (${u.kept.join(", ")})`);
+  const g = u.machine.galvo!;
+  ok(g.tickle === false && g.fieldSize === 123 && g.frameSpeed === 2500 && g.fpk === false && u.machine.bedW === 100 && u.machine.connKind === "usb-galvo", "the laser has the new values and the user's own");
+  ok(same(g.cor, fresh.galvo?.cor), "untouched values stay as they were");
+  ok(u.machine.device?.version === "1.1.0" && updateFromDevice(profiles, u.machine) === undefined, "and remembers the new version");
+  ok(userChanges(profiles, u.machine).find((c) => c.path === "galvo.frameSpeed")?.maker === 3500, "the manufacturer's value shown is the new one");
+  // macros: the manufacturer's changed one is taken, one the user deleted stays deleted, a new one is added
+  const nanoDir = join(devDir, "com.longer.nano-nano-pro");
+  const nanoModel = () => LASER_CATALOG.find((c) => c.maker === "Longer")!.models.find((x) => x.model === "Nano / Nano Pro")!;
+  const nano = updateFromDevice(profiles, { ...fromCatalog(profiles, "Longer", nanoModel(), 6)!, id: "laser-nano" })!.machine;
+  const nanoMine = { ...nano, macros: nano.macros!.filter((x) => x.id !== "longer-wifi").map((x) => (x.id === "longer-slide" ? { ...x, name: "Slide" } : x)) };
+  const n2 = folderDevice(nanoDir);
+  n2.json = structuredClone(n2.json);
+  n2.json.version = "1.0.1";
+  n2.json.macros = [...n2.json.macros.map((x: any) => (x.id === "longer-carve" || x.id === "longer-wifi" || x.id === "longer-slide" ? { ...x, gcode: x.gcode + "\nG4 P0.1" } : x)), { id: "longer-new", name: "New", gcode: "M8" }];
+  addDevice(n2);
+  const nu = updateFromDevice(profiles, nanoMine)!;
+  const ids = nu.machine.macros!.map((x) => x.id);
+  ok(same(ids, ["longer-carve", "longer-rotary", "longer-slide", "longer-new"]), `macros: deleted stays deleted, new one added (${ids.join(", ")})`);
+  ok(nu.machine.macros![0].gcode.endsWith("G4 P0.1") && nu.machine.macros![2].name === "Slide" && !nu.machine.macros![2].gcode.endsWith("G4 P0.1"), "a changed macro is taken unless the user changed it");
+  addDevice(folderDevice(dir));
+}
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);
 process.exit(failed ? 1 : 0);

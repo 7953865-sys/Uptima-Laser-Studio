@@ -330,6 +330,8 @@ export interface Machine {
   model?: string;
   /** the laser device file (.pidev) it was set up from: its id, version and variant (docs/PIDEV.md §10) */
   device?: { id: string; version: string; variant?: string };
+  /** a stamp of each setting its device gave it (pidev/deviceUpdates.ts): a value that differs is the user's own */
+  deviceBase?: Record<string, string>;
   /** tallest object that fits under the head, mm (0 = not known / doesn't matter) */
   maxHeight?: number;
   autoFocus?: boolean;

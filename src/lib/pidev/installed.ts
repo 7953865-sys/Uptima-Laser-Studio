@@ -3,10 +3,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message, open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import { toast } from "../store";
+import { getState, log, setState, toast } from "../store";
+import { catalog, rememberMachine } from "../machineSettings";
 import { LASER_CATALOG, addDevice } from "../laserCatalog";
 import { checkDevice, describeGcode, deviceModels, deviceTemplates, newer, readPidev, type Device } from "./load";
 import { driverById } from "./drivers";
+import { labelOf, updateFromDevice } from "./deviceUpdates";
 
 interface Stored {
   file: string;
@@ -95,6 +97,8 @@ export async function importLaserDevice(): Promise<void> {
   stored = [...stored.filter((s) => s.file !== file && !sameId(s, dev.json.id)), { file, b64 }];
   persist();
   toast(`Added the ${dev.json.manufacturer} ${dev.json.model} to Add Laser's list.`);
+  // lasers already set up from an older version take its new values
+  updateLasersFromDevices();
 }
 
 const ids = new Map<string, string>();
@@ -105,4 +109,26 @@ function sameId(s: Stored, id: string): boolean {
     ids.set(s.b64, m?.device?.id ?? "");
   }
   return ids.get(s.b64) === id;
+}
+
+/** Bring the user's lasers up to date with their device files (at start, and after a device is imported): each
+ *  takes a newer version's values wherever the user hasn't changed them; lasers that don't remember their device's
+ *  values yet start to. Says what changed. */
+export function updateLasersFromDevices(): void {
+  const profiles = catalog();
+  const said: string[] = [];
+  const machines = getState().machines.map((m) => {
+    const u = updateFromDevice(profiles, m);
+    if (!u) return m;
+    rememberMachine(u.machine);
+    if (u.from) {
+      const kept = u.kept.length ? ` Kept your own ${u.kept.map((p) => labelOf(p)).join(", ")}.` : "";
+      log({ dir: "info", text: `${m.name}: its device file is now version ${u.to} (was ${u.from}). Took the manufacturer's new ${u.taken.map((p) => labelOf(p)).join(", ") || "settings"}.${kept}` });
+      said.push(m.name);
+    }
+    return u.machine;
+  });
+  const cur = getState().machine;
+  setState({ machines, machine: cur ? machines.find((m) => m.id === cur.id) ?? cur : cur });
+  if (said.length) toast(`Updated ${said.join(", ")} from the manufacturer's newer device file. Your own changes were kept (Console has the details).`);
 }

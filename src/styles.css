@@ -1171,3 +1171,4 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .feedback-dialog { width: min(520px, calc(100vw - 40px)); }
 .feedback-dialog textarea { width: 100%; min-height: 140px; resize: vertical; }
 .feedback-dialog input { width: 100%; }
+.maker-value { align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }

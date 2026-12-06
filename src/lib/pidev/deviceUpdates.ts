@@ -1,0 +1,188 @@
+// A laser set up from a device file keeps the user's changes apart from the manufacturer's values (docs/PIDEV.md §10).
+// It remembers a stamp of every value its device gave it (`Machine.deviceBase`); a value that no longer matches its
+// stamp is the user's. When a newer version of the device arrives, the laser takes the new values everywhere the user
+// hasn't changed something, and Laser Settings can list what the user changed, with the manufacturer's value.
+import { LASER_CATALOG, fromCatalog, type CatalogModel } from "../laserCatalog";
+import type { Machine } from "../types";
+import { newer } from "./load";
+
+type Flat = Record<string, unknown>;
+
+/** The user's own: who the laser is, how it's connected, where jobs start, its rotary, test presets, the choices on
+ *  the manufacturer's Laser Settings pages, what's been reported. */
+const SKIP = new Set([
+  "id", "name", "watts", "maker", "model", "device", "deviceBase", "connKind", "address", "link", "startFrom", "rotary",
+  "homeChosen", "jobDone", "worksSent", "virtualLaser", "testPresets", "makerSettings",
+]);
+/** Settings blocks compared value by value (a changed frame speed doesn't make the whole galvo block the user's). */
+const DEEP = new Set(["galvo", "gcode"]);
+
+const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+function sortKeys(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(sortKeys);
+  if (isPlain(x)) return Object.fromEntries(Object.keys(x).sort().filter((k) => x[k] != null).map((k) => [k, sortKeys(x[k])]));
+  return x;
+}
+
+/** A value as a short string: itself, or a hash for big ones (lens corrections). Missing and null stamp as "". */
+export function stamp(v: unknown): string {
+  if (v == null) return "";
+  const s = JSON.stringify(sortKeys(v));
+  if (s.length <= 400) return s;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return `#${(h >>> 0).toString(16)}:${s.length}`;
+}
+
+/** A laser's device-given settings by path ("bedW", "galvo.frameSpeed", "macros#acmer-focus"). */
+export function flatten(m: Partial<Machine>): Flat {
+  const out: Flat = {};
+  for (const [k, v] of Object.entries(m)) {
+    if (SKIP.has(k) || v == null) continue;
+    // a gantry laser's galvo block is unused (older saved lasers lack some of it)
+    if (k === "galvo" && m.motion !== "galvo") continue;
+    if (DEEP.has(k) && isPlain(v)) for (const [sk, sv] of Object.entries(v)) { if (sv != null) out[`${k}.${sk}`] = sv; }
+    else if (k === "macros" && Array.isArray(v)) for (const mc of v as { id: string }[]) out[`macros#${mc.id}`] = mc;
+    else out[k] = v;
+  }
+  return out;
+}
+
+/** Paths compared for this laser (a gantry laser's galvo block isn't, even where an older stamp has it). */
+const counts = (m: Pick<Machine, "motion">, p: string) => m.motion === "galvo" || !p.startsWith("galvo.");
+
+const stamps = (f: Flat): Record<string, string> => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, stamp(v)]));
+
+/** The catalog laser a laser was set up from: by its device (and variant), or by manufacturer and model. */
+export function deviceEntryOf(m: Pick<Machine, "device" | "maker" | "model">, list = LASER_CATALOG): { maker: string; model: CatalogModel } | undefined {
+  const all = list.flatMap((c) => c.models.filter((x) => x.device).map((x) => ({ maker: c.maker, model: x })));
+  if (m.device) {
+    const hit = all.find(({ model: x }) => x.device!.id === m.device!.id && (x.device!.variant ?? "") === (m.device!.variant ?? ""));
+    if (hit) return hit;
+  }
+  return all.find(({ maker, model: x }) => maker === m.maker && x.model === m.model);
+}
+
+/** The settings a laser's device gives it now (at the laser's power), by path. */
+export function deviceValues(profiles: Machine[], m: Machine, entry = deviceEntryOf(m)): Flat | undefined {
+  if (!entry) return undefined;
+  const d = fromCatalog(profiles, entry.maker, entry.model, m.watts);
+  return d ? flatten(d) : undefined;
+}
+
+const refOf = (x: CatalogModel) => ({ id: x.device!.id, version: x.device!.version, ...(x.device!.variant ? { variant: x.device!.variant } : {}) });
+
+/** What a laser's device update did: values it took, and values the manufacturer changed that the user had changed too. */
+export interface Updated {
+  machine: Machine;
+  from?: string;
+  to: string;
+  taken: string[];
+  kept: string[];
+}
+
+/** Bring a laser up to date with its device: remember the device's values if it hasn't yet (lasers added before
+ *  this, or from the built-in tables), or take a newer version's values where the user hasn't changed them.
+ *  Undefined when there's nothing to do. */
+export function updateFromDevice(profiles: Machine[], m: Machine): Updated | undefined {
+  if (m.virtualLaser) return undefined;
+  const entry = deviceEntryOf(m);
+  if (!entry) return undefined;
+  const ref = refOf(entry.model);
+  if (m.deviceBase && m.device && (m.device.id !== ref.id || newer(ref.version, m.device.version) <= 0)) return undefined;
+  const now = deviceValues(profiles, m, entry);
+  if (!now) return undefined;
+  if (!m.deviceBase || !m.device) {
+    // what the device gives now becomes the base: anything the laser has that differs is the user's
+    return { machine: { ...m, device: ref, deviceBase: stamps(now) }, to: ref.version, taken: [], kept: [] };
+  }
+  const base = m.deviceBase;
+  const mine = flatten(m);
+  const out: Machine = { ...m, galvo: m.galvo ? { ...m.galvo } : m.galvo, gcode: m.gcode ? { ...m.gcode } : m.gcode };
+  const taken: string[] = [];
+  const kept: string[] = [];
+  const macros = new Map<string, unknown>();
+  for (const p of new Set([...Object.keys(base), ...Object.keys(now)].filter((p) => counts(m, p)))) {
+    const was = base[p] ?? "";
+    const changedByUser = stamp(mine[p]) !== was;
+    const changedByMaker = stamp(now[p]) !== was;
+    if (!changedByMaker) continue;
+    if (changedByUser) { kept.push(p); continue; }
+    taken.push(p);
+    if (p.startsWith("macros#")) macros.set(p.slice(7), now[p]);
+    else setPath(out, p, now[p]);
+  }
+  if (macros.size) {
+    // the user's list, in their order, with the manufacturer's new versions; then the manufacturer's new macros
+    const list = (m.macros ?? []).flatMap((x) => (macros.has(x.id) ? (macros.get(x.id) ? [macros.get(x.id)] : []) : [x]));
+    for (const [id, x] of macros) if (x && !list.some((y) => (y as { id: string }).id === id)) list.push(x);
+    out.macros = list as Machine["macros"];
+  }
+  return { machine: { ...out, device: ref, deviceBase: stamps(now) }, from: m.device.version, to: ref.version, taken, kept };
+}
+
+function setPath(m: Machine, p: string, v: unknown) {
+  const [k, sk] = p.split(".");
+  const o = m as unknown as Record<string, unknown>;
+  if (sk === undefined) {
+    if (v === undefined) delete o[k];
+    else o[k] = v;
+    return;
+  }
+  const block = { ...((o[k] as Record<string, unknown>) ?? {}) };
+  if (v === undefined) delete block[sk];
+  else block[sk] = v;
+  o[k] = block;
+}
+
+/** A device-given setting the user changed: where, theirs, and the manufacturer's (as the device gives it now). */
+export interface Changed {
+  path: string;
+  label: string;
+  mine: unknown;
+  maker: unknown;
+}
+
+/** The manufacturer's settings this laser no longer has as given. */
+export function userChanges(profiles: Machine[], m: Machine): Changed[] {
+  if (!m.deviceBase) return [];
+  const now = deviceValues(profiles, m);
+  if (!now) return [];
+  const mine = flatten(m);
+  return [...new Set([...Object.keys(m.deviceBase), ...Object.keys(now)])]
+    .filter((p) => counts(m, p) && stamp(mine[p]) !== (m.deviceBase![p] ?? ""))
+    .map((p) => ({ path: p, label: labelOf(p, (mine[p] ?? now[p]) as { name?: string }), mine: mine[p], maker: now[p] }));
+}
+
+/** The laser with one setting (or all, no path) back to the manufacturer's value. */
+export function withMakerValue(profiles: Machine[], m: Machine, path?: string): Machine {
+  const out: Machine = { ...m };
+  for (const c of userChanges(profiles, m)) {
+    if (path && c.path !== path) continue;
+    if (c.path.startsWith("macros#")) {
+      const id = c.path.slice(7);
+      const list = (out.macros ?? []).filter((x) => x.id !== id);
+      out.macros = (c.maker ? [...list, c.maker] : list) as Machine["macros"];
+    } else setPath(out, c.path, c.maker);
+  }
+  return out;
+}
+
+const LABELS: Record<string, string> = {
+  bedW: "Work area width", bedH: "Work area height", origin: "Origin", maxRate: "Max speed", accel: "Acceleration",
+  sMax: "Max power value", spot: "Beam spot", kind: "Laser", motion: "Motion", controller: "Controller", baud: "USB speed",
+  zAxis: "Motorized Z", zReverse: "Reverse Z", maxHeight: "Max height", autoFocus: "Auto focus", camera: "Camera",
+  homeOnConnect: "Home when connected", homeFirst: "Home first", dynamicPower: "Dynamic power", arcFitting: "Arcs",
+  fixedPower: "Fixed power", "galvo.fieldSize": "Lens field", "galvo.cor": "Lens corrections",
+  "galvo.correction": "Field calibration", "galvo.frameSpeed": "Frame speed", "galvo.jumpSpeed": "Jump speed",
+  "galvo.maxSpeed": "Top marking speed", "galvo.minFreqKhz": "Lowest frequency", "galvo.maxFreqKhz": "Highest frequency",
+  "galvo.galvo2IsX": "Galvo 2 is X", "galvo.fpk": "First pulse killer", "galvo.tickle": "Tickle",
+};
+
+/** "galvo.laserOnDelay" → "Laser on delay"; a macro by its id. */
+export function labelOf(p: string, macro?: { name?: string }): string {
+  if (LABELS[p]) return LABELS[p];
+  if (p.startsWith("macros#")) return `Macro “${macro?.name ?? p.slice(7)}”`;
+  const w = p.split(".").pop()!.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}

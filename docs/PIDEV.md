@@ -324,6 +324,16 @@ A variant names its set (`"materials": "110"`); a device without variants uses t
 - **The user's changes are kept apart from the device.** A laser in `machines.json` records the device `id`, its version and variant, plus only the settings the user changed. When the device file is updated, the user gets the manufacturer's new values everywhere they haven't changed something, and Laser Settings can show "manufacturer's value" next to anything they did. The manufacturer's macros and materials work the same way. This is what the 2026-12-01 macros note asked for.
 - A user's laser keeps working if its device file goes away: PiLight keeps a copy of the device it was set up from.
 
+**As built (2026-12-06, `src/lib/pidev/deviceUpdates.ts`):**
+
+- A laser keeps all its settings in `machines.json`, as before. That is the copy that keeps it working if its device goes away.
+- It also keeps `device` (id, version, variant) and `deviceBase`: a stamp of each setting its device gave it, by path (`bedW`, `galvo.frameSpeed`, `macros#<id>`). Big values (lens corrections) are stamped as a short hash.
+- **The user's changes** are the settings whose value no longer matches its stamp. Some things are always the user's own and are never compared: name, power, how it's connected, where jobs start, rotary, test presets, choices on the manufacturer's Laser Settings pages. Values the laser reports itself (a GRBL board's `$$`) count as the user's, so they win over the manufacturer's.
+- **Updates** happen at start (after installed devices load) and after File ▸ Import Laser Device… brings a newer version. A laser whose device is newer takes the new value wherever the user hasn't changed it, and keeps the user's own. Console lists what was taken and kept, and a toast says which lasers were updated.
+- **Macros** go by id. A manufacturer's changed macro is taken unless the user edited it, one the user deleted stays deleted, and new ones are added at the end. Materials already in the library are the user's: an update doesn't touch them.
+- **Lasers set up before this**, including from the old built-in tables, find their device by manufacturer and model at the next start and remember its current values. Nothing changes on them then.
+- **Laser Settings ▸ Machine ▸ Manufacturer's settings** lists each setting the user changed, with the manufacturer's value. "Use manufacturer's" puts one back, and "Use all the manufacturer's settings" puts them all back.
+
 ## 11. Making a device: the Laser Device Editor
 
 Anyone who has a laser PiLight doesn't know needs a way to describe it, and the result should be a `.pidev`, not
@@ -512,7 +522,7 @@ Costs and risks:
 3. **Proof with three lasers**: a GRBL diode, the Titan 1, the xTool X1 (one per driver style). Write them as files, load them, and compare against the built-in entries in a test.
 4. **Layer pane from the device**: replace the hard-coded field rules with the device's field list and ranges, and clamp to ranges before sending.
 5. **Move the shipped lasers out**: generate `devices/<id>/` folders from today's tables, check that they match, then delete the tables. *Done 2026-12-06*: 208 device folders (220 lasers, lenses as variants), each checked to set up the identical laser at every power before the tables were deleted; sources in `devices/README.md`.
-6. **User changes as overrides** and device updates (§10).
+6. **User changes as overrides** and device updates (§10). *Done 2026-12-06* (see §10, "As built").
 7. **The Laser Device Editor** (§11): Set it up myself becomes the editor, writing a `.pidev`; Import LightBurn
    Laser Definitions becomes one of its starting points; Share This Laser saves through it.
 8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks.

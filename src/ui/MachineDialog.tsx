@@ -1,6 +1,6 @@
 // Machine Settings: add, duplicate, edit and delete machines; fill the GRBL
 // numbers straight from the controller's `$$` settings.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
@@ -9,7 +9,8 @@ import { sendWorks } from "../lib/verifyLaser";
 import { openLaserTest, readDollars } from "../lib/actions";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
-import { isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
+import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
+import { userChanges, withMakerValue } from "../lib/pidev/deviceUpdates";
 import { machineFromDollars } from "../lib/grblSettings";
 import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
@@ -200,10 +201,57 @@ function MachinePage({ m, up }: DeviceTabProps) {
           <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera for placing designs" />
           <Toggle label="Home when connected" value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect, homeChosen: true })} hint="PiLight homes the head as soon as it connects (needs limit switches)" />
           <Toggle label="Laser automatically connects" value={prefs.autoConnect} onChange={(autoConnect) => setPrefs({ ...getPrefs(), autoConnect })} hint="When PiLight opens and when you switch lasers in the Laser pane. One setting for all your lasers" />
-          {m.maker && <div className="muted-text">{m.maker} {m.model}</div>}
+          {m.maker && !m.device && <div className="muted-text">{m.maker} {m.model}</div>}
         </section>
+        <MakerValues m={m} up={up} />
       </div>
     </>
+  );
+}
+
+const UNITS: Record<string, [number, string]> = {
+  bedW: [1, "mm"], bedH: [1, "mm"], maxHeight: [1, "mm"], spot: [1, "mm"], maxRate: [1 / 60, "mm/s"], accel: [1, "mm/s²"],
+  "galvo.fieldSize": [1, "mm"], "galvo.frameSpeed": [1, "mm/s"], "galvo.jumpSpeed": [1, "mm/s"], "galvo.maxSpeed": [1, "mm/s"],
+  "galvo.minFreqKhz": [1, "kHz"], "galvo.maxFreqKhz": [1, "kHz"],
+};
+/** A setting's value in words, for the manufacturer's values list. */
+function valueText(path: string, v: unknown): string {
+  if (v === undefined || v === null || v === "") return "none";
+  if (typeof v === "boolean") return v ? "On" : "Off";
+  if (typeof v === "number") {
+    const [k, unit] = UNITS[path] ?? [1, ""];
+    return `${Math.round(v * k * 1000) / 1000}${unit ? ` ${unit}` : ""}`;
+  }
+  if (typeof v === "string") return v.length > 40 ? `${v.slice(0, 40)}…` : v;
+  if (path.startsWith("macros#")) return "its G-code";
+  return "set";
+}
+
+/** A laser set up from a device file: which of the manufacturer's settings the user changed, and the way back
+ *  (docs/PIDEV.md §10). A newer device file brings new values for everything not listed. */
+function MakerValues({ m, up }: DeviceTabProps) {
+  const changes = useMemo(() => userChanges(catalog(), m), [m]);
+  if (!m.device || !m.deviceBase) return null;
+  return (
+    <section>
+      <h3>Manufacturer's settings</h3>
+      <div className="muted-text">
+        {m.maker} {m.model}, from its device file (version {m.device.version}).
+        {changes.length ? " You've changed these; a newer device file leaves them as you set them:" : " Everything is as the manufacturer gives it; a newer device file brings its new values."}
+      </div>
+      {changes.map((c) => (
+        <div key={c.path} className="row maker-value">
+          <span title={`Yours: ${valueText(c.path, c.mine)}`}>
+            <b>{c.label}</b>: {valueText(c.path, c.mine)} <span className="muted-text">(manufacturer's: {valueText(c.path, c.maker)})</span>
+          </span>
+          <span className="spacer" />
+          <button className="btn small" onClick={() => up(withMakerValue(catalog(), m, c.path))}>Use manufacturer's</button>
+        </div>
+      ))}
+      {changes.length > 1 && (
+        <button className="btn" onClick={() => up(withMakerValue(catalog(), m))}>Use all the manufacturer's settings</button>
+      )}
+    </section>
   );
 }
 
