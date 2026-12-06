@@ -46,6 +46,16 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.9.1
+
+- **Layer settings.** DPI, Line interval, Scan angle, Overscan and Dot width correction have up / down buttons too.
+- **Trace names.** The image menu's trace commands are now Trace Image Simple, Trace Image Centerlines and Trace Image
+  Exact.
+- **Convert to Path** is in the right-click and Arrange menus (⇧⌘P), no longer on the toolbar.
+- **Rotary.** The Rotary pane no longer says galvo lasers can't have a rotary: PiLight just doesn't drive a galvo's
+  rotary output yet.
+- **About.** Copyright is now "PiLight Developers".
+
 ### 0.9.0
 
 - **MOPA and fiber galvos burn.** JCZ (EZCAD) MOPA and fiber lasers, such as the ComMarker B6 and Titan 1, now get
