@@ -16,9 +16,11 @@ export interface PhotoRead {
   corners: [number, number][];
   dots: PhotoDot[];
   missing: [number, number][];
+  /** a flatbed scan: true to size, no ruler reading */
+  scan?: boolean;
 }
 /** `paper`: the paper size the printed sheet was found on, when it isn't the one chosen (the photo was read with it) */
-export interface CalPhoto { read: PhotoRead; preview: string; previewW: number; previewH: number; paper?: Paper | null }
+export interface CalPhoto { read: PhotoRead; preview: string; previewW: number; previewH: number; paper?: Paper | null; dpi?: number | null }
 export interface CalPoint { i: number; j: number; asked: [number, number]; landed: [number, number] }
 export interface CalFit { correction: FieldCorrection; points: CalPoint[] }
 

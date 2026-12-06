@@ -59,17 +59,30 @@ pub struct CalPhoto {
     preview_h: u32,
     /// the paper the printed sheet was found on, when it isn't the one chosen (read with that one)
     paper: Option<String>,
+    /// a scan: the resolution it was read at (typed, or from the file)
+    dpi: Option<f64>,
 }
 
 /// Read a photo of the burned sheet (a file the user dropped or chose).
 #[tauri::command]
-pub async fn galvo_cal_photo(path: String, machine: Machine, paper: String) -> R<CalPhoto> {
+/// `scan`: a flatbed scan (`dpi`: the resolution typed, else the file's own).
+pub async fn galvo_cal_photo(path: String, machine: Machine, paper: String, scan: Option<bool>, dpi: Option<f64>) -> R<CalPhoto> {
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = std::fs::read(&path).map_err(|e| format!("Can't read the photo: {e}"))?;
         let img = match galvo_cal::load_photo(&bytes) {
             Ok(i) => i,
             Err(e) => galvo_cal::load_photo(&as_jpeg(&path).ok_or(e.clone())?).map_err(|_| e)?,
         };
+        if scan == Some(true) {
+            let dpi = dpi.filter(|d| *d > 0.0).or_else(|| galvo_cal::image_dpi(&bytes)).ok_or("This scan doesn't say what resolution it was made at: type the DPI (often 300 or 600).")?;
+            // the burn was laid out for the paper it was burned on (the printed sheet, if it's in the scan, says which)
+            let found = galvo_cal::paper_in_photo(&img, &galvo_cal::PAPERS).filter(|p| *p != paper);
+            let sheet = Sheet::for_paper(found.unwrap_or(&paper));
+            let read = galvo_cal::read_scan(&img, &layout_for(&machine, &sheet), dpi)?;
+            let (jpg, preview_w, preview_h) = galvo_cal::preview_jpeg(&img, 1400);
+            let preview = format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpg));
+            return Ok(CalPhoto { read, preview, preview_w, preview_h, paper: found.map(str::to_string), dpi: Some(dpi) });
+        }
         let read_on = |p: &str| {
             let sheet = Sheet::for_paper(p);
             galvo_cal::read_photo(&img, &sheet, &layout_for(&machine, &sheet))
@@ -89,7 +102,7 @@ pub async fn galvo_cal_photo(path: String, machine: Machine, paper: String) -> R
         let read = read?;
         let (jpg, preview_w, preview_h) = galvo_cal::preview_jpeg(&img, 1400);
         let preview = format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpg));
-        Ok(CalPhoto { read, preview, preview_w, preview_h, paper: found_on })
+        Ok(CalPhoto { read, preview, preview_w, preview_h, paper: found_on, dpi: None })
     })
     .await
     .map_err(|e| e.to_string())?

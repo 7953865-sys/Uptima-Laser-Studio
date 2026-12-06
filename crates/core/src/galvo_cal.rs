@@ -524,6 +524,9 @@ pub struct PhotoRead {
     pub dots: Vec<PhotoDot>,
     /// grid places with no dot found
     pub missing: Vec<(usize, usize)>,
+    /// a flatbed scan at a known DPI: the sheet mm are real mm, so no ruler reading is needed
+    #[serde(default)]
+    pub scan: bool,
 }
 
 struct Comp {
@@ -564,7 +567,7 @@ const MAX_SIDE: usize = 3200;
 
 /// Dark (or, with `bright`, light) patches against the local brightness (paper shading, uneven light): the patches, a label
 /// per pixel (patch index + 1), the working size and the shrink factor.
-fn patches(img: &image::DynamicImage, bright: bool) -> (Vec<Comp>, Vec<u32>, usize, usize, usize) {
+fn patches(img: &image::DynamicImage, bright: bool) -> Patches {
     let luma = img.to_luma8();
     let (w0, h0) = (luma.width() as usize, luma.height() as usize);
     let k = w0.max(h0).div_ceil(MAX_SIDE).max(1);
@@ -699,10 +702,10 @@ pub fn read_photo(img: &image::DynamicImage, sheet: &Sheet, layout: &Layout) -> 
     if w0 < 400.0 || h0 < 400.0 {
         return Err("The photo is too small: take it with the phone's normal camera.".into());
     }
-    let (comps, label, w, _h, _k) = patches(img, false);
+    let dark = patches(img, false);
 
     // the printed ring straightens the photo; with no sheet in it, the burned crosses do (less exact)
-    let ring = find_ring(&comps, sheet, (w0, h0));
+    let ring = find_ring(&dark.0, sheet, (w0, h0));
     if let Err(e) = &ring {
         if e != NO_SHEET {
             return Err(e.clone());
@@ -713,13 +716,20 @@ pub fn read_photo(img: &image::DynamicImage, sheet: &Sheet, layout: &Layout) -> 
         Err(_) => (None, 0.0, Vec::new(), Vec::new()),
     };
     let zone = cam.map(|_| ((sheet.ring / 2.0, sheet.ring / 2.0), sheet.box_half + 2.0));
-    // the burn: dark marks (white paper) or light ones (black scratch paper laid in the box), whichever reads
-    let dark = read_burn(&comps, &label, w, (w0, h0), &printed, cam.as_ref(), zone, layout);
-    let burn = match dark {
+    let (corners, dots, missing) = read_marks(img, &dark, &printed, cam.as_ref(), zone, layout)?;
+    Ok(PhotoRead { width: w0 as u32, height: h0 as u32, sheet: cam.is_some(), printed: seen_px, camera_rms_mm: rms, corners, dots, missing, scan: false })
+}
+
+type Patches = (Vec<Comp>, Vec<u32>, usize, usize, usize);
+
+/// The burn as dark marks (white paper) or light ones (black scratch paper laid in the box), whichever reads.
+fn read_marks(img: &image::DynamicImage, dark: &Patches, printed: &[usize], cam: Option<&Camera>, zone: Option<((f64, f64), f64)>, layout: &Layout) -> Result<Burn, String> {
+    let size = (img.width() as f64, img.height() as f64);
+    match read_burn(&dark.0, &dark.1, dark.2, size, printed, cam, zone, layout) {
         Ok(r) if r.2.is_empty() => Ok(r),
         first => {
             let (bc, bl, bw, _, _) = patches(img, true);
-            let light = read_burn(&bc, &bl, bw, (w0, h0), &[], cam.as_ref(), zone, layout);
+            let light = read_burn(&bc, &bl, bw, size, &[], cam, zone, layout);
             match (first, light) {
                 (Ok(a), Ok(b)) => Ok(if b.2.len() < a.2.len() { b } else { a }),
                 (Ok(a), Err(_)) => Ok(a),
@@ -727,9 +737,27 @@ pub fn read_photo(img: &image::DynamicImage, sheet: &Sheet, layout: &Layout) -> 
                 (Err(a), Err(b)) => Err(if stage(&b) > stage(&a) { b } else { a }),
             }
         }
-    };
-    let (corners, dots, missing) = burn?;
-    Ok(PhotoRead { width: w0 as u32, height: h0 as u32, sheet: cam.is_some(), printed: seen_px, camera_rms_mm: rms, corners, dots, missing })
+    }
+}
+
+/// A flatbed scan made at `dpi`: no camera angle and no lens, so its pixels are millimetres (25.4 / dpi) in both
+/// directions and no ruler reading is needed. The burn can be on the printed sheet (any size: its targets are only
+/// told apart from the burn), plain paper or black scratch paper.
+pub fn read_scan(img: &image::DynamicImage, layout: &Layout, dpi: f64) -> Result<PhotoRead, String> {
+    let (w0, h0) = (img.width() as f64, img.height() as f64);
+    if !(50.0..=4800.0).contains(&dpi) {
+        return Err("Type the resolution the scan was made at (DPI: often 300 or 600).".into());
+    }
+    let mm = 25.4 / dpi;
+    if w0.min(h0) * mm < 2.0 * layout.hx.max(layout.hy) {
+        return Err(format!("At {dpi:.0} DPI this scan is only {:.0} × {:.0} mm, smaller than the burn: check the DPI, and scan the whole burn.", w0 * mm, h0 * mm));
+    }
+    // pixels straight to mm (y down, as on the sheet)
+    let cam = Camera { cx: 0.0, cy: 0.0, d: 1.0, k1: 0.0, h: [mm, 0.0, 0.0, 0.0, mm, 0.0, 0.0, 0.0, 1.0] };
+    let dark = patches(img, false);
+    let printed = PAPERS.iter().find_map(|p| find_ring(&dark.0, &Sheet::for_paper(p), (w0, h0)).ok()).map(|r| r.3).unwrap_or_default();
+    let (corners, dots, missing) = read_marks(img, &dark, &printed, Some(&cam), None, layout)?;
+    Ok(PhotoRead { width: w0 as u32, height: h0 as u32, sheet: true, printed: Vec::new(), camera_rms_mm: 0.0, corners, dots, missing, scan: true })
 }
 
 /// Which of these papers' printed sheet is in the photo, if any: for a photo whose sheet wasn't found with the paper
@@ -1023,6 +1051,37 @@ fn hull(p: &[(f64, f64)]) -> Vec<usize> {
 }
 
 /// Open a photo file's bytes (JPEG, PNG…; HEIC needs turning into JPEG first).
+/// The resolution a scan says it was made at (JPEG's JFIF header or PNG's pHYs chunk), in DPI. None when it doesn't say.
+pub fn image_dpi(bytes: &[u8]) -> Option<f64> {
+    let u16be = |i: usize| bytes.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as f64);
+    let u32be = |i: usize| bytes.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as f64);
+    let dpi = if bytes.starts_with(&[0xFF, 0xD8]) && bytes.get(6..11) == Some(b"JFIF\0") {
+        match bytes.get(13)? {
+            1 => u16be(14)?,
+            2 => u16be(14)? * 2.54,
+            _ => return None,
+        }
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        // chunks: length, type, data, crc
+        let mut i = 8;
+        loop {
+            let len = u32be(i)? as usize;
+            let kind = bytes.get(i + 4..i + 8)?;
+            if kind == b"pHYs" && bytes.get(i + 16) == Some(&1) {
+                break u32be(i + 8)? * 0.0254;
+            }
+            if kind == b"IDAT" || kind == b"IEND" {
+                return None;
+            }
+            i += 12 + len;
+        }
+    } else {
+        return None;
+    };
+    // 72 / 96 are what apps write when they don't know
+    (dpi >= 100.0 && dpi <= 4800.0).then_some(dpi)
+}
+
 pub fn load_photo(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     image::load_from_memory(bytes).map_err(|_| "PiLight can't open that photo. Use a JPEG or PNG (on an iPhone: Settings ▸ Camera ▸ Formats ▸ Most Compatible).".to_string())
 }
@@ -1056,6 +1115,16 @@ pub fn landed(layout: &Layout, read: &PhotoRead, top: f64, left: Option<f64>) ->
     let c = read.corners;
     let on_sheet = dist(c[0], c[1]);
     let asked = 2.0 * layout.hx;
+    // a scan's mm are real: no ruler reading, but a scan that's well off the burn's size (more than a laser is
+    // ever off) has the wrong DPI
+    let top = if read.scan {
+        if (on_sheet / asked - 1.0).abs() > 0.05 {
+            return Err(format!("At this DPI the crosses are {on_sheet:.0} mm apart, but they should be about {asked:.0} mm: check the DPI the scan was made at."));
+        }
+        on_sheet
+    } else {
+        top
+    };
     if !(top > 0.0) {
         return Err("Type the top measurement first.".into());
     }
@@ -1432,6 +1501,61 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_scans_dpi() {
+        let mut jpg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 16];
+        jpg.extend_from_slice(b"JFIF\0\x01\x01\x01\x02\x58\x02\x58\0\0");
+        assert_eq!(image_dpi(&jpg), Some(600.0));
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&[0; 13 + 4]);
+        png.extend_from_slice(&[0, 0, 0, 9]);
+        png.extend_from_slice(b"pHYs");
+        png.extend_from_slice(&11811u32.to_be_bytes());
+        png.extend_from_slice(&11811u32.to_be_bytes());
+        png.extend_from_slice(&[1, 0, 0, 0, 0]);
+        assert!((image_dpi(&png).unwrap() - 300.0).abs() < 0.1);
+        jpg[13] = 0;
+        assert_eq!(image_dpi(&jpg), None);
+        assert_eq!(image_dpi(b"nothing"), None);
+    }
+
+    /// A flatbed scanner at `dpi`, the sheet laid `turn`° off square: pixels are mm, no tilt, no lens.
+    fn scanner(sheet: &Sheet, dpi: f64, turn: f64) -> Phone {
+        let side = sheet.ring + 30.0;
+        let (w, h) = ((side * dpi / 25.4) as u32, (side * dpi / 25.4) as u32);
+        let d = ((w as f64).powi(2) + (h as f64).powi(2)).sqrt() / 2.0;
+        let (m, a, mid) = (d * 25.4 / dpi, turn.to_radians(), sheet.ring / 2.0);
+        // normalized picture point → ring mm, and back
+        let h_ = [m * a.cos(), -m * a.sin(), mid, m * a.sin(), m * a.cos(), mid, 0.0, 0.0, 1.0];
+        let cam = Camera { cx: w as f64 / 2.0, cy: h as f64 / 2.0, d, k1: 0.0, h: h_ };
+        Phone { g: invert(&h_), w, h, cam }
+    }
+
+    #[test]
+    fn reads_a_scan_with_no_ruler() {
+        let (sheet, layout) = setup();
+        for (ring, black) in [(true, false), (false, false), (true, true)] {
+            let img = photo_on(&sheet, &layout, &scanner(&sheet, 300.0, 5.0), false, 7.0, black, ring);
+            let read = read_scan(&img, &layout, 300.0).expect("scan read");
+            assert!(read.scan && read.sheet && read.missing.is_empty(), "ring {ring} black {black}: missing {:?}", read.missing);
+            // no ruler: the top reading is ignored
+            let pts = landed(&layout, &read, 0.0, None).unwrap();
+            for p in &pts {
+                let want = laser(p.asked);
+                assert!(dist(p.landed, want) < 0.1, "dot {},{}: {:?} vs {:?}", p.i, p.j, p.landed, want);
+            }
+            let corr = fit(&layout, &pts).unwrap();
+            assert!((corr.scale_x_pct - 2.0).abs() < 0.3 && (corr.scale_y_pct + 1.5).abs() < 0.3, "{} {}", corr.scale_x_pct, corr.scale_y_pct);
+        }
+        // the wrong DPI: the crosses come out the wrong distance apart
+        let img = photo_on(&sheet, &layout, &scanner(&sheet, 300.0, 0.0), false, 0.0, false, true);
+        let read = read_scan(&img, &layout, 330.0).expect("scan read");
+        assert!(landed(&layout, &read, 0.0, None).unwrap_err().contains("DPI"));
+        assert!(read_scan(&img, &layout, 1200.0).unwrap_err().contains("smaller than the burn"));
+    }
+
+    #[test]
     fn finds_the_paper_the_sheet_was_printed_on() {
         for paper in PAPERS {
             let sheet = Sheet::for_paper(paper);
@@ -1453,8 +1577,8 @@ mod tests {
         assert!(e.contains("mirrored"), "{e}");
     }
 
-    /// A made-up phone photo for trying the dialog without a laser (A4 sheet; `PILIGHT_CAL_FIELD` = the laser's lens
-    /// field in mm, 140 if not set):
+    /// A made-up phone photo (or scan) for trying the dialog without a laser (A4 sheet; `PILIGHT_CAL_FIELD` = the laser's
+    /// lens field in mm, 140 if not set):
     /// `PILIGHT_CAL_SAMPLE=/path/sample.png cargo test --release -p pilight-core write_sample_photo -- --ignored --nocapture`
     #[test]
     #[ignore]
@@ -1463,6 +1587,14 @@ mod tests {
         let field = std::env::var("PILIGHT_CAL_FIELD").ok().and_then(|f| f.parse().ok()).unwrap_or(140.0);
         let sheet = Sheet::for_paper("a4");
         let layout = Layout::on_sheet(field, field, &sheet);
+        // `PILIGHT_CAL_SCAN_DPI`: a flatbed scan at that resolution instead (the PNG doesn't say its DPI)
+        if let Some(dpi) = std::env::var("PILIGHT_CAL_SCAN_DPI").ok().and_then(|d| d.parse::<f64>().ok()) {
+            let img = photo_on(&sheet, &layout, &scanner(&sheet, dpi, 3.0), false, 7.0, false, true);
+            img.save(&out).unwrap();
+            let r = read_scan(&img, &layout, dpi).unwrap();
+            assert!(r.scan && r.missing.is_empty());
+            return;
+        }
         let img = photo(&sheet, &layout, &phone(), false, 7.0);
         img.save(&out).unwrap();
         let r = read_photo(&img, &sheet, &layout).unwrap();

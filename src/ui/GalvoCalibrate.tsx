@@ -12,13 +12,15 @@ import { calBasis, calDoc, defaultPaper, PAPERS, uncalibrated, type CalCard, typ
 import { makeLayer, useStore } from "../lib/store";
 import type { FieldCorrection, Machine } from "../lib/types";
 import { fmtLen } from "../lib/units";
-import { Num, Segmented } from "./fields";
+import { Num, Segmented, Toggle } from "./fields";
 
 // remembered while PiLight runs
 let lastBurn = { power: 20, speed: 500 };
 let lastTop = 0;
 let lastLeft = 0;
 let lastPaper: Paper = defaultPaper();
+let lastScan = false;
+let lastDpi = 0;
 
 type Step = "burn" | "measure";
 
@@ -207,6 +209,12 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
   const setTop = (v: number) => setTopState((lastTop = v));
   const [left, setLeftState] = useState(lastLeft);
   const setLeft = (v: number) => setLeftState((lastLeft = v));
+  // a flatbed scan instead of a photo: true to size, so no ruler (DPI 0: the file's own)
+  const [scan, setScanState] = useState(lastScan);
+  const setScan = (v: boolean) => setScanState((lastScan = v));
+  const [dpi, setDpiState] = useState(lastDpi);
+  const setDpi = (v: number) => setDpiState((lastDpi = v));
+  const [path, setPath] = useState("");
   const [photo, setPhoto] = useState<CalPhoto | null>(null);
   const [reading, setReading] = useState(false);
   const [err, setErr] = useState("");
@@ -218,8 +226,9 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
     setErr("");
     setReading(true);
     setPhoto(null);
+    setPath(path);
     try {
-      const p = await api.galvoCalPhoto(path, m, paper);
+      const p = await api.galvoCalPhoto(path, m, paper, scan, dpi > 0 ? dpi : null);
       // the sheet was printed on another paper size: the rest goes by that one
       if (p.paper) setPaper(p.paper);
       setPhoto(p);
@@ -233,6 +242,8 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
   const readLatest = useRef(readPhoto);
   readLatest.current = readPhoto;
   useEffect(() => takeDrops((paths) => paths[0] && readLatest.current(paths[0])), []);
+  // scan or photo, or another DPI: read the same file again
+  useEffect(() => { if (path) readPhoto(path); }, [scan, dpi]);
   const choose = async () => {
     const f = await openFile({ multiple: false, filters: [{ name: "Photo", extensions: ["jpg", "jpeg", "png", "heic", "heif", "webp", "tif", "tiff"] }] });
     if (typeof f === "string") readPhoto(f);
@@ -241,7 +252,7 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
   useEffect(() => {
     setFit(null);
     setFitErr("");
-    if (!photo || !(top > 1)) return;
+    if (!photo || !(photo.read.scan || top > 1)) return;
     // a photo without the printed sheet needs the left edge too
     if (!photo.read.sheet && !(left > 1)) return;
     api.galvoCalFit(m, photo.paper ?? paper, photo.read, top, photo.read.sheet ? null : left).then(setFit, (e) => setFitErr(String(e)));
@@ -262,6 +273,7 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
   };
   const expected = card ? fmtLen(2 * card.layout.hx, units) : "";
   const noSheet = !!photo && !photo.read.sheet;
+  const scanned = scan || !!photo?.read.scan;
 
   return (
     <>
@@ -304,8 +316,22 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
           {err && <p className="galvo-cal-warn">{err}</p>}
         </div>
         <div className="galvo-cal-text">
-          <SheetPicture card={card} ruler left={noSheet} />
-          {noSheet ? (
+          <SheetPicture card={card} ruler={!scanned} left={noSheet} />
+          <Toggle label="It's a flatbed scan (no ruler needed)" value={scan} onChange={setScan}
+            hint="A scanner keeps the sheet true to size, so PiLight needs no ruler reading and no phone angle is involved" />
+          {scanned ? (
+            <>
+              <p>
+                Lay the sheet face down on a flatbed scanner and scan the whole burn (300 or 600 DPI is plenty). A scan is
+                true to size, so there's nothing to measure.
+              </p>
+              <div className="grid2">
+                <Num label="Resolution" unit="DPI" value={dpi} min={0} step={1} digits={0} blank={0} spin={false}
+                  placeholder={photo?.dpi ? String(Math.round(photo.dpi)) : "from the file"} onChange={setDpi}
+                  hint="The resolution the scan was made at; empty: the one the file says" />
+              </div>
+            </>
+          ) : noSheet ? (
             <p>
               With a steel ruler, measure the top edge (top-left cross, the one with the small square beside it, to the
               top-right cross) and the left edge (top-left cross to bottom-left cross), middle to middle. Both should be
@@ -317,18 +343,18 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
               beside it) to the middle of the top-right cross. It should be close to {expected}.
             </p>
           )}
-          <div className="grid2">
+          {!scanned && <div className="grid2">
             {/* 0 = not measured yet: an empty field with the length to expect */}
             <Num label="Top edge" unit="mm" value={top} min={0} step={0.1} blank={0} placeholder={expected ? `about ${expected.replace(/ (mm|in)$/, "")}` : undefined} onChange={setTop} />
             {noSheet && <Num label="Left edge" unit="mm" value={left} min={0} step={0.1} blank={0} placeholder={expected ? `about ${expected.replace(/ (mm|in)$/, "")}` : undefined} onChange={setLeft} />}
-          </div>
-          {noSheet && (
+          </div>}
+          {noSheet && !scanned && (
             <p className="galvo-cal-note">
               This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the
               phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.
             </p>
           )}
-          {!photo && (
+          {!photo && !scanned && (
             <p className="muted-text">
               Then take a photo of the whole sheet, from above, in even light without shadows or glare. Standing back a little
               and using the phone's 2× lens gives a straighter picture. Send it to this computer (AirDrop, email…) and drop it in.
