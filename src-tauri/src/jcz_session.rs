@@ -88,7 +88,18 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
                         console("error", why);
                         continue;
                     }
-                    let lists = jcz::encode_job(&job, &machine);
+                    // the card's list commands, from the laser's plug-in
+                    let lists = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
+                        Ok(pilight_core::plugin::JobFile::Jcz(l)) => l,
+                        Ok(_) => {
+                            console("error", "This laser isn't on a JCZ (EZCAD) card.".into());
+                            continue;
+                        }
+                        Err(e) => {
+                            console("error", e);
+                            continue;
+                        }
+                    };
                     let m2 = machine.clone();
                     if !lists.cmds.iter().any(|c| c[0] == 0x05 && c[1] == 0x80) {
                         console("error", "Nothing to burn.".into());

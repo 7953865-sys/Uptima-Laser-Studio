@@ -97,7 +97,18 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
                         console("error", why);
                         continue;
                     }
-                    let recs = bsl::encode_job(&job, &machine);
+                    // the card's records, from the laser's plug-in
+                    let recs = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
+                        Ok(pilight_core::plugin::JobFile::Bsl(r)) => r,
+                        Ok(_) => {
+                            console("error", "This laser isn't on a BSL card.".into());
+                            continue;
+                        }
+                        Err(e) => {
+                            console("error", e);
+                            continue;
+                        }
+                    };
                     if recs.moves.is_empty() {
                         console("error", "Nothing to burn.".into());
                         continue;

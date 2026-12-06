@@ -16,6 +16,7 @@ mod galvo_cal_cmd;
 mod menu;
 mod menu_images;
 mod session;
+mod connect;
 mod mcp;
 mod updater;
 mod device_index;
@@ -23,7 +24,7 @@ mod device_index;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine;
 use serde::Serialize;
@@ -31,7 +32,6 @@ use pilight_core::model::{Doc, Path, Pt};
 use pilight_core::{machine, raster, trace, ImageStore, Machine};
 use tauri::{AppHandle, Emitter, Listener, Manager, State};
 
-use link::{Link, SerialLink, TcpLink, VirtualLink};
 use session::Cmd;
 
 struct AppState {
@@ -907,91 +907,7 @@ fn start_session(state: &State<AppState>, tx: Sender<Cmd>, run: impl FnOnce() + 
 
 fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
     stop_session(&state);
-    if kind == "usb-galvo" {
-        if machine.controller != pilight_core::machine::Controller::Bsl {
-            let link = jcz_link::JczLink::open()?;
-            let (tx, rx) = channel();
-            start_session(&state, tx, move || jcz_session::run_jcz(app, link, rx));
-            return Ok(());
-        }
-        let link = bsl_link::BslLink::open()?;
-        let (tx, rx) = channel();
-        start_session(&state, tx, move || bsl_session::run_bsl(app, link, rx));
-        return Ok(());
-    }
-    if kind == "xtool-wifi" {
-        if machine.family != "xtool-d" {
-            return Err("Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into());
-        }
-        let client = xtool::XtoolD::new(address.trim());
-        client.ping().map_err(|e| format!("No xTool answered at {}: {e}", client.addr))?;
-        let (tx, rx) = channel();
-        start_session(&state, tx, move || session::run_xtool_http(app, client, rx));
-        return Ok(());
-    }
-    if kind == "xtool-v2" {
-        if machine.family != "xtool-v2" {
-            return Err("This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into());
-        }
-        let host = if linktest::is_usb(&address) { linktest::find_xtool_usb()? } else { address.trim().to_string() };
-        let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
-        let key = if machine.id.is_empty() { host.clone() } else { machine.id.clone() };
-        let options = machine.options.clone();
-        let (tx, rx) = channel();
-        start_session(&state, tx, move || session::run_xtool_v2(app, client, host, key, options, rx));
-        return Ok(());
-    }
-    let link: Box<dyn Link> = match kind.as_str() {
-        "virtual" => {
-            let app2 = app.clone();
-            let m = machine.clone();
-            // x0, y0, x1, y1 (design mm), power, feed, z0, z1 (Z / A axis)
-            let mut batch: Vec<[f32; 8]> = Vec::new();
-            let mut last = Instant::now();
-            Box::new(VirtualLink::new(
-                machine.bed_w,
-                machine.bed_h,
-                machine.max_rate,
-                state.sim_speed.clone(),
-                Box::new(move |burns| {
-                    for b in burns {
-                        let (x0, y0) = m.to_design(b.x0 as f64, b.y0 as f64);
-                        let (x1, y1) = m.to_design(b.x1 as f64, b.y1 as f64);
-                        batch.push([x0 as f32, y0 as f32, x1 as f32, y1 as f32, b.power, b.feed, b.z0, b.z1]);
-                    }
-                    if last.elapsed() > Duration::from_millis(30) || batch.len() > 20000 {
-                        let _ = app2.emit("laser-burns", std::mem::take(&mut batch));
-                        last = Instant::now();
-                    }
-                }),
-            ))
-        }
-        "serial" => Box::new(SerialLink::open(&address, machine.baud)?),
-        "tcp" => Box::new(TcpLink::open(&address)?),
-        other => return Err(format!("unknown connection type {other}")),
-    };
-    // everything over USB and the network goes in the connection log (not the virtual laser)
-    let link: Box<dyn Link> = if kind == "virtual" { link } else { Box::new(link::Logged::new(link)) };
-    let xtool_family = (machine.controller == machine::Controller::Xtool).then(|| machine.family.clone());
-    if kind != "virtual" {
-        match (machine.controller, xtool_family.as_deref()) {
-            (machine::Controller::Grbl, _) | (machine::Controller::Xtool, Some("xtool-d")) | (machine::Controller::Xtool, Some("xtool-s1")) => {}
-            (machine::Controller::Xtool, _) => {
-                return Err("This xTool model uses xTool's newer encrypted protocol, which PiLight can't drive yet. Use the virtual laser to test jobs.".into())
-            }
-            _ => {
-                return Err(format!(
-                    "{} machines need their own driver, which is not written yet. Use the virtual laser to test jobs.",
-                    pilight_core::plugin::plugin_for(&machine).name()
-                ))
-            }
-        }
-    }
-    let (tx, rx) = channel();
-    // xTool over USB: one line at a time and stop if the machine goes quiet
-    let flow = if kind == "serial" && xtool_family.is_some() { session::Flow::careful() } else { session::Flow::grbl() };
-    start_session(&state, tx, move || session::run_grbl(app, link, machine, rx, flow));
-    Ok(())
+    connect::connect(app, &state, &kind, &address, machine)
 }
 
 fn send(state: &State<AppState>, cmd: Cmd) -> R<()> {

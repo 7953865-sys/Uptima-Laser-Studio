@@ -2,8 +2,9 @@
 //! (planning, estimate, preview, Save Machine Code) asks the laser's plug-in and never tests controller or family
 //! names itself. Phase 1: the plug-ins are built in; their ids are the driver ids of `src/lib/pidev/drivers.ts`.
 //!
-//! So far: the planning rules (§4.3), the job's fixed start and end time (§4.5) and the streamed output (§4.4).
-//! Connecting, framing, Measure and cameras are still in the sessions (`src-tauri/src/session`).
+//! So far: the planning rules (§4.3), the job's fixed start and end time (§4.5), the output (§4.4: `emit` for the
+//! preview and Save Machine Code, `job_file` for what a session sends) and, in the app, how each plug-in connects
+//! (`src-tauri/src/connect.rs`). Framing, Measure and cameras are still in the sessions (`src-tauri/src/session`).
 
 use serde::Serialize;
 
@@ -11,6 +12,25 @@ use crate::machine::{Controller, Machine, Motion};
 use crate::model::Layer;
 use crate::output::Payload;
 use crate::plan::Job;
+
+/// What a session knows when it sends a job, beyond the job and the laser.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct JobCtx {
+    /// material height, mm
+    pub thickness: f64,
+    /// the X1's bed focus level, from its calibration file (`None`: not read; the usual value is used)
+    pub bed_focus_v: Option<f64>,
+}
+
+/// The job as a session sends it.
+pub enum JobFile {
+    /// a file uploaded whole (X1 zip, P-series packed G-code, F-series `.xf`)
+    Upload(Vec<u8>),
+    /// a BSL card's records, sent in turn
+    Bsl(crate::bsl::JobRecords),
+    /// a JCZ card's list commands
+    Jcz(crate::jcz::Lists),
+}
 
 pub trait LaserPlugin: Send + Sync {
     /// the driver id (`DRIVERS` in src/lib/pidev/drivers.ts)
@@ -24,8 +44,13 @@ pub trait LaserPlugin: Send + Sync {
     }
     /// Save Machine Code's file extension
     fn file_ext(&self) -> &'static str;
-    /// The job as the laser takes it.
+    /// The job as machine code to show and save (drivers whose jobs only their session builds: an error, and the host
+    /// shows GRBL G-code so the job can still be simulated).
     fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String>;
+    /// The job as its session sends it (lasers that don't stream lines).
+    fn job_file(&self, _job: &Job, _m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
+        Err(format!("The {} driver streams its jobs line by line.", self.name()))
+    }
 
     // planning rules (§4.3): the host plans; a plug-in only adjusts a layer's values and the travel speed
 
@@ -154,6 +179,19 @@ impl LaserPlugin for XtoolV2 {
         }
         Ok(Payload::Binary(crate::xtool_v2::build_job_zip(job, m, Default::default())?))
     }
+    fn job_file(&self, job: &Job, m: &Machine, ctx: &JobCtx) -> Result<JobFile, String> {
+        Ok(JobFile::Upload(if m.option("jobFormat") == "gcode" {
+            // P2, P2S, P3: one packed G-code file
+            crate::xtool_p3::build_bgcode(job, m, ctx.thickness)?
+        } else if !Self::gantry(m) {
+            // F-series: an `.xf`, armed for the laser's button
+            crate::xtool_gs::build_xf(job, m)?
+        } else {
+            // X1, M-series: a job zip, the head raised by the material height from the bed's focus
+            let bed_v = ctx.bed_focus_v.unwrap_or(crate::xtool_v2::DEFAULT_BED_FOCUS_V);
+            crate::xtool_v2::build_job_zip(job, m, crate::xtool_v2::Focus { bed_v, thickness: ctx.thickness })?
+        }))
+    }
     fn layer_for_job(&self, l: &Layer, m: &Machine) -> Option<Layer> {
         // they scan no faster than they can, with xTool's run-ups, so the preview, estimate and frame match the job
         Self::gantry(m).then(|| if Self::p_series(m) { crate::xtool_p3::p3_layer_for_job(l) } else { crate::xtool_v2::x1_layer_for_job(l) })
@@ -175,7 +213,7 @@ impl LaserPlugin for XtoolV2 {
     }
 }
 
-/// Drivers whose jobs are built by their session (galvo cards) or not written yet (Ruida): no streamed output.
+/// Drivers with no machine code to show: galvo cards (their sessions send `job_file`) and Ruida (not written yet).
 struct Planned {
     id: &'static str,
     name: &'static str,
@@ -201,6 +239,13 @@ impl LaserPlugin for Planned {
     }
     fn emit(&self, _job: &Job, _m: &Machine) -> Result<Payload, String> {
         Err(format!("The {} output driver is not implemented yet.", self.name))
+    }
+    fn job_file(&self, job: &Job, m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
+        match self.controller {
+            Controller::Bsl => Ok(JobFile::Bsl(crate::bsl::encode_job(job, m))),
+            Controller::Bjjcz => Ok(JobFile::Jcz(crate::jcz::encode_job(job, m))),
+            _ => Err(format!("PiLight can't send {} jobs yet.", self.name)),
+        }
     }
 }
 

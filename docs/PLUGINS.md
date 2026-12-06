@@ -115,7 +115,8 @@ enum Payload { Text(String), Binary(Vec<u8>), Files(Vec<(String, Vec<u8>)>) }
 fn file_ext(&self) -> &str
 ```
 
-Today: `LaserPlugin::emit` (`crates/core/src/plugin.rs`, step 2) covers GRBL and xTool G-code and the X1 zip; the X1 zip
+Today: `LaserPlugin::emit` (`crates/core/src/plugin.rs`, step 2) covers GRBL and xTool G-code and the X1 zip, and
+`LaserPlugin::job_file` (step 3) every file a session sends; the X1 zip
 (`xtool_v2::build_job_zip`), P-series bgcode (`xtool_p3::build_bgcode`), F2 Ultra `.xf` (`xtool_gs::build_xf`), BSL
 (`bsl::encode_job`) and JCZ (`jcz::encode_job`) are built inside their sessions instead. All of them become `emit`,
 so Save Machine Code, the preview and the job size limit (`MAX_MOVES`) treat every laser the same.
@@ -189,7 +190,17 @@ Order (each step leaves PiLight working and tested):
    and `send_xtool_v2_job`, which applies the X1 layer rule a second time before planning (with Overscan in %,
    its run-ups follow the capped speed while the preview's follow the layer's speed: left as it is so the X1's
    jobs don't change unseen).
-3. **Sessions.** `Session` trait (§4.2) over today's `Cmd` handling; `connect_inner` asks the plug-in.
+3. **Sessions.** *Seams done 2026-12-06* (the user chose seams only, so nothing on the wire changes):
+   `src-tauri/src/connect.rs` picks what to open and which session runs it by the laser's plug-in id and the
+   connection kind (was `connect_inner`, by controller and family); `LaserPlugin::job_file(job, m, JobCtx)` builds
+   what a session sends (X1 zip, P-series packed G-code, F-series `.xf`, BSL records, JCZ lists), and the sessions
+   call it instead of the builders. `job_bytes` now fingerprints the plug-ins' `job_file`: all 220 catalog lasers
+   unchanged. Checked on the virtual laser (connect, a job, disconnect); not on real lasers. Small differences:
+   a USB galvo connection for a laser not on a BSL / JCZ card is refused (it fell through to the JCZ session), and
+   a serial / TCP connection for a non-GRBL laser is refused before the port is opened. Not done (needs runs on the
+   lasers): the `Session` trait itself, splitting the 780-line `run_xtool_v2` loop, and the session's upload path
+   still follows the protocol the laser answered with (`gs`) while the file follows its device data (the same for
+   every catalog laser). Still open from step 2: `send_xtool_v2_job` applies the X1 layer rule twice.
 4. **Cameras and Measure** behind `Session::camera` / `measure` with the photo / height events.
 5. **Discovery** tables into the plug-ins.
 

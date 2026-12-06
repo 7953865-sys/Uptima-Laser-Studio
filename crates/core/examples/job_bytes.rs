@@ -4,7 +4,8 @@
 //! generated output (machine code, estimate, preview, warnings) and the job file its session builds (X1 zip,
 //! P-series bgcode, F2 Ultra .xf, BSL records, JCZ lists), as SHA-256s of one test design with line, fill and
 //! picture layers.
-use pilight_core::machine::{Controller, Machine, Motion};
+use pilight_core::machine::Machine;
+use pilight_core::plugin::JobFile;
 use pilight_core::model::*;
 use pilight_core::raster::GrayImage;
 use pilight_core::{generate, plan, ImageStore};
@@ -58,21 +59,13 @@ fn main() {
             Ok(o) => sha(serde_json::to_string(&o).unwrap().as_bytes()),
             Err(e) => format!("error {e}"),
         };
-        let file = plan::plan(&doc, &m, &store).map(|job| match (m.controller, m.family.as_str(), m.motion) {
-            (Controller::Xtool, "xtool-v2", Motion::Gantry) if pilight_core::xtool_p3::p_series_rules(&m) =>
-                pilight_core::xtool_p3::build_bgcode(&job, &m, 3.0).map(|b| sha(&b)).unwrap_or_else(|e| e),
-            (Controller::Xtool, "xtool-v2", Motion::Gantry) =>
-                pilight_core::xtool_v2::build_job_zip(&job, &m, pilight_core::xtool_v2::Focus { bed_v: 10.0, thickness: 3.0 }).map(|b| sha(&b)).unwrap_or_else(|e| e),
-            (Controller::Xtool, "xtool-v2", Motion::Galvo) => pilight_core::xtool_gs::build_xf(&job, &m).map(|b| sha(&b)).unwrap_or_else(|e| e),
-            (Controller::Bsl, ..) => {
-                let r = pilight_core::bsl::encode_job(&job, &m);
-                sha(&[r.start.concat(), r.moves.concat(), r.end.concat(), r.moves_us.iter().flat_map(|u| u.to_le_bytes()).collect()].concat())
-            }
-            (Controller::Bjjcz, ..) => {
-                let l = pilight_core::jcz::encode_job(&job, &m);
-                sha(&[l.cmds.concat(), l.us.iter().flat_map(|u| u.to_le_bytes()).collect()].concat())
-            }
-            _ => "-".into(),
+        // the job file its session sends, from its plug-in (before 2026-12-06 step 3: from each builder directly)
+        let ctx = pilight_core::plugin::JobCtx { thickness: 3.0, bed_focus_v: Some(10.0) };
+        let file = plan::plan(&doc, &m, &store).map(|job| match pilight_core::plugin::plugin_for(&m).job_file(&job, &m, &ctx) {
+            Ok(JobFile::Upload(b)) => sha(&b),
+            Ok(JobFile::Bsl(r)) => sha(&[r.start.concat(), r.moves.concat(), r.end.concat(), r.moves_us.iter().flat_map(|u| u.to_le_bytes()).collect()].concat()),
+            Ok(JobFile::Jcz(l)) => sha(&[l.cmds.concat(), l.us.iter().flat_map(|u| u.to_le_bytes()).collect()].concat()),
+            Err(_) => "-".into(),
         }).unwrap_or_else(|e| format!("error {e}"));
         println!("{name}: output {out} · job file {file}");
     }

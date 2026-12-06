@@ -9,6 +9,7 @@ use camera::*;
 use gs::*;
 use pairing::*;
 use super::*;
+use pilight_core::plugin::{JobCtx, JobFile};
 
 /// Read the machine's CO2 focus calibration (V that focuses on the empty bed).
 pub(crate) fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'static str, String)) -> Option<f64> {
@@ -36,6 +37,14 @@ pub(crate) fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'
 /// uploads job files on Start; the machine runs them on its own button.
 /// `options`: the laser's driver options (docs/PIDEV.md §6.3), from its device's profile. They say how it takes
 /// jobs, photos and measurements; the session never goes by the model's name.
+/// The file a job is uploaded as, from the laser's plug-in (`LaserPlugin::job_file`).
+fn job_upload(job: &pilight_core::plan::Job, m: &Machine, ctx: &JobCtx) -> Result<Vec<u8>, String> {
+    match pilight_core::plugin::plugin_for(m).job_file(job, m, ctx)? {
+        JobFile::Upload(b) => Ok(b),
+        _ => Err("This laser's driver doesn't upload job files.".into()),
+    }
+}
+
 pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, pair_key: String, options: std::collections::BTreeMap<String, String>, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
         let _ = app.emit("laser-console", ConsoleMsg { dir, text });
@@ -131,9 +140,11 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         est_s = pilight_core::xtool_v2::estimate_seconds(&job, &machine);
                         framing = false;
                         let tid36 = &task_id[..task_id.len().min(36)];
+                        // the job file from the laser's plug-in: the P-series' packed G-code or the F2 Ultra's .xf
+                        let file = job_upload(&job, &machine, &JobCtx { thickness, bed_focus_v: None });
                         let sent = if gcode_jobs {
                             // P3 (and P2 / P2S): one packed G-code file, not the F2 Ultra's .xf
-                            pilight_core::xtool_p3::build_bgcode(&job, &machine, thickness).and_then(|b| {
+                            file.and_then(|b| {
                                 console("info", format!("Uploading job ({:.1} KB)…", b.len() as f64 / 1024.0));
                                 upload_event(&app, "sending", b.len());
                                 if option("jobStart") == "upload" {
@@ -147,7 +158,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                                 }
                             })
                         } else {
-                            pilight_core::xtool_gs::build_xf(&job, &machine).and_then(|xf| {
+                            file.and_then(|xf| {
                                 console("info", format!("Uploading job ({:.1} KB)…", xf.len() as f64 / 1024.0));
                                 upload_event(&app, "sending", xf.len());
                                 client.gs_send_job(&xf, tid36)
@@ -189,13 +200,10 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     if bed_focus_v.is_none() && machine.motion == pilight_core::machine::Motion::Gantry {
                         bed_focus_v = v2_bed_focus(&mut client, &console);
                     }
-                    let focus = pilight_core::xtool_v2::Focus {
-                        bed_v: bed_focus_v.unwrap_or(pilight_core::xtool_v2::DEFAULT_BED_FOCUS_V),
-                        thickness,
-                    };
                     est_s = pilight_core::xtool_v2::estimate_seconds(&job, &machine);
                     framing = false;
-                    let zip = match pilight_core::xtool_v2::build_job_zip(&job, &machine, focus) {
+                    // the job zip from the laser's plug-in, the head raised by the material height from the bed's focus
+                    let zip = match job_upload(&job, &machine, &JobCtx { thickness, bed_focus_v }) {
                         Ok(z) => z,
                         Err(e) => {
                             console("error", e);
