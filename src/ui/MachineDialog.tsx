@@ -329,7 +329,10 @@ function ControllerSection({ m, up }: DeviceTabProps) {
 
 /** A manufacturer's page described as data: sections of fields in two columns. */
 function MakerPageView({ m, up, page }: DeviceTabProps & { page: MakerPage }) {
-  const field = (f: MakerField) => {
+  const field = (given: MakerField) => {
+    // a field that sends G-code says so in its tooltip
+    const sends = given.send && (given.send.at === "start" || given.send.at === "end") ? `Sent to the laser at the ${given.send.at} of each job.` : "";
+    const f = sends ? { ...given, hint: given.hint ? `${given.hint} ${sends}` : sends } : given;
     const v = makerValue(m, page.id, f);
     const set = (x: number | string | boolean) => up(setMakerValue(m, page.id, f.key, x));
     switch (f.kind) {

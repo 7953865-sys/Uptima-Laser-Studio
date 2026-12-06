@@ -646,7 +646,7 @@ function PagesEdit({ j, set }: { j: Json; set: (path: string, v: unknown) => voi
   return (
     <div className="field">
       <span className="field-label">Laser Settings pages of its own</span>
-      <div className="muted-text">Tabs in Laser Settings with the manufacturer's own settings. People see and change them there; PiLight keeps the values with the laser.</div>
+      <div className="muted-text">Tabs in Laser Settings with the manufacturer's own settings. People see and change them there; PiLight keeps the values with the laser. On GRBL and other plain G-code lasers a field can also send G-code at the start or end of each job: <code>{"{value}"}</code> is the field's value, and the page's other number, on / off and choice fields go by their keys.</div>
       {pages.map((pg, pi) => (
         <div key={pi} className="device-custom">
           <div className="grid2">
@@ -678,6 +678,16 @@ function PagesEdit({ j, set }: { j: Json; set: (path: string, v: unknown) => voi
                     : <input value={f.default ?? ""} placeholder="starts as" onChange={(e) => putField(pi, si, fi, { ...f, default: e.target.value === "" ? undefined : f.kind === "number" ? Number(e.target.value) : e.target.value })} />}
                   <input className="wide" value={f.hint ?? ""} placeholder="hint (optional)" onChange={(e) => putField(pi, si, fi, { ...f, hint: e.target.value || undefined })} />
                   <button className="btn small" onClick={() => putSec(pi, si, { ...sec, fields: sec.fields.filter((_: Json, n: number) => n !== fi) })}>✕</button>
+                  {f.kind !== "text" && (
+                    <div className="device-page-send">
+                      <PopSelect value={f.send?.at ?? ""} onChange={(at) => putField(pi, si, fi, { ...f, send: at ? { ...f.send, at } : undefined })}
+                        options={[{ value: "", label: "Sends nothing" }, { value: "start", label: "Sends G-code at each job's start" }, { value: "end", label: "Sends G-code at each job's end" }]} />
+                      {f.send && (f.kind === "gcode"
+                        ? <input className="wide" value={f.send.gcode ?? ""} placeholder="its own text, or G-code here" onChange={(e) => putField(pi, si, fi, { ...f, send: { ...f.send, gcode: e.target.value || undefined } })} />
+                        : <input className="wide" value={f.send.gcode ?? ""} placeholder={f.kind === "toggle" ? "G-code while on" : "G-code, e.g. M106 S{value*2.55}"} onChange={(e) => putField(pi, si, fi, { ...f, send: { ...f.send, gcode: e.target.value || undefined } })} />)}
+                      {f.send && f.kind === "toggle" && <input className="wide" value={f.send.gcodeOff ?? ""} placeholder="G-code while off" onChange={(e) => putField(pi, si, fi, { ...f, send: { ...f.send, gcodeOff: e.target.value || undefined } })} />}
+                    </div>
+                  )}
                 </div>
               ))}
               <button className="btn small" onClick={() => putSec(pi, si, { ...sec, fields: [...(sec.fields ?? []), { key: `field${(sec.fields?.length ?? 0) + 1}`, label: "", kind: "number" }] })}>Add a field</button>

@@ -149,8 +149,34 @@ export function pageProblems(pages: unknown): string[] {
         if (f.kind === "gcode" && typeof f.default === "string") for (const p of templateProblems(f.default)) out.push(`${fa}: ${p}`);
       }
     }
+    // what fields send with each job (§11.6): G-code within the template rules, values the page has
+    const fields: Json[] = pg.sections.flatMap((sec: Json) => (Array.isArray(sec?.fields) ? sec.fields : []));
+    const numeric = (f: Json) => f?.kind === "number" || f?.kind === "toggle" || (f?.kind === "choice" && Array.isArray(f.options) && f.options.every((o: Json) => Array.isArray(o) && o[0] !== "" && Number.isFinite(Number(o[0]))));
+    const keysHere = fields.filter(numeric).map((f) => f.key);
+    for (const f of fields) {
+      if (f?.send === undefined) continue;
+      const fa = `${at}, ${f?.label || f?.key}`;
+      const sd = f.send;
+      if (typeof sd !== "object" || (sd.at !== "start" && sd.at !== "end")) { out.push(`${fa}: send.at should be "start" or "end"`); continue; }
+      if (f.kind === "text") { out.push(`${fa}: a text field can't send G-code`); continue; }
+      const own = f.kind === "gcode" && sd.gcode === undefined;
+      if (!own && !(typeof sd.gcode === "string" && sd.gcode.trim()) && !(f.kind === "toggle" && typeof sd.gcodeOff === "string" && sd.gcodeOff.trim()))
+        out.push(`${fa}: it sends nothing (send.gcode is empty)`);
+      if (sd.gcodeOff !== undefined && f.kind !== "toggle") out.push(`${fa}: only an on / off field has send.gcodeOff`);
+      const keys = [...keysHere, ...(numeric(f) ? ["value"] : [])];
+      for (const t of [sd.gcode, sd.gcodeOff, own ? f.default : undefined]) {
+        if (typeof t !== "string") continue;
+        for (const p of own ? [] : templateProblems(t)) out.push(`${fa}: ${p}`);
+        for (const line of t.split(/\r?\n/)) { const p = templateValueProblem(line, keys); if (p) out.push(`${fa}: ${p}`); }
+      }
+    }
   });
   return out;
+}
+
+/** Whether the device's driver sends jobs as plain G-code (GRBL, xTool D-series and S1), where page fields' G-code goes. */
+function sendsGcode(j: Json): boolean {
+  return ["grbl", "xtool-d", "xtool-s1"].includes(j?.driver?.id);
 }
 
 /** A device's custom layer fields as a laser keeps them (numbers; yes/no as 1 / 0). */
@@ -236,6 +262,8 @@ function checkVersion(j: Json, label: string, read: ReadJson, c: Check) {
     for (const [k, t] of Object.entries(s.gcode)) if (typeof t === "string") for (const p of templateProblems(t)) c.errors.push(`driver.settings.gcode.${k}: ${p}`);
   checkConnect(j.connect, d, c);
   for (const p of pageProblems(j.settingsPages)) c.errors.push(`${p}${at}`);
+  if (JSON.stringify(j.settingsPages ?? []).includes('"send"') && !sendsGcode(j))
+    c.warnings.push(`settingsPages${at}: fields send G-code, but this laser's driver doesn't run G-code jobs, so it's never sent`);
   checkFields(j.layerFields, d, c, at, j.laser);
   const lens = j.corrections?.lens;
   if (d.controller === "xtool" && typeof s.camera === "string" && !isPlain(read(s.camera))) c.errors.push(`${s.camera} isn't in the package${at}`);

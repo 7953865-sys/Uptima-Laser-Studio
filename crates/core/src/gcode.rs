@@ -124,6 +124,7 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
     if blocks.fire_codes {
         let _ = writeln!(out, "{pwr} S0");
     }
+    page_gcode(&mut out, m, "start");
     let air_on = if blocks.air_on.trim().is_empty() { "M8".to_string() } else { blocks.air_on.trim().to_string() };
     let air_off = if blocks.air_off.trim().is_empty() { "M9".to_string() } else { blocks.air_off.trim().to_string() };
 
@@ -309,6 +310,7 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
     }
     // back to the focus the job started at
     z_to(&mut out, 0.0, &mut depth);
+    page_gcode(&mut out, m, "end");
     for l in &dialect.footer {
         // with a rotary, "park" means turning back to the job's start, not to machine zero
         if rotary.is_some() && l.starts_with("G0") {
@@ -339,18 +341,30 @@ fn custom_gcode(out: &mut String, m: &Machine, l: &crate::model::Layer, before: 
         m.custom_fields.iter().map(|f| (f.key.clone(), l.custom.get(&f.key).copied().unwrap_or(f.default))).collect();
     for f in &m.custom_fields {
         let t = if before { &f.send.gcode_before } else { &f.send.gcode_after };
-        for line in t.lines().map(str::trim).filter(|x| !x.is_empty()) {
-            // a device's templates never change the controller's settings (checked on import; refused here too)
-            if line.contains('$') {
-                continue;
+        template_lines(out, &f.key, t, &values);
+    }
+}
+
+/// The G-code the manufacturer's Laser Settings pages send at the job's start (or end), with the laser's values.
+fn page_gcode(out: &mut String, m: &Machine, at: &str) {
+    for p in m.page_sends.iter().filter(|p| p.at == at) {
+        template_lines(out, &p.key, &p.gcode, &p.values);
+    }
+}
+
+/// Template lines written out; `$` lines are dropped (a device never changes the controller's settings) and a line
+/// that can't be worked out becomes a comment.
+fn template_lines(out: &mut String, key: &str, t: &str, values: &std::collections::BTreeMap<String, f64>) {
+    for line in t.lines().map(str::trim).filter(|x| !x.is_empty()) {
+        if line.contains('$') {
+            continue;
+        }
+        match expand_template(line, values) {
+            Ok(g) => {
+                let _ = writeln!(out, "{g}");
             }
-            match expand_template(line, &values) {
-                Ok(g) => {
-                    let _ = writeln!(out, "{g}");
-                }
-                Err(e) => {
-                    let _ = writeln!(out, "; {}: {e}", f.key);
-                }
+            Err(e) => {
+                let _ = writeln!(out, "; {key}: {e}");
             }
         }
     }
@@ -617,5 +631,22 @@ mod custom_field_tests {
         let g = emit_gcode(&job, &m, &Dialect::grbl(&job, &m), &mut 0);
         let lines: Vec<&str> = g.lines().filter(|l| l.starts_with("M106") || l.starts_with("M107") || l.contains('$')).collect();
         assert_eq!(lines, ["M106 S102", "M107", "M106 S255", "M107"], "{g}");
+    }
+    #[test]
+    fn page_fields_send_at_the_start_and_end() {
+        use crate::machine::PageSend;
+        let vals = |v: f64| -> std::collections::BTreeMap<String, f64> { [("value".to_string(), v), ("light".to_string(), 1.0)].into() };
+        let m = Machine {
+            page_sends: vec![
+                PageSend { key: "extras.light".into(), at: "start".into(), gcode: "M8 P{value}".into(), values: vals(1.0) },
+                PageSend { key: "extras.cool".into(), at: "end".into(), gcode: "G4 P{value*2}\n$H\nM9 {nope}".into(), values: vals(3.0) },
+            ],
+            ..Default::default()
+        };
+        let job = Job { sections: vec![Section { layer: Layer::default(), moves: vec![Mv { x: 1.0, y: 0.0, power: 0.5, feed: 600.0, rapid: false }], depth: 0.0 }], ..Default::default() };
+        let g = emit_gcode(&job, &m, &Dialect::grbl(&job, &m), &mut 0);
+        let (start, setup, cut, end) = (g.find("M8 P1\n").unwrap(), g.find("G90\n").unwrap(), g.find("X1").unwrap(), g.find("G4 P6\n").unwrap());
+        assert!(setup < start && start < cut && cut < end, "{g}");
+        assert!(!g.contains("$H") && g.contains("; extras.cool: no field \"nope\""), "{g}");
     }
 }

@@ -80,6 +80,9 @@ pub struct Machine {
     pub options: std::collections::BTreeMap<String, String>,
     /// layer fields of the laser's own (GRBL devices, docs/PIDEV.md §6.2): G-code sent around each layer
     pub custom_fields: Vec<CustomField>,
+    /// G-code from the manufacturer's Laser Settings pages (docs/PIDEV.md §11.6), with this laser's values; the app
+    /// fills it in just before a job
+    pub page_sends: Vec<PageSend>,
     /// Manufacturer and model, for showing; drivers never branch on them (docs/PIDEV.md §6.3)
     pub maker: String,
     pub model: String,
@@ -115,6 +118,17 @@ pub struct CustomField {
 pub struct CustomSend {
     pub gcode_before: String,
     pub gcode_after: String,
+}
+
+/// G-code a field on a manufacturer's Laser Settings page sends with every job: at its "start" or "end". `{…}` is
+/// worked out from `values` (the page's numbers, `value` for the field's own).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PageSend {
+    pub key: String,
+    pub at: String,
+    pub gcode: String,
+    pub values: std::collections::BTreeMap<String, f64>,
 }
 
 /// A galvo laser's scan head and laser source, as LightBurn's "Galvo and Basic Settings" and
@@ -421,6 +435,7 @@ pub fn presets() -> Vec<Machine> {
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
+            page_sends: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -451,6 +466,7 @@ pub fn presets() -> Vec<Machine> {
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
+            page_sends: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -491,6 +507,7 @@ pub fn presets() -> Vec<Machine> {
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
+            page_sends: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -521,6 +538,7 @@ pub fn presets() -> Vec<Machine> {
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
+            page_sends: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -551,6 +569,7 @@ pub fn presets() -> Vec<Machine> {
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
+            page_sends: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -583,6 +602,7 @@ pub fn presets() -> Vec<Machine> {
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
+            page_sends: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -638,6 +658,7 @@ pub fn presets() -> Vec<Machine> {
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
+            page_sends: Vec::new(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -675,6 +696,7 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         family: family.into(),
         options: Default::default(),
         custom_fields: Vec::new(),
+        page_sends: Vec::new(),
         maker: String::new(),
         model: String::new(),
         home_first: false,

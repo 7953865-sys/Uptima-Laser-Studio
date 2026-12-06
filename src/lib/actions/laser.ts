@@ -1,4 +1,5 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
+import { pageSendsFor } from "../deviceTabs";
 import { defaultSpeedUnit } from "../units";
 import { xtoolProfileFor } from "../laserCatalog";
 import { hideSimWindow, openSimWindow } from "../simLink";
@@ -29,7 +30,10 @@ let outputSel = "";
  * The machine as the job will run: in Current position mode the head's
  * position goes in; without one (not connected) the job stays where it is.
  */
-function placedMachine(m: Machine): Machine {
+function placedMachine(given: Machine): Machine {
+  // the manufacturer's pages' G-code, with this laser's values (docs/PIDEV.md §11.6)
+  const sends = pageSendsFor(given);
+  const m = sends.length ? { ...given, pageSends: sends } : given;
   const sf = m.startFrom;
   if (sf?.mode !== "current") return m;
   const st = getState().status;

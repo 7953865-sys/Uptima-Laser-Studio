@@ -342,6 +342,9 @@ export interface Machine {
   /** the user's saved material test presets for this laser (Material Test dialog), by name */
   testPresets?: import("./materialTest").TestSpec[];
   /** values from the manufacturer's own Laser Settings pages (deviceTabs.ts), by page id then field key */
+  /** G-code from the manufacturer's Laser Settings pages, filled in just before a job (deviceTabs.ts `pageSendsFor`);
+   *  never saved with the laser */
+  pageSends?: import("./deviceTabs").PageSend[];
   makerSettings?: Record<string, Record<string, number | string | boolean>>;
   /** a job has finished on this laser in PiLight (an unverified catalog laser then asks whether it works) */
   jobDone?: boolean;

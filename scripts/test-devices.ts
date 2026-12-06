@@ -14,6 +14,7 @@ import { fillDriverOptions, rebaseOnDevice, reportedModelPatch, stamp, updateFro
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
+import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
@@ -424,6 +425,39 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   ok(/needs options/.test(bad((ps) => delete ps[0].sections[0].fields[0].options)), "a choice needs its options");
   ok(/kind should be/.test(bad((ps) => (ps[0].sections[0].fields[1].kind = "slider"))), "only known kinds");
   ok(/\$ commands/.test(bad((ps) => (ps[0].sections[0].fields[2].default = "$H"))), "a G-code field's starting value follows the template rules");
+  // fields that send G-code with each job (§11.6)
+  const sp = { id: "extras", label: "Extras", sections: [{ title: "Job", fields: [
+    { key: "nozzle", label: "Nozzle", kind: "choice", options: [["small", "Small"], ["big", "Big"]] },
+    { key: "power", label: "Pump", kind: "choice", options: [["1", "Low"], ["3", "High"]], default: "3" },
+    { key: "lift", label: "Lift", kind: "number", min: 0, max: 10, default: 2, send: { at: "start", gcode: "G0 Z{value}\nM106 S{power*50}" } },
+    { key: "air", label: "Air", kind: "toggle", default: true, send: { at: "start", gcode: "M8", gcodeOff: "M9" } },
+    { key: "bye", label: "End code", kind: "gcode", default: "M107\nG4 P{1+1}", send: { at: "end" } },
+    { key: "note", label: "Note", kind: "text" },
+  ] }] };
+  const sj = { ...structuredClone(ortur.json), id: "user.test.sends", settingsPages: [sp] };
+  const sc = checkDevice({ json: sj, read: ortur.read });
+  ok(sc.errors.length === 0 && sc.warnings.length === 0, `page fields may send G-code with each job (${[...sc.errors, ...sc.warnings].join("; ")})`);
+  const sends = (ms: Record<string, number | string | boolean>) => pageSendsFor({ makerSettings: { extras: ms } } as unknown as Machine, [sp as MakerPage]);
+  const s1 = sends({});
+  ok(same(s1.map((x) => [x.key, x.at, x.gcode]), [["extras.lift", "start", "G0 Z{value}\nM106 S{power*50}"], ["extras.air", "start", "M8"], ["extras.bye", "end", "M107\nG4 P{1+1}"]]), "each sends its G-code with the starting values");
+  ok(s1[0].values.value === 2 && s1[0].values.power === 3 && s1[0].values.air === 1 && !("nozzle" in s1[0].values) && !("value" in s1[2].values), "with the page's numbers (choices with number values, on / off as 1 / 0)");
+  const s2 = sends({ lift: 6, air: false, bye: "M5" });
+  ok(s2[0].values.value === 6 && s2[1].gcode === "M9" && s2[2].gcode === "M5", "the user's values: off sends its own G-code, a G-code field sends its text");
+  ok(sends({ air: false, bye: "" }).length === 2, "nothing is sent for an empty G-code field");
+  const badS = (change: (fs: any[]) => void) => {
+    const pj = structuredClone(sj);
+    change(pj.settingsPages[0].sections[0].fields);
+    return checkDevice({ json: pj, read: ortur.read }).errors.join(" | ");
+  };
+  ok(/no field "nozzle"/.test(badS((fs) => (fs[2].send.gcode = "M106 S{nozzle}"))), "a choice of words can't be used as a number");
+  ok(/send.at should be/.test(badS((fs) => (fs[2].send.at = "middle"))), "sent at the start or the end");
+  ok(/text field can't send/.test(badS((fs) => (fs[5].send = { at: "start", gcode: "M8" }))), "text fields send nothing");
+  ok(/\$ commands/.test(badS((fs) => (fs[2].send.gcode = "$32=1"))), "sent G-code follows the template rules");
+  ok(/only an on \/ off field/.test(badS((fs) => (fs[2].send.gcodeOff = "M9"))), "only on / off fields have G-code for off");
+  ok(/sends nothing/.test(badS((fs) => (fs[2].send.gcode = ""))), "a send with no G-code is caught");
+  const titan = folderDevice(join(devDir, "com.commarker.titan1"));
+  const galvoSends = { ...structuredClone(titan.json), id: "user.test.galvo-sends", settingsPages: [sp] };
+  ok(/never sent/.test(checkDevice({ json: galvoSends, read: titan.read }).warnings.join(" ")), "a galvo's page G-code is flagged as never sent");
   // a version may change other settings too
   const v = structuredClone(ortur.json);
   v.id = "user.test.other";

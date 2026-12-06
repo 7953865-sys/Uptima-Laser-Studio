@@ -476,10 +476,39 @@ DIY user can save after step 4.
   - **Laser Settings pages** (`settingsPages`, deviceTabs.ts `MakerPage`): More ▸ Laser Settings pages builds tabs
     of sections and fields (number, on / off, choice, text, G-code). A device's pages are now checked: page ids and
     field keys unique, known kinds, choices with options, G-code starting values within the template rules. Their
-    values are kept with the laser and shown in Laser Settings; no driver reads them yet.
+    values are kept with the laser and shown in Laser Settings; fields can send G-code with each job (§11.6).
   - **Versions** also take an "About this version" note and other changes as JSON (dotted paths a version may
     change, e.g. `{"driver.settings": {"maxRate": 6000}}`).
-- **Not yet:** drivers reading the values on a manufacturer's Laser Settings pages (they're information only).
+
+### 11.6 Page fields that send G-code (2026-12-06)
+
+A field on a manufacturer's Laser Settings page can send G-code with every job, so its value reaches the laser:
+
+```jsonc
+{ "key": "lift", "label": "Lift", "kind": "number", "min": 0, "max": 10, "default": 2,
+  "send": { "at": "start", "gcode": "G0 Z{value}" } }
+```
+
+- `at` is `"start"` (after the job's setup, before the first move) or `"end"` (after the last layer, before the
+  laser parks).
+- `{…}` works as in custom layer fields (§6.2): numbers, + − × ÷ and brackets, `{value}` for the field's own value
+  and the page's other fields by their keys. Numbers count; on / off fields count as 1 or 0; choices count only if
+  every option's value is a number.
+- **Each kind:**
+  - A number field or a number-valued choice sends `gcode`.
+  - An on / off field sends `gcode` while on and `gcodeOff` while off.
+  - A G-code field without `gcode` sends its own text, which is what the user typed or else its starting value. An
+    empty one sends nothing.
+  - A text field can't send.
+- **Checks:** sent G-code follows the device template rules. A `$` line is refused on import and dropped when
+  written. A key the page doesn't have is refused, and so is a choice of words used as a number.
+- **Where it's sent:** only drivers that send plain G-code: GRBL, xTool D-series and S1. Elsewhere the device gets
+  a warning and the fields stay information only. The xTool V2 G-code jobs (P-series) are their own packed format
+  and don't take it.
+- **Code:** `MakerField.send` (deviceTabs.ts), `pageSendsFor` → `Machine.pageSends`, filled in just before a job
+  (`placedMachine` in actions/laser.ts) and never saved. Rust: `PageSend`, written by `gcode.rs` `page_gcode`. The
+  editor's Laser Settings pages step has a "Sends G-code" choice per field, and Laser Settings says so in the
+  field's tooltip.
 
 ## 12. Safety
 
@@ -596,7 +625,7 @@ Costs and risks:
 5. **Move the shipped lasers out**: generate `devices/<id>/` folders from today's tables, check that they match, then delete the tables. *Done 2026-12-06*: 208 device folders (220 lasers, lenses as variants), each checked to set up the identical laser at every power before the tables were deleted; sources in `devices/README.md`.
 6. **User changes as overrides** and device updates (§10). *Done 2026-12-06* (see §10, "As built").
 7. **The Laser Device Editor** (§11): Set it up myself becomes the editor, writing a `.pidev`; Import LightBurn
-   Laser Definitions becomes one of its starting points; Share This Laser saves through it. *First version done 2026-12-06* (§11.5 lists what's left).
+   Laser Definitions becomes one of its starting points; Share This Laser saves through it. *Done 2026-12-06* (§11.5; page fields that send G-code: §11.6).
 8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks. *Done
    2026-12-06* (§6.3, "As built").
 9. **Later**: signed manufacturer packages, an online device index.

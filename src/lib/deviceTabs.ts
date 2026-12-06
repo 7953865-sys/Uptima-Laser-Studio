@@ -49,6 +49,11 @@ export interface MakerField {
   /** "choice": [value, label] */
   options?: [string, string][];
   default?: number | string | boolean;
+  /** G-code sent with every job (drivers that send plain G-code: GRBL, xTool D-series and S1), at its start or its end
+   *  (docs/PIDEV.md §11.6). `{…}` is worked out as in custom layer fields: `{value}` is this field's value, and
+   *  the page's number, on / off (1 / 0) and number-valued choice fields go by their keys. A G-code field
+   *  without `gcode` sends its own text; an on / off field sends `gcode` while on and `gcodeOff` while off. */
+  send?: { at: "start" | "end"; gcode?: string; gcodeOff?: string };
 }
 
 export interface MakerSection {
@@ -73,6 +78,41 @@ const EMPTY: Record<MakerField["kind"], number | string | boolean> = { number: 0
 /** A field's value on this laser: what the user set, else the manufacturer's default. */
 export function makerValue(m: Machine, page: string, f: MakerField): number | string | boolean {
   return m.makerSettings?.[page]?.[f.key] ?? f.default ?? (f.kind === "choice" ? f.options?.[0]?.[0] ?? "" : EMPTY[f.kind]);
+}
+
+/** What a page field sends with each job, ready for the G-code writer (Rust `PageSend`). */
+export interface PageSend {
+  /** "page.key", for the comment when a line can't be worked out */
+  key: string;
+  at: "start" | "end";
+  gcode: string;
+  values: Record<string, number>;
+}
+
+const asNumber = (v: number | string | boolean): number | undefined =>
+  typeof v === "boolean" ? (v ? 1 : 0) : typeof v === "number" ? v : v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined;
+
+/** The G-code a laser's manufacturer pages send with each job, with this laser's values. */
+export function pageSendsFor(m: Machine, pages: MakerPage[] = makerPagesFor(m)): PageSend[] {
+  const out: PageSend[] = [];
+  for (const pg of pages) {
+    const fields = pg.sections.flatMap((s) => s.fields);
+    const values: Record<string, number> = {};
+    for (const f of fields) {
+      if (f.kind === "text" || f.kind === "gcode") continue;
+      const n = asNumber(makerValue(m, pg.id, f));
+      if (n !== undefined) values[f.key] = n;
+    }
+    for (const f of fields) {
+      if (!f.send || (f.send.at !== "start" && f.send.at !== "end")) continue;
+      const v = makerValue(m, pg.id, f);
+      const gcode = f.kind === "gcode" && !f.send.gcode ? String(v) : f.kind === "toggle" && !v ? f.send.gcodeOff ?? "" : f.send.gcode ?? "";
+      if (!gcode.trim()) continue;
+      const n = asNumber(v);
+      out.push({ key: `${pg.id}.${f.key}`, at: f.send.at, gcode, values: { ...values, ...(n !== undefined && f.kind !== "gcode" ? { value: n } : {}) } });
+    }
+  }
+  return out;
 }
 
 /** The change that sets one field. */
