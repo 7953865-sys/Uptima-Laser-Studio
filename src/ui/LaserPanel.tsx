@@ -23,6 +23,7 @@ import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { canMeasureHeight, cancelHeightPick, measureMaterial, setMaterialHeight, setsOwnFocus, startHeightPick } from "../lib/actions";
+import { capsFor, linkCaps } from "../lib/caps";
 import { cancelSeries, addRegistrationMarks, alignToPrint, exportArtworkSvg, hasVariableText, useSelectedAsMarks } from "../lib/actions";
 import { lengthError } from "../lib/printCut";
 import { describe } from "../lib/series";
@@ -459,8 +460,8 @@ function MaterialHeightBox() {
   const measuring = useStore((s) => s.measuring);
   const picking = useStore((s) => s.heightPicking);
   const hasMeasure = useStore((s) => canMeasureHeight(s));
-  const galvoMeasure = useStore((s) => s.machine?.motion === "galvo");
-  const canMeasure = useStore((s) => s.connected && s.connKind === "xtool-v2" && !s.progress?.running);
+  const galvoMeasure = useStore((s) => capsFor(s.machine).measure === "center");
+  const canMeasure = useStore((s) => s.connected && linkCaps(s).tools && !s.progress?.running);
   return (
     <div className="material-height">
       <div className="material-height-row">
@@ -488,7 +489,7 @@ export function JobPane() {
   const running = !!progress?.running;
   const pct = progress && progress.total ? (progress.acked / progress.total) * 100 : 0;
   // xTool network lasers pause from PiLight but only go on from their own button
-  const buttonResumes = useStore((s) => s.connKind === "xtool-v2");
+  const buttonResumes = useStore((s) => linkCaps(s).buttonResumes);
   const uploading = useStore((s) => !!s.upload);
   const autoFocus = useStore((s) => canAutoFocus(s));
   const focusing = useStore((s) => s.measuring);

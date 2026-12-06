@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { headCamSnap } from "../lib/cameraRuntime";
 import { setState, toast, useStore } from "../lib/store";
+import { linkCaps } from "../lib/caps";
 
 /**
  * The xTool X1's head camera ("near"): a small floating window with the latest close-up.
@@ -9,7 +10,7 @@ import { setState, toast, useStore } from "../lib/store";
  */
 export function HeadCamera() {
   const cam = useStore((s) => s.headCam);
-  const connected = useStore((s) => s.connected && s.connKind === "xtool-v2");
+  const connected = useStore((s) => s.connected && linkCaps(s).tools);
   const busyJob = useStore((s) => !!s.progress?.running);
   const [zoom, setZoom] = useState(false);
   if (!cam.open) return null;

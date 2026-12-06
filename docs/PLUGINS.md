@@ -39,7 +39,8 @@ places, by manufacturer + model (§9). Adding a laser that behaves differently m
 4. **Capabilities, not checks.** The UI asks the plug-in what it can do (§4.1) instead of testing controller or
    family names.
 5. **Data in the device, not constants in code.** Bed constants, camera targets, red-dot offsets and the like are
-   device data (e.g. `GS_BED_Z` today is a constant in `laser.ts`).
+   device data (the F2 Ultra's bare-bed lift is now the xTool V2 driver's `caps.bedZ`, which a device's `bedZ`
+   setting overrides).
 
 ## 4. Extension points
 
@@ -168,8 +169,15 @@ can't describe it (the galvo calibration); sandboxed plug-ins get data pages onl
 
 Order (each step leaves PiLight working and tested):
 
-1. **Capabilities in TS.** One `capsFor(machine)` from the driver descriptor (data), replacing the checks listed in
-   §4.1. Move `GS_BED_Z` and the other constants of §4.7 to device data.
+1. **Capabilities in TS.** *Done 2026-12-06.* `capsFor(machine)` and `linkCaps(state)` in `src/lib/caps.ts`, from
+   each driver descriptor's `caps` (and its options' `caps`: the P-series' `focus: bedLift`) in `pidev/drivers.ts`
+   plus the device's camera data. They replace the Measure, own-focus, Auto focus, camera, upload and button-resumes
+   checks in `laser.ts`, `MachineDialog`, `LaserPanel`, `CameraPanel`, `CameraAlign`, `HeadCamera`,
+   `cameraRuntime` and the laser test's camera step. `GS_BED_Z` became the driver's `caps.bedZ` (7.62) with a
+   device setting `bedZ` over it. `npm run test-devices` checks the new answers against copies of the old checks for
+   every catalog laser on every link. Left for later steps: how a job is sent (`startJob`/`sendJob` key on
+   family + link: step 3), jogging in the laser test, and the X1's `bedBelowFocus` and P-series lift values, which
+   are still in the camera data and Rust (step 4).
 2. **Rust plug-in registry.** `trait LaserPlugin` (§4.1, 4.3–4.5, 4.9) and `plugin_for(driver_id)`, replacing
    `driver_for(Controller)`. Planning rules and `emit` move first (no hardware needed; tests compare the bytes
    before and after for every laser in the catalog).
@@ -197,11 +205,10 @@ before the old path is deleted; the laser runs only on the user's say-so.
 
 To clear in Phase 1 (from a survey on 2026-12-06):
 
-- `xtoolProfileFor(m)` (catalog lookup by manufacturer + model) used as a capability in `laser.ts`, `CameraPanel.tsx`,
-  `CameraAlign.tsx`, `HeadCamera.tsx`.
+- ~~`xtoolProfileFor(m)` used as a capability~~: now only inside `capsFor` (as the device's camera data).
 - `family == "xtool-v2"` in `plan.rs`, `lib.rs`, `output.rs`; `controller` / `family` checks across the UI
   (`LaserTestWizard`, `AddLaserWizard`, `LaserDeviceEditor`, `MachineDialog`).
-- `GS_BED_Z` constant in `laser.ts`.
+- ~~`GS_BED_Z` constant in `laser.ts`~~: driver data (step 1).
 - `knownLasers.ts` (maker + model patterns → facts such as laser kind): stays as import help for files that don't
   say, but devices should carry the facts.
 

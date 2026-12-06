@@ -362,6 +362,9 @@ export interface Machine {
   maxHeight?: number;
   autoFocus?: boolean;
   camera?: boolean;
+  /** galvos that measure at the center: the lift position the laser reports on the bare bed, mm (its device's
+   *  `bedZ`; else its driver's) */
+  bedZ?: number;
   /** the laser's power can't be set (ComMarker Omni 1: speed, frequency and Q-pulse only): no Power field */
   fixedPower?: boolean;
   /** home the head as soon as PiLight connects */

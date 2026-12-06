@@ -5,7 +5,8 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
-import { autoFocusMatters, cameraFromDriver, canMeasureHeight, openLaserTest, readDollars } from "../lib/actions";
+import { openLaserTest, readDollars } from "../lib/actions";
+import { capsFor } from "../lib/caps";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
@@ -203,12 +204,12 @@ function MachinePage({ m, up }: DeviceTabProps) {
         <section>
           <h3>Features</h3>
           {/* only switches that change something on this laser */}
-          {autoFocusMatters(m) ? (
+          {capsFor(m).autoFocusSetting ? (
             <Toggle label="Auto focus" value={!!m.autoFocus} onChange={(autoFocus) => up({ autoFocus })} hint="The laser can find its own focus: a Focus button appears next to Frame when it's connected over USB" />
-          ) : canMeasureHeight({ ...getState(), machine: m }) ? (
+          ) : capsFor(m).measure !== "none" ? (
             <div className="feature-note muted-text">Measures the material and focuses itself (Measure, in the Laser pane)</div>
           ) : null}
-          {cameraFromDriver(m) ? (
+          {capsFor(m).camera !== "none" ? (
             <div className="feature-note muted-text">Camera: the laser's own, used from the Camera pane</div>
           ) : (
             <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera (a webcam) for placing designs: turns on the Camera pane" />

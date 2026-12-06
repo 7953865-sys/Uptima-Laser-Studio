@@ -7,6 +7,7 @@ import { X1_TARGET_COUNT, x1CalibAt, x1ModelFromBlobs, type Blob, type DotSeen }
 import type { Pt } from "./types";
 import { getState, setState, toast } from "./store";
 import { fmtLen } from "./units";
+import { linkCaps } from "./caps";
 
 export const PHOTO = "photo";
 /** the xTool X1's workspace camera (in the lid): a photo the laser takes on request */
@@ -78,7 +79,7 @@ function once<T>(sub: (f: (m: T) => void) => Promise<() => void>, ms: number, ti
 
 function needXtool() {
   const s = getState();
-  if (!s.connected || s.connKind !== "xtool-v2") throw new Error("Connect to the xTool over the network first.");
+  if (!s.connected || !linkCaps(s).tools) throw new Error("Connect to the xTool over the network first.");
 }
 
 /** Ask the xTool X1 for a fresh photo and make it the current image. Takes a

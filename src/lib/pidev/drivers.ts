@@ -35,6 +35,30 @@ export interface OptionSpec {
   values: string[];
   default: string;
   hint: string;
+  /** what a value changes in the driver's capabilities (the P-series' `focus: "bedLift"` measures by raising the bed) */
+  caps?: Record<string, DriverCaps>;
+}
+
+/** How a laser measures the material height: with its red dot at a point (needs the device's camera data, which
+ *  holds the dot's bed level), its own auto-focus at the field's center (galvos), or its distance sensor with the
+ *  bed raised to focus (the P-series). */
+export type MeasureKind = "none" | "atPoint" | "center" | "bedLift";
+
+/** What a driver's lasers can do beyond running a job (docs/PLUGINS.md, capabilities). The UI asks `capsFor`
+ *  (src/lib/caps.ts), never the laser's name. */
+export interface DriverCaps {
+  /** the laser sets its own focus from the material height (the Material height box) */
+  ownFocus?: boolean;
+  /** how it measures the material, by motion */
+  measure?: Partial<Record<Motion, MeasureKind>>;
+  /** "center" measures: the lift position the laser reports on the bare bed, mm (material = reported − this);
+   *  a device may give its own with the driver setting `bedZ` */
+  bedZ?: number;
+  /** the laser's Auto focus setting gives a Focus button */
+  autoFocus?: boolean;
+  /** its cameras come with the driver: the head camera (gantries with the device's camera data) or the field
+   *  camera the laser straightens itself (galvos, and gantries without camera data) */
+  cameras?: boolean;
 }
 
 export interface DriverDescriptor {
@@ -65,6 +89,7 @@ export interface DriverDescriptor {
     sourceFirst?: boolean;
   };
   settings: Record<string, SettingSpec>;
+  caps?: DriverCaps;
 }
 
 /** Fields only some lasers have: shown only where a driver or device lists them (and Z only with a Z axis). Every
@@ -105,6 +130,10 @@ const XTOOL_SETTINGS: Record<string, SettingSpec> = {
   homeFirst: b("Home first and use absolute coordinates"),
   camera: { type: "string", hint: "A JSON file in the package: camera targets, red dot and Measure data measured on a real machine" },
 };
+const XTOOL_V2_SETTINGS: Record<string, SettingSpec> = {
+  ...XTOOL_SETTINGS,
+  bedZ: n(0, 100, "Galvos: the lift position the laser reports when it measures the bare bed, mm"),
+};
 const XTOOL_FIELDS = { default: ["speed", "power", "passes", "interval", "scanAngle", "bidir", "airAssist"], optional: Z, limits: { power: { min: 0, max: 100 } } };
 
 export const DRIVERS: DriverDescriptor[] = [
@@ -140,6 +169,7 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "bsl", version: 1, name: "BSL galvo card", controller: "bsl",
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv", "co2"], links: ["usb"],
     baseByKind: { ...GALVO_BASES, co2: "commarker-cox" },
+    caps: { autoFocus: true },
     layerFields: {
       default: GALVO_FIELDS, optional: ["qPulse", ...Z],
       when: [{ kind: ["mopa", "uv"], show: ["qPulse"] }],
@@ -167,7 +197,10 @@ export const DRIVERS: DriverDescriptor[] = [
       jobFormat: { values: ["xf", "gcode"], default: "xf", hint: "Jobs go as an .xf file (F2 Ultra) or one packed G-code file (P-series)" },
       jobStart: { values: ["liftTable", "upload"], default: "liftTable", hint: "G-code jobs: sent with the request that sets the table (P3) or as a plain upload with the lid shut (P2, P2S)" },
       camera: { values: ["auto", "lidOpen", "overview"], default: "auto", hint: "Photos: the laser's usual cameras, the camera in the lid (opened first), or a fixed overview camera above the bed" },
-      focus: { values: ["measure", "bedLift"], default: "measure", hint: "Measuring the material: the laser's own measure, or its IR sensor with the bed raised to focus" },
+      focus: {
+        values: ["measure", "bedLift"], default: "measure", hint: "Measuring the material: the laser's own measure, or its IR sensor with the bed raised to focus",
+        caps: { bedLift: { measure: { gantry: "bedLift" } } },
+      },
     },
     layerFields: {
       ...XTOOL_FIELDS,
@@ -179,7 +212,9 @@ export const DRIVERS: DriverDescriptor[] = [
         { motion: "gantry", show: ["airLevel"] },
       ],
     },
-    settings: XTOOL_SETTINGS,
+    settings: XTOOL_V2_SETTINGS,
+    // the F2 Ultra's bare-bed lift, measured 2026-12-01 (bare bed 7.62, a 5.94 mm jig plate 13.56)
+    caps: { ownFocus: true, measure: { gantry: "atPoint", galvo: "center" }, bedZ: 7.62, cameras: true },
   },
   {
     id: "xtool-d", version: 1, name: "xTool D-series", controller: "xtool",

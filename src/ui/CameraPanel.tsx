@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { xtoolProfileFor } from "../lib/laserCatalog";
+import { capsFor, linkCaps } from "../lib/caps";
 import { PHOTO, XTOOL_CAM, XTOOL_FIELD, closeCamera, isStill, refreshXtool, refreshXtoolField, saveCalibs, setLive, setNudge, sourceElement, startSavedCamera, updateOverlay } from "../lib/cameraRuntime";
 import { setState, toast, useStore } from "../lib/store";
 import { Num, Section, Toggle } from "./fields";
@@ -15,11 +15,11 @@ export function CameraPanel() {
   useStore((s) => s.cameraFrameSeq);
   const [busy, setBusy] = useState(false);
   // lasers with a camera on the head (xTool X1 over the network)
-  const headCamOk = useStore((s) => s.connKind === "xtool-v2" && s.machine?.family === "xtool-v2" && s.machine?.motion === "gantry" && !!xtoolProfileFor(s.machine));
+  const headCamOk = useStore((s) => linkCaps(s).tools && capsFor(s.machine).camera === "head");
   // the F2 Ultra and kin: a factory-calibrated camera, nothing to align
   // …and the P3 (camera in the lid): the laser straightens the photo over the whole bed itself
   // (the laser says which it is when it connects; Rust picks the way to ask for the photo)
-  const fieldCam = useStore((s) => s.machine?.controller === "xtool" && s.machine?.family === "xtool-v2" && (s.machine?.motion === "galvo" || !xtoolProfileFor(s.machine)));
+  const fieldCam = useStore((s) => capsFor(s.machine).camera === "field");
   const materialHeight = useStore((s) => s.materialHeight);
   // an X1 camera's overlay follows the material height
   useEffect(() => {
@@ -28,7 +28,7 @@ export function CameraPanel() {
   const calib = machine ? calibs[machine.id] : undefined;
   // a camera to use: the driver's own (xTool factory cameras, the X1's), one the laser's settings say it has
   // (built-in or an add-on webcam), or one already set up for it; otherwise the panel is grayed out
-  const hasCamera = !!machine && (fieldCam || !!xtoolProfileFor(machine) || !!machine.camera || !!calib);
+  const hasCamera = !!machine && (capsFor(machine).camera !== "none" || !!machine.camera || !!calib);
 
   // when the machine changes, reconnect its saved camera
   useEffect(() => {

@@ -1,7 +1,7 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
 import { pageSendsFor } from "../deviceTabs";
 import { defaultSpeedUnit } from "../units";
-import { xtoolProfileFor } from "../laserCatalog";
+import { capsFor, linkCaps } from "../caps";
 import { hideSimWindow, openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
 import { getPrefs } from "../prefs";
@@ -239,9 +239,6 @@ export async function disconnectLaser() {
   setState({ connected: false, status: null });
 }
 
-/** Lasers that take the whole job as a file (xTool over the network): Start uploads it first. */
-const UPLOADS = new Set(["xtool-v2", "xtool-wifi"]);
-
 /** Galvo cards whose power control PiLight hasn't learned for this source (mirrors Rust `Machine::power_unknown`):
  *  JCZ drives UV (as recorded) and fiber / MOPA (published command list); BSL's mapping is
  *  the COX's RF CO2. */
@@ -272,7 +269,7 @@ export async function startJob() {
   }
   if (s.connKind === "virtual") await openSimWindow(); // watch it burn, from the first move
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)
-  const uploads = !!s.connKind && UPLOADS.has(s.connKind);
+  const uploads = linkCaps(s).upload;
   if (uploads) setState({ upload: { state: "preparing", since: Date.now() } });
   try {
   if (s.machine && ((s.machine.controller === "xtool" && s.machine.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo")) {
@@ -415,10 +412,8 @@ export async function pauseResume() {
   await api.realtime(paused ? 0x21 : 0x7e);
 }
 
-/** Galvo lasers on USB with auto focus (ComMarker COX): the head finds the best height with its sensor. */
-export function canAutoFocus(s = getState()) {
-  return s.connKind === "usb-galvo" && s.machine?.controller === "bsl" && !!s.machine.autoFocus;
-}
+/** Lasers with auto focus on a link that has it (ComMarker COX on USB): the head finds the best height with its sensor. */
+export const canAutoFocus = (s = getState()) => linkCaps(s).autoFocus;
 
 export async function focusLaser() {
   const s = getState();
@@ -499,34 +494,11 @@ export function rotaryTest() {
   })().catch((e) => toast(String(e), "error"));
 }
 
-/** This laser can measure the material with its red dot (a measured catalog profile). */
-export function canMeasureHeight(s = getState()) {
-  return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo" || focusesByBedLift(s));
-}
+/** This laser can measure the material (its driver's capabilities, src/lib/caps.ts). */
+export const canMeasureHeight = (s = getState()) => capsFor(s.machine).measure !== "none";
 
-/** Lasers that measure with their head's distance sensor and raise the bed to focus (the P-series): their driver's
- *  `focus` option, from their device (docs/PIDEV.md §6.3). */
-export function focusesByBedLift(s = getState()) {
-  return s.machine?.options?.focus === "bedLift";
-}
-
-/** xTool galvos (F2 Ultra): the lift position its auto-focus reports on the bare bed, mm; material
- * height = reported z − this. The user's F2 Ultra, 2026-12-01: bare bed 7.62, a 5.94 mm jig plate 13.56. */
-const GS_BED_Z = 7.62;
-
-/** Lasers that set their own focus height from the material height (xTool X1 and kin, over the network). */
-/** Lasers whose camera comes with their driver (xTool's own cameras): the Camera pane uses it whatever the
- *  laser's Camera setting says, so Laser Settings shows it instead of a switch. */
-export function cameraFromDriver(m: Machine | null | undefined) {
-  return !!m && (!!xtoolProfileFor(m) || (m.controller === "xtool" && m.family === "xtool-v2"));
-}
-
-/** Where the laser's Auto focus setting does something: BSL galvo lasers get a Focus button (`canAutoFocus`). */
-export const autoFocusMatters = (m: Machine | null | undefined) => m?.controller === "bsl";
-
-export function setsOwnFocus(s = getState()) {
-  return !!s.machine && s.machine.controller === "xtool" && s.machine.family === "xtool-v2";
-}
+/** Lasers that set their own focus height from the material height. */
+export const setsOwnFocus = (s = getState()) => capsFor(s.machine).ownFocus;
 
 export function setMaterialHeight(h: number) {
   const v = Math.max(0, Math.round(h * 10) / 10);
@@ -541,9 +513,9 @@ export function setMaterialHeight(h: number) {
 /** Show the material-height target so it can be placed (then "Measure here" measures). */
 export function startHeightPick() {
   const s = getState();
-  if (!s.machine || !s.connected || s.connKind !== "xtool-v2") return toast("Connect to the laser over the network first.", "error");
+  if (!s.machine || !s.connected || !linkCaps(s).tools) return toast("Connect to the laser over the network first.", "error");
   // a galvo (F2 Ultra) measures at the field's center: no target to place
-  if (s.machine.motion === "galvo") return void measureMaterial();
+  if (capsFor(s.machine).measure === "center") return void measureMaterial();
   setState({ heightPicking: true });
 }
 
@@ -552,22 +524,23 @@ export const cancelHeightPick = () => setState({ heightPicking: false });
 /** Measure the material height with the laser's red dot, at the target on the canvas. */
 export async function measureMaterial() {
   const s = getState();
-  if (!s.machine || !s.connected || s.connKind !== "xtool-v2") return toast("Connect to the laser over the network first.", "error");
+  if (!s.machine || !s.connected || !linkCaps(s).tools) return toast("Connect to the laser over the network first.", "error");
   setState({ measuring: true });
   try {
     const m = s.machine;
-    if (m.motion === "galvo") {
+    const caps = capsFor(m);
+    if (caps.measure === "center") {
       // F2 Ultra: its own auto-focus at the center; it focuses itself and reports the height
-      await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), GS_BED_Z);
+      await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), caps.bedZ);
       return;
     }
-    if (focusesByBedLift(s)) {
+    if (caps.measure === "bedLift") {
       // P3: its own distance sensor at the target; the bed moves to focus
       const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
       await api.measureXtoolHeight(at, placedMachine(m), 0);
       return;
     }
-    const profile = xtoolProfileFor(m);
+    const profile = caps.measure === "atPoint" ? caps.cameraData : null;
     if (!profile) {
       setState({ measuring: false, heightPicking: false });
       return toast("PiLight hasn't been set up to measure with this model yet — type the material height instead.", "error");

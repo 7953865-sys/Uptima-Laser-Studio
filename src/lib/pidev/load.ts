@@ -474,6 +474,7 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
     } as never;
   } else if (d.controller === "xtool") {
     if (typeof s.homeFirst === "boolean") patch.homeFirst = s.homeFirst;
+    if (num(s.bedZ) !== undefined) patch.bedZ = s.bedZ;
     if (typeof s.camera === "string") xtool = dev.read(s.camera) as never;
   } else {
     for (const k of Object.keys(d.settings)) if (s[k] !== undefined) (patch as Record<string, unknown>)[k] = s[k];

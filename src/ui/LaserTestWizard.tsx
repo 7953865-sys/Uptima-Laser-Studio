@@ -16,6 +16,7 @@ import type { Doc, Layer, Machine, VectorItem } from "../lib/types";
 import { makerAppFor } from "../lib/laserCatalog";
 import { Num } from "./fields";
 import { fmtLen } from "../lib/units";
+import { capsFor } from "../lib/caps";
 
 type Answer = "worked" | "failed" | "unsure" | "skipped";
 const ANSWERS: [Answer, string][] = [["worked", "Worked"], ["failed", "Didn't work"], ["unsure", "Not sure"], ["skipped", "Skip"]];
@@ -52,7 +53,7 @@ function stepsFor(m: Machine): StepDef[] {
   s.push({ id: "frame", title: "Frame", short: "Frame", question: "Did the laser trace the square where it is on the screen?" });
   s.push({ id: "burn", title: "Tiny test burn", short: "Burn", question: "Did each square burn a mark, in the right place?" });
   if (canMeasureHeight({ ...getState(), machine: m })) s.push({ id: "measure", title: "Measure", short: "Measure", question: "Is the measured height close to the real thickness?" });
-  if (v2) s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
+  if (capsFor(m).camera !== "none") s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
   // on the network, PiLight can learn what it couldn't do by recording the manufacturer's app (xTool Studio, LightBurn…) doing it
   const app = makerAppFor(m);
   if (recordWay(m) || v2)

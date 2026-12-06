@@ -20,6 +20,8 @@ import { fillDriverOptions, makerMacros, rebaseOnDevice, reportedModelPatch, sta
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
+import { capsFor, linkCaps } from "../src/lib/caps";
+import { xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 
 let failed = 0;
@@ -528,6 +530,62 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const titanMk = LASER_CATALOG.find((c) => c.maker === "ComMarker")!;
   const es = entriesOf(titanMk.models);
   ok(es.some((e) => e.name === "Titan 1" && e.items.length > 1) && es.reduce((n, e) => n + e.items.length, 0) === titanMk.models.length, "the tree shows a device's versions as one model");
+}
+
+// capabilities (src/lib/caps.ts) give every catalog laser, on every link, what the checks they replaced gave
+// (the old checks, as they were in src/lib/actions/laser.ts and the UI before 2026-12-06)
+{
+  type S = { machine: Machine; connKind: string };
+  const ownFocus = (m: Machine) => m.controller === "xtool" && m.family === "xtool-v2";
+  const old = {
+    canMeasureHeight: (m: Machine) => ownFocus(m) && (!!xtoolProfileFor(m) || m.motion === "galvo" || m.options?.focus === "bedLift"),
+    measureKind: (m: Machine) => (m.motion === "galvo" ? "center" : m.options?.focus === "bedLift" ? "bedLift" : xtoolProfileFor(m) ? "atPoint" : "none"),
+    cameraFromDriver: (m: Machine) => !!xtoolProfileFor(m) || (m.controller === "xtool" && m.family === "xtool-v2"),
+    autoFocusMatters: (m: Machine) => m.controller === "bsl",
+    canAutoFocus: (s: S) => s.connKind === "usb-galvo" && s.machine.controller === "bsl" && !!s.machine.autoFocus,
+    upload: (s: S) => s.connKind === "xtool-v2" || s.connKind === "xtool-wifi",
+    buttonResumes: (s: S) => s.connKind === "xtool-v2",
+    headCamOk: (s: S) => s.connKind === "xtool-v2" && s.machine.family === "xtool-v2" && s.machine.motion === "gantry" && !!xtoolProfileFor(s.machine),
+    fieldCam: (m: Machine) => m.controller === "xtool" && m.family === "xtool-v2" && (m.motion === "galvo" || !xtoolProfileFor(m)),
+    xtoolCam: (m: Machine) => ownFocus(m) && !!xtoolProfileFor(m),
+  };
+  const kinds = ["virtual", "serial", "tcp", "xtool-wifi", "xtool-v2", "usb-galvo", "file"];
+  let n = 0;
+  const differ: string[] = [];
+  for (const c of LASER_CATALOG)
+    for (const model of c.models) {
+      const base = fromCatalog(profiles, c.maker, model, model.powers[0])!;
+      for (const autoFocus of [false, true]) {
+        const m = { ...base, autoFocus };
+        const k = capsFor(m);
+        const why = (w: string) => differ.push(`${c.maker} ${model.model}: ${w}`);
+        if ((k.measure !== "none") !== old.canMeasureHeight(m)) why("Measure");
+        if (k.measure !== "none" && k.measure !== old.measureKind(m)) why(`measures ${k.measure}, was ${old.measureKind(m)}`);
+        if (k.ownFocus !== ownFocus(m)) why("own focus");
+        if ((k.camera !== "none") !== old.cameraFromDriver(m)) why("driver's camera");
+        if ((k.camera === "field") !== old.fieldCam(m)) why("field camera");
+        if ((k.camera === "head") !== old.xtoolCam(m)) why("head camera");
+        if (k.autoFocusSetting !== old.autoFocusMatters(m)) why("Auto focus setting");
+        if (k.measure === "center" && k.bedZ !== 7.62) why(`bare bed ${k.bedZ}`);
+        for (const connKind of kinds) {
+          const s = { machine: m, connKind };
+          const l = linkCaps(s);
+          n++;
+          if (l.autoFocus !== old.canAutoFocus(s)) why(`Focus button on ${connKind}`);
+          if (l.upload !== old.upload(s)) why(`uploads on ${connKind}`);
+          if (l.buttonResumes !== old.buttonResumes(s)) why(`button resumes on ${connKind}`);
+          if ((l.tools && k.camera === "head") !== old.headCamOk(s)) why(`head camera on ${connKind}`);
+        }
+      }
+    }
+  ok(differ.length === 0, `capabilities match the checks they replace:\n    ${[...new Set(differ)].slice(0, 20).join("\n    ")}`);
+  ok(n > 1000, `capabilities checked on ${n} laser × link pairs`);
+  const f2u = fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model.startsWith("F2 Ultra"))!)!;
+  ok(capsFor(f2u).measure === "center" && capsFor({ ...f2u, bedZ: 9 }).bedZ === 9, "a device's own bare-bed lift wins over its driver's");
+  const p2 = LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model.startsWith("P2"))!;
+  const p2m = fromCatalog(profiles, "xTool", p2)!;
+  ok(capsFor(p2m).measure === "bedLift" && capsFor({ ...p2m, options: { ...p2m.options, focus: "measure" } }).measure === "none", "the focus option picks how a P-series laser measures (red dot needs camera data)");
+  ok(capsFor({ ...p2m, family: "" }).measure === "none", "an xTool laser on no V2 family gets no V2 capabilities");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

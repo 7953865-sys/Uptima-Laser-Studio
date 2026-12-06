@@ -3,9 +3,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { autoK1, calibrate, markPositions, type CameraCalib } from "../lib/camera";
 import { PHOTO, XTOOL_CAM, closeCamera, grabFrame, isStill, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
 import { X1_SURVEY_V, x1CalibAt, x1ModelFromBlobs, x1Place, x1Predict } from "../lib/xcamAlign";
-import { xtoolProfileFor } from "../lib/laserCatalog";
+import { capsFor } from "../lib/caps";
 import { Num, PopSelect } from "./fields";
-import { setsOwnFocus } from "../lib/actions";
 import { commit, getState, makeLayer, newId, setState, toast, useStore } from "../lib/store";
 import { ellipsePath } from "../lib/geom";
 import type { Item, Pt } from "../lib/types";
@@ -48,14 +47,14 @@ export function CameraAlign() {
   const openState = useStore((s) => s.cameraAlignOpen);
   const machine = useStore((s) => s.machine);
   const device = useStore((s) => s.cameraDevice);
-  const xtoolCam = useStore((s) => setsOwnFocus(s) && !!xtoolProfileFor(s.machine));
+  const xtoolCam = useStore((s) => capsFor(s.machine).camera === "head");
   const [snapping, setSnapping] = useState(false);
   const [learning, setLearning] = useState(false);
   /** what a long X1 task is doing right now (shown next to a spinner) */
   const [stage, setStage] = useState("");
   const hasMarkers = useStore((s) => !!(s.machine && s.cameraCalibs[s.machine.id]?.x1));
   // what PiLight knows about this model's camera (from the laser catalog)
-  const profile = useStore((s) => xtoolProfileFor(s.machine));
+  const profile = useStore((s) => capsFor(s.machine).cameraData);
   const [step, setStep] = useState<Step>("source");
   const [cams, setCams] = useState<{ id: string; label: string }[]>([]);
   const [err, setErr] = useState("");
@@ -77,7 +76,7 @@ export function CameraAlign() {
     setFrame(null);
     setErr("");
     // an xTool X1 has its own camera PiLight knows: nothing to choose (other newer xTools: not learnt yet)
-    if (setsOwnFocus(getState()) && xtoolProfileFor(getState().machine)) {
+    if (capsFor(getState().machine).camera === "head") {
       closeCamera();
       setState({ cameraDevice: XTOOL_CAM });
       return;

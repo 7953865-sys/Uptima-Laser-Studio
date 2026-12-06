@@ -91,6 +91,7 @@ export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, e
     if (g.ranges) layerFields.ranges = g.ranges;
   } else if (d.controller === "xtool") {
     if (!!m.homeFirst !== !!B.homeFirst) settings.homeFirst = !!m.homeFirst;
+    if (m.bedZ !== undefined && m.bedZ !== B.bedZ && "bedZ" in d.settings) settings.bedZ = m.bedZ;
     if (extra.xtool) { settings.camera = "camera.json"; files["camera.json"] = extra.xtool; }
   }
   // driver options the laser has that its profile doesn't
