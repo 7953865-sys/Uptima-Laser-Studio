@@ -144,6 +144,8 @@ struct XtoolGcode {
 /// The G-code an xTool D-series or S1 starts and ends a job with.
 pub fn xtool_dialect(job: &Job, m: &Machine) -> Result<crate::gcode::Dialect, String> {
     use crate::gcode::{num, Dialect};
+    // Laser Settings ▸ G-code ▸ End of job replaces the park, as on GRBL
+    let end = crate::machine::GcodeBlocks::lines(&m.gcode.end);
     let origin = if m.home_first { vec!["M28".to_string(), "G92 X0 Y0".into()] } else { vec!["G92 X0 Y0".into()] };
     match m.family.as_str() {
         "xtool-d" => {
@@ -153,11 +155,12 @@ pub fn xtool_dialect(job: &Job, m: &Machine) -> Result<crate::gcode::Dialect, St
             header.push("M101".into());
             header.extend(origin);
             let (hx, hy) = m.to_machine(job.start.x, job.start.y);
-            Ok(Dialect { header, footer: vec![format!("G0 X{} Y{}", num(hx), num(hy)), "M18".into()] })
+            let footer = if end.is_empty() { vec![format!("G0 X{} Y{}", num(hx), num(hy)), "M18".into()] } else { end };
+            Ok(Dialect { header, footer })
         }
         "xtool-s1" => Ok(Dialect {
             header: vec!["$L".into(), "M109 S1".into(), "M96 S0".into(), "M110 X1Y1Z1".into(), "M7 S1".into()],
-            footer: vec![],
+            footer: end,
         }),
         other => Err(format!(
             "This xTool model ({}) uses xTool's newer network protocol, which PiLight does not build jobs for yet.",

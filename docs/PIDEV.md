@@ -210,7 +210,9 @@ A device can add a layer field only when its driver says how it gets to the lase
 - **`jcz` / `bsl`**: none for now. Their card commands are fixed, and new ones need driver code.
 - **`xtool-v2`**: none for now.
 
-G-code templates are data, but the laser runs them, so they're limited to what a layer needs:
+The start and end of each job (`driver.settings.gcode`: header, start, end, air on / off) take any G-code, as the
+user can type in Laser Settings ▸ G-code (the user, 2026-12-06). Templates that fill in values from fields (custom layer
+fields, page fields) are limited to what a layer needs:
 
 - **Allowed**: air, fan and accessory outputs (M-codes such as `M7`/`M8`/`M9`, `M62`–`M65`, `M106`/`M107`),
   dwell (`G4`), and Z moves. The exact list is part of the `grbl` driver's descriptor.

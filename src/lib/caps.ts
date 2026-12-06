@@ -43,6 +43,8 @@ export interface Caps {
   jog: boolean;
   /** takes GRBL commands ($ settings read on connect, $H, macros, the G-code tab, USB speed found by PiLight) */
   grblCommands: boolean;
+  /** jobs are plain G-code PiLight writes: the G-code tab (start / end of each job) applies */
+  gcodeJobs: boolean;
   /** jobs and frames start at the head (G92 X0 Y0), or after M28 with Home first */
   headOrigin: boolean;
   /** the laser panel offers Home first */
@@ -86,7 +88,7 @@ export function capsFor(m: M | null | undefined): Caps {
   const d = ownDriver(m);
   const c = m ? driverCaps(m) : {};
   const more = {
-    jog: !!c.jog, grblCommands: !!c.grblCommands, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
+    jog: !!c.jog, grblCommands: !!c.grblCommands, gcodeJobs: !!c.gcodeJobs, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
     buttonStart: !!c.buttonStart, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
     corFile: !!c.corFile, galvoCard: !!d?.galvoCard, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
   };

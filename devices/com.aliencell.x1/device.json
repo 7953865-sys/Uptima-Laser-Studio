@@ -1,0 +1,78 @@
+{
+  "pidev": 1,
+  "id": "com.aliencell.x1",
+  "version": "1.0.0",
+  "manufacturer": "Aliencell",
+  "model": "X1",
+  "author": "PiLight",
+  "about": "Diode laser on a GRBL controller over USB. PiLight reads its work area from the laser when it connects. The end G-code (park the axes, motors off) is from Aliencell's LightBurn files. Not tried with PiLight yet.",
+  "laser": {
+    "kind": "diode",
+    "motion": "gantry",
+    "watts": [],
+    "workArea": {
+      "x": 610,
+      "y": 465,
+      "origin": "rearLeft"
+    }
+  },
+  "driver": {
+    "id": "grbl",
+    "settings": {
+      "gcode": {
+        "header": "",
+        "start": "",
+        "end": "G90\nG28 Z0\nG0 Z1\nG28\nM84",
+        "fireCodes": true,
+        "airOn": "",
+        "airOff": ""
+      }
+    }
+  },
+  "connect": {
+    "start": "usb",
+    "usb": {}
+  },
+  "variants": [
+    {
+      "id": "20w",
+      "label": "20 W",
+      "set": {
+        "laser.watts": [
+          20
+        ],
+        "laser.workArea": {
+          "x": 610,
+          "y": 475
+        }
+      }
+    },
+    {
+      "id": "40w",
+      "label": "40 W",
+      "default": true,
+      "set": {
+        "laser.watts": [
+          40
+        ],
+        "laser.workArea": {
+          "x": 610,
+          "y": 465
+        }
+      }
+    },
+    {
+      "id": "60w",
+      "label": "60 W",
+      "set": {
+        "laser.watts": [
+          60
+        ],
+        "laser.workArea": {
+          "x": 595,
+          "y": 455
+        }
+      }
+    }
+  ]
+}

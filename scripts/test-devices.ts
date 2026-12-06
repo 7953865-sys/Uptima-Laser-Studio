@@ -154,7 +154,13 @@ bad((j) => (j.layerFields = { ranges: { power: { max: 150 } } }), /above the dri
 bad((j) => (j.layerFields = { show: ["qPulse"] }), /no optional "qPulse"/, "a field the driver doesn't offer");
 bad((j) => (j.driver.settings.maxRate = "fast"), /should be a number/, "a setting of the wrong type");
 bad((j) => (j.connect = { start: "wifi", usb: {} }), /no wifi link/, "a start link it doesn't list");
-bad((j) => (j.driver.settings.gcode = { start: "$32=1" }), /\$ commands/, "a G-code template with $ settings");
+{
+  // the start / end of each job take any G-code (the user, 2026-12-06)
+  const j = structuredClone(ortur.json);
+  j.driver.settings = { ...(j.driver.settings ?? {}), gcode: { start: "$32=1\nM14S1", end: "G28\nM84" } };
+  const c = checkDevice({ json: j, read: ortur.read });
+  ok(!c.errors.length, `takes any G-code at the start and end of a job (got: ${c.errors.join("; ") || "no errors"})`);
+}
 bad((j) => (j.id = "Not An Id"), /id .* right form/, "an id that isn't reverse-domain");
 const x1 = folderDevice(join(devDir, "com.xtool.x1"));
 const j = structuredClone(x1.json);

@@ -64,6 +64,8 @@ export interface DriverCaps {
   /** it takes GRBL commands: its $ settings (read on connect, Machine Settings ▸ Read), $H to home, macros, the
    *  G-code tab, and a USB speed PiLight can find */
   grblCommands?: boolean;
+  /** its jobs are plain G-code PiLight writes, so Laser Settings ▸ G-code (start / end of each job, air) applies */
+  gcodeJobs?: boolean;
   /** jobs and frames start where the head is (G92 X0 Y0), or after homing (M28) with Home first */
   headOrigin?: boolean;
   /** the laser panel offers Home first (otherwise the head's position is the work area's corner) */
@@ -184,7 +186,7 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "grbl", version: 1, name: "GRBL / grblHAL / FluidNC", controller: "grbl", label: "GRBL",
     motion: ["gantry"], kinds: ["diode", "co2"], links: ["usb", "wifi", "ethernet", "file"],
     baseByKind: { diode: "diode-10w", co2: "co2-60w" },
-    caps: { jog: true, grblCommands: true, recorder: "grbl" },
+    caps: { jog: true, grblCommands: true, gcodeJobs: true, recorder: "grbl" },
     layerFields: {
       default: ["speed", "power", "powerMin", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
       optional: [...Z, "airLevel"],
@@ -275,7 +277,7 @@ export const DRIVERS: DriverDescriptor[] = [
   {
     id: "xtool-d", version: 1, name: "xTool D-series", controller: "xtool", label: "xTool", makerApp: "xTool Studio",
     motion: ["gantry"], kinds: ["diode"], links: ["usb", "wifi"],
-    caps: { jog: true, headOrigin: true, homeFirstSwitch: true, recorder: "xtool" },
+    caps: { jog: true, headOrigin: true, homeFirstSwitch: true, gcodeJobs: true, recorder: "xtool" },
     profiles: { d1pro: { base: "xtool-d1pro", family: "xtool-d" } },
     connect: { kinds: [["serial", "USB"], ["xtool-wifi", "Wi-Fi"]], links: { usb: "serial", wifi: "xtool-wifi" } },
     layerFields: XTOOL_FIELDS,
@@ -285,7 +287,7 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "xtool-s1", version: 1, name: "xTool S1", controller: "xtool", label: "xTool", makerApp: "xTool Studio",
     note: "S1 over USB is experimental: the start sequence comes from xTool's LightBurn setup. Try a low-power test first.",
     motion: ["gantry"], kinds: ["diode"], links: ["usb"],
-    caps: { jog: true, headOrigin: true, recorder: "xtool" },
+    caps: { jog: true, headOrigin: true, gcodeJobs: true, recorder: "xtool" },
     profiles: { s1: { base: "xtool-s1", family: "xtool-s1" } },
     connect: { kinds: [["serial", "USB"]], links: { usb: "serial" } },
     layerFields: XTOOL_FIELDS,

@@ -1,0 +1,64 @@
+{
+  "pidev": 1,
+  "id": "com.wecreat.vision",
+  "version": "1.0.0",
+  "manufacturer": "WeCreat",
+  "model": "Vision",
+  "author": "PiLight",
+  "app": "WeCreat MakeIt",
+  "about": "Enclosed diode laser on WeCreat's GRBL-style controller, over USB at 500000 baud (PiLight sets that). The start and end G-code (WeCreat's M14 / M15 / M16 and M6) and the macros are from WeCreat's LightBurn file. Not tried with PiLight yet.",
+  "laser": {
+    "kind": "diode",
+    "motion": "gantry",
+    "watts": [
+      20,
+      40
+    ],
+    "workArea": {
+      "x": 420,
+      "y": 290,
+      "origin": "rearLeft"
+    }
+  },
+  "driver": {
+    "id": "grbl",
+    "settings": {
+      "baud": 500000,
+      "sMax": 1000,
+      "gcode": {
+        "header": "",
+        "start": "M14S1\nM15S1\nM16",
+        "end": "M6",
+        "fireCodes": true,
+        "airOn": "",
+        "airOff": ""
+      }
+    }
+  },
+  "connect": {
+    "start": "usb",
+    "usb": {}
+  },
+  "macros": [
+    {
+      "id": "wecreat-focus",
+      "name": "Focus",
+      "gcode": "M130X200Y150"
+    },
+    {
+      "id": "wecreat-reddot",
+      "name": "Red dot on",
+      "gcode": "M21S1"
+    },
+    {
+      "id": "wecreat-umode-on",
+      "name": "Enable U mode",
+      "gcode": "M16"
+    },
+    {
+      "id": "wecreat-umode-off",
+      "name": "Disable U mode",
+      "gcode": "M17"
+    }
+  ]
+}

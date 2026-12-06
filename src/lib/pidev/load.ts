@@ -258,8 +258,8 @@ function checkVersion(j: Json, label: string, read: ReadJson, c: Check) {
     else if (typeof v === "number" && ((spec.min !== undefined && v < spec.min) || (spec.max !== undefined && v > spec.max)))
       c.errors.push(`driver.settings.${k} is ${v}, outside ${spec.min ?? "…"}–${spec.max ?? "…"}${at}`);
   }
-  if (d.id === "grbl" && isPlain(s.gcode))
-    for (const [k, t] of Object.entries(s.gcode)) if (typeof t === "string") for (const p of templateProblems(t)) c.errors.push(`driver.settings.gcode.${k}: ${p}`);
+  // the start / end of each job (driver.settings.gcode) take any G-code: the user, 2026-12-06 ("No g-code in those
+  // boxes can do anything bad to the laser"); page fields and custom layer fields keep their limits below
   checkConnect(j.connect, d, c);
   for (const p of pageProblems(j.settingsPages)) c.errors.push(`${p}${at}`);
   if (JSON.stringify(j.settingsPages ?? []).includes('"send"') && !sendsGcode(j))

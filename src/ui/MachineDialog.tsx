@@ -389,12 +389,13 @@ const makerTab = (page: MakerPage, order: number): DeviceTab => ({
 
 // PiLight's own tabs
 registerDeviceTab({ id: "machine", label: "Machine & Work Area", order: 10, showFor: () => true, Page: MachinePage });
-registerDeviceTab({ id: "gcode", label: "G-code", order: 30, showFor: (m) => capsFor(m).grblCommands, Page: GcodeTab });
+registerDeviceTab({ id: "gcode", label: "G-code", order: 30, showFor: (m) => capsFor(m).gcodeJobs, Page: GcodeTab });
 registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: (m) => m.motion === "galvo", Page: GalvoTab });
 
 const NO_BLOCKS: GcodeBlocks ={ header: "", start: "", end: "", fireCodes: true, airOn: "", airOff: "" };
 
-/** GRBL lasers: the manufacturer's own G-code around each job, and how jobs go out (LightBurn's GCode page). */
+/** Lasers whose jobs are G-code: G-code around each job (the manufacturer's or the user's own, anything goes), and how
+ *  jobs go out (LightBurn's GCode page). Shown even when empty, so people can add their own. */
 function GcodeTab({ m, up }: DeviceTabProps) {
   const g = { ...NO_BLOCKS, ...m.gcode };
   const set = (p: Partial<GcodeBlocks>) => up({ gcode: { ...g, ...p } });
@@ -409,7 +410,7 @@ function GcodeTab({ m, up }: DeviceTabProps) {
       <div className="prefs-col">
         <section>
           <h3>Start and end of each job</h3>
-          <div className="muted-text">Filled in from a LightBurn device or manufacturer file. Leave empty for PiLight's usual output.</div>
+          <div className="muted-text">Goes into every job as written: the manufacturer's setup, or your own G-code. Leave empty for PiLight's usual output.</div>
           {area("File header", "header", "Written at the very top of the file (some firmware reads its comments)", 2)}
           {area("Start of job", "start", "Machine setup, written before the job", 6)}
           {area("End of job", "end", "Written after the job, in place of PiLight's park and M2", 6)}
