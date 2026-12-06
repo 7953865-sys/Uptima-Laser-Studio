@@ -2,7 +2,7 @@
 // driver's starting profile) plus the files it refers to, and a device → a .pidev zip. The Laser Device Editor
 // starts from these; `toModel` in load.ts is the way back, and a test checks the two agree.
 import type { Machine } from "../types";
-import { DRIVERS, driverById, driverOf, type DriverDescriptor } from "./drivers";
+import { DRIVERS, driverById, driverOf, driverOptions, type DriverDescriptor } from "./drivers";
 import { linksFor } from "../connKinds";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -66,7 +66,7 @@ export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, e
   const files: Files = {};
   const d = driverOf(m) ?? DRIVERS[0];
   if (!driverOf(m)) problems.push(`PiLight has no driver for a ${m.controller} controller yet; it's set up as GRBL.`);
-  const profile = extra.profile && d.profiles?.[extra.profile] ? extra.profile : profileFor(d, m, profiles);
+  const profile = extra.profile && d.profiles?.[extra.profile] ? extra.profile : m.profile && d.profiles?.[m.profile] ? m.profile : profileFor(d, m, profiles);
   const B = startingProfile(d, m.kind, profile, profiles) ?? profiles[0];
 
   const laser: Json = { kind: m.kind, motion: m.motion, watts: meta.watts ?? (m.watts ? [m.watts] : []), workArea: { x: m.bedW, y: m.bedH, ...(m.origin !== B.origin ? { origin: m.origin } : {}) } };
@@ -91,6 +91,12 @@ export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, e
   } else if (d.controller === "xtool") {
     if (!!m.homeFirst !== !!B.homeFirst) settings.homeFirst = !!m.homeFirst;
     if (extra.xtool) { settings.camera = "camera.json"; files["camera.json"] = extra.xtool; }
+  }
+  // driver options the laser has that its profile doesn't
+  const given = driverOptions(d, profile);
+  if (given && m.options) {
+    const own = Object.fromEntries(Object.entries(m.options).filter(([k, v]) => k in given && given[k] !== v));
+    if (Object.keys(own).length) settings.options = own;
   }
   const links = linksFor(m);
   const connect: Json = {};

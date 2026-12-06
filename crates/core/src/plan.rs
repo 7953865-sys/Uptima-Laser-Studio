@@ -92,7 +92,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         // preview, estimate and frame match the job that is sent
         let x1;
         let layer = if machine.family == "xtool-v2" && machine.motion == crate::machine::Motion::Gantry {
-            x1 = if crate::xtool_p3::is_p_series(machine) {
+            x1 = if crate::xtool_p3::p_series_rules(machine) {
                 crate::xtool_p3::p3_layer_for_job(layer)
             } else {
                 crate::xtool_v2::x1_layer_for_job(layer)
@@ -404,7 +404,7 @@ pub fn min_overscan(machine: &Machine, speed_mm_s: f64) -> Option<f64> {
     if machine.family != "xtool-v2" || machine.motion != crate::machine::Motion::Gantry {
         return None;
     }
-    Some(if crate::xtool_p3::is_p_series(machine) {
+    Some(if crate::xtool_p3::p_series_rules(machine) {
         crate::xtool_p3::raster_overscan(speed_mm_s)
     } else {
         crate::xtool_v2::x1_raster_overscan(speed_mm_s)

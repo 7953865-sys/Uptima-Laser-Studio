@@ -302,6 +302,10 @@ export interface Machine {
   arcFitting: boolean;
   /** protocol family: "xtool-d", "xtool-s1", "xtool-v2" or "" */
   family: string;
+  /** its driver profile (drivers that have them: xTool), from its device */
+  profile?: string;
+  /** its driver's options (docs/PIDEV.md §6.3): the driver branches on these, never on the model's name */
+  options?: Record<string, string>;
   /** xTool: home first and use absolute coordinates */
   homeFirst: boolean;
   rotary: Rotary;

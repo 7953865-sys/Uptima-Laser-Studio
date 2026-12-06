@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getState, setState } from "./store";
 import type { Machine } from "./types";
 import { knownFacts } from "./knownLasers";
-import { updateFromDevice } from "./pidev/deviceUpdates";
+import { fillDriverOptions, updateFromDevice } from "./pidev/deviceUpdates";
 
 interface Saved {
   overrides: Record<string, Partial<Machine>>;
@@ -133,6 +133,7 @@ export function patchMachine(patch: Partial<Machine>) {
 /** Store a whole machine (new or edited), add it to My Lasers and make it current. */
 export function saveMachine(next: Machine) {
   // a laser just set up from a device file remembers what the device gave it
+  next = fillDriverOptions(catalog(), next) ?? next;
   if (!next.deviceBase && !next.virtualLaser) next = updateFromDevice(catalog(), next)?.machine ?? next;
   setState((s) => ({
     machine: next,

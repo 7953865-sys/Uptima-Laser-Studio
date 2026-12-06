@@ -5,6 +5,8 @@
 import { LASER_CATALOG, fromCatalog, type CatalogModel } from "../laserCatalog";
 import type { Machine } from "../types";
 import { newer } from "./load";
+import { driverOf, driverOptions } from "./drivers";
+import { profileFor } from "./write";
 
 type Flat = Record<string, unknown>;
 
@@ -15,7 +17,7 @@ const SKIP = new Set([
   "homeChosen", "jobDone", "worksSent", "virtualLaser", "testPresets", "makerSettings",
 ]);
 /** Settings blocks compared value by value (a changed frame speed doesn't make the whole galvo block the user's). */
-const DEEP = new Set(["galvo", "gcode"]);
+const DEEP = new Set(["galvo", "gcode", "options"]);
 
 const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 function sortKeys(x: unknown): unknown {
@@ -133,6 +135,35 @@ function setPath(m: Machine, p: string, v: unknown) {
   if (v === undefined) delete block[sk];
   else block[sk] = v;
   o[k] = block;
+}
+
+/** A laser saved before drivers had options (docs/PIDEV.md §6.3) gets its profile and options: its device's, else
+ *  the profile its model and settings fit best. Where it remembers its device's values, these join them (they're
+ *  the manufacturer's, not the user's). Undefined when it has them already or its driver has none. */
+export function fillDriverOptions(profiles: Machine[], m: Machine): Machine | undefined {
+  const d = driverOf(m);
+  if (!d?.options || Object.keys(m.options ?? {}).length) return undefined;
+  const entry = deviceEntryOf(m);
+  const from = entry ? fromCatalog(profiles, entry.maker, entry.model, m.watts) : null;
+  const profile = from?.profile ?? m.profile ?? profileFor(d, m, profiles);
+  const options = from?.options ?? driverOptions(d, profile)!;
+  const out: Machine = { ...m, ...(profile ? { profile } : {}), options };
+  if (m.deviceBase && from) out.deviceBase = { ...m.deviceBase, ...stamps(flatten({ profile, options })) };
+  return out;
+}
+
+/** An xTool tells PiLight its model when it connects. A laser that has no device yet (added by hand) takes the
+ *  profile and options of the device for that model, so planning and the next connection use them. The match is on
+ *  the catalog's data (the devices' model names), not on names written into the driver. */
+export function reportedModelPatch(profiles: Machine[], m: Machine, reported: string, list = LASER_CATALOG): Partial<Machine> | undefined {
+  if (m.device || !reported.trim() || !driverOf(m)?.options) return undefined;
+  const norm = (x: string) => x.toLowerCase().replace(/^\s*xtool\s*/, "").replace(/[^a-z0-9]+/g, "");
+  const head = (x: string) => (x.toLowerCase().replace(/^\s*xtool\s*/, "").match(/[a-z0-9]+/) ?? [""])[0];
+  const all = list.flatMap((c) => c.models.filter((x) => x.device && x.patch?.family === m.family).map((x) => ({ maker: c.maker, model: x })));
+  const hit = all.find((x) => x.model.model.split(" / ").some((n) => norm(n) === norm(reported))) ?? all.find((x) => head(x.model.model) === head(reported));
+  const d = hit && fromCatalog(profiles, hit.maker, hit.model, m.watts);
+  if (!d || (d.profile === m.profile && stamp(d.options) === stamp(m.options) && m.model)) return undefined;
+  return { maker: hit!.maker, model: m.model || reported.trim(), profile: d.profile, options: d.options };
 }
 
 /** A device-given setting the user changed: where, theirs, and the manufacturer's (as the device gives it now). */

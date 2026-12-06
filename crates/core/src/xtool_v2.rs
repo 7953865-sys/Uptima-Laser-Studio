@@ -367,7 +367,7 @@ pub fn estimate_seconds(job: &Job, m: &Machine) -> f64 {
 
 /// A gantry xTool's fixed start and end of a job, seconds: the X1's 15, or the P-series' 30.
 pub fn job_overhead_s(m: &Machine) -> f64 {
-    if crate::xtool_p3::is_p_series(m) { crate::xtool_p3::JOB_OVERHEAD_S } else { X1_JOB_OVERHEAD_S }
+    if crate::xtool_p3::p_series_rules(m) { crate::xtool_p3::JOB_OVERHEAD_S } else { X1_JOB_OVERHEAD_S }
 }
 
 /// Build the complete `PROCESSING.zip` for a gantry V2 job.

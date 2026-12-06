@@ -10,7 +10,7 @@ import { LASER_CATALOG, addDevice } from "../laserCatalog";
 type Json = any;
 import { checkDevice, describeGcode, deviceModels, deviceTemplates, newer, readPidev, type Device } from "./load";
 import { driverById } from "./drivers";
-import { labelOf, updateFromDevice } from "./deviceUpdates";
+import { fillDriverOptions, labelOf, updateFromDevice } from "./deviceUpdates";
 import { zipPidev, type Files } from "./write";
 import { shippedDevices } from "./shipped";
 
@@ -121,7 +121,11 @@ function sameId(s: Stored, id: string): boolean {
 export function updateLasersFromDevices(): void {
   const profiles = catalog();
   const said: string[] = [];
-  const machines = getState().machines.map((m) => {
+  const machines = getState().machines.map((m0) => {
+    // lasers saved before their driver had options get them first
+    const filled = fillDriverOptions(profiles, m0);
+    if (filled) rememberMachine(filled);
+    const m = filled ?? m0;
     const u = updateFromDevice(profiles, m);
     if (!u) return m;
     rememberMachine(u.machine);

@@ -74,8 +74,11 @@ pub struct Machine {
     /// Protocol family within a controller, e.g. "xtool-d", "xtool-s1",
     /// "xtool-v2" (empty for plain GRBL)
     pub family: String,
-    /// Manufacturer and model (from the catalog, or what the laser says about itself, e.g. "P3"), for
-    /// model-specific rules such as the xTool P-series' raster run-ups; empty when unknown
+    /// The driver's options for this laser (docs/PIDEV.md §6.3), set from its device's driver profile: how an
+    /// xTool gantry plans rasters (`rasterRules`), its job format, camera and focus. Drivers branch on these and
+    /// never on manufacturer or model names. Missing options take the driver's default.
+    pub options: std::collections::BTreeMap<String, String>,
+    /// Manufacturer and model, for showing; drivers never branch on them (docs/PIDEV.md §6.3)
     pub maker: String,
     pub model: String,
     /// xTool: home (M28) and run in absolute coordinates instead of starting
@@ -364,6 +367,13 @@ impl Rotary {
     }
 }
 
+impl Machine {
+    /// A driver option's value ("" when the laser's device doesn't set it: the driver's default).
+    pub fn option(&self, key: &str) -> &str {
+        self.options.get(key).map(String::as_str).unwrap_or("")
+    }
+}
+
 impl Default for Machine {
     fn default() -> Self {
         presets().remove(0)
@@ -390,6 +400,7 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            options: Default::default(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -418,6 +429,7 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            options: Default::default(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -456,6 +468,7 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            options: Default::default(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -484,6 +497,7 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            options: Default::default(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -512,6 +526,7 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            options: Default::default(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -542,6 +557,7 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            options: Default::default(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -595,6 +611,7 @@ pub fn presets() -> Vec<Machine> {
             baud: 115200,
             arc_fitting: true,
             family: String::new(),
+            options: Default::default(),
             maker: String::new(),
             model: String::new(),
             home_first: false,
@@ -630,6 +647,7 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         // G2/G3 support on xTool firmware is not documented — send lines
         arc_fitting: false,
         family: family.into(),
+        options: Default::default(),
         maker: String::new(),
         model: String::new(),
         home_first: false,

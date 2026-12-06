@@ -34,7 +34,9 @@ pub(crate) fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'
 /// the network. Clean-room client in `crates/xtool/src/v2.rs`. Pairs on
 /// connect (one button press the first time), keeps the link alive, and
 /// uploads job files on Start; the machine runs them on its own button.
-pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, pair_key: String, rx: Receiver<Cmd>) {
+/// `options`: the laser's driver options (docs/PIDEV.md §6.3), from its device's profile. They say how it takes
+/// jobs, photos and measurements; the session never goes by the model's name.
+pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, pair_key: String, options: std::collections::BTreeMap<String, String>, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
         let _ = app.emit("laser-console", ConsoleMsg { dir, text });
     };
@@ -58,16 +60,17 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     if gs {
         console("info", "Connected ✓".into());
     }
-    // the model, as the laser names it: the P3's camera is in its lid and needs the lid open
+    // the model, as the laser names it (shown, and Add Laser can offer its device)
     let model_type = if gs { client.gs_machine_type().unwrap_or_default() } else { String::new() };
-    // its family name ("P2", "P2S", "P3"), however the laser dresses it ("xTool P2", "P2-55W", "p2s")
-    let family = pilight_core::xtool_p3::p_family(&model_type);
-    let lid_camera = family == "P3";
-    // xTool's P-series CO2 gantries (P2, P2S, P3) take a packed G-code job, not the F2 Ultra's .xf
-    let p_series = matches!(family.as_str(), "P2" | "P2S" | "P3");
-    // the P2 / P2S: its overview camera is fixed above the bed (no lid to open), and it starts a job
-    // with a plain upload, not the P3's lift-table request
-    let p2s = p_series && !lid_camera;
+    let option = |k: &str| options.get(k).map(String::as_str).unwrap_or("");
+    // its camera is in the lid, which must be open for a photo (P3)
+    let lid_camera = option("camera") == "lidOpen";
+    // jobs go as one packed G-code file, not the F2 Ultra's .xf (P2, P2S, P3), and the material is measured with the
+    // IR sensor and the bed lifted to focus
+    let gcode_jobs = option("jobFormat") == "gcode";
+    let bed_focus = option("focus") == "bedLift";
+    // its overview camera is fixed above the bed, no lid to open (P2 / P2S)
+    let fixed_camera = option("camera") == "overview";
     // its camera grid, fetched with the first photo
     let mut p2s_grid: Option<xtool::v2::P2sGrid> = None;
     if !model_type.is_empty() {
@@ -128,13 +131,13 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                         est_s = pilight_core::xtool_v2::estimate_seconds(&job, &machine);
                         framing = false;
                         let tid36 = &task_id[..task_id.len().min(36)];
-                        let sent = if p_series {
+                        let sent = if gcode_jobs {
                             // P3 (and P2 / P2S): one packed G-code file, not the F2 Ultra's .xf
                             pilight_core::xtool_p3::build_bgcode(&job, &machine, thickness).and_then(|b| {
                                 console("info", format!("Uploading job ({:.1} KB)…", b.len() as f64 / 1024.0));
                                 upload_event(&app, "sending", b.len());
-                                if p2s {
-                                    // its lid has to be shut before it will take a job
+                                if option("jobStart") == "upload" {
+                                    // a plain upload (P2 / P2S); its lid has to be shut before it will take a job
                                     if client.p2s_lid_closed() == Some(false) {
                                         return Err("Close the laser's lid first.".to_string());
                                     }
@@ -215,7 +218,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     }
                     last_heard = Instant::now();
                 }
-                Ok(Cmd::Measure { x, y, bed_w, .. }) if gs && p_series => {
+                Ok(Cmd::Measure { x, y, bed_w, .. }) if gs && bed_focus => {
                     // P-series (P3): as xTool Studio measures (2026-12-02 recording): IR distance at the
                     // spot, move the head aside, raise the bed to 1.5 mm short of focus, read again
                     use pilight_core::xtool_p3 as p3;
@@ -432,7 +435,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_heard = Instant::now();
                     last_ping = Instant::now();
                 }
-                Ok(Cmd::CameraSnap(..)) if gs && p2s => {
+                Ok(Cmd::CameraSnap(..)) if gs && fixed_camera => {
                     // P2 / P2S: the overview camera, straightened onto the bed with its factory grid
                     let msg = if mode == "WorkPause" || mode == "WorkPlay" {
                         PhotoMsg { camera: "field".into(), path: None, error: Some("The laser is busy; take the photo when it's idle.".into()), blobs: vec![] }

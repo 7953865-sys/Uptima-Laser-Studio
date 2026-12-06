@@ -25,6 +25,16 @@ export interface Limit {
 export interface DriverProfile {
   base: string;
   family?: string;
+  /** this profile's option values, where they differ from the option's default */
+  options?: Record<string, string>;
+}
+
+/** A choice the driver has code for (docs/PIDEV.md §6.3). Each profile has a value; a device may pick another with
+ *  `driver.settings.options`. The driver branches on these, never on manufacturer or model names. */
+export interface OptionSpec {
+  values: string[];
+  default: string;
+  hint: string;
 }
 
 export interface DriverDescriptor {
@@ -40,6 +50,8 @@ export interface DriverDescriptor {
   baseByKind?: Partial<Record<LaserKind, string>>;
   /** named profiles; a device picks one with `driver.settings.profile` */
   profiles?: Record<string, DriverProfile>;
+  /** the driver's options, with defaults (each profile may set its own) */
+  options?: Record<string, OptionSpec>;
   layerFields: {
     /** shown for every laser on this driver (LASER_FIELDS not listed here are left out) */
     default: string[];
@@ -140,14 +152,22 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["gantry", "galvo"], kinds: ["diode", "co2", "fiber", "mopa", "uv"], links: ["usb", "wifi", "ethernet"],
     profiles: {
       x1: { base: "xtool-x1", family: "xtool-v2" },
-      p2: { base: "xtool-p2", family: "xtool-v2" },
-      p3: { base: "xtool-p2", family: "xtool-v2" },
+      p2: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "upload", camera: "overview", focus: "bedLift" } },
+      p3: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "liftTable", camera: "lidOpen", focus: "bedLift" } },
       f1: { base: "xtool-f1", family: "xtool-v2" },
       f2: { base: "xtool-f2", family: "xtool-v2" },
       "f2-ultra": { base: "xtool-f2ultra", family: "xtool-v2" },
       "f2-ultra-uv": { base: "xtool-f2ultra-uv", family: "xtool-v2" },
       m1: { base: "xtool-m1", family: "xtool-v2" },
       m2: { base: "xtool-m2", family: "xtool-v2" },
+    },
+    // what the P-series does differently from the X1 and F2 Ultra (recorded on the P3 and P2S, 2026-12-01/02)
+    options: {
+      rasterRules: { values: ["x1", "pSeries"], default: "x1", hint: "How fills and pictures run: the X1's run-ups and top raster speed, or the P-series' run-ups, accelerations and start time (as xTool Studio)" },
+      jobFormat: { values: ["xf", "gcode"], default: "xf", hint: "Jobs go as an .xf file (F2 Ultra) or one packed G-code file (P-series)" },
+      jobStart: { values: ["liftTable", "upload"], default: "liftTable", hint: "G-code jobs: sent with the request that sets the table (P3) or as a plain upload with the lid shut (P2, P2S)" },
+      camera: { values: ["auto", "lidOpen", "overview"], default: "auto", hint: "Photos: the laser's usual cameras, the camera in the lid (opened first), or a fixed overview camera above the bed" },
+      focus: { values: ["measure", "bedLift"], default: "measure", hint: "Measuring the material: the laser's own measure, or its IR sensor with the bed raised to focus" },
     },
     layerFields: {
       ...XTOOL_FIELDS,
@@ -176,6 +196,16 @@ export const DRIVERS: DriverDescriptor[] = [
     settings: XTOOL_SETTINGS,
   },
 ];
+
+/** A laser's full set of driver options: the driver's defaults, its profile's values, then the device's own. */
+export function driverOptions(d: DriverDescriptor, profile: string | undefined, own: Record<string, unknown> = {}): Record<string, string> | undefined {
+  if (!d.options) return undefined;
+  const prof = profile ? d.profiles?.[profile]?.options ?? {} : {};
+  return Object.fromEntries(Object.entries(d.options).map(([k, o]) => {
+    const v = own[k] ?? prof[k];
+    return [k, typeof v === "string" && o.values.includes(v) ? v : o.default];
+  }));
+}
 
 export const driverById = (id: string): DriverDescriptor | undefined => DRIVERS.find((d) => d.id === id);
 

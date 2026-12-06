@@ -54,7 +54,13 @@
       "properties": {
         "id": { "type": "string" },
         "minDriverVersion": { "type": "integer", "minimum": 1 },
-        "settings": { "type": "object" }
+        "settings": {
+          "type": "object",
+          "properties": {
+            "profile": { "type": "string", "description": "Drivers with profiles (xTool): one the driver's descriptor lists" },
+            "options": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Driver options that differ from the profile's (docs/PIDEV.md §6.3)" }
+          }
+        }
       }
     },
     "connect": {

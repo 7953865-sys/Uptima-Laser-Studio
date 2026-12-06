@@ -196,7 +196,7 @@ Drivers stay code in PiLight, so a device file can't add new behaviour on its ow
 | Driver | `driver.settings` holds |
 | --- | --- |
 | `grbl` | `sMax`, `maxRate`, `accel`, `baud`, `dynamicPower`, `arcFitting`, `homeOnConnect`, `zReverse`, `gcode` (header / footer / per-layer blocks) |
-| `xtool-v2` / `xtool-d` | `profile` (§6.3), its options (`camera.capture`, `focus`, `jobFormat`…), `homeFirst`, camera and Measure data (today's `XtoolProfile`), red-dot offset |
+| `xtool-v2` / `xtool-d` | `profile` (§6.3), its options (`rasterRules`, `jobFormat`, `jobStart`, `camera`, `focus`), `homeFirst`, camera and Measure data (today's `XtoolProfile`), red-dot offset |
 | `jcz` | `maxRate` (top travel speed, mm/min, for time estimates), `fieldSize`, `galvo2IsX`, axis `reverse` / `scale`, `offset` / `angle`, delays, jump speeds, `frameSpeed`, `maxSpeed`, `tickle`, `fpk`, red-dot settings |
 | `bsl` | the same galvo block as `jcz`, plus `pwm` |
 | `ruida` | (when the driver exists) |
@@ -242,6 +242,28 @@ camera photo, sends jobs in a different format and measures focus differently fr
 
 The same pattern fits JCZ (whose settings such as `galvo2IsX` and `fpk` already work like options) and GRBL
 variants (grblHAL, FluidNC).
+
+**As built (2026-12-06).** The `xtool-v2` descriptor publishes five options, each with a default. The `p2` and `p3`
+profiles set their own; every other profile takes the defaults.
+
+| Option | Values (default first) | `p2` (P2, P2S) | `p3` | Used by |
+|---|---|---|---|---|
+| `rasterRules` | `x1`, `pSeries` | `pSeries` | `pSeries` | the planner: run-ups, accelerations per layer, start / end time, the X1's raster speed cap |
+| `jobFormat` | `xf`, `gcode` | `gcode` | `gcode` | the session: an `.xf` job or one packed G-code file |
+| `jobStart` | `liftTable`, `upload` | `upload` | `liftTable` | the session: how a G-code job is sent |
+| `camera` | `auto`, `lidOpen`, `overview` | `overview` | `lidOpen` | the session: which camera a photo comes from |
+| `focus` | `measure`, `bedLift` | `bedLift` | `bedLift` | Measure: the laser's own, or the IR sensor with the bed raised |
+
+- A device may choose differently with `driver.settings.options` (checked against the descriptor). The Laser Device
+  Editor shows each option on its Driver page and writes only those that differ from the profile.
+- A laser keeps its `profile` and full `options` (`Machine.options`, in Rust too). The Rust planner reads
+  `rasterRules`, and the xTool session gets the options when it connects. Neither looks at model names any more:
+  `is_p_series`, `p_family` and the app's `isPSeries` are gone.
+- Lasers saved earlier get their device's options at start (`fillDriverOptions`), or else the profile their model and
+  settings fit best. These join the device's remembered values (§10), so they don't show as the user's changes.
+- An xTool added by hand reports its model when it connects. If a catalog device has that model, the laser takes
+  that device's profile and options (`reportedModelPatch`); the match uses the devices' model names, not names
+  written into the driver. The session uses the new options from the next connection.
 
 ### 6.4 No code in a `.pidev`
 
@@ -551,7 +573,8 @@ Costs and risks:
 6. **User changes as overrides** and device updates (§10). *Done 2026-12-06* (see §10, "As built").
 7. **The Laser Device Editor** (§11): Set it up myself becomes the editor, writing a `.pidev`; Import LightBurn
    Laser Definitions becomes one of its starting points; Share This Laser saves through it. *First version done 2026-12-06* (§11.5 lists what's left).
-8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks.
+8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks. *Done
+   2026-12-06* (§6.3, "As built").
 9. **Later**: signed manufacturer packages, an online device index.
 
 ## 16. Open questions

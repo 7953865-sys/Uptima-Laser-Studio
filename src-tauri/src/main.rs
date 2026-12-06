@@ -298,8 +298,8 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
 async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
     let images = state.images.clone();
     // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
-    // P-series xTools (P3) have their own raster rules, applied by the planner (`xtool_p3`)
-    let p_series = pilight_core::xtool_p3::is_p_series(&machine);
+    // lasers on P-series rules (P3) have their own raster rules, applied by the planner (`xtool_p3`)
+    let p_series = pilight_core::xtool_p3::p_series_rules(&machine);
     let capped = !p_series && machine.motion == pilight_core::machine::Motion::Gantry && doc.layers.iter().any(|l| {
         l.burns() && pilight_core::xtool_v2::x1_layer_for_job(l).speed < l.speed
     });
@@ -930,8 +930,9 @@ fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: 
         let host = if linktest::is_usb(&address) { linktest::find_xtool_usb()? } else { address.trim().to_string() };
         let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
         let key = if machine.id.is_empty() { host.clone() } else { machine.id.clone() };
+        let options = machine.options.clone();
         let (tx, rx) = channel();
-        start_session(&state, tx, move || session::run_xtool_v2(app, client, host, key, rx));
+        start_session(&state, tx, move || session::run_xtool_v2(app, client, host, key, options, rx));
         return Ok(());
     }
     let link: Box<dyn Link> = match kind.as_str() {

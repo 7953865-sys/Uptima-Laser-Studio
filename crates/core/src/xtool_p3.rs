@@ -63,27 +63,10 @@ pub fn accel_for(layer: &crate::model::Layer) -> f64 {
     if crate::xtool_v2::raster_kind(layer).is_some() { BITMAP_ACCEL } else { VECTOR_ACCEL }
 }
 
-/// xTool's P-series CO2 lasers (P2, P2S, P3), by the model the laser reports.
-pub fn is_p_series(m: &Machine) -> bool {
-    matches!(p_family(&m.model).as_str(), "P2" | "P2S" | "P3")
-}
-
-/// An xTool model's family name ("P2", "P2S", "P3"…), however it is dressed: "xTool P2", "P2-55W", "p2s".
-pub fn p_family(model: &str) -> String {
-    let u = model.trim().to_ascii_uppercase();
-    let u = u.trim_start_matches("XTOOL").trim();
-    let end = u.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(u.len());
-    u[..end].to_string()
-}
-
-#[cfg(test)]
-mod family_tests {
-    #[test]
-    fn names_the_family() {
-        for (m, f) in [("P2", "P2"), ("p2s", "P2S"), ("xTool P2", "P2"), ("P2-55W", "P2"), (" P3 ", "P3"), ("F2 Ultra", "F2")] {
-            assert_eq!(super::p_family(m), f, "{m}");
-        }
-    }
+/// Lasers that run by xTool Studio's P-series rules (P2, P2S, P3): their run-ups, accelerations per layer
+/// and start / end time. Their device's driver profile sets the `rasterRules` option (docs/PIDEV.md §6.3).
+pub fn p_series_rules(m: &Machine) -> bool {
+    m.option("rasterRules") == "pSeries"
 }
 
 /// Studio's run-up past each end of a picture row was 8.798 mm at 300 mm/s (P3, 2026-12-02
@@ -281,8 +264,10 @@ mod tests {
         assert!((raster_overscan(100.0) - 2.933).abs() < 0.001, "the % rule is longer when slow");
         assert!((raster_overscan(500.0) - 24.438).abs() < 0.01, "the v² rule is longer when fast");
         assert!(raster_overscan(300.0) < crate::xtool_v2::x1_raster_overscan(300.0) / 2.0);
-        let m = Machine { model: "P3".into(), ..Default::default() };
-        assert!(is_p_series(&m) && !is_p_series(&Machine { model: "X1".into(), ..Default::default() }));
+        let mut m = Machine { model: "P3".into(), ..Default::default() };
+        assert!(!p_series_rules(&m), "the model's name decides nothing");
+        m.options.insert("rasterRules".into(), "pSeries".into());
+        assert!(p_series_rules(&m));
     }
 
     #[test]

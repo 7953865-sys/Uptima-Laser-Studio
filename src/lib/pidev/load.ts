@@ -2,7 +2,7 @@
 // catalog models Add Laser already uses (one per variant). A .pidev is a zip with device.json at its root; PiLight's
 // own devices are the same layout unpacked, in devices/<id>/ (shipped.ts).
 import schema from "./pidev.schema.json";
-import { LASER_FIELDS, STANDARD_FIELDS, driverById, driverFields, type DriverDescriptor, type Limit } from "./drivers";
+import { LASER_FIELDS, STANDARD_FIELDS, driverById, driverFields, driverOptions, type DriverDescriptor, type Limit } from "./drivers";
 import { unzip } from "../lbvendor";
 import type { CatalogModel } from "../laserCatalog";
 import type { Machine } from "../types";
@@ -134,8 +134,16 @@ function checkVersion(j: Json, label: string, read: ReadJson, c: Check) {
   if (d.profiles) {
     if (typeof s.profile !== "string" || !d.profiles[s.profile]) c.errors.push(`driver.settings.profile should be one of ${Object.keys(d.profiles).join(", ")}${at}`);
   } else if (!d.baseByKind?.[j.laser.kind as keyof typeof d.baseByKind]) c.errors.push(`The ${d.name} driver has no starting profile for ${j.laser.kind} lasers${at}`);
+  if (s.options !== undefined) {
+    if (!d.options || !isPlain(s.options)) c.errors.push(`driver.settings.options: the ${d.name} driver has no options${at}`);
+    else for (const [k, v] of Object.entries(s.options)) {
+      const o = d.options[k];
+      if (!o) c.errors.push(`driver.settings.options.${k} isn't a ${d.name} option (${Object.keys(d.options).join(", ")})${at}`);
+      else if (typeof v !== "string" || !o.values.includes(v)) c.errors.push(`driver.settings.options.${k} should be one of ${o.values.join(", ")}${at}`);
+    }
+  }
   for (const [k, v] of Object.entries(s)) {
-    if (k === "profile" && d.profiles) continue;
+    if ((k === "profile" && d.profiles) || k === "options") continue;
     const spec = d.settings[k];
     if (!spec) { c.warnings.push(`driver.settings.${k} isn't a ${d.name} setting; it's ignored`); continue; }
     if (spec.type === "object" ? !isPlain(v) : typeof v !== spec.type) c.errors.push(`driver.settings.${k} should be a ${spec.type}${at}`);
@@ -276,12 +284,17 @@ const num = (x: unknown) => (typeof x === "number" ? x : undefined);
 function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
   const d = driverById(j.driver.id)!;
   const s: Record<string, Json> = { ...(j.driver.settings ?? {}) };
-  const prof = d.profiles ? d.profiles[s.profile] : undefined;
+  const profile: string | undefined = d.profiles ? s.profile : undefined;
+  const prof = profile ? d.profiles![profile] : undefined;
+  const options = driverOptions(d, profile, s.options);
   delete s.profile;
+  delete s.options;
   const base = prof?.base ?? d.baseByKind![j.laser.kind as keyof typeof d.baseByKind]!;
   const L = j.laser;
   const patch: Partial<Machine> = { kind: L.kind, motion: L.motion, controller: d.controller };
   if (prof?.family !== undefined) patch.family = prof.family;
+  if (profile) patch.profile = profile;
+  if (options) patch.options = options;
   if (L.workArea) {
     patch.bedW = L.workArea.x;
     patch.bedH = L.workArea.y;

@@ -388,7 +388,7 @@ fn overscan_is_the_layers_unless_the_laser_sets_a_minimum() {
     let mut p3 = m.clone();
     p3.controller = serde_json::from_value(serde_json::json!("xtool")).unwrap();
     p3.family = "xtool-v2".into();
-    p3.model = "P3".into();
+    p3.options.insert("rasterRules".into(), "pSeries".into());
     let fast = Layer { speed: 300.0, ..layer.clone() };
     assert!((run_out_start(&p3, fast.clone()) - (50.0 - 8.798)).abs() < 1e-2);
     let long = Layer { overscan: 12.0, ..fast };

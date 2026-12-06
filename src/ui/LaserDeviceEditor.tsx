@@ -12,7 +12,7 @@ import { LASER_CATALOG, fromCatalog, xtoolProfileFor } from "../lib/laserCatalog
 import { LIGHTBURN_EXTENSIONS, readLightBurnFile } from "../lib/lbvendor";
 import type { LbDevice } from "../lib/lbdev";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
-import { DRIVERS, LASER_FIELDS, STANDARD_FIELDS, driverById, driverFields, type DriverDescriptor } from "../lib/pidev/drivers";
+import { DRIVERS, LASER_FIELDS, STANDARD_FIELDS, driverById, driverFields, driverOptions, type DriverDescriptor } from "../lib/pidev/drivers";
 import { checkDevice, deviceModels, readPidev } from "../lib/pidev/load";
 import { blankDevice, deviceFromMachine, galvoToDevice, nextVersion, startingProfile, suggestId, type Files } from "../lib/pidev/write";
 import type { GalvoSettings, LaserKind, Machine } from "../lib/types";
@@ -383,6 +383,13 @@ function NumIn({ label, value, onChange, placeholder, hint }: { label: string; v
 }
 
 /** The driver, its profile (xTool) and its settings form, made from its descriptor; galvos read the manufacturer's files. */
+/** The xTool driver's options and their choices, in words. */
+const OPTION_LABEL: Record<string, string> = { rasterRules: "Fill and picture rules", jobFormat: "Job format", jobStart: "Starting a job", camera: "Camera", focus: "Measuring the material" };
+const OPTION_VALUE: Record<string, string> = {
+  x1: "X1", pSeries: "P-series", xf: ".xf file", gcode: "Packed G-code", liftTable: "Sets the table", upload: "Plain upload (lid shut)",
+  auto: "The laser's cameras", lidOpen: "Camera in the lid", overview: "Fixed overview camera", measure: "The laser's own", bedLift: "IR sensor, bed raised",
+};
+
 function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; files: Files; setPkg: (json: Json, files?: Files) => void }) {
   const s = j.driver.settings ?? {};
   const base = startingProfile(d, j.laser.kind, s.profile, catalog());
@@ -422,6 +429,25 @@ function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; fil
           <span className="field-label">Model family</span>
           <PopSelect value={s.profile ?? ""} onChange={(v) => setS("profile", v)} options={Object.keys(d.profiles).map((p) => ({ value: p, label: p.toUpperCase().replace(/-/g, " ") }))} />
         </label>
+      )}
+      {d.options && (
+        <div className="grid2">
+          {Object.entries(d.options).map(([k, o]) => {
+            const given = driverOptions(d, s.profile)![k];
+            const set = (v: string) => {
+              const own = { ...(s.options ?? {}) };
+              if (v === given) delete own[k];
+              else own[k] = v;
+              setS("options", Object.keys(own).length ? own : undefined);
+            };
+            return (
+              <label key={k} className="field" title={o.hint}>
+                <span className="field-label">{OPTION_LABEL[k] ?? labelFor(k)}</span>
+                <PopSelect value={s.options?.[k] ?? given} onChange={set} options={o.values.map((v) => ({ value: v, label: (OPTION_VALUE[v] ?? v) + (v === given ? " (the family's)" : "") }))} />
+              </label>
+            );
+          })}
+        </div>
       )}
       {galvo && (
         <div className="field">

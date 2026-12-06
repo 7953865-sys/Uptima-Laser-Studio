@@ -46,7 +46,8 @@ import { XTOOL_FIELD, headCamPhoto, refreshXtoolField } from "./lib/cameraRuntim
 import { PdfPagePicker } from "./ui/PdfPagePicker";
 import { loadCalibs } from "./lib/cameraRuntime";
 import { initLibrary } from "./lib/libraryActions";
-import { lastMachineId, loadMachineSettings, machineList, patchMachine, rememberChoice } from "./lib/machineSettings";
+import { catalog, lastMachineId, loadMachineSettings, machineList, patchMachine, rememberChoice } from "./lib/machineSettings";
+import { reportedModelPatch } from "./lib/pidev/deviceUpdates";
 import { RailSpinner } from "./ui/RailSpinner";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
@@ -193,10 +194,14 @@ export default function App() {
       ),
       events.model((laserModel) => {
         setState({ laserModel });
-        // a P-series xTool added by hand: remember what it is, so planning uses its own rules
+        // an xTool added by hand: take the driver profile and options of the model it says it is
         const m = getState().machine;
-        if (m?.controller === "xtool" && /^P(2|2S|3)$/i.test(laserModel) && m.model !== laserModel)
-          patchMachine({ maker: "xTool", model: laserModel });
+        const p = m && reportedModelPatch(catalog(), m, laserModel);
+        if (p) {
+          const changed = JSON.stringify(p.options) !== JSON.stringify(m!.options ?? {});
+          patchMachine(p);
+          if (changed) log({ dir: "info", text: `This laser says it's a ${laserModel}: PiLight now uses that model's settings. Reconnect for its camera and Measure.` });
+        }
       }),
       events.photo((m) => void headCamPhoto(m)),
       events.height(({ height }) => {

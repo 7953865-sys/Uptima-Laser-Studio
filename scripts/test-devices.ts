@@ -9,8 +9,8 @@ import { join, relative } from "node:path";
 import { LASER_CATALOG, addDevice, fromCatalog, type CatalogModel } from "../src/lib/laserCatalog";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
 import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
-import { DRIVERS } from "../src/lib/pidev/drivers";
-import { stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
+import { DRIVERS, driverById, driverOptions } from "../src/lib/pidev/drivers";
+import { fillDriverOptions, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
@@ -283,6 +283,48 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   ok(same(ids, ["longer-carve", "longer-rotary", "longer-slide", "longer-new"]), `macros: deleted stays deleted, new one added (${ids.join(", ")})`);
   ok(nu.machine.macros![0].gcode.endsWith("G4 P0.1") && nu.machine.macros![2].name === "Slide" && !nu.machine.macros![2].gcode.endsWith("G4 P0.1"), "a changed macro is taken unless the user changed it");
   addDevice(folderDevice(dir));
+}
+
+// ---- driver profiles and options (§6.3): the xTool driver branches on options, never on model names
+{
+  const xm = (model: string) => fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === model)!)!;
+  const v2 = driverById("xtool-v2")!;
+  const p3 = xm("P3"), p2 = xm("P2 / P2S"), x1m = xm("X1"), f2u = xm("F2 Ultra");
+  ok(p3.profile === "p3" && p3.options?.rasterRules === "pSeries" && p3.options.jobFormat === "gcode" && p3.options.camera === "lidOpen" && p3.options.focus === "bedLift" && p3.options.jobStart === "liftTable", "the P3 has the P-series rules, G-code jobs, the lid camera and bed-lift focus");
+  ok(p2.options?.rasterRules === "pSeries" && p2.options.camera === "overview" && p2.options.jobStart === "upload", "the P2 / P2S: P-series rules, overview camera, plain upload");
+  ok(same(x1m.options, driverOptions(v2, "x1")) && x1m.options?.rasterRules === "x1" && f2u.options?.jobFormat === "xf", "the X1 and F2 Ultra keep the driver's defaults");
+  ok(Object.keys(fromCatalog(profiles, "Ortur", LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.find((x) => x.model === "Aufero 2 S2")!, 10)!.options ?? {}).length === 0, "GRBL lasers have no options");
+  // a device may pick an option its profile doesn't have, and bad ones are refused
+  const own = structuredClone(x1.json);
+  own.driver.settings.options = { camera: "overview" };
+  ok(checkDevice({ json: own, read: x1.read }).errors.length === 0, "a device may set an option");
+  ok(deviceModels({ json: own, read: x1.read, source: "test" } as Device).models[0].patch?.options?.camera === "overview", "and the laser has it");
+  own.driver.settings.options = { camera: "sideways", lens: "big" };
+  const errs = checkDevice({ json: own, read: x1.read }).errors.join(" | ");
+  ok(/camera should be one of/.test(errs) && /lens isn't a/.test(errs), `bad options are refused (${errs})`);
+  const grblOpt = structuredClone(ortur.json);
+  grblOpt.driver.settings = { ...(grblOpt.driver.settings ?? {}), options: { camera: "auto" } };
+  ok(/has no options/.test(checkDevice({ json: grblOpt, read: ortur.read }).errors.join(" ")), "drivers without options refuse them");
+  // the editor writes an option that differs from the profile, and nothing else
+  const w = deviceFromMachine(profiles, { ...x1m, options: { ...x1m.options!, camera: "lidOpen" } }, { manufacturer: "xTool", model: "X1" });
+  ok(same(w.json.driver.settings.options, { camera: "lidOpen" }) && deviceFromMachine(profiles, p3, { manufacturer: "xTool", model: "P3" }).json.driver.settings.options === undefined, "the editor writes only options that differ from the profile");
+  // lasers saved before options get them: their device's, else the profile their model fits
+  const { options: _o, profile: _p, ...oldP3 } = { ...p3, id: "old-p3", device: undefined };
+  const filled = fillDriverOptions(profiles, oldP3 as Machine)!;
+  ok(filled?.profile === "p3" && same(filled.options, p3.options), "a saved P3 gets the P3's options");
+  const bare = fillDriverOptions(profiles, { ...(oldP3 as Machine), maker: "", model: "", options: {} })!;
+  ok(bare?.profile === "x1" && bare.options?.rasterRules === "x1", "an unnamed xTool CO2 gantry gets the X1's (as before)");
+  ok(fillDriverOptions(profiles, p3) === undefined, "a laser that has options keeps them");
+  const based = updateFromDevice(profiles, { ...p3, id: "based-p3" })!.machine;
+  const { options: _o2, profile: _p2, ...basedOld } = based;
+  const deviceBase = Object.fromEntries(Object.entries(based.deviceBase!).filter(([k]) => !k.startsWith("options.") && k !== "profile"));
+  const refilled = fillDriverOptions(profiles, { ...(basedOld as Machine), deviceBase })!;
+  ok(userChanges(profiles, refilled).length === 0, "options filled from its device aren't counted as the user's changes");
+  // an xTool added by hand takes the profile of the model it reports
+  const hand = { ...(oldP3 as Machine), maker: "", model: "", options: driverOptions(v2, "x1") };
+  ok(reportedModelPatch(profiles, hand, "P3")?.options?.camera === "lidOpen", "a hand-added xTool that says it's a P3 gets the P3's options");
+  ok(reportedModelPatch(profiles, hand, "xTool P2S")?.profile === "p2" && reportedModelPatch(profiles, hand, "P2-55W")?.profile === "p2", "however it names a P2");
+  ok(reportedModelPatch(profiles, p3, "P3") === undefined && reportedModelPatch(profiles, x1m, "P3") === undefined, "a laser set up from a device keeps its own");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

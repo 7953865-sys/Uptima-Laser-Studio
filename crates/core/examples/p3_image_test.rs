@@ -18,6 +18,7 @@ fn main() {
         family: "xtool-v2".into(),
         model: "P3".into(),
         maker: "xTool".into(),
+        options: [("rasterRules".to_string(), "pSeries".to_string())].into(),
         bed_w: 915.0,
         bed_h: 458.0,
         s_max: 1000.0,

@@ -497,13 +497,13 @@ export function rotaryTest() {
 
 /** This laser can measure the material with its red dot (a measured catalog profile). */
 export function canMeasureHeight(s = getState()) {
-  return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo" || isPSeries(s));
+  return setsOwnFocus(s) && (!!xtoolProfileFor(s.machine) || s.machine?.motion === "galvo" || focusesByBedLift(s));
 }
 
-/** xTool's P-series CO2 lasers (P2, P2S, P3) measure with their head's distance sensor; known once connected. */
-export function isPSeries(s = getState()) {
-  // however the laser dresses the name: "P2", "xTool P2", "P2-55W", "p2s" (as Rust's `p_family`)
-  return /^\s*(xtool\s*)?P(2|2S|3)(?![a-z0-9])/i.test(s.laserModel || s.machine?.model || "");
+/** Lasers that measure with their head's distance sensor and raise the bed to focus (the P-series): their driver's
+ *  `focus` option, from their device (docs/PIDEV.md §6.3). */
+export function focusesByBedLift(s = getState()) {
+  return s.machine?.options?.focus === "bedLift";
 }
 
 /** xTool galvos (F2 Ultra): the lift position its auto-focus reports on the bare bed, mm; material
@@ -548,7 +548,7 @@ export async function measureMaterial() {
       await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), GS_BED_Z);
       return;
     }
-    if (isPSeries(s)) {
+    if (focusesByBedLift(s)) {
       // P3: its own distance sensor at the target; the bed moves to focus
       const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
       await api.measureXtoolHeight(at, placedMachine(m), 0);

@@ -347,7 +347,7 @@ pub fn move_time(d: f64, feed: f64, accel: f64) -> f64 {
 pub fn move_times(job: &Job, m: &Machine) -> Vec<f64> {
     // a laser that runs layers at their own acceleration (xTool P-series: lines vs pictures)
     let accel_of = |sec: &crate::plan::Section| -> f64 {
-        if crate::xtool_p3::is_p_series(m) { crate::xtool_p3::accel_for(&sec.layer) } else { m.accel }.max(1.0)
+        if crate::xtool_p3::p_series_rules(m) { crate::xtool_p3::accel_for(&sec.layer) } else { m.accel }.max(1.0)
     };
     let mut a = job.sections.first().map(accel_of).unwrap_or(m.accel.max(1.0));
     let mut out = Vec::new();
