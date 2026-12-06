@@ -3,6 +3,7 @@
 // stamp is the user's. When a newer version of the device arrives, the laser takes the new values everywhere the user
 // hasn't changed something, and Laser Settings can list what the user changed, with the manufacturer's value.
 import { LASER_CATALOG, fromCatalog, type CatalogModel } from "../laserCatalog";
+import { reportsAs } from "./match";
 import type { Machine } from "../types";
 import { newer } from "./load";
 import { driverOf, driverOptions } from "./drivers";
@@ -187,15 +188,14 @@ export function fillDriverOptions(profiles: Machine[], m: Machine): Machine | un
   return out;
 }
 
-/** An xTool tells PiLight its model when it connects. A laser that has no device yet (added by hand) takes the
+/** An xTool tells PiLight its model when it connects (the device's `connect.reportsAs`, else its model name). A laser that has no device yet (added by hand) takes the
  *  profile and options of the device for that model, so planning and the next connection use them. The match is on
  *  the catalog's data (the devices' model names), not on names written into the driver. */
 export function reportedModelPatch(profiles: Machine[], m: Machine, reported: string, list = LASER_CATALOG): Partial<Machine> | undefined {
   if (m.device || !reported.trim() || !driverOf(m)?.options) return undefined;
-  const norm = (x: string) => x.toLowerCase().replace(/^\s*xtool\s*/, "").replace(/[^a-z0-9]+/g, "");
   const head = (x: string) => (x.toLowerCase().replace(/^\s*xtool\s*/, "").match(/[a-z0-9]+/) ?? [""])[0];
   const all = list.flatMap((c) => c.models.filter((x) => x.device && x.patch?.family === m.family).map((x) => ({ maker: c.maker, model: x })));
-  const hit = all.find((x) => x.model.model.split(" / ").some((n) => norm(n) === norm(reported))) ?? all.find((x) => head(x.model.model) === head(reported));
+  const hit = all.find((x) => reportsAs(x.model, reported)) ?? all.find((x) => head(x.model.model) === head(reported));
   const d = hit && fromCatalog(profiles, hit.maker, hit.model, m.watts);
   if (!d || (d.profile === m.profile && stamp(d.options) === stamp(m.options) && m.model)) return undefined;
   return { maker: hit!.maker, model: m.model || reported.trim(), profile: d.profile, options: d.options };

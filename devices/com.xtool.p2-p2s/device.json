@@ -15,5 +15,5 @@
     "features": { "camera": true }
   },
   "driver": { "id": "xtool-v2", "settings": { "profile": "p2" } },
-  "connect": { "start": "wifi", "wifi": {}, "ethernet": {} }
+  "connect": { "start": "wifi", "wifi": {}, "ethernet": {}, "reportsAs": ["P2", "P2S"] }
 }

@@ -10,5 +10,5 @@
   "verified": true,
   "laser": { "kind": "mopa", "motion": "galvo", "watts": [60], "workArea": { "x": 220, "y": 220 } },
   "driver": { "id": "xtool-v2", "settings": { "profile": "f2-ultra" } },
-  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {}, "reportsAs": ["GS004"] }
 }

@@ -1,6 +1,7 @@
 // Find my Laser: which devices match what was found (docs/PIDEV.md §11.1). A device says how to recognise its laser
 // in `connect`: USB ids (`usb.ids`), words in a GRBL board's banner (`grblBanner`), and the start of its network name
-// (`wifi` / `ethernet` `discover.nameStartsWith`). Ids many lasers share (a common galvo card) only narrow the list.
+// (`wifi` / `ethernet` `discover.nameStartsWith`), and what the laser says it is when asked (`reportsAs`: a newer
+// xTool's machineType; else its model name). Ids many lasers share (a common galvo card) only narrow the list.
 import type { CatalogMaker, CatalogModel } from "../laserCatalog";
 
 /** What Find my Laser saw: a USB device's ids, what a GRBL board said ($I, its banner), a network name. */
@@ -8,6 +9,21 @@ export interface Seen {
   usb?: { vid: number; pid: number };
   said?: string;
   netName?: string;
+  /** what the laser answered when asked which model it is (a newer xTool's machineType: "P3", "GS004") */
+  reports?: string;
+}
+
+/** A model name compared loosely: no "xTool" in front, no spaces or punctuation, any case. */
+const plain = (x: string) => x.toLowerCase().replace(/^\s*xtool\s*/, "").replace(/[^a-z0-9]+/g, "");
+
+/** Does this device's laser answer `reported` when asked? Its `connect.reportsAs`, else one of its model's names
+ *  ("P2 / P2S" is two). */
+export function reportsAs(model: CatalogModel, reported: string): boolean {
+  const r = plain(reported);
+  if (!r) return false;
+  const said = model.device?.connect?.reportsAs;
+  if (Array.isArray(said) && said.some((x: unknown) => typeof x === "string" && plain(x) === r)) return true;
+  return model.model.split(" / ").some((n) => plain(n) === r);
 }
 
 export interface Match {
@@ -34,6 +50,7 @@ export function devicesMatching(makers: CatalogMaker[], seen: Seen): Match[] {
         const w = cn.grblBanner.find((b: unknown) => typeof b === "string" && b.trim() && said.includes(b.trim().toLowerCase()));
         if (w) why = `“${w}” in what it says`;
       }
+      if (!why && seen.reports && reportsAs(model, seen.reports)) why = `what it says it is (${seen.reports})`;
       if (!why && net) {
         const starts = [cn.wifi?.discover?.nameStartsWith, cn.ethernet?.discover?.nameStartsWith].filter((x): x is string => typeof x === "string" && !!x.trim());
         const s = starts.find((x) => net.startsWith(x.toLowerCase()));

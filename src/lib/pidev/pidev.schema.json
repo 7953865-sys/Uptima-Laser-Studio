@@ -77,7 +77,8 @@
         "wifi": { "$ref": "#/$defs/network" },
         "ethernet": { "$ref": "#/$defs/network" },
         "file": { "type": "object", "properties": { "extension": { "type": "string" } } },
-        "grblBanner": { "type": "array", "items": { "type": "string" } }
+        "grblBanner": { "type": "array", "items": { "type": "string" } },
+        "reportsAs": { "type": "array", "items": { "type": "string" }, "description": "What the laser answers when asked which model it is (an xTool's machineInfo machineType)" }
       }
     },
     "layerFields": {

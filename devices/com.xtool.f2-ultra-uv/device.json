@@ -10,5 +10,5 @@
   "verified": true,
   "laser": { "kind": "uv", "motion": "galvo", "watts": [5], "workArea": { "x": 200, "y": 200 } },
   "driver": { "id": "xtool-v2", "settings": { "profile": "f2-ultra-uv" } },
-  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {}, "reportsAs": ["GS009"] }
 }

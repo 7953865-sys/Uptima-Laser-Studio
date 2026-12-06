@@ -68,6 +68,9 @@ export const api = {
   serialBaud: (port: string, baud: number) => invoke<number | null>("serial_baud", { port, baud }),
   /** Find my Laser on the network (read-only scan of this computer's networks; a few seconds) */
   findNetworkLasers: () => invoke<NetLaser[]>("find_network_lasers"),
+  /** Pair with a found newer xTool (its button, the first time) and ask which model it is. */
+  xtoolIdentify: (address: string) => invoke<XtoolIdentified>("xtool_identify", { address }),
+  xtoolIdentifyCancel: () => invoke<void>("xtool_identify_cancel"),
   /** galvo cards on raw USB (BSL, EZCAD), by their USB numbers; nothing is opened */
   findUsbLasers: () => invoke<UsbLaser[]>("find_usb_lasers"),
   /** a manufacturer's EZCAD markcfg (+ EZCAD.CFG's work area) → galvo settings; reads files only */
@@ -196,6 +199,14 @@ export interface CleanReport {
   openAfter: number;
   duplicatesRemoved: number;
   overlapMm: number;
+}
+
+/** What a newer xTool says it is (Rust `xtool_identify::Identified`); machineType empty if it doesn't say. */
+export interface XtoolIdentified {
+  machineType: string;
+  deviceName: string;
+  laserType: string[];
+  laserPower: number[];
 }
 
 /** A laser Find my Laser found on the network (Rust `linktest::NetLaser`). */

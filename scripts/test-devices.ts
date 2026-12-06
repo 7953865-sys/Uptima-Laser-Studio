@@ -82,6 +82,16 @@ const listed = LASER_CATALOG.flatMap((c) => c.models).filter((m) => m.device).le
 ok(listed === models, `every device's lasers are in the catalog (${listed} of ${models})`);
 ok(models > 200, `PiLight's lasers are all devices (${models})`);
 
+// ---- Find my Laser names a newer xTool by what it says it is (connect.reportsAs, else the model's name)
+{
+  const xt = LASER_CATALOG.filter((c) => c.maker === "xTool");
+  const named = (r: string) => devicesMatching(xt, { reports: r }).map((m) => m.model.model).join(" | ");
+  for (const [r, want] of [["P3", "P3"], ["P2S", "P2 / P2S"], ["P2", "P2 / P2S"], ["GS004", "F2 Ultra"], ["GS009", "F2 Ultra UV"], ["xTool-P3", "P3"], ["F2 Ultra", "F2 Ultra"], ["GS999", ""]])
+    ok(named(r) === want, `an xTool that says "${r}" is ${want || "no laser"} (got ${named(r) || "none"})`);
+  for (const c of LASER_CATALOG) for (const m of c.models) for (const r of m.device?.connect?.reportsAs ?? [])
+    ok(devicesMatching([c], { reports: r }).length === 1, `"${r}" (${c.maker} ${m.model}'s reportsAs) names one ${c.maker} laser only`);
+}
+
 // ---- a .pidev (zip) reads the same as its folder
 function zip(entries: [string, Uint8Array][]): Uint8Array {
   // stored (uncompressed) entries: enough to test the reader

@@ -277,6 +277,7 @@ function checkConnect(cn: Json, d: DriverDescriptor, c: Check) {
   for (const l of links) if (!d.links.includes(l as never)) c.errors.push(`The ${d.name} driver can't connect over ${l}`);
   if (cn.start && !links.includes(cn.start)) c.errors.push(`connect.start is "${cn.start}", but connect has no ${cn.start} link`);
   if (cn.grblBanner && d.id !== "grbl") c.warnings.push("connect.grblBanner is only used for GRBL lasers");
+  if (cn.reportsAs && (!Array.isArray(cn.reportsAs) || cn.reportsAs.some((x: unknown) => typeof x !== "string" || !x.trim()))) c.errors.push("connect.reportsAs must be a list of model names");
 }
 
 function checkFields(lf: Json, d: DriverDescriptor, c: Check, at: string, laser: Json) {

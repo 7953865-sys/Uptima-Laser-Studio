@@ -18,18 +18,24 @@ export function entriesOf(models: CatalogModel[]): { name: string; items: number
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const hit = (ws: string[], text: string) => { const t = text.toLowerCase(); return ws.every((w) => t.includes(w)); };
 
-export function LaserTree({ makers, maker, mi, onPick, height = 260 }: {
+export function LaserTree({ makers, maker, mi, onPick, height = 260, startFolded = false }: {
   makers: CatalogMaker[];
   /** the laser picked: its manufacturer and its index in that manufacturer's models */
   maker: string;
   mi: number;
   onPick: (maker: string, mi: number) => void;
   height?: number;
+  /** open with every manufacturer folded (By manufacturer and model: its first pick is only a default) */
+  startFolded?: boolean;
 }) {
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<Set<string>>(() => new Set([maker]));
+  const [open, setOpen] = useState<Set<string>>(() => new Set(startFolded ? [] : [maker]));
   const picked = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => setOpen((o) => (o.has(maker) ? o : new Set([...o, maker]))), [maker]);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    setOpen((o) => (o.has(maker) ? o : new Set([...o, maker])));
+  }, [maker]);
   useEffect(() => { picked.current?.scrollIntoView({ block: "nearest" }); }, []);
   const ws = words(q);
   const shown = useMemo(() => makers.map((mk) => {

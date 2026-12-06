@@ -16,5 +16,5 @@
     "features": { "camera": true, "autoFocus": true }
   },
   "driver": { "id": "xtool-v2", "settings": { "profile": "p3" } },
-  "connect": { "start": "wifi", "wifi": {}, "ethernet": {} }
+  "connect": { "start": "wifi", "wifi": {}, "ethernet": {}, "reportsAs": ["P3"] }
 }

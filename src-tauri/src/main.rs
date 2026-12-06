@@ -3,6 +3,7 @@
 mod connlog;
 mod recorder;
 mod maker_job;
+mod xtool_identify;
 mod link;
 mod linktest;
 mod icons;
@@ -817,6 +818,18 @@ async fn maker_job_fetch(app: AppHandle, address: String, key: String) -> R<Stri
     tauri::async_runtime::spawn_blocking(move || maker_job::fetch(&app, &address, &key)).await.map_err(|e| e.to_string())?
 }
 
+/// Find my Laser: pair with a found newer xTool and read which model it says it is (nothing moves or fires).
+#[tauri::command]
+async fn xtool_identify(app: AppHandle, address: String) -> R<xtool_identify::Identified> {
+    tauri::async_runtime::spawn_blocking(move || xtool_identify::identify(&app, &address)).await.map_err(|e| e.to_string())?
+}
+
+/// Stop waiting for the laser's button in `xtool_identify`.
+#[tauri::command]
+fn xtool_identify_cancel() {
+    xtool_identify::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Laser test: start one log for the whole session (Connect and Test link add to it).
 #[tauri::command]
 fn connlog_begin(app: AppHandle, machine: Machine, kind: String, address: String) {
@@ -1167,6 +1180,8 @@ fn main() {
             recorder_status,
             recorder_clear,
             maker_job_fetch,
+            xtool_identify,
+            xtool_identify_cancel,
             connect,
             disconnect,
             send_line,

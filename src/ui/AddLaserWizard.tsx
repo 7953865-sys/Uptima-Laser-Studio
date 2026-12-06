@@ -5,7 +5,7 @@
 //   Custom             driver, size, focus, camera, homing    → connection → name
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { api, type NetLaser, type UsbLaser } from "../lib/api";
+import { api, type NetLaser, type UsbLaser, type XtoolIdentified } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
@@ -22,7 +22,7 @@ import { disconnectLaser, openLaserTest } from "../lib/actions";
 import { Segmented, PopSelect } from "./fields";
 import { LaserDeviceEditor } from "./LaserDeviceEditor";
 import { LaserTree } from "./LaserTree";
-import { devicesMatching, matchCatalog, type Match, type Seen } from "../lib/pidev/match";
+import { devicesMatching, matchCatalog, reportsAs, type Match, type Seen } from "../lib/pidev/match";
 import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Path = "find" | "model" | "custom";
@@ -258,6 +258,10 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
   const [usbNote, setUsbNote] = useState("");
   const [kind, setKind] = useState<LaserKind>("diode");
   const [which, setWhich] = useState<NetLaser | null>(null);
+  // a newer xTool being asked which model it is, and what it said (when it named a model PiLight doesn't know)
+  const [asking, setAsking] = useState<NetLaser | null>(null);
+  const askingNow = useRef<NetLaser | null>(null);
+  const [answer, setAnswer] = useState<XtoolIdentified | null>(null);
   const [galvos, setGalvos] = useState<UsbLaser[] | null>(null);
   const [whichGalvo, setWhichGalvo] = useState<UsbLaser | null>(null);
   /** a GRBL laser was found: which catalog laser is it? (GRBL can't say) */
@@ -315,7 +319,35 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
   const xtoolModels = (family: string): CatalogModel[] =>
     (LASER_CATALOG.find((c) => c.maker === "xTool")?.models ?? []).filter((x) => (x.patch?.family ?? catalog().find((p) => p.id === x.base)?.family) === family);
   const link = (n: NetLaser) => (n.usb ? "usb" : "wifi") as LinkKind;
-  const useNet = (n: NetLaser, model?: CatalogModel) => {
+  /** A newer xTool says its model once PiLight is allowed in: pair (its button, the first time) and ask. One
+   *  model that answers that way is set up straight away; otherwise "Which xTool?" asks, saying what it said. */
+  const askXtool = (n: NetLaser) => {
+    askingNow.current = n;
+    setAsking(n);
+    setAnswer(null);
+    api.xtoolIdentify(n.address).then((id) => {
+      if (askingNow.current !== n) return;
+      askingNow.current = null;
+      setAsking(null);
+      const ms = id.machineType ? xtoolModels("xtool-v2").filter((x) => reportsAs(x, id.machineType)) : [];
+      if (ms.length === 1) return useNet(n, ms[0], id.laserPower.find((w) => ms[0].powers.includes(w)));
+      if (id.machineType) setAnswer(id);
+      setWhich(n);
+    }).catch(() => {
+      if (askingNow.current !== n) return;
+      askingNow.current = null;
+      setAsking(null);
+      setWhich(n);
+    });
+  };
+  const stopAsking = () => {
+    const n = askingNow.current;
+    askingNow.current = null;
+    setAsking(null);
+    api.xtoolIdentifyCancel().catch(() => {});
+    if (n) setWhich(n);
+  };
+  const useNet = (n: NetLaser, model?: CatalogModel, watts?: number) => {
     if (n.connKind === "tcp") {
       const kb = catalog().find((m) => m.id === KIND_BASE[kind]) ?? base;
       return onPick({ ...kb, controller: "grbl", family: "", connKind: "tcp", address: n.address, link: "wifi", name: `${n.model || "GRBL laser"} at ${n.address}` });
@@ -324,15 +356,15 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
       // an older xTool says its model; pick the matching catalog entry, else ask
       const said = n.model.toLowerCase().replace(/[^a-z0-9]/g, "");
       const match = n.connKind === "xtool-wifi" ? xtoolModels("xtool-d").find((x) => x.model.toLowerCase().replace(/[^a-z0-9]/g, "").includes(said)) : undefined;
-      if (!match) return setWhich(n);
+      if (!match) return n.connKind === "xtool-v2" ? askXtool(n) : setWhich(n);
       model = match;
     }
-    const m = fromCatalog(catalog(), "xTool", model, model.powers[0]);
+    const m = fromCatalog(catalog(), "xTool", model, watts ?? model.powers[0]);
     if (m) onPick({ ...m, connKind: n.connKind, address: n.address, link: link(n) });
   };
   const known = (a: string) => machines.find((x) => !x.virtualLaser && (x.address ?? "").split(":")[0] === a);
   const describe = (n: NetLaser) =>
-    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "Unknown xTool laser";
+    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
 
   if (whichGrbl) {
     const { f, n } = whichGrbl;
@@ -362,12 +394,29 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
       />
     );
   }
+  if (asking) {
+    return (
+      <div className="wiz-form">
+        <p className="wiz-lead">Asking the xTool {asking.usb ? "on the USB cable" : `at ${asking.address}`} which model it is…</p>
+        <div className="muted-text">
+          If the laser asks whether to allow PiLight, press its button or accept it on its screen. That's only needed once:
+          connecting to it later won't ask again.
+        </div>
+        <div className="row"><button className="btn" onClick={stopAsking}>Pick it myself</button></div>
+      </div>
+    );
+  }
   if (which) {
     const models = xtoolModels(which.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d");
+    const says = answer && [answer.deviceName || answer.machineType, answer.laserType.map((t, i) => `${answer.laserPower[i] ? `${answer.laserPower[i]} W ` : ""}${t}`).join(" + ")].filter(Boolean).join(", ");
     return (
       <div className="wiz-form">
         <p className="wiz-lead">Which xTool is at {which.usb ? "the USB cable" : which.address}?</p>
-        <div className="muted-text">It answered, but xTool lasers only say which model they are once paired. Pick it once and PiLight remembers.</div>
+        <div className="muted-text">
+          {says
+            ? `It says it's a ${says}, which PiLight doesn't know by that name yet. Pick it once and PiLight remembers.`
+            : "It answered, but didn't say which model it is. Pick it once and PiLight remembers."}
+        </div>
         <div className="wiz-trouble">
           {models.map((x) => <button key={x.model} className="btn" onClick={() => useNet(which, x)}>{x.model}</button>)}
           <button className="btn" onClick={() => onCustom({ controller: "xtool", family: familyFor({ controller: "xtool" }, which.connKind) ?? "xtool-d", connKind: which.connKind, address: which.address, link: link(which) })}>It's not in the list</button>
@@ -585,7 +634,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   return (
     <div className="wiz-form">
       <p className="wiz-lead">Which laser is it?</p>
-      <LaserTree makers={makers} maker={maker} mi={Math.min(mi, models.length - 1)} onPick={(mk, i) => { setMaker(mk); setMi(i); }} />
+      <LaserTree makers={makers} maker={maker} mi={Math.min(mi, models.length - 1)} onPick={(mk, i) => { setMaker(mk); setMi(i); }} startFolded />
       {model.powers.length > 1 && (
         <div className="field">
           <span className="field-label">Laser power (optional: used for the virtual laser and starting settings)</span>

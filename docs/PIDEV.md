@@ -115,7 +115,8 @@ and the link in use is **the user's choice**, not part of the device.
                 "note": "Join the laser to your Wi-Fi in xTool Studio or over USB first." },
   "ethernet": { "port": 8080 },
   "file":     { "extension": "gc" },                // jobs saved to a file or card instead of sent live
-  "grblBanner": ["D10"]                             // GRBL only: text in the welcome / $I that names this laser
+  "grblBanner": ["D10"],                            // GRBL only: text in the welcome / $I that names this laser
+  "reportsAs": ["GS004"]                            // what the laser answers when asked its model (a newer xTool's machineType)
 }
 ```
 
@@ -427,7 +428,10 @@ like a shipped one, and a test can check that the editor's output loads.
   laser is it?" both use it. "Not listed? Look Online…" is under it (§10.1).
 - **Find my Laser offers matching devices** (`src/lib/pidev/match.ts`, `devicesMatching`): a device recognises its
   laser by `connect.usb.ids` (a USB serial port's or galvo card's ids), `connect.grblBanner` (words in what a GRBL
-  board says) or `wifi` / `ethernet` `discover.nameStartsWith` (its network name). One match is picked for the
+  board says), `wifi` / `ethernet` `discover.nameStartsWith` (its network name) or `reportsAs` (what the laser says
+  when asked; a model name works without it). A newer xTool says its model only once paired, so Find my Laser pairs
+  with one it found (its button, the first time; the pairing is kept for connecting) and asks it (Rust
+  `xtool_identify.rs`); the X1 doesn't answer and is still picked by hand. One match is picked for the
   user ("It looks like the Ortur Aufero 2 S2, going by “OLF” in what it says"). Several are listed alone, with
   Show every laser; ids many lasers share (the common JCZ card) only narrow the list. With no match, PiLight
   guesses the manufacturer from what was said, as before.
