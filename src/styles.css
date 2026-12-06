@@ -1171,6 +1171,19 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .red-dot-pad { display: flex; gap: 24px; align-items: center; justify-content: center; padding: 6px 0; }
 .red-dot-arrows { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; }
 .red-dot-sizes { display: grid; grid-template-columns: repeat(2, 88px); gap: 6px; }
+.delay-test { width: 640px; }
+.delay-layout { display: flex; gap: 16px; align-items: flex-start; }
+.delay-map { width: 300px; flex: none; }
+.delay-map .delay-mark { stroke: var(--text); stroke-width: 1.5; }
+.delay-cell { cursor: pointer; }
+.delay-cell rect:not(.hit) { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.delay-cell line { stroke: var(--text); stroke-width: 1.5; }
+.delay-cell .hit { fill: transparent; stroke: none; }
+.delay-cell:hover .hit { fill: var(--well); }
+.delay-cell.on .hit { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); stroke-width: 1.5; }
+.delay-cell text { fill: var(--muted); font-size: 10px; text-anchor: middle; }
+.delay-cell.cur text { fill: var(--text); font-weight: 700; }
+.delay-rows { display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
 
 /* Laser Settings: an unverified catalog laser asks whether it works */
 .verify-banner { display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 8px 10px; border-radius: 7px; font-size: 12px;

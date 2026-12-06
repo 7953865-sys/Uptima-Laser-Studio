@@ -137,6 +137,15 @@ pub enum CutDirection {
     Anticlockwise,
 }
 
+/// A layer's own galvo delays (µs), for the delay test: each one set replaces the laser's.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GalvoDelays {
+    pub laser_on: Option<f64>,
+    pub laser_off: Option<f64>,
+    pub polygon: Option<f64>,
+}
+
 /// Cut settings live on the layer. Units are always explicit in the name.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -180,6 +189,9 @@ pub struct Layer {
     pub wobble: bool,
     pub wobble_size: f64,
     pub wobble_step: f64,
+    /// galvo delays for this layer alone (µs; unset = the laser's). Only the delay test burns with these.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub galvo_delays: Option<GalvoDelays>,
     // ---- holding tabs (line mode) ----
     /// leave small uncut bridges so parts stay in the sheet
     pub tabs: bool,
@@ -277,6 +289,7 @@ impl Default for Layer {
             wobble: false,
             wobble_size: 0.3,
             wobble_step: 0.1,
+            galvo_delays: None,
             tabs: false,
             tab_count: 4,
             tab_size: 0.5,

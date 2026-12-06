@@ -18,6 +18,7 @@ import { Num, Segmented, Select, Toggle } from "./fields";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { GalvoCalibrate } from "./GalvoCalibrate";
 import { RedDotAlign } from "./RedDotAlign";
+import { DelayTest } from "./DelayTest";
 import { calStale } from "../lib/galvoCal";
 import { defaultSpeedUnit, fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
@@ -509,6 +510,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
   const set = (p: Partial<GalvoSettings>) => up({ galvo: { ...g, ...p } });
   const fiber = m.kind === "fiber" || m.kind === "mopa";
   const [aligning, setAligning] = useState(false);
+  const [timing, setTiming] = useState(false);
   const axis = (k: "galvo1" | "galvo2", label: string) => {
     const a = { ...AXIS, ...g[k] };
     const setA = (p: Partial<GalvoAxis>) => set({ [k]: { ...a, ...p } });
@@ -608,6 +610,13 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             <Num label="End delay" unit="µs" value={g.endDelay} min={0} step={10} onChange={(endDelay) => set({ endDelay })} />
             <Num label="Corner delay" unit="µs" value={g.polygonDelay} min={0} step={10} onChange={(polygonDelay) => set({ polygonDelay })} hint="LightBurn's “Polygon TC”: a pause at sharp corners" />
           </div>
+          {(m.controller === "bjjcz" || m.controller === "bsl") && (
+            <div className="row">
+              <span className="muted-text" style={{ flex: 1 }}>Blobs, gaps or round corners? Burn a test.</span>
+              <button className="btn small" onClick={() => setTiming(true)}>Test…</button>
+            </div>
+          )}
+          {timing && <DelayTest m={{ ...m, galvo: g }} set={set} onClose={() => setTiming(false)} />}
         </section>
         <section>
           <h3>Laser source</h3>

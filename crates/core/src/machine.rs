@@ -187,6 +187,19 @@ pub struct GalvoSettings {
     pub cor: Option<crate::jcz::CorTable>,
 }
 
+impl GalvoSettings {
+    /// These settings with a layer's own delays (the delay test) in place of the laser's.
+    pub fn for_layer(&self, l: &crate::model::Layer) -> GalvoSettings {
+        let mut g = self.clone();
+        if let Some(d) = l.galvo_delays {
+            g.laser_on_delay = d.laser_on.unwrap_or(g.laser_on_delay);
+            g.laser_off_delay = d.laser_off.unwrap_or(g.laser_off_delay);
+            g.polygon_delay = d.polygon.unwrap_or(g.polygon_delay);
+        }
+        g
+    }
+}
+
 /// One mirror's direction, scale (%) and distortion corrections (1 = none).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]

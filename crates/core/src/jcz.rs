@@ -53,6 +53,7 @@ pub fn qswitch_word(khz: f64) -> u16 {
 
 /// The card's timing values, from the laser's own galvo settings (a manufacturer's EZCAD `markcfg` fills them, or the
 /// card defaults).
+#[derive(Clone, Copy, PartialEq)]
 pub struct Timing {
     pub on_delay: u16,
     pub off_delay: u16,
@@ -66,7 +67,10 @@ impl Timing {
     /// delays in 10 µs steps (LightBurn's defaults for the Omni 1, 300 / 100 / 100 / 300 / 85 µs, went out as
     /// 300 / 100 / 10 / 30 / 8). One jump delay per list: the long one, as recorded.
     pub fn of(m: &Machine) -> Timing {
-        let g = &m.galvo;
+        Timing::of_galvo(&m.galvo)
+    }
+
+    pub fn of_galvo(g: &crate::machine::GalvoSettings) -> Timing {
         let w = |v: f64| v.round().clamp(0.0, 65535.0) as u16;
         let tens = |v: f64| (v / 10.0).floor().clamp(0.0, 65535.0) as u16;
         Timing {
@@ -293,7 +297,7 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
     let f = crate::bsl::Field::with_units_per_mm(m, units_per_mm(m));
     let k = units_per_mm(m);
     let g = &m.galvo;
-    let t = Timing::of(m);
+    let mut t = Timing::of(m);
     let jump = speed_word(g.jump_speed, k);
     let jump_mm_s = g.jump_speed.max(1.0);
     let mut l = Lists { cmds: vec![], us: vec![] };
@@ -308,6 +312,16 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
             continue;
         }
         let khz = s.layer.frequency_khz.clamp(g.min_freq_khz.max(1.0), g.max_freq_khz.max(g.min_freq_khz).max(1.0));
+        // a layer with its own delays (the delay test): the last line ends with the old ones, the settings go again
+        let ts = Timing::of_galvo(&g.for_layer(&s.layer));
+        if ts != t {
+            if marking {
+                l.push(cmd(0x8004, [t.end_delay, 0, 0, 0, 0]), t.end_delay as f64 * 10.0);
+                marking = false;
+            }
+            t = ts;
+            last_set = None;
+        }
         for mv in &s.moves {
             let to_mm = (mv.x, mv.y);
             let d_mm = (to_mm.0 - at_mm.0).hypot(to_mm.1 - at_mm.1);
@@ -825,6 +839,21 @@ mod tests {
         let burn = to_units(&f, &m, (65.0, 65.0));
         m.galvo.red_dot_offset_x = 0.0;
         assert_eq!(burn, to_units(&f, &m, (65.0, 65.0)));
+    }
+
+    #[test]
+    fn a_layer_can_bring_its_own_delays() {
+        let m = omni();
+        let line = |y: f64| vec![Mv { x: 60.0, y, rapid: true, power: 0.0, feed: 0.0 }, Mv { x: 80.0, y, rapid: false, power: 0.5, feed: 500.0 * 60.0 }, Mv { x: 80.0, y: y + 5.0, rapid: false, power: 0.5, feed: 500.0 * 60.0 }];
+        let plain = crate::model::Layer { frequency_khz: 30.0, ..Default::default() };
+        let own = crate::model::Layer { galvo_delays: Some(crate::model::GalvoDelays { laser_on: Some(150.0), laser_off: None, polygon: Some(250.0) }), ..plain.clone() };
+        let job = Job { sections: vec![Section { layer: plain.clone(), moves: line(60.0), depth: 0.0 }, Section { layer: own, moves: line(70.0), depth: 0.0 }, Section { layer: plain, moves: line(80.0), depth: 0.0 }], ..Default::default() };
+        let words = |op: u16| -> Vec<u16> { encode_job(&job, &m).cmds.iter().filter(|c| u16::from_le_bytes([c[0], c[1]]) == op).map(|c| u16::from_le_bytes([c[2], c[3]])).collect() };
+        let t = Timing::of(&m);
+        // a settings block per change: the laser's, the layer's (on 150 µs, corner 25 tens), the laser's again
+        assert_eq!(words(0x8007), vec![t.on_delay, 150, t.on_delay]);
+        assert_eq!(words(0x800f), vec![t.polygon_delay, 25, t.polygon_delay]);
+        assert_eq!(words(0x8008), vec![t.off_delay; 3]);
     }
 
     /// `PILIGHT_COR=<file.cor> cargo test -p pilight-core read_a_real_cor -- --ignored --nocapture`

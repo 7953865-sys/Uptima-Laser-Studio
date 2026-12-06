@@ -228,6 +228,8 @@ pub fn encode_job(job: &Job, m: &Machine) -> JobRecords {
             times.push(0);
         }
         let n = s.moves.len();
+        // a layer with its own delays (the delay test)
+        let g = &g.for_layer(&s.layer);
         for (i, mv) in s.moves.iter().enumerate() {
             let to = (mv.x, mv.y);
             let d = ((to.0 - at.0).powi(2) + (to.1 - at.1).powi(2)).sqrt();
@@ -557,5 +559,28 @@ mod tests {
             assert!(p.len() <= 506);
             assert_eq!(p[p.len() - 1], check(&p[6..p.len() - 2]));
         }
+    }
+
+    #[test]
+    fn a_layer_can_bring_its_own_delays() {
+        use crate::plan::{Mv, Section};
+        let m = Machine { bed_w: 140.0, bed_h: 140.0, galvo: GalvoSettings::default(), ..Default::default() };
+        let pts = [(60.0, 60.0), (80.0, 60.0), (80.0, 80.0)];
+        let sq = |dx: f64| {
+            let mut v = vec![Mv { x: pts[0].0 + dx, y: pts[0].1, power: 0.0, feed: 0.0, rapid: true }];
+            v.extend(pts[1..].iter().map(|&(x, y)| Mv { x: x + dx, y, power: 0.1, feed: 60000.0, rapid: false }));
+            v
+        };
+        let plain = crate::model::Layer { frequency_khz: 20.0, ..Default::default() };
+        let own = crate::model::Layer { galvo_delays: Some(crate::model::GalvoDelays { polygon: Some(300.0), laser_off: Some(250.0), laser_on: None }), ..plain.clone() };
+        let job = Job { sections: vec![Section { layer: plain, moves: sq(0.0), depth: 0.0 }, Section { layer: own, moves: sq(-30.0), depth: 0.0 }], start: crate::model::Pt::new(70.0, 70.0) };
+        let r = encode_job(&job, &m);
+        let delay = |rec: &Vec<u8>| u16::from_be_bytes([rec[6], rec[7]]);
+        let delays: Vec<u16> = r.moves.iter().filter(|rec| rec.len() > 8).map(delay).filter(|&d| d > 0).collect();
+        // the laser's corner 80 and off 100, then the layer's 300 and 250 (jumps keep the laser's 200 / 400)
+        assert!(delays.contains(&80) && delays.contains(&100) && delays.contains(&300) && delays.contains(&250), "{delays:?}");
+        let i80 = delays.iter().position(|&d| d == 80).unwrap();
+        let i300 = delays.iter().position(|&d| d == 300).unwrap();
+        assert!(i80 < i300);
     }
 }

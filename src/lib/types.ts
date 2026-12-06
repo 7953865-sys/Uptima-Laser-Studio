@@ -40,6 +40,8 @@ export interface Layer {
   wobble: boolean;
   wobbleSize: number;
   wobbleStep: number;
+  /** galvo delays for this layer alone (µs; unset = the laser's): only the delay test sets them */
+  galvoDelays?: { laserOn?: number; laserOff?: number; polygon?: number };
   /** holding tabs on closed cut shapes (line mode) */
   tabs: boolean;
   tabCount: number;
