@@ -117,6 +117,42 @@ export function templateValueProblem(t: string, keys: string[]): string {
   return "";
 }
 
+const PAGE_KINDS = ["number", "text", "toggle", "choice", "gcode"];
+
+/** Problems with a device's Laser Settings pages (`settingsPages`, deviceTabs.ts `MakerPage`). */
+export function pageProblems(pages: unknown): string[] {
+  if (pages === undefined) return [];
+  if (!Array.isArray(pages)) return ["settingsPages should be a list of pages"];
+  const out: string[] = [];
+  const ids = new Set<string>();
+  pages.forEach((pg: Json, i) => {
+    const at = `settingsPages ${pg?.label || pg?.id || i + 1}`;
+    if (typeof pg?.id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(pg.id)) out.push(`${at}: id should be lowercase letters, digits and -`);
+    else if (ids.has(pg.id)) out.push(`${at}: two pages have the id "${pg.id}"`);
+    else ids.add(pg.id);
+    if (typeof pg?.label !== "string" || !pg.label.trim()) out.push(`${at}: it needs a label (the tab's name)`);
+    if (!Array.isArray(pg?.sections) || !pg.sections.length) { out.push(`${at}: it has no sections`); return; }
+    const keys = new Set<string>();
+    for (const sec of pg.sections) {
+      if (typeof sec?.title !== "string") out.push(`${at}: a section has no title`);
+      if (sec?.column !== undefined && sec.column !== 1 && sec.column !== 2) out.push(`${at}: column should be 1 or 2`);
+      for (const f of Array.isArray(sec?.fields) ? sec.fields : []) {
+        const fa = `${at}, ${f?.label || f?.key}`;
+        if (typeof f?.key !== "string" || !f.key) out.push(`${fa}: it needs a key`);
+        else if (keys.has(f.key)) out.push(`${fa}: two fields on the page have the key "${f.key}"`);
+        else keys.add(f.key);
+        if (typeof f?.label !== "string" || !f.label) out.push(`${fa}: it needs a label`);
+        if (!PAGE_KINDS.includes(f?.kind)) { out.push(`${fa}: kind should be one of ${PAGE_KINDS.join(", ")}`); continue; }
+        if (f.kind === "choice" && (!Array.isArray(f.options) || !f.options.length || !f.options.every((o: Json) => Array.isArray(o) && o.length === 2 && typeof o[0] === "string")))
+          out.push(`${fa}: a choice needs options, as [value, label] pairs`);
+        if (f.kind === "number" && num(f.min) !== undefined && num(f.max) !== undefined && f.min > f.max) out.push(`${fa}: min is above max`);
+        if (f.kind === "gcode" && typeof f.default === "string") for (const p of templateProblems(f.default)) out.push(`${fa}: ${p}`);
+      }
+    }
+  });
+  return out;
+}
+
 /** A device's custom layer fields as a laser keeps them (numbers; yes/no as 1 / 0). */
 export function customFieldsOf(lf: Json): CustomField[] | undefined {
   if (!Array.isArray(lf?.custom) || !lf.custom.length) return undefined;
@@ -199,6 +235,7 @@ function checkVersion(j: Json, label: string, read: ReadJson, c: Check) {
   if (d.id === "grbl" && isPlain(s.gcode))
     for (const [k, t] of Object.entries(s.gcode)) if (typeof t === "string") for (const p of templateProblems(t)) c.errors.push(`driver.settings.gcode.${k}: ${p}`);
   checkConnect(j.connect, d, c);
+  for (const p of pageProblems(j.settingsPages)) c.errors.push(`${p}${at}`);
   checkFields(j.layerFields, d, c, at, j.laser);
   const lens = j.corrections?.lens;
   if (d.controller === "xtool" && typeof s.camera === "string" && !isPlain(read(s.camera))) c.errors.push(`${s.camera} isn't in the package${at}`);

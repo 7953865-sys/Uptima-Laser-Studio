@@ -584,6 +584,7 @@ function MoreStep({ j, d, set, files, setPkg }: { j: Json; d: DriverDescriptor; 
       {d.id === "grbl" && <CustomFieldsEdit j={j} set={set} />}
       <VariantsEdit j={j} d={d} files={files} setPkg={setPkg} />
       <MaterialsEdit j={j} files={files} setPkg={setPkg} />
+      <PagesEdit j={j} set={set} />
       <Toggle label="It has run jobs with PiLight (verified)" value={!!j.verified} onChange={(v) => set("verified", v || undefined)} />
     </div>
   );
@@ -628,11 +629,81 @@ function UsbIds({ ids, galvo, onChange }: { ids: { vid: string; pid: string }[];
   );
 }
 
+const PAGE_KIND: [string, string][] = [["number", "Number"], ["toggle", "On / off"], ["choice", "Choice"], ["text", "Text"], ["gcode", "G-code"]];
+
+/** The manufacturer's Laser Settings pages (tabs of their own in Laser Settings): sections of fields, as data. */
+function PagesEdit({ j, set }: { j: Json; set: (path: string, v: unknown) => void }) {
+  const pages: Json[] = j.settingsPages ?? [];
+  const put = (list: Json[]) => set("settingsPages", list.length ? list : undefined);
+  const putPage = (pi: number, pg: Json) => put(pages.map((x, n) => (n === pi ? pg : x)));
+  const putSec = (pi: number, si: number, sec: Json) => putPage(pi, { ...pages[pi], sections: pages[pi].sections.map((x: Json, n: number) => (n === si ? sec : x)) });
+  const putField = (pi: number, si: number, fi: number, f: Json) => {
+    const sec = pages[pi].sections[si];
+    putSec(pi, si, { ...sec, fields: sec.fields.map((x: Json, n: number) => (n === fi ? f : x)) });
+  };
+  const optText = (o: [string, string][] = []) => o.map(([v, l]) => (v === l ? v : `${v}=${l}`)).join(", ");
+  const parseOpts = (t: string): [string, string][] => t.split(",").map((x) => x.trim()).filter(Boolean).map((x) => { const [v, l] = x.split("=").map((y) => y.trim()); return [v, l || v]; });
+  return (
+    <div className="field">
+      <span className="field-label">Laser Settings pages of its own</span>
+      <div className="muted-text">Tabs in Laser Settings with the manufacturer's own settings. People see and change them there; PiLight keeps the values with the laser.</div>
+      {pages.map((pg, pi) => (
+        <div key={pi} className="device-custom">
+          <div className="grid2">
+            <Text label="Tab name" value={pg.label ?? ""} onChange={(label) => putPage(pi, { ...pg, label, ...(pg.idEdited ? {} : { id: slugId(label) }) })} />
+            <Text label="Id (keep it between versions)" value={pg.id ?? ""} onChange={(id) => putPage(pi, { ...pg, id, idEdited: true })} />
+          </div>
+          {(pg.sections ?? []).map((sec: Json, si: number) => (
+            <div key={si} className="device-page-section">
+              <div className="grid2">
+                <Text label="Section" value={sec.title ?? ""} onChange={(title) => putSec(pi, si, { ...sec, title })} />
+                <Text label="Note (optional)" value={sec.note ?? ""} onChange={(note) => putSec(pi, si, { ...sec, note: note || undefined })} />
+              </div>
+              <div className="row">
+                <Segmented<string> value={String(sec.column ?? 1)} onChange={(c) => putSec(pi, si, { ...sec, column: c === "2" ? 2 : undefined })} options={[["1", "Left column"], ["2", "Right column"]]} />
+                <span className="spacer" />
+                <button className="btn small" onClick={() => putPage(pi, { ...pg, sections: pg.sections.filter((_: Json, n: number) => n !== si) })}>Remove section</button>
+              </div>
+              {(sec.fields ?? []).map((f: Json, fi: number) => (
+                <div key={fi} className="device-page-field">
+                  <input value={f.label ?? ""} placeholder="Label" onChange={(e) => putField(pi, si, fi, { ...f, label: e.target.value, ...(f.keyEdited ? {} : { key: slugKey(e.target.value) }) })} />
+                  <input value={f.key ?? ""} placeholder="key" onChange={(e) => putField(pi, si, fi, { ...f, key: e.target.value, keyEdited: true })} />
+                  <PopSelect value={f.kind ?? "number"} onChange={(kind) => putField(pi, si, fi, { key: f.key, label: f.label, kind, keyEdited: f.keyEdited, ...(kind === "choice" ? { options: [["a", "A"], ["b", "B"]] } : {}) })} options={PAGE_KIND.map(([value, label]) => ({ value, label }))} />
+                  {f.kind === "number" && <input value={f.unit ?? ""} placeholder="unit" onChange={(e) => putField(pi, si, fi, { ...f, unit: e.target.value || undefined })} />}
+                  {f.kind === "number" && <input value={f.min ?? ""} placeholder="min" onChange={(e) => putField(pi, si, fi, { ...f, min: e.target.value === "" ? undefined : Number(e.target.value) })} />}
+                  {f.kind === "number" && <input value={f.max ?? ""} placeholder="max" onChange={(e) => putField(pi, si, fi, { ...f, max: e.target.value === "" ? undefined : Number(e.target.value) })} />}
+                  {f.kind === "choice" && <input className="wide" value={optText(f.options)} placeholder="value=Label, value=Label" onChange={(e) => putField(pi, si, fi, { ...f, options: parseOpts(e.target.value) })} />}
+                  {f.kind === "toggle"
+                    ? <label className="toggle"><input type="checkbox" checked={!!f.default} onChange={(e) => putField(pi, si, fi, { ...f, default: e.target.checked || undefined })} /><span>on</span></label>
+                    : <input value={f.default ?? ""} placeholder="starts as" onChange={(e) => putField(pi, si, fi, { ...f, default: e.target.value === "" ? undefined : f.kind === "number" ? Number(e.target.value) : e.target.value })} />}
+                  <input className="wide" value={f.hint ?? ""} placeholder="hint (optional)" onChange={(e) => putField(pi, si, fi, { ...f, hint: e.target.value || undefined })} />
+                  <button className="btn small" onClick={() => putSec(pi, si, { ...sec, fields: sec.fields.filter((_: Json, n: number) => n !== fi) })}>✕</button>
+                </div>
+              ))}
+              <button className="btn small" onClick={() => putSec(pi, si, { ...sec, fields: [...(sec.fields ?? []), { key: `field${(sec.fields?.length ?? 0) + 1}`, label: "", kind: "number" }] })}>Add a field</button>
+            </div>
+          ))}
+          <div className="row">
+            <button className="btn small" onClick={() => putPage(pi, { ...pg, sections: [...(pg.sections ?? []), { title: "Settings", fields: [] }] })}>Add a section</button>
+            <span className="spacer" />
+            <button className="btn small" onClick={() => put(pages.filter((_, n) => n !== pi))}>Remove page</button>
+          </div>
+        </div>
+      ))}
+      <button className="btn small" onClick={() => put([...pages, { id: `page${pages.length + 1}`, label: "", sections: [{ title: "Settings", fields: [] }] }])}>Add a page</button>
+    </div>
+  );
+}
+
 /** device.json without the editor's own notes (which keys and ids were typed by hand). */
 function forSaving(j: Json): Json {
   const out = structuredClone(j);
   for (const f of out.layerFields?.custom ?? []) delete f.keyEdited;
   for (const v of out.variants ?? []) delete v.idEdited;
+  for (const pg of out.settingsPages ?? []) {
+    delete pg.idEdited;
+    for (const sec of pg.sections ?? []) for (const f of sec.fields ?? []) delete f.keyEdited;
+  }
   return out;
 }
 
@@ -735,6 +806,8 @@ function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; f
                   <Text label="Powers (W)" value={(v.set?.["laser.watts"] ?? []).join(", ")} hint={(j.laser.watts ?? []).join(", ")} onChange={(t) => { const w = t.split(/[ ,]+/).map(Number).filter((x) => x > 0); setIn(i, "laser.watts", w.length ? w : undefined); }} />
                   {galvo && <NumIn label="Lens field" value={lens.fieldSize} placeholder={String(j.corrections?.lens?.fieldSize ?? "")} onChange={(fieldSize) => setIn(i, "corrections.lens", { ...lens, fieldSize })} />}
                 </div>
+                <Text label="About this version (optional)" value={v.about ?? ""} onChange={(about) => putOne(i, { ...v, about: about || undefined })} />
+                <OtherChanges set={v.set ?? {}} onChange={(rest) => putOne(i, { ...v, set: { ...pickKeys(v.set ?? {}, HANDLED), ...rest } })} />
                 <div className="row">
                   <label className="toggle"><input type="radio" checked={!!v.default} onChange={() => put(vs.map((x, n) => ({ ...x, default: n === i ? true : undefined })))} /><span>Picked first</span></label>
                   {galvo && <button className="btn small" onClick={() => lensFile(i)}>{lens.cor ? "Lens corrections read · Change…" : "Lens corrections (.cor)…"}</button>}
@@ -748,6 +821,38 @@ function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; f
         </>
       )}
     </div>
+  );
+}
+
+/** What the version form edits itself; anything else a version changes is in "Other changes". */
+const HANDLED = ["laser.workArea", "laser.watts", "corrections.lens"];
+const pickKeys = (o: Json, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
+
+/** A version's other changes, as JSON: dotted paths under laser, driver, connect, layerFields, corrections,
+ *  settingsPages or macros, e.g. {"driver.settings": {"maxRate": 6000}} (docs/PIDEV.md §8). */
+function OtherChanges({ set, onChange }: { set: Json; onChange: (rest: Json) => void }) {
+  const rest = Object.fromEntries(Object.entries(set).filter(([k]) => !HANDLED.includes(k)));
+  const shown = Object.keys(rest).length ? JSON.stringify(rest, null, 1) : "";
+  const [text, setText] = useState(shown);
+  const [bad, setBad] = useState("");
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    if (!text.trim()) { setBad(""); onChange({}); return; }
+    try {
+      const v = JSON.parse(text);
+      if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error("It should be an object: {\"path\": value}.");
+      setBad("");
+      onChange(v);
+    } catch (e) {
+      setBad(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <label className="field">
+      <span className="field-label">Other changes (optional, JSON)</span>
+      <textarea className="mono" rows={2} spellCheck={false} value={text} placeholder={'{"driver.settings": {"maxRate": 6000}, "laser.spot": 0.05}'} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+      {bad && <div className="warning">{bad}</div>}
+    </label>
   );
 }
 

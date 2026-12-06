@@ -404,5 +404,41 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   ok(titanBase.json.variants.length > 1, "the Titan's own versions still load");
 }
 
+// ---- Laser Settings pages (deviceTabs.ts MakerPage) and versions' other changes
+{
+  const page = { id: "head", label: "Laser head", sections: [{ title: "Head", fields: [
+    { key: "nozzle", label: "Nozzle", kind: "choice", options: [["small", "Small"], ["big", "Big"]] },
+    { key: "height", label: "Height", kind: "number", unit: "mm", min: 0, max: 20, default: 5 },
+    { key: "start", label: "Start code", kind: "gcode", default: "M8" },
+  ] }] };
+  const j = { ...structuredClone(ortur.json), id: "user.test.pages", settingsPages: [page] };
+  ok(checkDevice({ json: j, read: ortur.read }).errors.length === 0, `a device with its own Laser Settings page is fine (${checkDevice({ json: j, read: ortur.read }).errors.join("; ")})`);
+  ok(same(deviceModels({ json: j, read: ortur.read, source: "t" } as Device).models[0].pages?.[0].id, "head"), "and the laser gets the page");
+  const bad = (change: (pg: any) => void) => {
+    const pj = structuredClone(j);
+    change(pj.settingsPages);
+    return checkDevice({ json: pj, read: ortur.read }).errors.join(" | ");
+  };
+  ok(/two pages have the id/.test(bad((ps) => ps.push(structuredClone(ps[0])))), "page ids are unique");
+  ok(/two fields on the page/.test(bad((ps) => ps[0].sections[0].fields.push({ key: "height", label: "Again", kind: "toggle" }))), "field keys are unique on a page");
+  ok(/needs options/.test(bad((ps) => delete ps[0].sections[0].fields[0].options)), "a choice needs its options");
+  ok(/kind should be/.test(bad((ps) => (ps[0].sections[0].fields[1].kind = "slider"))), "only known kinds");
+  ok(/\$ commands/.test(bad((ps) => (ps[0].sections[0].fields[2].default = "$H"))), "a G-code field's starting value follows the template rules");
+  // a version may change other settings too
+  const v = structuredClone(ortur.json);
+  v.id = "user.test.other";
+  v.variants = [
+    { id: "a", label: "Slow", default: true, about: "The slow one", set: { "driver.settings": { maxRate: 3000 }, "laser.spot": 0.05 } },
+    { id: "b", label: "Fast", set: {} },
+  ];
+  const vd = { json: v, read: ortur.read, source: "t" } as Device;
+  ok(checkDevice(vd).errors.length === 0, `versions may change other settings (${checkDevice(vd).errors.join("; ")})`);
+  const [slow, fast] = deviceModels(vd).models;
+  ok(slow.patch?.maxRate === 3000 && slow.patch?.spot === 0.05 && slow.note === "The slow one" && fast.patch?.maxRate !== 3000, "each version has its own");
+  const badV = structuredClone(v);
+  badV.variants[0].set = { "materials.sets": {} };
+  ok(/can't be changed by a variant/.test(checkDevice({ json: badV, read: ortur.read }).errors.join(" ")), "but only what a version may change");
+}
+
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);
 process.exit(failed ? 1 : 0);

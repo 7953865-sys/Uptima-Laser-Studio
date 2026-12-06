@@ -1194,6 +1194,10 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .device-custom { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
 .device-custom .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .device-usb-found { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.device-page-section { border-left: 2px solid var(--line); padding-left: 8px; display: flex; flex-direction: column; gap: 6px; }
+.device-page-field { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.device-page-field input { width: 90px; }
+.device-page-field input.wide { width: 200px; }
 .device-materials { gap: 6px; margin-bottom: 4px; }
 .device-macro { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; align-items: start; margin-bottom: 6px; }
 .device-editor textarea { width: 100%; box-sizing: border-box; font: inherit; }

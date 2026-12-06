@@ -473,9 +473,13 @@ DIY user can save after step 4.
     their vendor and product ids. `list_ports` now returns them.
   - **Share This Laser** saves a `.pidev` (Save as File…) or opens the laser in the editor (Edit as a Device…),
     with its USB card's ids and, if chosen, the user's material settings. Send to PiLight is unchanged.
-- **Not yet:**
-  - Laser Settings pages in the editor;
-  - a per-version editor for anything beyond work area, powers and lens (other settings still need device.json).
+  - **Laser Settings pages** (`settingsPages`, deviceTabs.ts `MakerPage`): More ▸ Laser Settings pages builds tabs
+    of sections and fields (number, on / off, choice, text, G-code). A device's pages are now checked: page ids and
+    field keys unique, known kinds, choices with options, G-code starting values within the template rules. Their
+    values are kept with the laser and shown in Laser Settings; no driver reads them yet.
+  - **Versions** also take an "About this version" note and other changes as JSON (dotted paths a version may
+    change, e.g. `{"driver.settings": {"maxRate": 6000}}`).
+- **Not yet:** drivers reading the values on a manufacturer's Laser Settings pages (they're information only).
 
 ## 12. Safety
 
