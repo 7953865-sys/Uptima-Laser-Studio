@@ -38,6 +38,8 @@ export function Sim3D() {
   const machine = useStore((s) => s.machine);
   const [matKey, setMatKey] = useState<string>("plywood");
   const [showTravel, setShowTravel] = useState(false);
+  // Instant preview waits for the job to be generated, which can take a while on a big design
+  const [previewing, setPreviewing] = useState(false);
   const api = useRef<{ clear: () => void; preview: () => Promise<void>; setTravel: (b: boolean) => void; setBackdrop: () => void } | null>(null);
 
   useEffect(() => {
@@ -66,7 +68,17 @@ export function Sim3D() {
       <div ref={host} className="sim-host" />
       <div className="sim-toolbar">
         <PopSelect className="auto" value={matKey} onChange={setMatKey} hint="Material on the bed" options={Object.entries(MATERIALS).map(([k, m]) => ({ value: k, label: m.name }))} />
-        <button className="btn small" onClick={() => api.current?.preview()} title="Render the whole job instantly from the generated toolpath">Instant preview</button>
+        <button
+          className="btn small"
+          disabled={previewing}
+          onClick={() => {
+            setPreviewing(true);
+            void api.current?.preview().finally(() => setPreviewing(false));
+          }}
+          title="Render the whole job instantly from the generated toolpath"
+        >
+          {previewing ? "Generating…" : "Instant preview"}
+        </button>
         <button className="btn small" onClick={() => api.current?.clear()}>Fresh material</button>
         <label className="toggle"><input type="checkbox" checked={showTravel} onChange={(e) => setShowTravel(e.target.checked)} /> <span>Show travel moves</span></label>
       </div>
@@ -463,7 +475,19 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     const feeds = out.layerIds.map((id) => speeds.get(id) ?? 600);
     drawSegs(out.preview, (s) => feeds[s[5]] ?? 600);
     buildTravel(out.preview);
+    // rotary: turn the cylinder so the middle of what was drawn faces the camera (otherwise it can sit round the
+    // back); held until the head moves
+    if (rot) {
+      let lo = Infinity, hi = -Infinity;
+      for (const sg of out.preview) if (sg[4] > 0) { lo = Math.min(lo, sg[1], sg[3]); hi = Math.max(hi, sg[1], sg[3]); }
+      if (isFinite(lo)) {
+        const st = getState().status;
+        shown = { y: (lo + hi) / 2, headX: st?.x ?? NaN, headY: st?.y ?? NaN };
+        target.set(target.x, shown.y);
+      }
+    }
   };
+  let shown: { y: number; headX: number; headY: number } | null = null;
 
   let travelOn = false;
   let travelSegs: number[][] | null = null;
@@ -523,7 +547,8 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     const dt = (now - prev) / 1000;
     prev = now;
     const st = getState().status;
-    if (st && now - lastBurn > 250) target.set(st.x, rot ? surfaceFrom(m, st.y, st.mz ?? 0, jobTop()) : st.y);
+    if (shown && st && (st.x !== shown.headX || st.y !== shown.headY)) shown = null;
+    if (st && now - lastBurn > 250 && !shown) target.set(st.x, rot ? surfaceFrom(m, st.y, st.mz ?? 0, jobTop()) : st.y);
     cur.lerp(target, galvo ? 1 : Math.min(1, dt * 18));
     // rotary: the head only moves along X over the top of the cylinder, which turns
     const hx = wx(cur.x), hz = rot ? 0 : wz(cur.y);

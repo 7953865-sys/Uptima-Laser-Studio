@@ -70,6 +70,11 @@ const MAX_RASTER_PIXELS: usize = 80_000_000;
 /// Bézier flattening tolerance for output, mm.
 const CURVE_TOL: f64 = 0.01;
 
+/// The most moves a job may have. Beyond this its machine code runs to hundreds of megabytes and the
+/// app's window can't take it (a 256-pass, 0.025 mm image job made 200 million moves, 3.6 GB of
+/// G-code, and the window crashed), so the job is refused with the layer to change instead.
+pub const MAX_MOVES: usize = 20_000_000;
+
 pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, String> {
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
@@ -122,6 +127,8 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
 
         // Z: each pass can sit at its own depth (only on machines with a Z axis)
         let z_moves = machine.z_axis && (layer.z_offset != 0.0 || layer.z_step != 0.0);
+        let planned = |b: &Builder, sections: &Vec<Section>| b.moves.len() + sections.iter().map(|s: &Section| s.moves.len()).sum::<usize>();
+        let before = planned(&b, &sections);
         for pass in 0..layer.passes.max(1) {
             match layer.mode {
                 LayerMode::Tool => {} // never burned (filtered out above)
@@ -149,6 +156,22 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             }
             for im in &imgs {
                 plan_image(&mut b, im, layer, images)?;
+            }
+            // too big? known after the first pass (each pass is about the same), not after all of them
+            if pass == 0 {
+                let one = planned(&b, &sections) - before;
+                let passes = layer.passes.max(1) as usize;
+                if before + one.saturating_mul(passes) > MAX_MOVES {
+                    let n = one.saturating_mul(passes);
+                    let many = if n >= 1_000_000 { format!("{:.0} million", n as f64 / 1e6) } else { n.to_string() };
+                    let times = if passes > 1 { format!(" ({passes} passes)") } else { String::new() };
+                    return Err(format!(
+                        "This job is too big: layer \"{}\" would make about {many} moves{times}, and PiLight stops at {} million in a job. \
+                         Use fewer passes, a wider line interval or a smaller area on that layer.",
+                        layer.name,
+                        MAX_MOVES / 1_000_000
+                    ));
+                }
             }
             if z_moves {
                 let moves = std::mem::take(&mut b.moves);

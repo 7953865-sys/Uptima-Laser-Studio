@@ -13,6 +13,7 @@ export function GcodeView() {
   const machine = useStore((s) => s.machine);
   const drivers = useStore((s) => s.drivers);
   const generating = useStore((s) => s.generating);
+  const genError = useStore((s) => s.genError);
 
   useEffect(() => {
     if (outFor !== doc || !out) generateNow();
@@ -39,6 +40,7 @@ export function GcodeView() {
         <div className="driver-line">
           Output driver: <b>{driver?.name ?? "—"}</b> {driver && !driver.ready && <span className="warn">(planned — GRBL shown for simulation)</span>}
         </div>
+        {!out && !generating && genError && <div className="warning">⚠ {genError}</div>}
         {out?.warnings.map((w, i) => <div key={i} className="warning">⚠ {w}</div>)}
         <button className="btn primary" onClick={exportMachineFile}>Export machine file…</button>
         <pre className="gcode-text" tabIndex={-1}>
