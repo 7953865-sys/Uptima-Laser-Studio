@@ -362,6 +362,9 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .modal.library { width: min(1040px, calc(100vw - 40px)); height: min(680px, calc(100vh - 40px)); }
 .modal.library > header { flex-wrap: wrap; }
 .lib-search { flex: 1; min-width: 160px; }
+/* "This laser" / "All lasers" stay on one line (the search box gives way first) */
+.library header .segmented { flex-shrink: 0; }
+.library header .segmented button { white-space: nowrap; padding: 5px 10px; }
 .lib-body { flex: 1; display: flex; min-height: 0; }
 .lib-list { width: 400px; overflow-y: auto; border-right: 1px solid var(--line); padding: 8px; }
 .lib-empty { padding: 16px; line-height: 1.5; }
