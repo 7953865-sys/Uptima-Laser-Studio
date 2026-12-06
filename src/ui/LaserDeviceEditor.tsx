@@ -17,6 +17,7 @@ import { PICTURE_TYPES, checkDevice, deviceModels, readPidev } from "../lib/pide
 import { blankDevice, deviceFromMachine, galvoToDevice, nextVersion, startingProfile, suggestId, type Files } from "../lib/pidev/write";
 import type { GalvoSettings, LaserKind, Machine } from "../lib/types";
 import type { Installed } from "../lib/pidev/installed";
+import { fromLabel, onlineState, type OnlineEntry } from "../lib/pidev/online";
 import { shareMaterials, type SharedMaterial } from "../lib/sharedLasers";
 import { DEFAULT_SETTINGS } from "../lib/library";
 import { PopSelect, Segmented, Toggle } from "./fields";
@@ -1064,7 +1065,7 @@ export function LaserDevicesWindow() {
               <tbody>
                 {list.map((d) => (
                   <tr key={d.file}>
-                    <td><b>{d.manufacturer} {d.model}</b><div className="muted-text">{d.id} · version {d.version}{d.shipped ? " · replaces PiLight's own" : ""}{d.lasers.length ? ` · used by ${d.lasers.join(", ")}` : ""}</div></td>
+                    <td><b>{d.manufacturer} {d.model}</b><div className="muted-text">{d.id} · version {d.version}{d.from ? ` · ${fromLabel(d.from)}, from PiLight's online list` : ""}{d.shipped ? " · replaces PiLight's own" : ""}{d.lasers.length ? ` · used by ${d.lasers.join(", ")}` : ""}</div></td>
                     <td className="device-list-actions">
                       <button className="btn small" onClick={() => edit(d)}>Edit…</button>
                       <button className="btn small" onClick={() => save(d)}>Save as File…</button>
@@ -1079,6 +1080,88 @@ export function LaserDevicesWindow() {
         <footer>
           <button className="btn" onClick={() => import("../lib/pidev/installed").then((m) => m.importLaserDevice()).then(() => setTick((t) => t + 1))}>Import…</button>
           <button className="btn" onClick={() => setState({ deviceList: false, deviceEditor: { start: null } })}>New…</button>
+          <button className="btn" onClick={() => setState({ deviceOnline: true })}>Look Online…</button>
+          <span style={{ flex: 1 }} />
+          <button className="btn primary" onClick={close}>Done</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+/** Look Online…: PiLight's online list of laser devices (signed by PiLight; read only when this opens). */
+export function DeviceOnlineWindow() {
+  const open = useStore((s) => s.deviceOnline);
+  const machines = useStore((s) => s.machines);
+  const [list, setList] = useState<OnlineEntry[] | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+  const [find, setFind] = useState("");
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setList(null);
+    setErr("");
+    api.deviceIndexFetch().then((ix) => live && setList(ix.packages), (e) => live && setErr(String(e)));
+    return () => { live = false; };
+  }, [open]);
+  if (!open) return null;
+  const close = () => setState({ deviceOnline: false });
+  const add = async (e: OnlineEntry) => {
+    setBusy(e.id);
+    try {
+      await (await import("../lib/pidev/installed")).installOnlineDevice(e);
+      toast(`Added the ${e.manufacturer} ${e.model} (version ${e.version}) to Add Laser's list.`);
+      setTick((t) => t + 1);
+    } catch (x) {
+      toast(`The ${e.manufacturer} ${e.model} wasn't added: ${(x as Error).message ?? x}`, "error");
+    } finally {
+      setBusy("");
+    }
+  };
+  const q = find.trim().toLowerCase();
+  const shown = (list ?? []).filter((e) => !q || `${e.manufacturer} ${e.model} ${e.id}`.toLowerCase().includes(q))
+    .sort((a, b) => `${a.manufacturer} ${a.model}`.localeCompare(`${b.manufacturer} ${b.model}`));
+  void tick; void machines;
+  return (
+    <div className="modal-back">
+      <div className="modal device-list">
+        <header>
+          <h2>Laser devices online</h2>
+          <button className="icon-btn" onClick={close}>✕</button>
+        </header>
+        <div className="device-list-body">
+          <div className="muted-text">Lasers PiLight lists online, newer than this PiLight or not in it yet. PiLight checks the list was signed by PiLight and each file is the one it lists.</div>
+          {err ? <div className="warning">{err}</div> : list === null ? <div className="muted-text">Reading PiLight's list…</div> : (
+            <>
+              <input className="device-online-find" value={find} placeholder="Find a manufacturer or model" onChange={(e) => setFind(e.target.value)} />
+              {!shown.length ? <div className="muted-text">{list.length ? "Nothing matches." : "The list is empty for now."}</div> : (
+                <table className="device-list-table">
+                  <tbody>
+                    {shown.map((e) => {
+                      const st = onlineState(e);
+                      return (
+                        <tr key={e.id}>
+                          <td>
+                            <b>{e.manufacturer} {e.model}</b>
+                            <div className="muted-text">version {e.version} · {fromLabel(e.from)}{e.verified ? " · tried on a real laser" : ""}{e.versions?.length ? ` · ${e.versions.join(", ")}` : ""}</div>
+                            {e.about && <div className="muted-text">{e.about}</div>}
+                          </td>
+                          <td className="device-list-actions">
+                            {st.state === "have" ? <span className="muted-text">You have {st.have === e.version ? "it" : `version ${st.have}`}</span>
+                              : <button className="btn small primary" disabled={!!busy} onClick={() => add(e)}>{busy === e.id ? "Adding…" : st.state === "update" ? `Update from ${st.have}` : "Add"}</button>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </div>
+        <footer>
           <span style={{ flex: 1 }} />
           <button className="btn primary" onClick={close}>Done</button>
         </footer>

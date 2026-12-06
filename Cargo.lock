@@ -3102,6 +3102,7 @@ dependencies = [
  "objc2",
  "pilight-core",
  "resvg",
+ "ring",
  "serde",
  "serde_json",
  "serialport",

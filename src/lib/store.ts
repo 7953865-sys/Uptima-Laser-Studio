@@ -119,6 +119,8 @@ export interface AppState {
   deviceEditor: { start: { json: any; files: Record<string, unknown> } | null } | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** File ▸ Laser Devices… is open */
   deviceList: boolean;
+  /** Look Online… (PiLight's online list of laser devices) is open */
+  deviceOnline: boolean;
   library: import("./library").Library;
   libraryOpen: boolean;
   /** camera calibrations, keyed by machine id */
@@ -280,6 +282,7 @@ let state: AppState = {
   machineDraft: null,
   deviceEditor: null,
   deviceList: false,
+  deviceOnline: false,
   library: { version: 1, entries: [] },
   libraryOpen: false,
   cameraCalibs: {},

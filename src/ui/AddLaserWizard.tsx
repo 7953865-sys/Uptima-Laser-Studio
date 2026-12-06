@@ -549,6 +549,8 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   const onPick = (m: Machine) => done(withLbdev(m, dev, false));
   const [vendors, setVendors] = useState<Vendor[]>([]);
   useEffect(() => { loadVendors().then(setVendors); }, []);
+  // a device added from Look Online… joins the list when that window closes
+  useStore((s) => s.deviceOnline);
   const makers = catalogWith(vendors);
   const [maker, setMaker] = useState(LASER_CATALOG[0].maker);
   const models = (makers.find((c) => c.maker === maker) ?? makers[0]).models;
@@ -629,6 +631,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
       {m && <Summary m={m} />}
       <LbdevButton dev={dev} set={setDev} onVendor={addMaker} />
       <div className="row">
+        <button className="btn small" title="PiLight's online list of laser devices: lasers newer than this PiLight" onClick={() => setState({ deviceOnline: true })}>Not listed? Look Online…</button>
         <span className="spacer" />
         <button className="btn primary" disabled={!m} onClick={() => m && onPick(m)}>Next</button>
       </div>

@@ -4,7 +4,11 @@
 //   - a .pidev zip reads the same as its folder, and bad devices and G-code templates are refused.
 // Run with `npm run test-devices` (bundled by esbuild, run by node; the built-in profiles come from Rust).
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { buildIndex } from "./device-index";
+import { onlineState } from "../src/lib/pidev/online";
 import { join, relative } from "node:path";
 import { LASER_CATALOG, addDevice, fromCatalog, removeDevice, type CatalogModel } from "../src/lib/laserCatalog";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
@@ -472,6 +476,29 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const badV = structuredClone(v);
   badV.variants[0].set = { "materials.sets": {} };
   ok(/can't be changed by a variant/.test(checkDevice({ json: badV, read: ortur.read }).errors.join(" ")), "but only what a version may change");
+}
+
+// ---- the online list (docs/PIDEV.md §10.1): building it, and how its devices compare with PiLight's
+{
+  const repo = mkdtempSync(join(tmpdir(), "pilight-index-"));
+  mkdirSync(join(repo, "packages"));
+  const pk = (dir: string, name: string) => execFileSync("zip", ["-qr", "-X", join(repo, "packages", name), "."], { cwd: join(devDir, dir) });
+  pk("com.ortur.aufero2-s2", "com.ortur.aufero2-s2-1.0.0.pidev");
+  pk("com.commarker.titan1", "com.commarker.titan1-1.0.0.pidev");
+  writeFileSync(join(repo, "from.json"), JSON.stringify({ "com.commarker.titan1": { kind: "manufacturer", name: "ComMarker" } }));
+  const built = await buildIndex(repo);
+  const ix = JSON.parse(built.json);
+  ok(built.problems.length === 0, `the online list builds (${built.problems.join("; ")})`);
+  const titanE = ix.packages.find((p: any) => p.id === "com.commarker.titan1");
+  ok(ix.format === 1 && ix.packages.length === 2 && titanE.from.name === "ComMarker" && ix.packages.find((p: any) => p.id !== titanE.id).from.kind === "pilight", "each package says who sent it");
+  ok(titanE.sha256 === createHash("sha256").update(readFileSync(join(repo, titanE.file))).digest("hex") && titanE.size === statSync(join(repo, titanE.file)).size && titanE.versions.length > 1, "with its checksum, size and versions");
+  renameSync(join(repo, "packages", "com.commarker.titan1-1.0.0.pidev"), join(repo, "packages", "titan.pidev"));
+  writeFileSync(join(repo, "from.json"), JSON.stringify({ "com.commarker.titan1": { kind: "maker" }, "com.none": { kind: "manufacturer", name: "X" } }));
+  const bad = (await buildIndex(repo)).problems.join(" | ");
+  ok(/should be named com.commarker.titan1-1.0.0.pidev/.test(bad) && /from.json com.commarker.titan1/.test(bad) && /com.none, which has no package/.test(bad), "misnamed packages and wrong senders are caught");
+  rmSync(repo, { recursive: true, force: true });
+  ok(onlineState({ id: "com.ortur.aufero2-s2", version: "1.0.0" }).state === "have" && onlineState({ id: "com.ortur.aufero2-s2", version: "1.0.1" }).state === "update"
+    && onlineState({ id: "com.ortur.aufero2-s2", version: "0.9.0" }).state === "have" && onlineState({ id: "com.example.none", version: "1.0.0" }).state === "new", "online devices: new, an update, or already here");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

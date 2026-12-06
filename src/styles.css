@@ -1182,6 +1182,7 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .device-list-table td { padding: 8px 4px; border-top: 1px solid var(--line); vertical-align: top; }
 .device-list-actions { white-space: nowrap; text-align: right; }
 .device-list-actions .btn { margin-left: 6px; }
+.device-online-find { width: 100%; box-sizing: border-box; }
 .device-editor { display: flex; flex-direction: column; gap: 0; }
 .device-editor .prefs-tabs { flex-wrap: wrap; }
 .device-editor .prefs-tabs button:disabled { opacity: 0.45; }

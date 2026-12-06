@@ -14,6 +14,7 @@
     "virtual-xtool": "cargo run --release -p xtool --bin virtual-xtool --",
     "xtool-capture": "cargo run --release -p xtool --bin xtool-capture --",
     "release": "zsh scripts/release.sh",
+    "device-index": "esbuild scripts/device-index.ts --bundle --platform=node --format=esm --outfile=target/device-index.mjs --log-level=warning && node target/device-index.mjs",
     "test-devices": "esbuild scripts/test-devices.ts --bundle --platform=node --format=esm --outfile=target/test-devices.mjs --log-level=warning && node target/test-devices.mjs"
   },
   "dependencies": {

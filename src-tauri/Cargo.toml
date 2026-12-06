@@ -26,6 +26,8 @@ if-addrs = "0.13"
 # lists raw USB devices (galvo cards: BSL, EZCAD) — pure Rust, no libusb
 nusb = "0.1"
 ureq = { version = "2", features = ["json"] }
+# the online device index: its Ed25519 signature and packages' SHA-256 (already in the build through ureq)
+ring = "0.17"
 # the assistant connection's secret token (mcp.rs)
 getrandom = "0.2"
 

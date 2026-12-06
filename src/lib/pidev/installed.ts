@@ -14,10 +14,13 @@ import { fillDriverOptions, labelOf, updateFromDevice } from "./deviceUpdates";
 import { zipPidev, type Files } from "./write";
 import { shippedDevices } from "./shipped";
 import { unzip } from "../lbvendor";
+import type { OnlineEntry, OnlineFrom } from "./online";
 
 interface Stored {
   file: string;
   b64: string;
+  /** came from PiLight's online list (who sent it there) */
+  from?: OnlineFrom;
 }
 
 let stored: Stored[] = [];
@@ -153,6 +156,8 @@ export interface Installed {
   shipped: boolean;
   /** lasers in My Lasers set up from it */
   lasers: string[];
+  /** from PiLight's online list */
+  from?: OnlineFrom;
 }
 
 /** The user's devices (installed or made in the editor), by manufacturer and model. */
@@ -167,6 +172,7 @@ export async function installedDevices(): Promise<Installed[]> {
         file: s.file, id: j.id, manufacturer: j.manufacturer, model: j.model, version: j.version,
         shipped: shippedDevices().some((d) => d.json?.id === j.id),
         lasers: getState().machines.filter((m) => m.device?.id === j.id).map((m) => m.name),
+        ...(s.from ? { from: s.from } : {}),
       });
     } catch { /* unreadable: left out (it never loaded) */ }
   }
@@ -262,4 +268,21 @@ export async function devicePackage(id: string): Promise<Device | undefined> {
     try { return await readPidev(bytesOf(st.b64), st.file); } catch { /* fall through to the shipped one */ }
   }
   return shippedDevices().find((d) => d.json?.id === id);
+}
+
+/** Add (or update to) a device from PiLight's online list. The package is the one the signed list names (checked in
+ *  device_index.rs), then checked like any import. */
+export async function installOnlineDevice(e: OnlineEntry): Promise<Device> {
+  await loadInstalledDevices();
+  const b64 = await api.devicePackageFetch(e.file);
+  const file = `${e.id}.pidev`;
+  const dev = await readPidev(bytesOf(b64), file);
+  if (dev.json.id !== e.id || dev.json.version !== e.version) throw new Error("The package isn't the device the list says.");
+  const c = checkDevice(dev);
+  if (c.errors.length) throw new Error(c.errors.join("\n"));
+  if (!addDevice(dev)) throw new Error("It couldn't be added to the list.");
+  stored = [...stored.filter((s) => s.file !== file && !sameId(s, dev.json.id)), { file, b64, from: e.from }];
+  persist();
+  updateLasersFromDevices();
+  return dev;
 }

@@ -48,6 +48,10 @@ export const api = {
   importVector: (path: string, page?: number) =>
     invoke<{ groups: [string, Path[]][]; widthMm: number; heightMm: number; warnings: string[] }>("import_vector", { path, page }),
   fitCurves: (paths: Path[], tolerance: number, cornerAngle = 50) => invoke<Path[]>("fit_curves", { paths, tolerance, cornerAngle }),
+  /** Look Online…: PiLight's signed list of laser devices (device_index.rs); fetched only when asked */
+  deviceIndexFetch: () => invoke<import("./pidev/online").OnlineIndex>("device_index_fetch"),
+  /** one package from that list, checked against its listed checksum, as base64 */
+  devicePackageFetch: (file: string) => invoke<string>("device_package_fetch", { file }),
   generate: (doc: Doc, machine: Machine) => invoke<Output>("generate", { doc, machine }),
   /** the shortest overscan the laser's driver allows at this speed (mm), or null: none */
   minOverscan: (machine: Machine, speed: number) => invoke<number | null>("min_overscan", { machine, speed }),

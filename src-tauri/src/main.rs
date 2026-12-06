@@ -18,6 +18,7 @@ mod menu_images;
 mod session;
 mod mcp;
 mod updater;
+mod device_index;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -1167,6 +1168,8 @@ fn main() {
             let _ = app.emit("menu", event.id().0.clone());
         })
         .invoke_handler(tauri::generate_handler![
+            device_index::device_index_fetch,
+            device_index::device_package_fetch,
             mcp::mcp_config,
             mcp::mcp_reply,
             updater::update_token_status,

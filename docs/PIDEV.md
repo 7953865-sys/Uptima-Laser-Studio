@@ -341,6 +341,7 @@ A variant names its set (`"materials": "110"`); a device without variants uses t
 | Installed by the user | `devices/` in PiLight's app data folder | File ▸ Import Laser Device…, or drag a file onto the window |
 | Made in PiLight | the Laser Device Editor (§11), from scratch, a LightBurn file or a laser already set up | saved as a `.pidev` in app data, and can be saved to a file to share or ship |
 | Shared | Share This Laser writes a `.pidev` | sent to PiLight or saved as a file |
+| PiLight's online list | a public repo (`PiLight-devices`), signed by PiLight (§10.1) | Look Online…, only when asked |
 
 - When two have the same `id`, the higher `version` wins. A user-installed file beats a shipped one of the same version.
 - **The user's changes are kept apart from the device.** A laser in `machines.json` records the device `id`, its version and variant, plus only the settings the user changed. When the device file is updated, the user gets the manufacturer's new values everywhere they haven't changed something, and Laser Settings can show "manufacturer's value" next to anything they did. The manufacturer's macros and materials work the same way. This is what the 2026-12-01 macros note asked for.
@@ -355,6 +356,36 @@ A variant names its set (`"materials": "110"`); a device without variants uses t
 - **Macros** go by id. A manufacturer's changed macro is taken unless the user edited it, one the user deleted stays deleted, and new ones are added at the end. Materials already in the library are the user's: an update doesn't touch them.
 - **Lasers set up before this**, including from the old built-in tables, find their device by manufacturer and model at the next start and remember its current values. Nothing changes on them then.
 - **Laser Settings ▸ Machine ▸ Manufacturer's settings** lists each setting the user changed, with the manufacturer's value. "Use manufacturer's" puts one back, and "Use all the manufacturer's settings" puts them all back.
+
+### 10.1 The online list (2026-12-06)
+
+Devices made after a PiLight release, and those manufacturers send in, are listed online so people needn't wait for
+the next release. Decided with the user: a public GitHub repo, signed by PiLight alone, and read only when asked.
+
+- **The repo** (`stevemakeseverything/PiLight-devices`, public): `packages/<id>-<version>.pidev` (one version of
+  each device), `from.json` (who sent each one: `{ "<id>": { "kind": "manufacturer", "name": "ComMarker" } }`; a
+  device not named there is PiLight's own), and `index.json` with `index.json.sig`.
+- **index.json** (`format: 1`) lists each package: id, manufacturer, model, version, kind, motion, driver, its
+  versions' names, about, verified, `from`, and `file`, `size` and `sha256`.
+- **Signing.** One PiLight key (Ed25519) signs `index.json`; the signature is `index.json.sig` (base64). The key
+  never goes in a repo. Manufacturers never hold keys: a package they sent shows as "from ComMarker" because
+  PiLight's signed list says so. Its public half is built into PiLight (`INDEX_KEYS` in
+  `src-tauri/src/device_index.rs`), and more than one lets a new key take over.
+- **Reading it** (`device_index.rs`): Look Online… fetches `index.json` and its signature, and uses the list only if
+  the signature is from one of PiLight's keys and the format is one it knows. A package is fetched only if it's in
+  that list, and used only if its size and SHA-256 match. It's then checked like any import (`checkDevice`) and
+  must be the id and version listed. It's kept with the user's devices, noting who sent it, and lasers set up from
+  an older version update as in §10.
+- **Where:** File ▸ Laser Devices… ▸ Look Online…, and Add Laser's "Not listed? Look Online…". Each device shows
+  Add, Update from (the version PiLight has), or You have it.
+- **Keeping the list** (`npm run -s device-index -- …`, `scripts/device-index.ts`):
+  - `new-key <file>`: once, makes PiLight's key and prints its public half.
+  - `add <repo> <file.pidev>`: checks a package and puts it in, in place of an older version.
+  - `build <repo> <key>`: checks every package, writes `index.json` and signs it. It refuses misnamed packages, two
+    of one id, warnings and `from.json` mistakes.
+  - `verify <repo> <public key>`: checks the signature and every checksum.
+- **Debug builds only:** `PILIGHT_DEVICE_INDEX` (an address or a folder) and `PILIGHT_DEVICE_INDEX_KEY` (a public
+  key) point at a test list.
 
 ## 11. Making a device: the Laser Device Editor
 
@@ -372,7 +403,7 @@ The same tool serves:
 Add Laser becomes one path that falls through three steps, instead of four ways in to choose from:
 
 1. **Look it up in the device library.** Search or pick by manufacturer and model among every `.pidev` PiLight
-   has: shipped, installed, and later an online index. Most people stop here.
+   has: shipped, installed, and PiLight's online list (§10.1). Most people stop here.
    The library is shown as a **tree, manufacturer ▸ model ▸ variant** (lens, source, power), with a search box
    above it, in place of today's row of pulldowns (the user, 2026-12-06).
 2. **Not listed? Find my Laser.** PiLight scans USB and the network. If what it finds matches a device in the
@@ -628,11 +659,12 @@ Costs and risks:
    Laser Definitions becomes one of its starting points; Share This Laser saves through it. *Done 2026-12-06* (§11.5; page fields that send G-code: §11.6).
 8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks. *Done
    2026-12-06* (§6.3, "As built").
-9. **Later**: signed manufacturer packages, an online device index.
+9. **Signed online list**: PiLight signs an online list of devices; manufacturers' packages are marked as theirs.
+   *Built 2026-12-06* (§10.1); the repo and PiLight's key are still to be made.
 
 ## 16. Open questions
 
 - Should a package hold several models (a manufacturer's whole range, like `.lbvendor`), or one model with variants? This draft is one model per file. A `.pivendor` zip of several `.pidev` files could come later.
 - Device ids for users' own lasers: `user.<name>.<model>`, or a random id they never see?
-- Signing: should manufacturer-signed packages show as "from ComMarker" rather than "unverified"?
+- Signing: decided 2026-12-06 (§10.1). PiLight signs the list, and a manufacturer's package shows as "from ComMarker".
 - Do we keep EZCAD's own field names (FIELDSIZE…) out of the spec entirely, as here, and support them only through `import`?
