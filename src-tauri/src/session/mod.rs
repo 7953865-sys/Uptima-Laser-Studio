@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use pilight_core::Machine;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Wry};
 
 use crate::link::Link;
 
@@ -23,7 +23,7 @@ thread_local! {
 }
 
 /// Tell the UI this thread's connection has closed.
-pub fn closed(app: &AppHandle) {
+pub fn closed<R: Runtime>(app: &AppHandle<R>) {
     let _ = app.emit("laser-closed", THIS_SESSION.with(|g| g.get()));
 }
 mod xtool_d;
@@ -60,6 +60,102 @@ pub enum Cmd {
     LearnCamera(Box<Machine>, Vec<(f64, f64, f64, f64)>),
     Stop,
     Disconnect,
+}
+
+/// What the runner does after a command or a poll: carry on, or end the connection ("Disconnected.").
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Next {
+    Go,
+    Quit,
+}
+
+/// What a session gets from the host with each call: the app (events) and the command queue, for the few
+/// waits that must still hear Stop or Disconnect (pairing, the lid prompt).
+pub struct Host<'a, R: Runtime = Wry> {
+    pub app: &'a AppHandle<R>,
+    pub rx: &'a Receiver<Cmd>,
+}
+
+impl<R: Runtime> Host<'_, R> {
+    /// A line in the Console ("info", "error", "tx", "rx").
+    pub fn console(&self, dir: &'static str, text: String) {
+        let _ = self.app.emit("laser-console", ConsoleMsg { dir, text });
+    }
+}
+
+/// A laser's session (docs/PLUGINS.md §4.2): the `Cmd` set as methods. The host runs it on its own thread
+/// (`run`): it hands each command to its method, then calls `poll` (send, listen, keep alive), and ends the
+/// connection when a method or `poll` says `Quit` or the app disconnects. A command a laser doesn't take is
+/// ignored unless its session says otherwise.
+pub trait Session<R: Runtime = Wry> {
+    /// a typed line (the Console, macros, jog)
+    fn line(&mut self, _h: &Host<R>, _line: String) {}
+    /// a one-byte realtime command (GRBL `!` pause, `~` resume, 0x18 reset)
+    fn realtime(&mut self, _h: &Host<R>, _byte: u8) {}
+    /// a job as G-code lines
+    fn job(&mut self, _h: &Host<R>, _lines: Vec<String>) {}
+    /// a frame as G-code lines (laser off)
+    fn frame(&mut self, _h: &Host<R>, _lines: Vec<String>) {}
+    /// a planned job, built into the laser's own file or moves by its plug-in (`LaserPlugin::job_file`):
+    /// machine, material height (mm), and the task id the laser files it under
+    fn planned_job(&mut self, _h: &Host<R>, _job: Box<pilight_core::plan::Job>, _m: Box<Machine>, _thickness: f64, _task_id: String) -> Next {
+        Next::Go
+    }
+    /// trace this closed path (design mm); machine, material height
+    fn planned_frame(&mut self, _h: &Host<R>, _path: Vec<(f64, f64)>, _m: Box<Machine>, _thickness: f64) {}
+    /// measure the material at this beam position (machine mm), the way the laser's capabilities say; the
+    /// result is an `xtool-height` event
+    fn measure(&mut self, _h: &Host<R>, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64, _how: MeasureHow) {}
+    /// a photo with one of the laser's cameras ("far" = the workspace), material height; an `xtool-photo` event
+    fn photo(&mut self, _h: &Host<R>, _camera: String, _thickness: f64) -> Next {
+        Next::Go
+    }
+    /// move the head (laser off) over this point and take a close-up with the head camera
+    fn look_at(&mut self, _h: &Host<R>, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64) {}
+    /// red-dot survey for the camera's placement: (x, y, img_x, img_y) per spot; an `xtool-learn` event
+    fn learn_camera(&mut self, _h: &Host<R>, _m: Box<Machine>, _points: Vec<(f64, f64, f64, f64)>) {}
+    /// the user answered PiLight's prompt on the laser ("the lid is open")
+    fn prompt_ok(&mut self, _h: &Host<R>) {}
+    fn stop(&mut self, _h: &Host<R>) {}
+    /// between commands: send ahead, listen to the laser, keep the link alive. `Quit` when the connection is
+    /// lost (the session says why in the Console).
+    fn poll(&mut self, h: &Host<R>) -> Next;
+    /// the connection is ending, however it ends: leave the laser safe (lights off, lists stopped)
+    fn close(&mut self, _h: &Host<R>) {}
+}
+
+/// Run a session until it or the app ends the connection, then tell the UI it closed.
+pub fn run<R: Runtime>(app: &AppHandle<R>, rx: &Receiver<Cmd>, s: &mut dyn Session<R>) {
+    let h = Host { app, rx };
+    'main: loop {
+        loop {
+            let next = match rx.try_recv() {
+                Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => break 'main,
+                Err(TryRecvError::Empty) => break,
+                Ok(Cmd::Line(l)) => { s.line(&h, l); Next::Go }
+                Ok(Cmd::Realtime(b)) => { s.realtime(&h, b); Next::Go }
+                Ok(Cmd::Job(l)) => { s.job(&h, l); Next::Go }
+                Ok(Cmd::Frame(l)) => { s.frame(&h, l); Next::Go }
+                Ok(Cmd::JobV2(job, m, thickness, task_id)) => s.planned_job(&h, job, m, thickness, task_id),
+                Ok(Cmd::FrameV2(path, m, thickness)) => { s.planned_frame(&h, path, m, thickness); Next::Go }
+                Ok(Cmd::Measure { x, y, bed_w, bed_h, how }) => { s.measure(&h, x, y, bed_w, bed_h, how); Next::Go }
+                Ok(Cmd::CameraSnap(camera, thickness)) => s.photo(&h, camera, thickness),
+                Ok(Cmd::LookAt { x, y, bed_w, bed_h }) => { s.look_at(&h, x, y, bed_w, bed_h); Next::Go }
+                Ok(Cmd::LearnCamera(m, points)) => { s.learn_camera(&h, m, points); Next::Go }
+                Ok(Cmd::PromptOk) => { s.prompt_ok(&h); Next::Go }
+                Ok(Cmd::Stop) => { s.stop(&h); Next::Go }
+            };
+            if next == Next::Quit {
+                break 'main;
+            }
+        }
+        if s.poll(&h) == Next::Quit {
+            break;
+        }
+    }
+    s.close(&h);
+    closed(app);
+    h.console("info", "Disconnected.".into());
 }
 
 /// How a laser measures the material, as its capabilities say (`capsFor(m).measure` in src/lib/caps.ts,
@@ -171,6 +267,9 @@ fn strip(l: &str) -> String {
     };
     l.trim().to_string()
 }
+
+#[cfg(test)]
+mod runner_tests;
 
 #[cfg(test)]
 mod tests {

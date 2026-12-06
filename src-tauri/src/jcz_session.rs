@@ -8,7 +8,7 @@
 //! which the recording used to end the frame; it wasn't recorded during a burn.
 
 use std::collections::VecDeque;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use pilight_core::jcz;
@@ -16,7 +16,7 @@ use pilight_core::machine::Machine;
 use tauri::{AppHandle, Emitter};
 
 use crate::jcz_link::JczLink;
-use crate::session::{Cmd, ConsoleMsg, Progress, Status};
+use crate::session::{Cmd, ConsoleMsg, Host, MeasureHow, Next, Progress, Session, Status};
 
 /// Frame loops per refill.
 const FRAME_LOOPS: usize = 40;
@@ -38,165 +38,178 @@ struct Run {
     machine: Box<Machine>,
 }
 
-pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
-    let console = |dir: &'static str, text: String| {
-        let _ = app.emit("laser-console", ConsoleMsg { dir, text });
-    };
-    let status_ev = |state: &str| {
-        let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
-    };
+pub fn run_jcz(app: AppHandle, link: JczLink, rx: Receiver<Cmd>) {
     for c in jcz::hello() {
         if let Err(e) = link.command(&c) {
-            console("error", format!("The laser's USB card didn't answer: {e}"));
+            let _ = app.emit("laser-console", ConsoleMsg { dir: "error", text: format!("The laser's USB card didn't answer: {e}") });
             crate::session::closed(&app);
             return;
         }
     }
-    console("info", "Connected ✓ (JCZ galvo card)".into());
-    status_ev("Idle");
+    let _ = app.emit("laser-console", ConsoleMsg { dir: "info", text: "Connected ✓ (JCZ galvo card)".into() });
+    status_ev(&app, "Idle");
+    let mut s = Jcz { link, run: None, last_prog: Instant::now(), failures: 0, mo_used: false };
+    crate::session::run(&app, &rx, &mut s);
+}
 
-    let mut run: Option<Run> = None;
-    let mut last_prog = Instant::now();
-    let mut failures = 0;
-    // a fiber / MOPA source's master oscillator was switched on this session (switched off on disconnect)
-    let mut mo_used = false;
+fn status_ev(app: &AppHandle, state: &str) {
+    let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+}
 
-    // start a set of lists: red pointer on (frame) or off, new list, position as the card reports it
-    let begin = |link: &mut JczLink, red: bool| -> Result<(), String> {
-        let cs = jcz::before_lists(red);
-        let mut pos = (jcz::CENTRE, jcz::CENTRE);
-        for c in &cs {
-            let r = link.command(c)?;
-            if c[0] == jcz::OP_POS as u8 {
-                pos = jcz::position(&r).unwrap_or(pos);
+/// Start a set of lists: red pointer on (frame) or off, new list, position as the card reports it.
+fn begin(link: &mut JczLink, red: bool) -> Result<(), String> {
+    let cs = jcz::before_lists(red);
+    let mut pos = (jcz::CENTRE, jcz::CENTRE);
+    for c in &cs {
+        let r = link.command(c)?;
+        if c[0] == jcz::OP_POS as u8 {
+            pos = jcz::position(&r).unwrap_or(pos);
+        }
+    }
+    link.command(&jcz::goto_after(pos))?;
+    Ok(())
+}
+
+struct Jcz {
+    link: JczLink,
+    run: Option<Run>,
+    last_prog: Instant,
+    failures: u32,
+    /// a fiber / MOPA source's master oscillator was switched on this session (switched off on disconnect)
+    mo_used: bool,
+}
+
+impl Session for Jcz {
+    fn planned_job(&mut self, h: &Host, job: Box<pilight_core::plan::Job>, machine: Box<Machine>, _thickness: f64, _task_id: String) -> Next {
+        if self.run.is_some() {
+            h.console("error", "The laser is still busy; stop it or wait for it to finish.".into());
+            return Next::Go;
+        }
+        if let Some(why) = machine.power_unknown() {
+            h.console("error", why);
+            return Next::Go;
+        }
+        // the card's list commands, from the laser's plug-in
+        let lists = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
+            Ok(pilight_core::plugin::JobFile::Jcz(l)) => l,
+            Ok(_) => {
+                h.console("error", "This laser isn't on a JCZ (EZCAD) card.".into());
+                return Next::Go;
+            }
+            Err(e) => {
+                h.console("error", e);
+                return Next::Go;
+            }
+        };
+        let m2 = machine.clone();
+        if !lists.cmds.iter().any(|c| c[0] == 0x05 && c[1] == 0x80) {
+            h.console("error", "Nothing to burn.".into());
+            return Next::Go;
+        }
+        if let Err(e) = begin(&mut self.link, false) {
+            h.console("error", format!("The laser didn't take the job: {e}"));
+            return Next::Go;
+        }
+        // fiber and MOPA: the master oscillator on before the lists (off once the card is idle)
+        if jcz::is_fiber(&machine) {
+            if let Err(e) = self.link.command(&jcz::fiber_mo(true)) {
+                h.console("error", format!("The laser didn't take the job: {e}"));
+                return Next::Go;
+            }
+            self.mo_used = true;
+        }
+        let total_us = lists.total_us();
+        let secs = total_us as f64 / 1e6;
+        let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
+        h.console("info", format!("Burning… (about {about})"));
+        status_ev(h.app, "Run");
+        self.run = Some(Run {
+            frame: None,
+            queue: lists.packed().into(),
+            sent_lists: 0,
+            started_card: false,
+            finished_sending: false,
+            started: Instant::now(),
+            total_us,
+            stopping: false,
+            frame_at: (jcz::CENTRE, jcz::CENTRE),
+            frame_rest: jcz::Lists { cmds: vec![], us: vec![] },
+            machine: m2,
+        });
+        Next::Go
+    }
+
+    fn planned_frame(&mut self, h: &Host, path: Vec<(f64, f64)>, machine: Box<Machine>, _thickness: f64) {
+        if self.run.is_some() {
+            h.console("error", "The laser is busy; stop it first.".into());
+            return;
+        }
+        if path.len() < 2 {
+            return;
+        }
+        if let Err(e) = begin(&mut self.link, true) {
+            h.console("error", format!("The laser didn't start the frame: {e}"));
+            return;
+        }
+        let mut l = jcz::frame_header(&machine);
+        let mut at = (jcz::CENTRE, jcz::CENTRE);
+        while l.cmds.len() < jcz::LIST_LEN * 2 {
+            at = jcz::frame_loops(&mut l, &path, &machine, at, FRAME_LOOPS);
+        }
+        let first: VecDeque<(Vec<u8>, u64)> = l.take_full().into_iter().map(|b| (b, 0)).collect();
+        let m2 = machine.clone();
+        h.console("info", "Framing — press Stop when you're done.".into());
+        status_ev(h.app, "Run");
+        self.run = Some(Run {
+            frame: Some((path, machine)),
+            queue: first,
+            sent_lists: 0,
+            started_card: false,
+            finished_sending: false,
+            started: Instant::now(),
+            total_us: 0,
+            stopping: false,
+            frame_at: at,
+            frame_rest: l,
+            machine: m2,
+        });
+    }
+
+    fn stop(&mut self, h: &Host) {
+        if let Some(r) = self.run.as_mut() {
+            if !r.stopping {
+                r.stopping = true;
+                let framing = r.frame.is_some();
+                r.frame = None;
+                r.queue.clear();
+                let res = stop(&mut self.link, framing, &r.machine);
+                r.finished_sending = true;
+                r.started_card = true;
+                if let Err(e) = res {
+                    h.console("error", format!("Stopping: {e}"));
+                }
             }
         }
-        link.command(&jcz::goto_after(pos))?;
-        Ok(())
-    };
+    }
 
-    'main: loop {
-        // ---- commands from the app
-        loop {
-            match rx.try_recv() {
-                Ok(Cmd::JobV2(job, machine, _, _)) => {
-                    if run.is_some() {
-                        console("error", "The laser is still busy; stop it or wait for it to finish.".into());
-                        continue;
-                    }
-                    if let Some(why) = machine.power_unknown() {
-                        console("error", why);
-                        continue;
-                    }
-                    // the card's list commands, from the laser's plug-in
-                    let lists = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
-                        Ok(pilight_core::plugin::JobFile::Jcz(l)) => l,
-                        Ok(_) => {
-                            console("error", "This laser isn't on a JCZ (EZCAD) card.".into());
-                            continue;
-                        }
-                        Err(e) => {
-                            console("error", e);
-                            continue;
-                        }
-                    };
-                    let m2 = machine.clone();
-                    if !lists.cmds.iter().any(|c| c[0] == 0x05 && c[1] == 0x80) {
-                        console("error", "Nothing to burn.".into());
-                        continue;
-                    }
-                    if let Err(e) = begin(&mut link, false) {
-                        console("error", format!("The laser didn't take the job: {e}"));
-                        continue;
-                    }
-                    // fiber and MOPA: the master oscillator on before the lists (off once the card is idle)
-                    if jcz::is_fiber(&machine) {
-                        if let Err(e) = link.command(&jcz::fiber_mo(true)) {
-                            console("error", format!("The laser didn't take the job: {e}"));
-                            continue;
-                        }
-                        mo_used = true;
-                    }
-                    let total_us = lists.total_us();
-                    let secs = total_us as f64 / 1e6;
-                    let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
-                    console("info", format!("Burning… (about {about})"));
-                    status_ev("Run");
-                    run = Some(Run {
-                        frame: None,
-                        queue: lists.packed().into(),
-                        sent_lists: 0,
-                        started_card: false,
-                        finished_sending: false,
-                        started: Instant::now(),
-                        total_us,
-                        stopping: false,
-                        frame_at: (jcz::CENTRE, jcz::CENTRE),
-                        frame_rest: jcz::Lists { cmds: vec![], us: vec![] },
-                        machine: m2,
-                    });
-                }
-                Ok(Cmd::FrameV2(path, machine, _)) => {
-                    if run.is_some() {
-                        console("error", "The laser is busy; stop it first.".into());
-                        continue;
-                    }
-                    if path.len() < 2 {
-                        continue;
-                    }
-                    if let Err(e) = begin(&mut link, true) {
-                        console("error", format!("The laser didn't start the frame: {e}"));
-                        continue;
-                    }
-                    let mut l = jcz::frame_header(&machine);
-                    let mut at = (jcz::CENTRE, jcz::CENTRE);
-                    while l.cmds.len() < jcz::LIST_LEN * 2 {
-                        at = jcz::frame_loops(&mut l, &path, &machine, at, FRAME_LOOPS);
-                    }
-                    let first: VecDeque<(Vec<u8>, u64)> = l.take_full().into_iter().map(|b| (b, 0)).collect();
-                    let m2 = machine.clone();
-                    console("info", "Framing — press Stop when you're done.".into());
-                    status_ev("Run");
-                    run = Some(Run {
-                        frame: Some((path, machine)),
-                        queue: first,
-                        sent_lists: 0,
-                        started_card: false,
-                        finished_sending: false,
-                        started: Instant::now(),
-                        total_us: 0,
-                        stopping: false,
-                        frame_at: at,
-                        frame_rest: l,
-                        machine: m2,
-                    });
-                }
-                Ok(Cmd::Stop) | Ok(Cmd::Realtime(0x18)) => {
-                    if let Some(r) = run.as_mut() {
-                        if !r.stopping {
-                            r.stopping = true;
-                            let framing = r.frame.is_some();
-                            r.frame = None;
-                            r.queue.clear();
-                            let res = stop(&mut link, framing, &r.machine);
-                            r.finished_sending = true;
-                            r.started_card = true;
-                            if let Err(e) = res {
-                                console("error", format!("Stopping: {e}"));
-                            }
-                        }
-                    }
-                }
-                Ok(Cmd::Measure { .. }) => console("error", "This laser focuses by hand (bring the two red dots together).".into()),
-                Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => break 'main,
-                Ok(Cmd::Line(l)) => console("error", format!("This laser doesn't take G-code lines ({l}).")),
-                Ok(_) => {}
-                Err(TryRecvError::Empty) => break,
-            }
+    fn realtime(&mut self, h: &Host, byte: u8) {
+        if byte == 0x18 {
+            self.stop(h);
         }
+    }
 
+    fn measure(&mut self, h: &Host, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64, _how: MeasureHow) {
+        h.console("error", "This laser focuses by hand (bring the two red dots together).".into());
+    }
+
+    fn line(&mut self, h: &Host, l: String) {
+        h.console("error", format!("This laser doesn't take G-code lines ({l})."));
+    }
+
+    fn poll(&mut self, h: &Host) -> Next {
+        let link = &mut self.link;
         // ---- feed lists while the card has room, then start it and say no more are coming
-        if let Some(r) = run.as_mut() {
+        if let Some(r) = self.run.as_mut() {
             if !r.finished_sending {
                 let mut fed = 0;
                 while fed < 4 {
@@ -215,15 +228,15 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
                         Ok(st) if st & jcz::ST_READY != 0 => {}
                         Ok(_) => break,
                         Err(e) => {
-                            console("error", format!("Lost contact with the laser: {e}"));
-                            break 'main;
+                            h.console("error", format!("Lost contact with the laser: {e}"));
+                            return Next::Quit;
                         }
                     }
                     let (b, _) = r.queue.pop_front().unwrap();
                     let sent = link.list(&b).and_then(|_| link.command(&jcz::cmd(jcz::OP_LIST_SENT, [0; 5])));
                     if let Err(e) = sent {
-                        console("error", format!("Lost contact with the laser: {e}"));
-                        break 'main;
+                        h.console("error", format!("Lost contact with the laser: {e}"));
+                        return Next::Quit;
                     }
                     r.sent_lists += 1;
                     fed += 1;
@@ -245,11 +258,11 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
         }
 
         // ---- done?
-        if let Some(r) = run.as_ref() {
+        if let Some(r) = self.run.as_ref() {
             if r.finished_sending && r.started.elapsed() > Duration::from_millis(100) {
                 match link.status() {
                     Ok(st) => {
-                        failures = 0;
+                        self.failures = 0;
                         if st & jcz::ST_BUSY == 0 {
                             let stopped = r.stopping;
                             let total = r.total_us;
@@ -260,47 +273,49 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
                             for c in jcz::after_burn() {
                                 let _ = link.command(&c);
                             }
-                            run = None;
-                            status_ev("Idle");
+                            self.run = None;
+                            status_ev(h.app, "Idle");
                             if total > 0 {
-                                let _ = app.emit(
+                                let _ = h.app.emit(
                                     "laser-progress",
                                     Progress { running: false, by_time: true, estimate_s: total as f64 / 1e6, sent: 1000, acked: 1000, total: 1000, errors: 0, elapsed_s: took },
                                 );
                             }
-                            console("info", if total == 0 { "Frame stopped.".into() } else if stopped { "Stopped.".into() } else { format!("Job finished ✓ ({took:.1} s)") });
+                            h.console("info", if total == 0 { "Frame stopped.".into() } else if stopped { "Stopped.".into() } else { format!("Job finished ✓ ({took:.1} s)") });
                         }
                     }
                     Err(e) => {
-                        failures += 1;
-                        if failures >= 5 {
-                            console("error", format!("Lost contact with the laser: {e}"));
-                            break 'main;
+                        self.failures += 1;
+                        if self.failures >= 5 {
+                            h.console("error", format!("Lost contact with the laser: {e}"));
+                            return Next::Quit;
                         }
                     }
                 }
             }
         }
         // ---- progress by time (the card doesn't say how far it is)
-        if let Some(r) = run.as_ref() {
-            if r.total_us > 0 && last_prog.elapsed() > Duration::from_millis(500) {
-                last_prog = Instant::now();
+        if let Some(r) = self.run.as_ref() {
+            if r.total_us > 0 && self.last_prog.elapsed() > Duration::from_millis(500) {
+                self.last_prog = Instant::now();
                 let el = r.started.elapsed().as_secs_f64();
                 let share = (el / (r.total_us as f64 / 1e6).max(0.1)).min(0.99);
                 let acked = (share * 1000.0) as usize;
-                let _ = app.emit("laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
+                let _ = h.app.emit("laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
             }
         }
-        std::thread::sleep(Duration::from_millis(if run.is_some() { 3 } else { 30 }));
+        std::thread::sleep(Duration::from_millis(if self.run.is_some() { 3 } else { 30 }));
+        Next::Go
     }
-    // frame light off, lists stopped and a fiber source's master oscillator off, whatever was going on
-    let _ = link.command(&jcz::c0(jcz::OP_STOP));
-    if mo_used {
-        let _ = link.command(&jcz::fiber_mo(false));
+
+    /// frame light off, lists stopped and a fiber source's master oscillator off, whatever was going on
+    fn close(&mut self, _h: &Host) {
+        let _ = self.link.command(&jcz::c0(jcz::OP_STOP));
+        if self.mo_used {
+            let _ = self.link.command(&jcz::fiber_mo(false));
+        }
+        let _ = self.link.command(&jcz::c0(jcz::OP_PORT));
     }
-    let _ = link.command(&jcz::c0(jcz::OP_PORT));
-    crate::session::closed(&app);
-    console("info", "Disconnected.".into());
 }
 
 /// Stop what the card is running, then send the beam back to the middle, as the recording ended a

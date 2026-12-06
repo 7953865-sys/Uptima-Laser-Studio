@@ -89,10 +89,9 @@ Events: status, progress, console line, measured height, photo, prompt ("Open th
 The host opens the link (`Link` in `src-tauri/src/link.rs`: serial, TCP, virtual; plus HTTP/WebSocket and USB),
 logs it (`link::Logged`, the connection log) and runs the session on its own thread, as today.
 
-Today: `connect_inner` (`src-tauri/src/main.rs`) picks by `connKind` and family; the `Cmd` enum
-(`src-tauri/src/session/mod.rs`) is already one message set for every session (`run_grbl`, `run_xtool_http`,
-`run_xtool_v2`, `run_bsl`, `run_jcz`). The `Session` trait is that enum as methods, and `is_gs()` (protocol detected
-at connect) stays inside the xTool plug-in.
+Built (2026-12-06, §5 step 3): `connect.rs` picks by plug-in id and connection kind; `trait Session`
+(`src-tauri/src/session/mod.rs`) is the `Cmd` enum as methods, run by `session::run`, and every session implements
+it. `is_gs()` (protocol detected at connect) stays inside the xTool plug-in.
 
 ### 4.3 Planning rules
 
@@ -197,10 +196,22 @@ Order (each step leaves PiLight working and tested):
    call it instead of the builders. `job_bytes` now fingerprints the plug-ins' `job_file`: all 220 catalog lasers
    unchanged. Checked on the virtual laser (connect, a job, disconnect); not on real lasers. Small differences:
    a USB galvo connection for a laser not on a BSL / JCZ card is refused (it fell through to the JCZ session), and
-   a serial / TCP connection for a non-GRBL laser is refused before the port is opened. Not done (needs runs on the
-   lasers): the `Session` trait itself, splitting the 780-line `run_xtool_v2` loop, and the session's upload path
-   still follows the protocol the laser answered with (`gs`) while the file follows its device data (the same for
-   every catalog laser). *X1 double cap fixed 2026-12-06:* `send_xtool_v2_job` used to apply the X1 layer rule
+   a serial / TCP connection for a non-GRBL laser is refused before the port is opened. *Session trait done 2026-12-06:* `trait Session` in `src-tauri/src/session/mod.rs` is the `Cmd` set as methods
+   (`line`, `realtime`, `job`, `frame`, `planned_job`, `planned_frame`, `measure`, `photo`, `look_at`,
+   `learn_camera`, `prompt_ok`, `stop`), plus `poll` (send ahead, listen, keep alive) and `close` (leave the laser
+   safe). A command a session doesn't take is ignored, as the loops did. One runner, `session::run`, owns the thread's
+   loop: each command to its method, then `poll`; it ends on Disconnect or when a method or `poll` says
+   `Next::Quit`, calls `close`, then tells the UI. Every session is on it: GRBL (and the virtual laser), xTool D
+   over Wi-Fi, xTool V2, BSL, JCZ (whose clean-up at disconnect is its `close`). The 790-line `run_xtool_v2` loop is
+   now `session/xtool_v2/`: `mod.rs` (connect, pair, state, the small commands), `jobs.rs`, `measure.rs`,
+   `photos.rs`, `events.rs` (what the laser reports); `is_gs()` stays inside it. The code moved as it was: the
+   same requests in the same order, the same Console text. Tests (`session/runner_tests.rs`, a mock app from
+   tauri's `test` feature, a dev-dependency only): a job and a Stop on the virtual laser through the runner, and a
+   stand-in session for the runner's order, `Quit` and `close`. Not tried on the real lasers yet (X1, P3, F2 Ultra,
+   ComMarker): one small job, a frame, Measure and a photo on each before calling it done. Still as before: the
+   session's upload path follows the protocol the laser answered with (`gs`) while the file follows its device data
+   (the same for every catalog laser), and `connect.rs` still starts each session by its own entry function
+   (`run_grbl`, `run_xtool_v2`, …) rather than `LaserPlugin::connect`. *X1 double cap fixed 2026-12-06:* `send_xtool_v2_job` used to apply the X1 layer rule
    before planning and the planner applied it again, so a layer's Overscan % was taken of the capped 600 mm/s on
    the laser but of the layer's own speed in the preview, estimate and frame. Now the planner takes the % of the
    speed the laser runs the layer at (`layer_for_job`), `send_xtool_v2_job` just plans, and the Overscan field asks

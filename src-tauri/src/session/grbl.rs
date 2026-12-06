@@ -2,119 +2,143 @@
 
 use super::*;
 
-pub fn run_grbl(app: AppHandle, mut link: Box<dyn Link>, machine: Machine, rx: Receiver<Cmd>, flow: Flow) {
-    let console = |dir: &'static str, text: String| {
-        let _ = app.emit("laser-console", ConsoleMsg { dir, text });
+pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Machine, rx: Receiver<Cmd>, flow: Flow) {
+    let _ = app.emit("laser-console", ConsoleMsg { dir: "info", text: format!("Connected via {}", link.describe()) });
+    let mut s = Grbl {
+        link,
+        machine,
+        flow,
+        manual: VecDeque::new(),
+        job: Vec::new(),
+        job_idx: 0,
+        inflight: VecDeque::new(),
+        prog: Progress::default(),
+        job_started: Instant::now(),
+        linebuf: Vec::new(),
+        last_poll: Instant::now(),
+        last_prog: Instant::now(),
+        unlock_after_reset: false,
+        idle_seen_after_job: 0,
     };
-    console("info", format!("Connected via {}", link.describe()));
+    super::run(&app, &rx, &mut s);
+}
 
-    let mut manual: VecDeque<String> = VecDeque::new();
-    let mut job: Vec<String> = Vec::new();
-    let mut job_idx = 0usize;
-    let mut inflight: VecDeque<(usize, bool, Instant)> = VecDeque::new();
-    let mut prog = Progress::default();
-    let mut job_started = Instant::now();
-    let mut linebuf: Vec<u8> = Vec::new();
-    let mut buf = [0u8; 8192];
-    let mut last_poll = Instant::now();
-    let mut last_prog = Instant::now();
-    let mut unlock_after_reset = false;
-    let mut idle_seen_after_job = 0u32;
+struct Grbl {
+    link: Box<dyn Link>,
+    machine: Machine,
+    flow: Flow,
+    manual: VecDeque<String>,
+    job: Vec<String>,
+    job_idx: usize,
+    /// bytes, a job line?, when sent
+    inflight: VecDeque<(usize, bool, Instant)>,
+    prog: Progress,
+    job_started: Instant,
+    linebuf: Vec<u8>,
+    last_poll: Instant,
+    last_prog: Instant,
+    unlock_after_reset: bool,
+    idle_seen_after_job: u32,
+}
 
-    'main: loop {
-        // ---- commands from the UI
-        loop {
-            match rx.try_recv() {
-                Ok(Cmd::Line(l)) => manual.push_back(l),
-                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(..)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) | Ok(Cmd::PromptOk) => {} // xTool-V2 only
-                Ok(Cmd::Realtime(b)) => {
-                    let _ = link.write_all(&[b]);
-                }
-                Ok(cmd @ Cmd::Job(_)) | Ok(cmd @ Cmd::Frame(_)) => {
-                    let (lines, framing) = match cmd {
-                        Cmd::Job(l) => (l, false),
-                        Cmd::Frame(l) => (l, true),
-                        _ => unreachable!(),
-                    };
-                    job = lines
-                        .into_iter()
-                        .map(|l| strip(&l))
-                        .filter(|l| !l.is_empty())
-                        .collect();
-                    job_idx = 0;
-                    prog = Progress { running: true, total: job.len(), ..Default::default() };
-                    job_started = Instant::now();
-                    idle_seen_after_job = 0;
-                    console("info", format!("{}: {} lines", if framing { "Framing" } else { "Job started" }, job.len()));
-                }
-                Ok(Cmd::Stop) => {
-                    let _ = link.write_all(&[0x18]);
-                    job.clear();
-                    job_idx = 0;
-                    manual.clear();
-                    inflight.clear();
-                    if prog.running {
-                        prog.running = false;
-                        let _ = app.emit("laser-progress", prog.clone());
-                    }
-                    unlock_after_reset = true;
-                    console("info", "Stopped (soft reset).".into());
-                }
-                Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => break 'main,
-                Err(TryRecvError::Empty) => break,
-            }
+impl Grbl {
+    fn start<R: Runtime>(&mut self, h: &Host<R>, lines: Vec<String>, framing: bool) {
+        self.job = lines.into_iter().map(|l| strip(&l)).filter(|l| !l.is_empty()).collect();
+        self.job_idx = 0;
+        self.prog = Progress { running: true, total: self.job.len(), ..Default::default() };
+        self.job_started = Instant::now();
+        self.idle_seen_after_job = 0;
+        h.console("info", format!("{}: {} lines", if framing { "Framing" } else { "Job started" }, self.job.len()));
+    }
+}
+
+impl<R: Runtime> Session<R> for Grbl {
+    fn line(&mut self, _h: &Host<R>, line: String) {
+        self.manual.push_back(line);
+    }
+
+    fn realtime(&mut self, _h: &Host<R>, byte: u8) {
+        let _ = self.link.write_all(&[byte]);
+    }
+
+    fn job(&mut self, h: &Host<R>, lines: Vec<String>) {
+        self.start(h, lines, false);
+    }
+
+    /// GRBL traces a frame as a job
+    fn frame(&mut self, h: &Host<R>, lines: Vec<String>) {
+        self.start(h, lines, true);
+    }
+
+    fn stop(&mut self, h: &Host<R>) {
+        let _ = self.link.write_all(&[0x18]);
+        self.job.clear();
+        self.job_idx = 0;
+        self.manual.clear();
+        self.inflight.clear();
+        if self.prog.running {
+            self.prog.running = false;
+            let _ = h.app.emit("laser-progress", self.prog.clone());
         }
+        self.unlock_after_reset = true;
+        h.console("info", "Stopped (soft reset).".into());
+    }
 
+    fn poll(&mut self, h: &Host<R>) -> Next {
+        let app = h.app;
+        let flow = self.flow;
         // ---- send (character-counting flow control)
         let used = |q: &VecDeque<(usize, bool, Instant)>| q.iter().map(|x| x.0).sum::<usize>();
-        while let Some(l) = manual.front() {
-            if used(&inflight) + l.len() + 1 > flow.rx_limit && !inflight.is_empty() {
+        while let Some(l) = self.manual.front() {
+            if used(&self.inflight) + l.len() + 1 > flow.rx_limit && !self.inflight.is_empty() {
                 break;
             }
-            let l = manual.pop_front().unwrap();
-            if link.write_all(format!("{l}\n").as_bytes()).is_err() {
-                break 'main;
+            let l = self.manual.pop_front().unwrap();
+            if self.link.write_all(format!("{l}\n").as_bytes()).is_err() {
+                return Next::Quit;
             }
-            console("tx", l.clone());
-            inflight.push_back((l.len() + 1, false, Instant::now()));
+            h.console("tx", l.clone());
+            self.inflight.push_back((l.len() + 1, false, Instant::now()));
         }
-        while prog.running && job_idx < job.len() {
-            let l = &job[job_idx];
-            if used(&inflight) + l.len() + 1 > flow.rx_limit && !inflight.is_empty() {
+        while self.prog.running && self.job_idx < self.job.len() {
+            let l = &self.job[self.job_idx];
+            if used(&self.inflight) + l.len() + 1 > flow.rx_limit && !self.inflight.is_empty() {
                 break;
             }
-            if link.write_all(format!("{l}\n").as_bytes()).is_err() {
-                break 'main;
+            if self.link.write_all(format!("{l}\n").as_bytes()).is_err() {
+                return Next::Quit;
             }
-            inflight.push_back((l.len() + 1, true, Instant::now()));
-            job_idx += 1;
-            prog.sent = job_idx;
+            self.inflight.push_back((l.len() + 1, true, Instant::now()));
+            self.job_idx += 1;
+            self.prog.sent = self.job_idx;
         }
 
         // ---- status polling
-        if flow.poll_status && last_poll.elapsed() > Duration::from_millis(150) {
-            if link.write_all(b"?").is_err() {
-                break 'main;
+        if flow.poll_status && self.last_poll.elapsed() > Duration::from_millis(150) {
+            if self.link.write_all(b"?").is_err() {
+                return Next::Quit;
             }
-            last_poll = Instant::now();
+            self.last_poll = Instant::now();
         }
 
         // ---- receive
-        match link.read(&mut buf) {
-            Ok(n) => linebuf.extend_from_slice(&buf[..n]),
+        let mut buf = [0u8; 8192];
+        match self.link.read(&mut buf) {
+            Ok(n) => self.linebuf.extend_from_slice(&buf[..n]),
             Err(e) => {
-                console("error", format!("Connection lost: {e}"));
-                break 'main;
+                h.console("error", format!("Connection lost: {e}"));
+                return Next::Quit;
             }
         }
-        while let Some(pos) = linebuf.iter().position(|&b| b == b'\n') {
-            let raw: Vec<u8> = linebuf.drain(..=pos).collect();
+        while let Some(pos) = self.linebuf.iter().position(|&b| b == b'\n') {
+            let raw: Vec<u8> = self.linebuf.drain(..=pos).collect();
             let line = String::from_utf8_lossy(&raw).trim().to_string();
             if line.is_empty() {
                 continue;
             }
+            let prog = &mut self.prog;
             if line == "ok" || line.starts_with("error") {
-                if let Some((_, is_job, _)) = inflight.pop_front() {
+                if let Some((_, is_job, _)) = self.inflight.pop_front() {
                     if is_job {
                         prog.acked += 1;
                     }
@@ -122,73 +146,72 @@ pub fn run_grbl(app: AppHandle, mut link: Box<dyn Link>, machine: Machine, rx: R
                 if line.starts_with("error") {
                     prog.errors += 1;
                     let at = if prog.running { format!(" (job line {})", prog.acked) } else { String::new() };
-                    console("error", format!("{}{at} — {}", line, grbl_error(&line)));
+                    h.console("error", format!("{}{at} — {}", line, grbl_error(&line)));
                 }
             } else if line.starts_with('<') {
-                if let Some(st) = parse_status(&line, &machine) {
+                if let Some(st) = parse_status(&line, &self.machine) {
                     if prog.running && prog.acked >= prog.total && st.state == "Idle" {
-                        idle_seen_after_job += 1;
+                        self.idle_seen_after_job += 1;
                     }
                     let _ = app.emit("laser-status", st);
                 }
             } else if line.starts_with("ALARM") {
-                console("error", format!("{line} — {}", grbl_alarm(&line)));
+                h.console("error", format!("{line} — {}", grbl_alarm(&line)));
                 if prog.running {
-                    job.clear();
-                    inflight.clear();
+                    self.job.clear();
+                    self.inflight.clear();
                     prog.running = false;
                     let _ = app.emit("laser-progress", prog.clone());
                 }
             } else {
-                if line.starts_with("Grbl") && unlock_after_reset {
-                    unlock_after_reset = false;
-                    manual.push_back("$X".into());
+                if line.starts_with("Grbl") && self.unlock_after_reset {
+                    self.unlock_after_reset = false;
+                    self.manual.push_back("$X".into());
                 }
-                console("rx", line);
+                h.console("rx", line);
             }
         }
 
         // ---- unanswered lines: stop rather than guess
-        if let (Some(limit), Some(front)) = (flow.ok_timeout, inflight.front()) {
+        if let (Some(limit), Some(front)) = (flow.ok_timeout, self.inflight.front()) {
             if front.2.elapsed() > limit {
                 let in_job = front.1;
-                inflight.clear();
-                if in_job && prog.running {
-                    job.clear();
-                    prog.running = false;
-                    let _ = app.emit("laser-progress", prog.clone());
-                    console(
+                self.inflight.clear();
+                if in_job && self.prog.running {
+                    self.job.clear();
+                    self.prog.running = false;
+                    let _ = app.emit("laser-progress", self.prog.clone());
+                    h.console(
                         "error",
                         format!(
                             "No reply from the machine for {:.0} s after line {} — job stopped for safety. This machine may not acknowledge G-code over USB; try Wi-Fi, and please keep this console log.",
                             limit.as_secs_f64(),
-                            prog.sent
+                            self.prog.sent
                         ),
                     );
                 } else {
-                    console("error", "No reply from the machine to that command.".into());
+                    h.console("error", "No reply from the machine to that command.".into());
                 }
             }
         }
 
         // ---- progress / completion (without status polls: finished when all lines are acknowledged)
-        if prog.running && !flow.poll_status && job_idx >= job.len() && inflight.is_empty() {
-            idle_seen_after_job = 2;
+        if self.prog.running && !flow.poll_status && self.job_idx >= self.job.len() && self.inflight.is_empty() {
+            self.idle_seen_after_job = 2;
         }
-        if prog.running && idle_seen_after_job >= 2 {
-            prog.running = false;
-            prog.elapsed_s = job_started.elapsed().as_secs_f64();
-            console("info", format!("Job complete in {:.1} s ({} errors)", prog.elapsed_s, prog.errors));
-            let _ = app.emit("laser-progress", prog.clone());
+        if self.prog.running && self.idle_seen_after_job >= 2 {
+            self.prog.running = false;
+            self.prog.elapsed_s = self.job_started.elapsed().as_secs_f64();
+            h.console("info", format!("Job complete in {:.1} s ({} errors)", self.prog.elapsed_s, self.prog.errors));
+            let _ = app.emit("laser-progress", self.prog.clone());
         }
-        if prog.running && last_prog.elapsed() > Duration::from_millis(120) {
-            prog.elapsed_s = job_started.elapsed().as_secs_f64();
-            let _ = app.emit("laser-progress", prog.clone());
-            last_prog = Instant::now();
+        if self.prog.running && self.last_prog.elapsed() > Duration::from_millis(120) {
+            self.prog.elapsed_s = self.job_started.elapsed().as_secs_f64();
+            let _ = app.emit("laser-progress", self.prog.clone());
+            self.last_prog = Instant::now();
         }
+        Next::Go
     }
-    crate::session::closed(&app);
-    console("info", "Disconnected.".into());
 }
 
 

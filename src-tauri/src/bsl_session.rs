@@ -7,14 +7,14 @@
 //! until Stop.
 
 use std::collections::VecDeque;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use pilight_core::bsl;
 use tauri::{AppHandle, Emitter};
 
 use crate::bsl_link::BslLink;
-use crate::session::{Cmd, ConsoleMsg, HeightMsg, Progress, Status};
+use crate::session::{Cmd, ConsoleMsg, HeightMsg, Host, MeasureHow, Next, Progress, Session, Status};
 
 /// How far ahead of the laser PiLight sends, µs of moves.
 const LEAD_US: u64 = 2_000_000;
@@ -34,16 +34,12 @@ struct Run {
     stopping: bool,
 }
 
-pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
+pub fn run_bsl(app: AppHandle, link: BslLink, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
         let _ = app.emit("laser-console", ConsoleMsg { dir, text });
     };
-    let status_ev = |state: &str| {
-        let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
-    };
     // Studio's first messages, then a jump to the center
     let mut seq: u8 = 0;
-    let mut screen: u8 = 0x0a;
     for p in bsl::hello() {
         if let Err(e) = link.status(&p) {
             console("error", format!("The laser's USB card didn't answer: {e}"));
@@ -59,158 +55,176 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
         }
     }
     console("info", "Connected ✓ (BSL galvo card)".into());
-    status_ev("Idle");
+    status_ev(&app, "Idle");
+    let mut s = Bsl { link, seq, screen: 0x0a, run: None, last_poll: Instant::now(), last_prog: Instant::now(), failures: 0 };
+    crate::session::run(&app, &rx, &mut s);
+}
 
-    let mut run: Option<Run> = None;
-    let mut last_poll = Instant::now();
-    let mut last_prog = Instant::now();
-    let mut failures = 0;
+fn status_ev(app: &AppHandle, state: &str) {
+    let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+}
 
-    // queue a set of records as packets, each with the µs of moves it carries
-    let queue_records = |records: &[Vec<u8>], times: Option<&[u32]>, seq: &mut u8, q: &mut VecDeque<(Vec<u8>, u64)>| {
-        let mut body: Vec<u8> = Vec::new();
-        let mut us = 0u64;
-        for (i, r) in records.iter().enumerate() {
-            if !body.is_empty() && body.len() + r.len() > MAX_BODY {
-                q.push_back((bsl::packet(bump(seq), &body), us));
-                body.clear();
-                us = 0;
-            }
-            body.extend_from_slice(r);
-            us += times.and_then(|t| t.get(i)).copied().unwrap_or(0) as u64;
-        }
-        if !body.is_empty() {
+/// Queue a set of records as packets, each with the µs of moves it carries.
+fn queue_records(records: &[Vec<u8>], times: Option<&[u32]>, seq: &mut u8, q: &mut VecDeque<(Vec<u8>, u64)>) {
+    let mut body: Vec<u8> = Vec::new();
+    let mut us = 0u64;
+    for (i, r) in records.iter().enumerate() {
+        if !body.is_empty() && body.len() + r.len() > MAX_BODY {
             q.push_back((bsl::packet(bump(seq), &body), us));
+            body.clear();
+            us = 0;
         }
-    };
+        body.extend_from_slice(r);
+        us += times.and_then(|t| t.get(i)).copied().unwrap_or(0) as u64;
+    }
+    if !body.is_empty() {
+        q.push_back((bsl::packet(bump(seq), &body), us));
+    }
+}
 
-    'main: loop {
-        // ---- commands from the app
-        loop {
-            match rx.try_recv() {
-                Ok(Cmd::JobV2(job, machine, _, _)) => {
-                    if run.is_some() {
-                        console("error", "The laser is still busy; stop it or wait for it to finish.".into());
-                        continue;
-                    }
-                    if let Some(why) = machine.power_unknown() {
-                        console("error", why);
-                        continue;
-                    }
-                    // the card's records, from the laser's plug-in
-                    let recs = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
-                        Ok(pilight_core::plugin::JobFile::Bsl(r)) => r,
-                        Ok(_) => {
-                            console("error", "This laser isn't on a BSL card.".into());
-                            continue;
-                        }
-                        Err(e) => {
-                            console("error", e);
-                            continue;
-                        }
-                    };
-                    if recs.moves.is_empty() {
-                        console("error", "Nothing to burn.".into());
-                        continue;
-                    }
-                    for p in bsl::before_job(screen) {
-                        let _ = link.status(&p);
-                    }
-                    let mut q = VecDeque::new();
-                    queue_records(&recs.start, None, &mut seq, &mut q);
-                    queue_records(&recs.moves, Some(&recs.moves_us), &mut seq, &mut q);
-                    queue_records(&recs.end, None, &mut seq, &mut q);
-                    let total_us: u64 = recs.moves_us.iter().map(|&t| t as u64).sum();
-                    let secs = total_us as f64 / 1e6;
-                    let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
-                    console("info", format!("Burning… (about {about}). The laser's emergency stop stops it at once; PiLight's Stop within ~2 s."));
-                    status_ev("Run");
-                    run = Some(Run { frame: None, queue: q, end: vec![], started: Instant::now(), sent_us: 0, total_us, stopping: false });
-                }
-                Ok(Cmd::FrameV2(path, machine, _)) => {
-                    if run.is_some() {
-                        console("error", "The laser is busy; stop it first.".into());
-                        continue;
-                    }
-                    if path.len() < 2 {
-                        continue;
-                    }
-                    let recs = bsl::encode_frame(&path, &machine, FRAME_LOOPS);
-                    for p in bsl::before_job(screen) {
-                        let _ = link.status(&p);
-                    }
-                    let mut q = VecDeque::new();
-                    queue_records(&recs.start, None, &mut seq, &mut q);
-                    queue_records(&recs.moves, Some(&recs.moves_us), &mut seq, &mut q);
-                    console("info", "Framing (laser off) — press Stop when you're done.".into());
-                    status_ev("Run");
-                    run = Some(Run { frame: Some((path, machine)), queue: q, end: recs.end, started: Instant::now(), sent_us: 0, total_us: 0, stopping: false });
-                }
-                Ok(Cmd::Stop) | Ok(Cmd::Realtime(0x18)) => {
-                    if let Some(r) = run.as_mut() {
-                        if !r.stopping {
-                            r.stopping = true;
-                            r.queue.clear();
-                            let end = if r.frame.is_some() { std::mem::take(&mut r.end) } else { encode_end() };
-                            queue_records(&end, None, &mut seq, &mut r.queue);
-                            r.frame = None;
-                            console("info", "Stopping… the laser finishes what it already has (under 2 s).".into());
-                        }
-                    }
-                }
-                Ok(Cmd::Measure { .. }) => {
-                    // Focus: the head's distance sensor, as ComMarker Studio does (see bsl.rs)
-                    if run.is_some() {
-                        console("error", "The laser is busy; focus when it's idle.".into());
-                        let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
-                        continue;
-                    }
-                    console("info", "Focusing… (the head moves; the laser stays off)".into());
-                    let r = focus(&mut link, &mut screen, &mut seq, &console);
-                    match &r {
-                        Ok(d) => console("info", format!("Focused ✓ (the sensor reads {d:.1} mm)")),
-                        Err(e) => console("error", e.clone()),
-                    }
-                    let _ = app.emit("xtool-height", HeightMsg { height: None, ok: r.is_ok() });
-                    last_poll = Instant::now();
-                }
-                Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => break 'main,
-                Ok(Cmd::Line(l)) => console("error", format!("This laser doesn't take G-code lines ({l}).")),
-                Ok(_) => {}
-                Err(TryRecvError::Empty) => break,
+struct Bsl {
+    link: BslLink,
+    seq: u8,
+    screen: u8,
+    run: Option<Run>,
+    last_poll: Instant,
+    last_prog: Instant,
+    failures: u32,
+}
+
+impl Session for Bsl {
+    fn planned_job(&mut self, h: &Host, job: Box<pilight_core::plan::Job>, machine: Box<pilight_core::machine::Machine>, _thickness: f64, _task_id: String) -> Next {
+        if self.run.is_some() {
+            h.console("error", "The laser is still busy; stop it or wait for it to finish.".into());
+            return Next::Go;
+        }
+        if let Some(why) = machine.power_unknown() {
+            h.console("error", why);
+            return Next::Go;
+        }
+        // the card's records, from the laser's plug-in
+        let recs = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
+            Ok(pilight_core::plugin::JobFile::Bsl(r)) => r,
+            Ok(_) => {
+                h.console("error", "This laser isn't on a BSL card.".into());
+                return Next::Go;
+            }
+            Err(e) => {
+                h.console("error", e);
+                return Next::Go;
+            }
+        };
+        if recs.moves.is_empty() {
+            h.console("error", "Nothing to burn.".into());
+            return Next::Go;
+        }
+        for p in bsl::before_job(self.screen) {
+            let _ = self.link.status(&p);
+        }
+        let mut q = VecDeque::new();
+        queue_records(&recs.start, None, &mut self.seq, &mut q);
+        queue_records(&recs.moves, Some(&recs.moves_us), &mut self.seq, &mut q);
+        queue_records(&recs.end, None, &mut self.seq, &mut q);
+        let total_us: u64 = recs.moves_us.iter().map(|&t| t as u64).sum();
+        let secs = total_us as f64 / 1e6;
+        let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
+        h.console("info", format!("Burning… (about {about}). The laser's emergency stop stops it at once; PiLight's Stop within ~2 s."));
+        status_ev(h.app, "Run");
+        self.run = Some(Run { frame: None, queue: q, end: vec![], started: Instant::now(), sent_us: 0, total_us, stopping: false });
+        Next::Go
+    }
+
+    fn planned_frame(&mut self, h: &Host, path: Vec<(f64, f64)>, machine: Box<pilight_core::machine::Machine>, _thickness: f64) {
+        if self.run.is_some() {
+            h.console("error", "The laser is busy; stop it first.".into());
+            return;
+        }
+        if path.len() < 2 {
+            return;
+        }
+        let recs = bsl::encode_frame(&path, &machine, FRAME_LOOPS);
+        for p in bsl::before_job(self.screen) {
+            let _ = self.link.status(&p);
+        }
+        let mut q = VecDeque::new();
+        queue_records(&recs.start, None, &mut self.seq, &mut q);
+        queue_records(&recs.moves, Some(&recs.moves_us), &mut self.seq, &mut q);
+        h.console("info", "Framing (laser off) — press Stop when you're done.".into());
+        status_ev(h.app, "Run");
+        self.run = Some(Run { frame: Some((path, machine)), queue: q, end: recs.end, started: Instant::now(), sent_us: 0, total_us: 0, stopping: false });
+    }
+
+    fn stop(&mut self, h: &Host) {
+        if let Some(r) = self.run.as_mut() {
+            if !r.stopping {
+                r.stopping = true;
+                r.queue.clear();
+                let end = if r.frame.is_some() { std::mem::take(&mut r.end) } else { encode_end() };
+                queue_records(&end, None, &mut self.seq, &mut r.queue);
+                r.frame = None;
+                h.console("info", "Stopping… the laser finishes what it already has (under 2 s).".into());
             }
         }
+    }
 
+    fn realtime(&mut self, h: &Host, byte: u8) {
+        if byte == 0x18 {
+            self.stop(h);
+        }
+    }
+
+    /// Focus: the head's distance sensor, as ComMarker Studio does (see bsl.rs)
+    fn measure(&mut self, h: &Host, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64, _how: MeasureHow) {
+        if self.run.is_some() {
+            h.console("error", "The laser is busy; focus when it's idle.".into());
+            let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+            return;
+        }
+        h.console("info", "Focusing… (the head moves; the laser stays off)".into());
+        let r = focus(&mut self.link, &mut self.screen, &mut self.seq, &|d, t| h.console(d, t));
+        match &r {
+            Ok(d) => h.console("info", format!("Focused ✓ (the sensor reads {d:.1} mm)")),
+            Err(e) => h.console("error", e.clone()),
+        }
+        let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: r.is_ok() });
+        self.last_poll = Instant::now();
+    }
+
+    fn line(&mut self, h: &Host, l: String) {
+        h.console("error", format!("This laser doesn't take G-code lines ({l})."));
+    }
+
+    fn poll(&mut self, h: &Host) -> Next {
         // ---- send ahead of the laser
-        if let Some(r) = run.as_mut() {
+        if let Some(r) = self.run.as_mut() {
             let elapsed = r.started.elapsed().as_micros() as u64;
             while r.sent_us.saturating_sub(elapsed) < LEAD_US {
                 if r.queue.is_empty() {
                     // framing: another few loops until Stop
                     if let Some((path, m)) = r.frame.as_ref() {
                         let recs = bsl::encode_frame(path, m, FRAME_LOOPS);
-                        queue_records(&recs.moves, Some(&recs.moves_us), &mut seq, &mut r.queue);
+                        queue_records(&recs.moves, Some(&recs.moves_us), &mut self.seq, &mut r.queue);
                         continue;
                     }
                     break;
                 }
                 let (p, us) = r.queue.pop_front().unwrap();
-                if let Err(e) = link.command(&p) {
-                    console("error", format!("Lost contact with the laser: {e}"));
-                    break 'main;
+                if let Err(e) = self.link.command(&p) {
+                    h.console("error", format!("Lost contact with the laser: {e}"));
+                    return Next::Quit;
                 }
                 r.sent_us += us;
             }
         }
 
         // ---- status
-        let busy = run.is_some();
-        if last_poll.elapsed() >= Duration::from_millis(if busy { 50 } else { 100 }) {
-            last_poll = Instant::now();
-            match link.poll() {
+        let busy = self.run.is_some();
+        if self.last_poll.elapsed() >= Duration::from_millis(if busy { 50 } else { 100 }) {
+            self.last_poll = Instant::now();
+            match self.link.poll() {
                 Ok(Some(st)) => {
-                    failures = 0;
-                    if let Some(r) = run.as_ref() {
+                    self.failures = 0;
+                    if let Some(r) = self.run.as_ref() {
                         let all_sent = r.queue.is_empty() && r.frame.is_none();
                         // the moves have run out: finish as Studio does
                         if all_sent && st.done && r.started.elapsed() > Duration::from_millis(150) {
@@ -219,47 +233,46 @@ pub fn run_bsl(app: AppHandle, mut link: BslLink, rx: Receiver<Cmd>) {
                             let total = r.total_us;
                             let took = r.started.elapsed().as_secs_f64();
                             let tail = [bsl::record(0x0a, 0, &[0, 0, 0, 2]), bsl::record(0, 0, &[])].concat();
-                            let _ = link.command(&bsl::packet(bump(&mut seq), &tail));
-                            for p in bsl::after_job(screen) {
-                                let _ = link.status(&p);
+                            let _ = self.link.command(&bsl::packet(bump(&mut self.seq), &tail));
+                            for p in bsl::after_job(self.screen) {
+                                let _ = self.link.status(&p);
                             }
-                            screen = screen.wrapping_add(2);
-                            run = None;
-                            status_ev("Idle");
+                            self.screen = self.screen.wrapping_add(2);
+                            self.run = None;
+                            status_ev(h.app, "Idle");
                             if total > 0 {
-                                let _ = app.emit(
+                                let _ = h.app.emit(
                                     "laser-progress",
                                     Progress { running: false, by_time: true, estimate_s: total as f64 / 1e6, sent: 1000, acked: 1000, total: 1000, errors: 0, elapsed_s: took },
                                 );
                             }
-                            console("info", if framing { "Frame stopped.".into() } else if stopped { "Stopped.".into() } else { format!("Job finished ✓ ({took:.1} s)") });
+                            h.console("info", if framing { "Frame stopped.".into() } else if stopped { "Stopped.".into() } else { format!("Job finished ✓ ({took:.1} s)") });
                         }
                     }
                 }
                 Ok(None) => {}
                 Err(e) => {
-                    failures += 1;
-                    if failures >= 5 {
-                        console("error", format!("Lost contact with the laser: {e}"));
-                        break 'main;
+                    self.failures += 1;
+                    if self.failures >= 5 {
+                        h.console("error", format!("Lost contact with the laser: {e}"));
+                        return Next::Quit;
                     }
                 }
             }
         }
         // ---- progress (by time, as the card doesn't say how far it is)
-        if let Some(r) = run.as_ref() {
-            if r.total_us > 0 && last_prog.elapsed() > Duration::from_millis(500) {
-                last_prog = Instant::now();
+        if let Some(r) = self.run.as_ref() {
+            if r.total_us > 0 && self.last_prog.elapsed() > Duration::from_millis(500) {
+                self.last_prog = Instant::now();
                 let el = r.started.elapsed().as_secs_f64();
                 let share = (el / (r.total_us as f64 / 1e6).max(0.1)).min(0.99);
                 let acked = (share * 1000.0) as usize;
-                let _ = app.emit("laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
+                let _ = h.app.emit("laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
             }
         }
-        std::thread::sleep(Duration::from_millis(if run.is_some() { 2 } else { 20 }));
+        std::thread::sleep(Duration::from_millis(if self.run.is_some() { 2 } else { 20 }));
+        Next::Go
     }
-    crate::session::closed(&app);
-    console("info", "Disconnected.".into());
 }
 
 /// Read the head's distance sensor: relay the request, wait for the sensor, fetch the answer.

@@ -16,111 +16,126 @@ pub fn run_xtool_http(app: AppHandle, client: xtool::XtoolD, rx: Receiver<Cmd>) 
             return;
         }
     }
-    let mut prog = Progress::default();
-    let mut paused = false;
-    let mut started = Instant::now();
-    let mut last_poll = Instant::now() - Duration::from_secs(1);
-    let mut was_working = false;
-    let mut failures = 0;
-    'main: loop {
-        loop {
-            match rx.try_recv() {
-                Ok(Cmd::JobV2(..)) | Ok(Cmd::FrameV2(..)) | Ok(Cmd::Measure { .. }) | Ok(Cmd::CameraSnap(..)) | Ok(Cmd::LookAt { .. }) | Ok(Cmd::LearnCamera(..)) | Ok(Cmd::PromptOk) => {} // xTool-V2 only
-                Ok(Cmd::Line(l)) => {
-                    console("tx", l.clone());
-                    match client.cmd(&l) {
-                        Ok(()) => console("rx", "ok".into()),
-                        Err(e) => console("error", e),
-                    }
+    let mut s = XtoolD {
+        client,
+        prog: Progress::default(),
+        paused: false,
+        started: Instant::now(),
+        last_poll: Instant::now() - Duration::from_secs(1),
+        was_working: false,
+        failures: 0,
+    };
+    super::run(&app, &rx, &mut s);
+}
+
+struct XtoolD {
+    client: xtool::XtoolD,
+    prog: Progress,
+    paused: bool,
+    started: Instant,
+    last_poll: Instant,
+    was_working: bool,
+    failures: u32,
+}
+
+impl Session for XtoolD {
+    fn line(&mut self, h: &Host, l: String) {
+        h.console("tx", l.clone());
+        match self.client.cmd(&l) {
+            Ok(()) => h.console("rx", "ok".into()),
+            Err(e) => h.console("error", e),
+        }
+    }
+
+    fn frame(&mut self, h: &Host, lines: Vec<String>) {
+        // framing uses the machine's separate frame file (laser off)
+        match self.client.frame(&lines.join("\n")) {
+            Ok(()) => h.console("info", "Framing… (press the machine's button if it waits)".into()),
+            Err(e) => h.console("error", format!("Could not frame: {e}")),
+        }
+    }
+
+    fn job(&mut self, h: &Host, lines: Vec<String>) {
+        let gcode = lines.join("\n");
+        let n = lines.iter().filter(|l| !strip(l).is_empty()).count();
+        h.console("info", format!("Uploading {n} lines ({:.1} KB)…", gcode.len() as f64 / 1024.0));
+        upload_event(h.app, "sending", gcode.len());
+        let sent = self.client.start_job(&gcode);
+        upload_event(h.app, if sent.is_ok() { "done" } else { "failed" }, 0);
+        match sent {
+            Ok(()) => {
+                h.console("info", "Job uploaded and started. If it does not move, press the button on the machine.".into());
+                self.prog = Progress { running: true, total: n, sent: n, ..Default::default() };
+                self.started = Instant::now();
+                self.paused = false;
+                self.was_working = false;
+            }
+            Err(e) => h.console("error", format!("Could not start the job: {e}")),
+        }
+    }
+
+    fn realtime(&mut self, h: &Host, b: u8) {
+        let action = match b {
+            b'!' => Some("pause"),
+            b'~' => Some("resume"),
+            0x18 => Some("stop"),
+            _ => None,
+        };
+        if let Some(a) = action {
+            match self.client.control(a) {
+                Ok(()) => {
+                    self.paused = a == "pause";
+                    h.console("info", format!("{a} ✓"));
                 }
-                Ok(Cmd::Frame(lines)) => {
-                    // framing uses the machine's separate frame file (laser off)
-                    match client.frame(&lines.join("\n")) {
-                        Ok(()) => console("info", "Framing… (press the machine's button if it waits)".into()),
-                        Err(e) => console("error", format!("Could not frame: {e}")),
-                    }
-                }
-                Ok(Cmd::Job(lines)) => {
-                    let gcode = lines.join("\n");
-                    let n = lines.iter().filter(|l| !strip(l).is_empty()).count();
-                    console("info", format!("Uploading {n} lines ({:.1} KB)…", gcode.len() as f64 / 1024.0));
-                    upload_event(&app, "sending", gcode.len());
-                    let sent = client.start_job(&gcode);
-                    upload_event(&app, if sent.is_ok() { "done" } else { "failed" }, 0);
-                    match sent {
-                        Ok(()) => {
-                            console("info", "Job uploaded and started. If it does not move, press the button on the machine.".into());
-                            prog = Progress { running: true, total: n, sent: n, ..Default::default() };
-                            started = Instant::now();
-                            paused = false;
-                            was_working = false;
-                        }
-                        Err(e) => console("error", format!("Could not start the job: {e}")),
-                    }
-                }
-                Ok(Cmd::Realtime(b)) => {
-                    let action = match b {
-                        b'!' => Some("pause"),
-                        b'~' => Some("resume"),
-                        0x18 => Some("stop"),
-                        _ => None,
-                    };
-                    if let Some(a) = action {
-                        match client.control(a) {
-                            Ok(()) => {
-                                paused = a == "pause";
-                                console("info", format!("{a} ✓"));
-                            }
-                            Err(e) => console("error", format!("{a}: {e}")),
-                        }
-                    }
-                }
-                Ok(Cmd::Stop) => {
-                    let _ = client.control("stop");
-                    if prog.running {
-                        prog.running = false;
-                        let _ = app.emit("laser-progress", prog.clone());
-                    }
-                    console("info", "Stopped.".into());
-                }
-                Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => break 'main,
-                Err(TryRecvError::Empty) => break,
+                Err(e) => h.console("error", format!("{a}: {e}")),
             }
         }
-        if last_poll.elapsed() > Duration::from_millis(500) {
-            last_poll = Instant::now();
-            match client.status() {
+    }
+
+    fn stop(&mut self, h: &Host) {
+        let _ = self.client.control("stop");
+        if self.prog.running {
+            self.prog.running = false;
+            let _ = h.app.emit("laser-progress", self.prog.clone());
+        }
+        h.console("info", "Stopped.".into());
+    }
+
+    fn poll(&mut self, h: &Host) -> Next {
+        if self.last_poll.elapsed() > Duration::from_millis(500) {
+            self.last_poll = Instant::now();
+            match self.client.status() {
                 Ok(st) => {
-                    failures = 0;
+                    self.failures = 0;
                     let working = st.working != 0;
-                    let state = if !working { "Idle" } else if paused { "Hold" } else { "Run" };
-                    let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+                    let state = if !working { "Idle" } else if self.paused { "Hold" } else { "Run" };
+                    let _ = h.app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+                    let prog = &mut self.prog;
                     if prog.running {
-                        was_working |= working;
+                        self.was_working |= working;
                         prog.acked = (st.line as usize).min(prog.total);
-                        prog.elapsed_s = started.elapsed().as_secs_f64();
-                        if was_working && !working {
+                        prog.elapsed_s = self.started.elapsed().as_secs_f64();
+                        if self.was_working && !working {
                             prog.running = false;
                             prog.acked = prog.total;
-                            console("info", format!("Job complete in {:.1} s", prog.elapsed_s));
-                        } else if !was_working && started.elapsed() > Duration::from_secs(120) {
+                            h.console("info", format!("Job complete in {:.1} s", prog.elapsed_s));
+                        } else if !self.was_working && self.started.elapsed() > Duration::from_secs(120) {
                             prog.running = false;
-                            console("error", "The machine never started the job (no button press within 2 minutes?).".into());
+                            h.console("error", "The machine never started the job (no button press within 2 minutes?).".into());
                         }
-                        let _ = app.emit("laser-progress", prog.clone());
+                        let _ = h.app.emit("laser-progress", prog.clone());
                     }
                 }
                 Err(e) => {
-                    failures += 1;
-                    if failures >= 6 {
-                        console("error", format!("Lost contact with the xTool: {e}"));
-                        break 'main;
+                    self.failures += 1;
+                    if self.failures >= 6 {
+                        h.console("error", format!("Lost contact with the xTool: {e}"));
+                        return Next::Quit;
                     }
                 }
             }
         }
         std::thread::sleep(Duration::from_millis(20));
+        Next::Go
     }
-    crate::session::closed(&app);
-    console("info", "Disconnected.".into());
 }
