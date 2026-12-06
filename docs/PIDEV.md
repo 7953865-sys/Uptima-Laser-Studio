@@ -34,12 +34,22 @@ So `.pidev` mostly gives these a single, documented, versioned home.
 
 ## 3. The file
 
-A `.pidev` is either:
+A `.pidev` is always **a zip** (deflate-compressed), even for a laser that needs nothing but its description:
 
-- **plain JSON** (UTF-8, starts with `{`): enough for most lasers, or
-- **a zip** (starts with `PK`) holding `device.json` at its root plus any files it refers to: correction tables, the manufacturer's own setting files, pictures, material libraries. Paths inside `device.json` are relative to the zip's root and may not leave it (`..` is refused).
+- `device.json` at the zip's root, plus any files it refers to: correction tables, the manufacturer's own setting
+  files, pictures, material libraries.
+- Paths inside `device.json` are relative to the zip's root and may not leave it (`..` and absolute paths are
+  refused).
+- Limits: 32 MB per package, 2,000 files, no nested zips.
 
-PiLight tells them apart by the first bytes. Limits: 32 MB per package, 2,000 files, no nested zips.
+One form means one way to read it, a device can gain a picture or a materials file without changing format, and
+the manufacturer's correction tables and material libraries compress well. A GRBL laser's package is about 1 KB.
+`device.json` itself stays plain, readable JSON: unzip the package (or rename it to `.zip`) to read it.
+
+**Unpacked device folders.** PiLight's loader also accepts a folder laid out like the zip (`device.json` at its
+top). That's for development and for source control: PiLight's repo keeps each shipped device as a folder, such
+as `devices/com.commarker.titan1/`, so pull requests show readable changes, and the build packs each one into a
+`.pidev`. A manufacturer can work the same way. The Laser Device Editor always saves a zip.
 
 ## 4. `device.json`
 
@@ -175,7 +185,7 @@ Drivers stay code in PiLight, so a device file can't add new behaviour on its ow
 | Driver | `driver.settings` holds |
 | --- | --- |
 | `grbl` | `sMax`, `maxRate`, `accel`, `baud`, `dynamicPower`, `arcFitting`, `homeOnConnect`, `zReverse`, `gcode` (header / footer / per-layer blocks) |
-| `xtool-v2` / `xtool-d` | protocol family, `homeFirst`, camera and Measure profile (today's `XtoolProfile`), red-dot offset |
+| `xtool-v2` / `xtool-d` | `profile` (§6.3), its options (`camera.capture`, `focus`, `jobFormat`…), `homeFirst`, camera and Measure data (today's `XtoolProfile`), red-dot offset |
 | `jcz` | `fieldSize`, `galvo2IsX`, axis `reverse` / `scale`, `offset` / `angle`, delays, jump speeds, `frameSpeed`, `maxSpeed`, `tickle`, `fpk`, red-dot settings |
 | `bsl` | the same galvo block as `jcz`, plus `pwm` |
 | `ruida` | (when the driver exists) |
@@ -188,7 +198,44 @@ A device can add a layer field only when its driver says how it gets to the lase
 - **`jcz` / `bsl`**: none for now. Their card commands are fixed, and new ones need driver code.
 - **`xtool-v2`**: none for now.
 
-Templates are shown on import (§12), because G-code can change how the machine behaves.
+G-code templates are data, but the laser runs them, so they're limited to what a layer needs:
+
+- **Allowed**: air, fan and accessory outputs (M-codes such as `M7`/`M8`/`M9`, `M62`–`M65`, `M106`/`M107`),
+  dwell (`G4`), and Z moves. The exact list is part of the `grbl` driver's descriptor.
+- **Refused**: `$` commands and anything else that changes the controller's own settings (`$$` values such as
+  limit switches, steps/mm or max rates), firmware or EEPROM commands, and anything not on the allowed list.
+  A device whose templates use them is refused on import with the offending line named.
+- On import they're shown in plain words ("turns on output 2", "moves Z down 1 mm"), with the raw G-code
+  available beneath (§12).
+
+### 6.3 One driver, many models: profiles and options
+
+Lasers from one manufacturer often share a protocol but differ inside. An xTool P3 needs its lid opened for a
+camera photo, sends jobs in a different format and measures focus differently from an X1. Those differences are
+**driver code**, kept inside the driver, and a device chooses among them by name:
+
+- **Profiles.** A driver's descriptor lists the profiles it has code for (for `xtool-v2`: `x1`, `p3`, `f1`, `p2s`…).
+  The device picks one: `"driver": { "id": "xtool-v2", "settings": { "profile": "p3" } }`.
+- **Options.** Where a difference is really a choice, the driver publishes it as an option with a default from each
+  profile: `camera.capture` (`auto` | `lidOpen`), `focus` (`measure` | `ir` | `manual`), `jobFormat` (`gcode` |
+  `bgcode`). A new model that combines things the driver already does is then only a `.pidev`, with no release.
+- **The driver never checks manufacturer or model names.** It branches on the profile and options alone, so a
+  device file is the only place a model is described.
+- **New behaviour means driver code.** The descriptor gains the profile or option, and devices that use it set
+  `minDriverVersion`, so an older PiLight refuses them cleanly instead of misbehaving.
+- **Screens stay general.** Behaviour comes from the driver or the laser itself. The P3 already works this way:
+  the laser asks for the lid to be opened, and PiLight shows its general "the laser needs you to do something"
+  prompt, so the camera screen knows nothing about P3s.
+
+The same pattern fits JCZ (whose settings such as `galvo2IsX` and `fpk` already work like options) and GRBL
+variants (grblHAL, FluidNC).
+
+### 6.4 No code in a `.pidev`
+
+A `.pidev` is data only, and stays that way. A manufacturer that needs behaviour PiLight's drivers don't have
+works on the driver itself: it can contribute to it, or take over maintaining its own driver and add whatever it
+needs there. Drivers are reviewed, built and tested with PiLight on every platform; code shipped inside device
+files would not be.
 
 ## 7. Corrections
 
@@ -250,7 +297,7 @@ Each file is a list of `SharedMaterial` entries (material, thickness, operation,
 
 | Source | Where | Notes |
 | --- | --- | --- |
-| Shipped with PiLight | `devices/*.pidev` in the repo, built in | reviewed in pull requests |
+| Shipped with PiLight | `devices/<id>/` folders in the repo, packed into `.pidev` files at build time | reviewed in pull requests |
 | Installed by the user | `devices/` in PiLight's app data folder | File ▸ Import Laser Device…, or drag a file onto the window |
 | Made in PiLight | the Laser Device Editor (§11), from scratch, a LightBurn file or a laser already set up | saved as a `.pidev` in app data, and can be saved to a file to share or ship |
 | Shared | Share This Laser writes a `.pidev` | sent to PiLight or saved as a file |
@@ -329,20 +376,27 @@ DIY user can save after step 4.
 - **File ▸ New Laser Device…** and **Laser Settings ▸ Edit Device…** open the same editor outside Add Laser.
 - For a device the user made themselves, Laser Settings offers **Save to the device**, so a change they made
   while tuning becomes the device's value (and its version goes up) rather than an override.
-- A device made by a user starts `verified: false` and stays on their computer until they share it.
+- A device made by a user starts `verified: false` and stays on their computer until they share it. Reporting
+  "This laser works" in Laser Settings sets it to `true` in their device file.
 
 ## 12. Safety
 
 - A `.pidev` is data only. It has no scripts and nothing to run.
 - PiLight checks it against the schema and the driver's descriptor. Unknown keys are kept but ignored (forward compatibility). A file that fails is refused with a readable reason.
-- Ranges can only narrow the driver's limits.
-- On import PiLight shows what it will add: manufacturer, model, driver, connection, any G-code templates in full, and the number of material settings. The user confirms.
-- Unverified devices show as "unverified", as catalog models do today.
-- Code plug-ins (the 2026-12-01 direction: cameras, focusing, job formats) are a separate, later mechanism. A `.pidev` may name a plug-in it needs (`"requires": ["xtool-camera"]`) but never contains one.
+- Ranges can only narrow the driver's limits, so a device can't raise power or speed past what the driver allows.
+- G-code templates may only use the driver's allowed commands. `$` setting changes and firmware commands are
+  refused (§6.2).
+- On import PiLight shows what it will add: manufacturer, model, driver, connection, any G-code templates in plain words ("turns on output 2") with the raw G-code beneath, and the number of material settings. The user confirms.
+- Unverified devices show as "unverified", as catalog models do today. `verified` is information, not a
+  security mark: it records that someone has run a real laser with this device and PiLight's driver. Anyone can
+  copy a file and set it, so nothing about safety depends on it.
+- A `.pidev` never contains or names code (§6.4). New behaviour goes into a driver.
 
 ## 13. Examples
 
-### 12.1 A generic GRBL diode laser
+### 13.1 A generic GRBL diode laser
+
+`example-d10.pidev` holds just its `device.json`:
 
 ```
 {
@@ -359,7 +413,7 @@ DIY user can save after step 4.
 
 Everything else comes from the GRBL driver: Speed, Power, Passes, Air assist, the image fields and the usual ranges.
 
-### 12.2 ComMarker Titan 1 (zip)
+### 13.2 ComMarker Titan 1
 
 ```
 commarker-titan1.pidev
@@ -429,19 +483,20 @@ Costs and risks:
 - **Drivers need descriptors** (§6). That's new work per driver, mostly listing what each already does.
 - **Moving \~200 shipped lasers** (≈160 GRBL from a table, \~30 galvos, the xTools) needs a script plus a test proving each converted file sets up the same `Machine` as today's code.
 - **The xTool camera and Measure profiles** are data, but only xTool code reads them. They stay inside the `xtool-v2` driver settings, which is fine.
-- **Data only goes so far.** A laser that needs new behaviour still needs driver code or, later, a code plug-in.
+- **Data only goes so far.** A laser that needs new behaviour still needs driver code (§6.3, §6.4).
 
 ## 15. Suggested order of work
 
-1. **Schema and descriptors**: write the JSON Schema for `device.json` and a descriptor for each driver (layer fields, limits, settings schema). Add a test that validates every file in `devices/`.
+1. **Schema and descriptors**: write the JSON Schema for `device.json` and a descriptor for each driver (layer fields, limits, settings schema). Add a test that validates every device in `devices/`, and a build step that packs each folder into a `.pidev`.
 2. **Loader**: `.pidev` → today's `CatalogModel` / `Machine`, so Add Laser and Find my Laser work unchanged. Add File ▸ Import Laser Device…
 3. **Proof with three lasers**: a GRBL diode, the Titan 1, the xTool X1 (one per driver style). Write them as files, load them, and compare against the built-in entries in a test.
 4. **Layer pane from the device**: replace the hard-coded field rules with the device's field list and ranges, and clamp to ranges before sending.
-5. **Move the shipped lasers out**: generate `devices/*.pidev` from today's tables, check that they match, then delete the tables.
+5. **Move the shipped lasers out**: generate `devices/<id>/` folders from today's tables, check that they match, then delete the tables.
 6. **User changes as overrides** and device updates (§10).
 7. **The Laser Device Editor** (§11): Set it up myself becomes the editor, writing a `.pidev`; Import LightBurn
    Laser Definitions becomes one of its starting points; Share This Laser saves through it.
-8. **Later**: code plug-ins, signed manufacturer packages, an online device index.
+8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks.
+9. **Later**: signed manufacturer packages, an online device index.
 
 ## 16. Open questions
 
@@ -449,4 +504,3 @@ Costs and risks:
 - Device ids for users' own lasers: `user.<name>.<model>`, or a random id they never see?
 - Signing: should manufacturer-signed packages show as "from ComMarker" rather than "unverified"?
 - Do we keep EZCAD's own field names (FIELDSIZE…) out of the spec entirely, as here, and support them only through `import`?
-- Where does `verified` live once devices are separate: in the file, or in a PiLight-kept list of confirmed device ids and versions (so a file can't claim it)?
