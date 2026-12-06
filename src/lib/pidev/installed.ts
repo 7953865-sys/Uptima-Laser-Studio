@@ -1,14 +1,18 @@
 // Laser devices the user installed (File ▸ Import Laser Device…): the .pidev files, kept as they came in
 // PiLight's app data (devices.json), loaded into the catalog at start.
 import { invoke } from "@tauri-apps/api/core";
-import { ask, message, open as openFile } from "@tauri-apps/plugin-dialog";
+import { ask, message, open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { getState, log, setState, toast } from "../store";
 import { catalog, rememberMachine } from "../machineSettings";
 import { LASER_CATALOG, addDevice } from "../laserCatalog";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Json = any;
 import { checkDevice, describeGcode, deviceModels, deviceTemplates, newer, readPidev, type Device } from "./load";
 import { driverById } from "./drivers";
 import { labelOf, updateFromDevice } from "./deviceUpdates";
+import { zipPidev, type Files } from "./write";
+import { shippedDevices } from "./shipped";
 
 interface Stored {
   file: string;
@@ -131,4 +135,45 @@ export function updateLasersFromDevices(): void {
   const cur = getState().machine;
   setState({ machines, machine: cur ? machines.find((m) => m.id === cur.id) ?? cur : cur });
   if (said.length) toast(`Updated ${said.join(", ")} from the manufacturer's newer device file. Your own changes were kept (Console has the details).`);
+}
+
+const toB64 = (b: Uint8Array) => {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+/** A device made in the Laser Device Editor: zipped, checked, kept with the user's devices and put in Add Laser's
+ *  list (replacing an older version of it). Returns it as loaded, or throws with what's wrong. */
+export async function installDevice(json: Json, files: Files): Promise<Device> {
+  await loadInstalledDevices();
+  const bytes = await zipPidev(json, files);
+  const file = `${json.id}.pidev`;
+  const dev = await readPidev(bytes, file);
+  const c = checkDevice(dev);
+  if (c.errors.length) throw new Error(c.errors.join("\n"));
+  if (!addDevice(dev)) throw new Error("It couldn't be added to the list.");
+  stored = [...stored.filter((s) => s.file !== file && !sameId(s, json.id)), { file, b64: toB64(bytes) }];
+  persist();
+  updateLasersFromDevices();
+  return dev;
+}
+
+/** Save a device as a .pidev file the user can share or ship. Returns the path, or null if they cancelled. */
+export async function saveDeviceFile(json: Json, files: Files): Promise<string | null> {
+  const path = await saveFile({ defaultPath: `${json.manufacturer} ${json.model}.pidev`.replace(/[\\/:*?"<>|]/g, "-"), filters: [{ name: "PiLight laser device", extensions: ["pidev"] }] });
+  if (!path) return null;
+  await api.writeB64(path, toB64(await zipPidev(json, files)));
+  return path;
+}
+
+/** A device in the catalog as its package (device.json and its files), for the editor to start from: the user's
+ *  own copy if they installed one, else PiLight's. */
+export async function devicePackage(id: string): Promise<Device | undefined> {
+  await loadInstalledDevices();
+  const st = stored.find((s) => sameId(s, id));
+  if (st) {
+    try { return await readPidev(bytesOf(st.b64), st.file); } catch { /* fall through to the shipped one */ }
+  }
+  return shippedDevices().find((d) => d.json?.id === id);
 }

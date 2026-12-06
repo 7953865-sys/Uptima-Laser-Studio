@@ -11,6 +11,7 @@ import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { userChanges, withMakerValue } from "../lib/pidev/deviceUpdates";
+import { editDeviceOf } from "./LaserDeviceEditor";
 import { machineFromDollars } from "../lib/grblSettings";
 import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
@@ -62,6 +63,11 @@ export function MachineDialog() {
           {!isNew && (
             <button className="btn" onClick={() => setM({ ...m, id: newMachineId(), name: `${m.name} (copy)` })} title="Start a new machine from these settings">
               Duplicate
+            </button>
+          )}
+          {!isNew && !m.virtualLaser && (
+            <button className="btn" title="Open the laser device file it was set up from in the Laser Device Editor (or make one from these settings)" onClick={() => { close(); editDeviceOf(m); }}>
+              Edit Device…
             </button>
           )}
           {!m.virtualLaser && (

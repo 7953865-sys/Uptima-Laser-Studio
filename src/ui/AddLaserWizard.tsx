@@ -9,19 +9,19 @@ import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
-import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addEntries } from "../lib/libraryActions";
 import { DEFAULT_SETTINGS, entryId } from "../lib/library";
 import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import type { LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
-import type { Controller, GalvoSettings, LaserKind, Machine } from "../lib/types";
+import type { LaserKind, Machine } from "../lib/types";
 import { disconnectLaser, openLaserTest } from "../lib/actions";
-import { Num, Segmented, Toggle, PopSelect } from "./fields";
+import { Segmented, PopSelect } from "./fields";
+import { LaserDeviceEditor } from "./LaserDeviceEditor";
 import { fmtLen, fmtSizeU } from "../lib/units";
 
-type Path = "find" | "model" | "lbdev" | "custom";
+type Path = "find" | "model" | "custom";
 type Step = "choose" | Path | "trouble" | "connect" | "name";
 type Found = Awaited<ReturnType<typeof api.findLasers>>[number];
 
@@ -30,10 +30,9 @@ const ico = (d: string) => (
   <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 );
 const PATHS: [Path, string, string, ReactNode][] = [
-  ["find", "Find my Laser", "Switch it on, plugged in by USB or on your network. PiLight finds it and reads its settings.", ico("M10.5 10.5m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21M8 10.5h5M10.5 8v5")],
-  ["model", "By manufacturer and model", "Pick it from the list of known lasers, such as xTool, or add a manufacturer's .lbvendor file (e.g. Bambu Lab R1).", ico("M4 5h16M4 12h16M4 19h10M18 17l2 2 3-4")],
-  ["lbdev", "Import LightBurn Laser Definitions", "Use a LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip) from LightBurn or the manufacturer.", ico("M12 3v12M7 10l5 5 5-5M4 17v3h16v-3")],
-  ["custom", "Set it up myself", "Choose the controller and enter the work area and features.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
+  ["model", "By manufacturer and model", "Pick it from the list of lasers PiLight knows, such as xTool or ComMarker. Most lasers are here.", ico("M4 5h16M4 12h16M4 19h10M18 17l2 2 3-4")],
+  ["find", "Find my Laser", "Not listed? Switch it on, plugged in by USB or on your network. PiLight finds it and reads its settings.", ico("M10.5 10.5m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21M8 10.5h5M10.5 8v5")],
+  ["custom", "Set it up myself", "Still not known? Describe it once, from scratch or a LightBurn file. It becomes a laser device file you can share.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
 ];
 
 // the two badges under the ways of adding a laser
@@ -168,8 +167,7 @@ export function AddLaserWizard() {
           )}
           {step === "find" && <FindStep onPick={(m) => ready(m, true)} onCustom={(p) => { setPreset(p); go("custom"); }} base={base("diode-10w")} />}
           {step === "model" && <ModelStep onPick={(m) => ready(m)} />}
-          {step === "lbdev" && <LbdevStep onPick={(m) => ready(m)} base={base("diode-10w")} />}
-          {step === "custom" && <CustomStep preset={path === "find" ? preset : null} onPick={(m) => (path === "find" && preset ? ready({ ...m, ...preset }, true) : ready(m))} base={base} />}
+          {step === "custom" && <LaserDeviceEditor preset={path === "find" ? preset : null} onAdd={(m) => ready(m, path === "find" && !!preset)} />}
           {step === "connect" && draft && <ConnectStep m={draft} up={up} onTested={setTested} />}
           {step === "name" && draft && (
             <div className="wiz-form">
@@ -611,136 +609,9 @@ function b64bytes(b64: string): Uint8Array {
 
 // ---------------------------------------------------------------- LightBurn file
 
-function LbdevStep({ onPick, base }: { onPick: (m: Machine) => void; base: Machine }) {
-  const [devices, setDevices] = useState<LbDevice[] | null>(null);
-  const [pick, setPick] = useState(0);
-  const [file, setFile] = useState("");
-  const choose = async () => {
-    try {
-      const r = await chooseLightBurnFile();
-      if (!r) return;
-      setDevices(r.devices);
-      setPick(0);
-      setFile(r.file);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "error");
-    }
-  };
-  const d = devices?.[pick];
-  const use = () => {
-    if (!d) return;
-    const kb = catalog().find((m) => m.id === (d.patch.motion === "galvo" ? "fiber-30w" : "diode-10w")) ?? base;
-    onPick({ ...kb, family: "", ...d.patch, name: d.name });
-  };
-  return (
-    <div className="wiz-form">
-      <p className="wiz-lead">Choose the LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip).</p>
-      <div className="muted-text">In LightBurn: Devices ▸ select the laser ▸ Export. Laser manufacturers often supply one too.</div>
-      <div className="row">
-        <button className="btn primary" onClick={choose}>{devices ? "Choose another file…" : "Choose file…"}</button>
-        {file && <span className="muted-text">{file}</span>}
-      </div>
-      {devices && devices.length > 1 && (
-        <label className="field">
-          <span className="field-label">The file has {devices.length} lasers: which one?</span>
-          <PopSelect value={String(pick)} onChange={(v) => setPick(+v)} options={devices.map((x, i) => ({ value: String(i), label: x.name }))} />
-        </label>
-      )}
-      {d && (
-        <div className="wiz-summary">
-          <div><span>Read</span>{d.found.join(" · ")}</div>
-          {d.notes.map((n) => <div key={n} className="muted-text">{n}</div>)}
-        </div>
-      )}
-      <div className="row"><span className="spacer" /><button className="btn primary" disabled={!d} onClick={use}>Next</button></div>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- custom
 
-function CustomStep({ onPick, base, preset }: { onPick: (m: Machine) => void; base: (id: string) => Machine; preset?: Partial<Machine> | null }) {
-  const [controller, setController] = useState<Controller>(preset?.controller ?? "grbl");
-  const [kind, setKind] = useState<LaserKind>("diode");
-  const [watts, setWatts] = useState(10);
-  const galvo = kind === "fiber" || kind === "mopa" || kind === "uv";
-  const [w, setW] = useState(400);
-  const [h, setH] = useState(400);
-  const [z, setZ] = useState(0);
-  const [autoFocus, setAutoFocus] = useState(false);
-  const [camera, setCamera] = useState(false);
-  const [home, setHome] = useState(false);
-  /** JCZ: what the manufacturer's settings file (and its lens corrections) gave */
-  const [maker, setMaker] = useState<{ galvo: GalvoSettings; found: string[] } | null>(null);
-  useEffect(() => { if (galvo) { setW(110); setH(110); } else if (w === 110) { setW(400); setH(400); } }, [galvo]);
-  // a JCZ card drives a galvo: start from fiber
-  useEffect(() => { if (controller === "bjjcz" && !galvo) setKind("fiber"); }, [controller]);
-  const readMaker = async () => {
-    const b = base(KIND_BASE[kind]);
-    const r = await chooseManufacturerSettings({ ...(b.galvo ?? {}), ...(maker?.galvo ?? {}) } as GalvoSettings);
-    if (!r) return;
-    setMaker({ galvo: r.galvo, found: r.found });
-    if (r.workArea) { setW(r.workArea[0]); setH(r.workArea[1]); }
-  };
-  const next = () => {
-    const b = base(KIND_BASE[kind]);
-    onPick({
-      // an xTool's connection kind is found by Test link (it looks for both and switches); start with the older one
-      ...b, controller, family: preset?.family ?? (controller === "xtool" ? "xtool-d" : ""), kind, watts, bedW: w, bedH: h,
-      maxHeight: z, zAxis: b.zAxis, autoFocus, camera, homeOnConnect: home,
-      ...(controller === "bjjcz" && maker ? { galvo: maker.galvo } : {}),
-      name: `My ${kind === "co2" ? "CO2" : kind === "uv" ? "UV" : kind === "mopa" ? "MOPA" : kind[0].toUpperCase() + kind.slice(1)} laser`,
-    });
-  };
-  return (
-    <div className="wiz-form">
-      <p className="wiz-lead">{preset ? "PiLight found it. Tell it a little about the laser." : "Tell PiLight about your laser."}</p>
-      <div className="field" hidden={!!preset}>
-        <span className="field-label">Controller (driver)</span>
-        <PopSelect
-          value={controller}
-          onChange={(v) => setController(v as Controller)}
-          options={[
-            { value: "grbl", label: "GRBL / grblHAL / FluidNC (most diode and hobby lasers)" },
-            { value: "xtool", label: "xTool" },
-            { value: "ruida", label: "Ruida (CO2; driver planned)" },
-            { value: "bjjcz", label: "EZCAD / BJJCZ galvo, “JCZFiber” in LightBurn" },
-            { value: "bsl", label: "BSL galvo, “BSLFiber” in LightBurn (driver planned)" },
-          ]}
-        />
-      </div>
-      <div className="field">
-        <span className="field-label">Laser type</span>
-        <Segmented<LaserKind> value={kind} onChange={setKind} options={[["diode", "Diode"], ["co2", "CO2"], ["fiber", "Fiber"], ["mopa", "MOPA"], ["uv", "UV"]]} />
-      </div>
-      <div className="grid2">
-        <Num label="Power" unit="W" value={watts} min={0.5} step={1} onChange={setWatts} hint="Optical output: used by the virtual laser and for starting settings" />
-        <span />
-        <Num label={galvo ? "Field width" : "Work area width"} unit="mm" value={w} min={1} step={10} onChange={setW} />
-        <Num label={galvo ? "Field depth" : "Work area depth"} unit="mm" value={h} min={1} step={10} onChange={setH} />
-        <Num label="Max height (optional)" unit="mm" value={z} min={0} step={5} onChange={setZ} hint="Tallest object that fits under the head; 0 if it doesn't matter" />
-      </div>
-      {controller === "bjjcz" && (
-        /* own JCZ laser: the manufacturer's files from its USB stick or download set the scan head up */
-        <div className="field">
-          <span className="field-label">Manufacturer's settings</span>
-          <div className="row">
-            <span className="muted-text" style={{ flex: 1 }}>
-              {maker ? `Read: ${maker.found.join(", ")}${maker.galvo.cor ? ", lens corrections" : ", no lens corrections"}` : "The markcfg file from the laser's USB stick or the manufacturer's download (markcfg7 is for a 70 mm lens, and so on)"}
-            </span>
-            <button className="btn small" onClick={readMaker}>{maker ? "Choose Again…" : "Choose…"}</button>
-          </div>
-        </div>
-      )}
-      <div className="wiz-toggles">
-        <Toggle label="Auto focus" value={autoFocus} onChange={setAutoFocus} hint="The laser can measure and set its own focus" />
-        <Toggle label="Camera" value={camera} onChange={setCamera} hint="It has a built-in or add-on camera for placing designs" />
-        <Toggle label="Home when connected" value={home} onChange={setHome} hint="PiLight homes the head as soon as it connects (needs limit switches)" />
-      </div>
-      <div className="row"><span className="spacer" /><button className="btn primary" onClick={next}>Next</button></div>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- connection
 

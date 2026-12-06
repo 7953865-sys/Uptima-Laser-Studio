@@ -409,6 +409,32 @@ DIY user can save after step 4.
 - A device made by a user starts `verified: false` and stays on their computer until they share it. Reporting
   "This laser works" in Laser Settings sets it to `true` in their device file.
 
+### 11.5 As built (first version, 2026-12-06)
+
+- **Code.** `src/ui/LaserDeviceEditor.tsx` works on device.json itself. `src/lib/pidev/write.ts` turns a laser into a device (`deviceFromMachine`: only what differs from the driver's starting profile, lens files beside it) and a device into a `.pidev` zip (`zipPidev`, deflated). `installDevice` / `saveDeviceFile` in `pidev/installed.ts` save it.
+- **The test** writes every catalog laser back as a device and checks that it sets up the same laser, at every power. It also checks that a blank device on every driver and laser kind is valid, and that a written zip reads back.
+- **Add Laser** now offers three ways, in order: By manufacturer and model, Find my Laser, Set it up myself. Set it up myself is the editor. The separate Import LightBurn Laser Definitions path is gone: it's the editor's "From a LightBurn file…".
+- **Find my Laser** passes what it read into the editor.
+- **Add this laser** installs the device and goes on to the connection and name steps, with the laser set up from the device like any other.
+- **Starting points:** from scratch; from a LightBurn file (`.lbdev`, `.lbvendor`, `.lbzip`; a file with several lasers asks which); from a `.pidev` (edit it as the next version, or make a new device based on it); from one of my lasers.
+- **Steps:**
+  - **Name it:** id suggested as `user.<manufacturer>.<model>` until typed, version.
+  - **The laser:** kind, motion, power choices, work area, origin, max height, spot, features, fixed power.
+  - **Driver:** the settings form is generated from the descriptor, empty means the driver's value, and galvos read the manufacturer's markcfg and `.cor`.
+  - **Connections:** links, start, USB ids, GRBL banner.
+  - **More:** the layer field checklist, ranges, macros, verified.
+  - **Check and save:** problems in plain words; Add this laser / Save to Add Laser's list / Save the device file….
+- **Elsewhere:** File ▸ New Laser Device… opens the editor on its own. Laser Settings ▸ Edit Device… opens the laser's own device: the user's next version if it's theirs, or a new device based on it if it's PiLight's. A laser with no device starts from its settings.
+- **Not yet:**
+  - editing variants (a device's variants are kept as they are);
+  - materials and Laser Settings pages in the editor;
+  - GRBL custom fields;
+  - a picture;
+  - reading USB ids from a connected laser;
+  - "Save to the device" (§11.4);
+  - "It works" setting `verified` in the user's own device file;
+  - Share This Laser through the editor.
+
 ## 12. Safety
 
 - A `.pidev` is data only. It has no scripts and nothing to run.
@@ -524,7 +550,7 @@ Costs and risks:
 5. **Move the shipped lasers out**: generate `devices/<id>/` folders from today's tables, check that they match, then delete the tables. *Done 2026-12-06*: 208 device folders (220 lasers, lenses as variants), each checked to set up the identical laser at every power before the tables were deleted; sources in `devices/README.md`.
 6. **User changes as overrides** and device updates (§10). *Done 2026-12-06* (see §10, "As built").
 7. **The Laser Device Editor** (§11): Set it up myself becomes the editor, writing a `.pidev`; Import LightBurn
-   Laser Definitions becomes one of its starting points; Share This Laser saves through it.
+   Laser Definitions becomes one of its starting points; Share This Laser saves through it. *First version done 2026-12-06* (§11.5 lists what's left).
 8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks.
 9. **Later**: signed manufacturer packages, an online device index.
 

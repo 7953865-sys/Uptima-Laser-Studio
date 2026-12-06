@@ -8,6 +8,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { LASER_CATALOG, addDevice, fromCatalog, type CatalogModel } from "../src/lib/laserCatalog";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
+import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
+import { DRIVERS } from "../src/lib/pidev/drivers";
 import { stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, type Device } from "../src/lib/pidev/load";
@@ -191,6 +193,43 @@ const fine = heldToRanges([makeLayer(0, { speed: 1000, powerMax: 50, frequencyKh
 ok(fine.layers[0] === fine.layers[0] && fine.held.length === 0, "values in range are sent unchanged");
 const diode = fromCatalog(profiles, "Ortur", LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.find((x) => x.model === "Aufero 2 S2")!, 10)!;
 ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 0, "fields a laser doesn't show aren't touched");
+
+// ---- the editor's way in: every catalog laser, written back as a device on its own, sets up the same laser
+{
+  let written = 0;
+  for (const c of LASER_CATALOG)
+    for (const model of c.models) {
+      const m = fromCatalog(profiles, c.maker, model, model.powers[0])!;
+      const w = deviceFromMachine(profiles, m, { manufacturer: c.maker, model: model.model, watts: model.powers, about: model.note }, { xtool: model.xtool });
+      const dev = { json: w.json, read: (p: string) => w.files[p], source: "editor" };
+      const chk = checkDevice(dev);
+      ok(chk.errors.length === 0 && w.problems.length === 0, `${c.maker} ${model.model} as a device: ${[...chk.errors, ...w.problems].join("; ")}`);
+      if (chk.errors.length) continue;
+      const back = deviceModels(dev).models[0];
+      for (const pw of model.powers.length ? model.powers : [undefined]) {
+        const a: any = { ...fromCatalog(profiles, c.maker, model, pw)!, id: "", device: undefined };
+        const b: any = { ...fromCatalog(profiles, c.maker, back, pw)!, id: "", device: undefined };
+        ok(same(a, b), `${c.maker} ${model.model} ${pw ?? ""} W written and read back: ${JSON.stringify(Object.keys(a).filter((k) => !same(a[k], b[k])))}`);
+      }
+      written++;
+    }
+  ok(written === models, `every catalog laser written as a device (${written})`);
+  const titanM = fromCatalog(profiles, "ComMarker", LASER_CATALOG.find((c) => c.maker === "ComMarker")!.models.find((x) => x.model === "Titan 1 (110 mm lens)")!, 60)!;
+  const tw = deviceFromMachine(profiles, titanM, { manufacturer: "ComMarker", model: "Titan 1 test" });
+  const z = await readPidev(await zipPidev(tw.json, tw.files), "t.pidev");
+  ok(checkDevice(z).errors.length === 0 && same(z.read("lens/lens.json"), titanM.galvo?.cor), "a written .pidev zip reads back, lens file and all");
+}
+
+// ---- the editor's "Start from scratch": a blank device on every driver and laser kind is valid once named
+for (const dr of DRIVERS)
+  for (const kind of dr.kinds) {
+    const j = { ...blankDevice(dr.id, kind, profiles), manufacturer: "My Shop", model: `Test ${kind}` };
+    j.id = suggestId(j.manufacturer, j.model);
+    const c = checkDevice({ json: j, read: () => undefined });
+    ok(c.errors.length === 0, `a blank ${kind} device on ${dr.id}: ${c.errors.join("; ")}`);
+    if (!c.errors.length) ok(!!fromCatalog(profiles, "My Shop", deviceModels({ json: j, read: () => undefined, source: "x" }).models[0]), `a blank ${kind} device on ${dr.id} sets up a laser`);
+  }
+ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruida" && nextVersion("1.0.3") === "1.1.0", "ids and versions for the editor");
 
 // ---- the user's changes are kept apart from the device's values (§10)
 {

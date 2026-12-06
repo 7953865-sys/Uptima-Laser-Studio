@@ -1172,3 +1172,16 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .feedback-dialog textarea { width: 100%; min-height: 140px; resize: vertical; }
 .feedback-dialog input { width: 100%; }
 .maker-value { align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
+
+/* ---------- Laser Device Editor (Add Laser ▸ Set it up myself, File ▸ New Laser Device…) */
+.device-editor { display: flex; flex-direction: column; gap: 0; }
+.device-editor .prefs-tabs { flex-wrap: wrap; }
+.device-editor .prefs-tabs button:disabled { opacity: 0.45; }
+.device-editor-body { border: 1px solid var(--line); border-radius: 0 7px 7px 7px; padding: 14px 16px; background: var(--inset); display: flex; flex-direction: column; gap: 12px; }
+.device-starts { display: flex; flex-wrap: wrap; gap: 8px; }
+.device-problems { color: var(--danger, #d33); }
+.device-problems ul { margin: 6px 0 0 18px; padding: 0; }
+.device-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; }
+.device-range { margin-bottom: 2px; }
+.device-macro { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; align-items: start; margin-bottom: 6px; }
+.device-editor textarea { width: 100%; box-sizing: border-box; font: inherit; }

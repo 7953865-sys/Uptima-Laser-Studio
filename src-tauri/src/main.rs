@@ -543,6 +543,12 @@ fn read_file_b64(path: String) -> R<String> {
 }
 
 #[tauri::command]
+fn write_file_b64(path: String, b64: String) -> R<()> {
+    let b = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()).map_err(|e| e.to_string())?;
+    std::fs::write(&path, b).map_err(|e| format!("Could not save {path}: {e}"))
+}
+
+#[tauri::command]
 fn read_text_file(path: String) -> R<String> {
     std::fs::read_to_string(&path).map_err(|e| format!("Could not open {path}: {e}"))
 }
@@ -1203,6 +1209,7 @@ fn main() {
             write_text_file,
             read_text_file,
             read_file_b64,
+            write_file_b64,
             library_load,
             library_save,
             appdata_load,

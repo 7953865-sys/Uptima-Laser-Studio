@@ -115,6 +115,8 @@ export interface AppState {
   arrayAsk: number;
   /** the machine being edited in Machine Settings (null = closed) */
   machineDraft: Machine | null;
+  /** the Laser Device Editor on its own (File ▸ New Laser Device…, Laser Settings ▸ Edit Device…): what it starts from */
+  deviceEditor: { start: { json: any; files: Record<string, unknown> } | null } | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   library: import("./library").Library;
   libraryOpen: boolean;
   /** camera calibrations, keyed by machine id */
@@ -274,6 +276,7 @@ let state: AppState = {
   offsetOpen: false,
   arrayAsk: 0,
   machineDraft: null,
+  deviceEditor: null,
   library: { version: 1, entries: [] },
   libraryOpen: false,
   cameraCalibs: {},

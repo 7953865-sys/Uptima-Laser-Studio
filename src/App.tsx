@@ -28,6 +28,7 @@ import { BarcodeDialog } from "./ui/BarcodeTool";
 import { jobProgress, loadJobs } from "./lib/jobLog";
 import { systemFonts } from "./ui/FontPicker";
 import { MachineDialog } from "./ui/MachineDialog";
+import { LaserDeviceEditorWindow } from "./ui/LaserDeviceEditor";
 import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { OffsetDialog } from "./ui/OffsetDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
@@ -355,6 +356,7 @@ export default function App() {
       <AboutDialog />
       <UpdateDialog />
       <AddLaserWizard />
+      <LaserDeviceEditorWindow />
       <PairingPrompt />
       <ThemeEditor />
       <GettingStarted />
