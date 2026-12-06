@@ -130,23 +130,29 @@ function MoveMenu() {
   const connected = useStore((s) => s.connected);
   const status = useStore((s) => s.status);
   const machine = useStore((s) => s.machine);
-  const headKnown = connected && !!status?.hasPos;
-  // moving the head: GRBL gantries (jogged like the Move pane), not galvos
-  const canMoveLaser = headKnown && isGrbl(machine) && machine?.motion !== "galvo";
+  const galvo = machine?.motion === "galvo";
+  const headKnown = connected && !!status?.hasPos && !galvo;
+  // moving the head: GRBL gantries (jogged like the Move pane); a galvo has no head, so it isn't offered there
+  const headMoves = isGrbl(machine) && !galvo;
+  const canMoveLaser = headKnown && headMoves;
   const row = (key: string, glyph: ReactNode, label: string, run: () => void, close: () => void, enabled = true) => (
     <button key={key} className="move-row" disabled={!enabled} onClick={() => { run(); close(); }}>{glyph}<span>{label}</span></button>
   );
   return (
-    <PopButton title="Move the selection to a spot on the work area, or move the laser to a spot on the selection" disabled={!sel.length} icon={<PosGlyph fx={0.5} fy={0.5} />}>
+    <PopButton title={headMoves ? "Move the selection to a spot on the work area, or move the laser to a spot on the selection" : "Move the selection to a spot on the work area"} disabled={!sel.length} icon={<PosGlyph fx={0.5} fy={0.5} />}>
       {(close) => (
         <div className="move-menu">
           <div className="move-head">Move selection to the work area's…</div>
           {MOVES.map(([label, fx, fy]) => row(`m${label}`, <PosGlyph fx={fx ?? 0.5} fy={fy ?? 0.5} />, label, () => moveSelectionTo(fx, fy), close))}
-          {row("laser", <PosGlyph fx={0.5} fy={0.5} laser />, "Laser Position", moveSelectionToLaser, close, headKnown)}
-          <div className="move-sep" />
-          <div className="move-head">Move laser to the selection's…</div>
-          {LASER_TO.map(([label, fx, fy]) => row(`l${label}`, <PosGlyph fx={fx} fy={fy} laser />, label, () => moveLaserToSelection(fx, fy), close, canMoveLaser))}
-          {!canMoveLaser && <div className="move-note muted-text">{!headKnown ? "Connect to the laser to use these." : "Not for this laser yet."}</div>}
+          {!galvo && row("laser", <PosGlyph fx={0.5} fy={0.5} laser />, "Laser Position", moveSelectionToLaser, close, headKnown)}
+          {headMoves && (
+            <>
+              <div className="move-sep" />
+              <div className="move-head">Move laser to the selection's…</div>
+              {LASER_TO.map(([label, fx, fy]) => row(`l${label}`, <PosGlyph fx={fx} fy={fy} laser />, label, () => moveLaserToSelection(fx, fy), close, canMoveLaser))}
+              {!canMoveLaser && <div className="move-note muted-text">Connect to the laser to use these.</div>}
+            </>
+          )}
         </div>
       )}
     </PopButton>

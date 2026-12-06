@@ -1,6 +1,6 @@
 // Tools ▸ Material Test…: choose what changes down the rows and across the
 // columns, the ranges, and the cell layout; labels are engraved with the grid.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { setState, toast, useStore } from "../lib/store";
 import { patchMachine } from "../lib/machineSettings";
 import { materialTestGrid } from "../lib/actions";
@@ -10,7 +10,25 @@ import { Num, PopSelect, Segmented, Select, Toggle, useSpeedUnit } from "./field
 import { fmtSizeU } from "../lib/units";
 import { layerFieldsFor } from "../lib/pidev/layerFields";
 
-let remembered: TestSpec | null = null;
+// the last test set up, one for galvo lasers and one for the rest (their speeds, sizes and labels differ)
+const remembered: { galvo?: TestSpec; gantry?: TestSpec } = {};
+
+/** A new test's starting values for this kind of laser. */
+function freshSpec(galvo: boolean, hasPower: boolean): TestSpec {
+  return {
+    name: "Material test",
+    rows: defaultAxis("speed", galvo),
+    cols: defaultAxis(hasPower ? "power" : "frequency", galvo),
+    mode: "fill",
+    base: { speed: galvo ? 1000 : 100, power: 50, interval: galvo ? 0.03 : 0.1, passes: 1, frequency: 30 },
+    cell: galvo ? 8 : 10,
+    gap: galvo ? 3 : 4,
+    x: 30,
+    y: 30,
+    labels: true,
+    labelSize: galvo ? 2 : 3,
+  };
+}
 
 /** the settings a test can vary on this laser (no Power on a fixed-power laser, Frequency only where it has one) */
 const FIELD: Record<TestParam, string> = { speed: "speed", power: "power", interval: "interval", passes: "passes", frequency: "frequency" };
@@ -42,26 +60,15 @@ export function MaterialTestDialog() {
   const galvo = machine?.motion === "galvo";
   const fields = layerFieldsFor(machine);
   const shows = (p: TestParam) => fields.has(FIELD[p]);
-  const [spec, setSpec] = useState<TestSpec>(
-    () =>
-      remembered ?? {
-        name: "Material test",
-        rows: defaultAxis("speed", galvo),
-        cols: defaultAxis(fields.has("power") ? "power" : "frequency", galvo),
-        mode: "fill",
-        base: { speed: galvo ? 1000 : 100, power: 50, interval: galvo ? 0.03 : 0.1, passes: 1, frequency: 30 },
-        cell: galvo ? 8 : 10,
-        gap: galvo ? 3 : 4,
-        x: 30,
-        y: 30,
-        labels: true,
-        labelSize: galvo ? 2 : 3,
-      },
-  );
+  const kind = galvo ? "galvo" : "gantry";
+  const hasPower = fields.has("power");
+  const [spec, setSpec] = useState<TestSpec>(() => remembered[kind] ?? freshSpec(galvo, hasPower));
+  // the dialog stays mounted: start from the laser chosen when it opens (at launch no laser has loaded yet)
+  useEffect(() => { if (open) setSpec(remembered[kind] ?? freshSpec(galvo, hasPower)); }, [open, kind, hasPower]);
   const presets = machine?.testPresets ?? [];
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (!open) return null;
-  const set = (p: Partial<TestSpec>) => setSpec((o) => (remembered = { ...o, ...p }));
+  const set = (p: Partial<TestSpec>) => setSpec((o) => (remembered[kind] = { ...o, ...p }));
   const close = () => setState({ materialTestOpen: false });
   const plan = planTest(spec, su);
   const varied = new Set([spec.rows.param, spec.cols.param]);

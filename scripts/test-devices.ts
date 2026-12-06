@@ -25,6 +25,7 @@ import { connKindsFor, familyFor, fitsFound, linksFor } from "../src/lib/connKin
 import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
+import { PARAM_INFO, defaultAxis, labelWidth, planTest, type TestParam } from "../src/lib/materialTest";
 
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
@@ -735,6 +736,31 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(differ.length === 0, `driver capabilities match the name checks they replace:\n    ${[...new Set(differ)].slice(0, 20).join("\n    ")}`);
   ok(ms.length > 1000 && pairs > 1000, `name checks compared on ${ms.length} lasers, ${pairs} laser × connection pairs`);
   ok(DRIVERS.every((d) => d.label), "every driver names its controller");
+}
+
+// Material Test labels: no label runs into another or into a square, for every pair of settings, on galvo and
+// gantry sizes (the rows' name used to sit in the row values' column and ran into the first column's value)
+{
+  const bad: string[] = [];
+  const params = Object.keys(PARAM_INFO) as TestParam[];
+  for (const galvo of [false, true])
+    for (const r of params)
+      for (const c of params) {
+        if (r === c) continue;
+        const h = galvo ? 2 : 3;
+        const spec = { name: "t", rows: defaultAxis(r, galvo), cols: defaultAxis(c, galvo), mode: "fill" as const, base: { speed: 100, power: 50, interval: 0.1, passes: 1, frequency: 30 }, cell: galvo ? 8 : 10, gap: galvo ? 3 : 4, x: 30, y: 30, labels: true, labelSize: h };
+        const p = planTest(spec);
+        const boxes = [
+          ...p.labels.map((l) => ({ what: l.text, x0: l.x, y0: l.y, x1: l.x + labelWidth(l.text, h), y1: l.y + h })),
+          ...p.cells.map((q) => ({ what: `square ${q.row},${q.col}`, x0: q.x, y0: q.y, x1: q.x + spec.cell, y1: q.y + spec.cell })),
+        ];
+        for (let i = 0; i < boxes.length; i++)
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i], b = boxes[j];
+            if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) bad.push(`${galvo ? "galvo" : "gantry"} ${r}×${c}: "${a.what}" / "${b.what}"`);
+          }
+      }
+  ok(bad.length === 0, `material test labels don't touch:\n    ${bad.slice(0, 10).join("\n    ")}`);
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

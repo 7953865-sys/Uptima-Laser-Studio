@@ -100,14 +100,23 @@ export function planTest(s: TestSpec, su: SpeedUnit = "mm/s"): { cells: CellPlan
   const labels: LabelPlan[] = [];
   if (s.labels) {
     const h = s.labelSize;
-    // column values above each column, row values to the left of each row, axis names in the corner
+    const rowTexts = rv.map((r) => fmtValue(s.rows.param, r, su));
+    const rowTitle = `${ri.label} ↓`;
+    // the row values' column is as wide as the longest of them, then a gap before the squares
+    const left = s.x - Math.max(...rowTexts.map((t) => labelWidth(t, h))) - h;
+    // column values above each column, row values to the left of each row; both axis names on the top line, the
+    // rows' over the row values and the columns' after it, so neither runs into a value ("Speed ↓ 20%")
     cv.forEach((c, j) => labels.push({ text: fmtValue(s.cols.param, c, su), x: s.x + j * pitch, y: s.y - h * 1.8 }));
-    rv.forEach((r, i) => labels.push({ text: fmtValue(s.rows.param, r, su), x: s.x - h * 4.2, y: s.y + i * pitch + (s.cell - h) / 2 }));
-    labels.push({ text: `${ci.label} →`, x: s.x, y: s.y - h * 3.8 });
-    labels.push({ text: `${ri.label} ↓`, x: s.x - h * 4.2, y: s.y - h * 1.8 });
+    rowTexts.forEach((t, i) => labels.push({ text: t, x: left, y: s.y + i * pitch + (s.cell - h) / 2 }));
+    labels.push({ text: rowTitle, x: left, y: s.y - h * 3.8 });
+    labels.push({ text: `${ci.label} →`, x: Math.max(s.x, left + labelWidth(rowTitle, h) + h * 1.5), y: s.y - h * 3.8 });
   }
   return { cells, labels, width: cv.length * pitch - s.gap, height: rv.length * pitch - s.gap };
 }
+
+/** A label's width in mm, a little over Helvetica Bold's (about 0.6 of the height per character on average), so
+ *  labels placed by it don't touch. */
+export const labelWidth = (text: string, h: number) => [...text].length * h * 0.68;
 
 /** The test's name, or "Material test" when it has none. */
 export const testName = (s: { name?: string }) => s.name?.trim() || "Material test";
