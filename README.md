@@ -46,6 +46,22 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.9.0
+
+- **MOPA and fiber galvos burn.** JCZ (EZCAD) MOPA and fiber lasers, such as the ComMarker B6 and Titan 1, now get
+  power, frequency and Q-pulse from each layer. This hasn't been tried on one yet, so the first runs are held to 20%
+  power until you confirm it works (Laser Settings ▸ **Test OK…**). Please test on scrap with eye protection.
+- **ComMarker Titan 1 and B6.** The Titan 1's 110 and 200 mm lenses and the B6's 150 mm lens come set up with
+  ComMarker's lens corrections and settings. The Titan 1 also comes with ComMarker's material settings for 60 W and
+  100 W. The Omni X is in the list too.
+- **LightBurn files.** One button in Add Laser takes `.lbdev`, `.lbvendor` and `.lbzip` files. Imported material
+  libraries ask which laser model they're for, and crosshatch now comes across.
+- **Material library.** The tree is now laser ▸ material ▸ type ▸ settings, folded when it opens.
+- **Connecting.** Laser Settings ▸ Features has a switch to connect automatically at launch and when you switch
+  lasers (off by default). GRBL lasers with homing switched on home when they connect.
+- **Layer settings.** Speed, Power, Passes, Frequency, Q-Pulse, Overcut and Lead-in have up / down buttons.
+- **Verified.** Every Sculpfun diode laser is now marked as working.
+
 ### 0.8.1
 
 - **Send Feedback.** Help ▸ Send Feedback… sends a note to PiLight's developer: what you like, what's awkward, what
