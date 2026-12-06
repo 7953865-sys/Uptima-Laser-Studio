@@ -247,6 +247,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         scanAngle: num("angle", 0),
         dither: ditherMap[(v["dithermode"] || "").toLowerCase()] ?? "jarvis",
         bidir: bool("bidir", true),
+        crosshatch: mode === "fill" && bool("crosshatch", false),
         // LightBurn: "overscanning" is a % of the speed; "overscandist" a distance in mm
         ...(v["overscandist"] != null
           ? { overscan: num("overscandist", 2.5), overscanPct: undefined }

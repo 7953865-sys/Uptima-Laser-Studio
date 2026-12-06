@@ -11,7 +11,7 @@ import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machin
 import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { addEntries } from "../lib/libraryActions";
-import { entryId } from "../lib/library";
+import { DEFAULT_SETTINGS, entryId } from "../lib/library";
 import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import type { LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
@@ -80,25 +80,36 @@ export function AddLaserWizard() {
     if (!draft || !name.trim()) return;
     // the other versions first (same connection), so the one set up here ends up selected
     const extra: string[] = [];
+    // the material settings that come with a catalog laser, into that laser's library (not yet tested here): the
+    // maker's own for the chosen power, else a shared laser's
+    const withMaterials = (lm: Machine): number => {
+      const cm = LASER_CATALOG.find((c) => c.maker.toLowerCase() === (draft.maker ?? "").toLowerCase())?.models.find((x) => x.model === lm.model);
+      const maker = cm?.makerMaterials?.byPower[lm.watts ?? 0];
+      const list = maker ?? cm?.materials ?? [];
+      if (!list.length) return 0;
+      const now = new Date().toISOString();
+      addEntries(list.map((e) => ({
+        ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings }, id: entryId(), machineId: lm.id, machineName: lm.name, tested: false,
+        source: maker ? ("lightburn" as const) : ("shared" as const), created: now, updated: now,
+        notes: [e.notes, maker
+          ? `${cm!.makerMaterials!.source}, ${lm.watts} W. Check it on a scrap first.`
+          : `Came with the shared ${draft.maker} ${lm.model}${e.tested ? " (tested on the sender's laser)" : ""}.`].filter(Boolean).join(" "),
+      })));
+      return list.length;
+    };
     for (const v of variants.filter((x) => alsoAdd.includes(x.model))) {
       const vm = fromCatalog(catalog(), draft.maker ?? "", v, draft.watts);
       if (!vm) continue;
-      saveMachine({ ...vm, id: newLaserId(), connKind: draft.connKind, address: draft.address, link: draft.link, baud: draft.baud });
+      const added = { ...vm, id: newLaserId(), connKind: draft.connKind, address: draft.address, link: draft.link, baud: draft.baud };
+      saveMachine(added);
+      withMaterials(added);
       extra.push(vm.name);
     }
     const m: Machine = { ...draft, id: newLaserId(), name: name.trim() };
     saveMachine(m);
-    // a shared laser's material settings come with it, into this laser's library (not yet tested here)
-    const shared = LASER_CATALOG.find((c) => c.maker.toLowerCase() === (draft.maker ?? "").toLowerCase())?.models.find((x) => x.model === draft.model)?.materials ?? [];
-    if (shared.length) {
-      const now = new Date().toISOString();
-      addEntries(shared.map((e) => ({
-        ...e, id: entryId(), machineId: m.id, machineName: m.name, tested: false, source: "shared" as const, created: now, updated: now,
-        notes: [e.notes, `Came with the shared ${draft.maker} ${draft.model}${e.tested ? " (tested on the sender's laser)" : ""}.`].filter(Boolean).join(" "),
-      })));
-    }
+    const materialCount = withMaterials(m);
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
-    if (shared.length) toast(`Added “${m.name}” with ${shared.length} material setting${shared.length === 1 ? "" : "s"} in the Material Library.`);
+    if (materialCount) toast(`Added “${m.name}” with ${materialCount} material setting${materialCount === 1 ? "" : "s"} in the Material Library.`);
     else toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
     if (testAfter && !m.virtualLaser && !m.fileOnly) openLaserTest(m);
   };
