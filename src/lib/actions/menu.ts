@@ -42,6 +42,7 @@ export function handleMenu(id: string) {
     "file.import": importDialog,
     "file.newDevice": () => import("../../ui/LaserDeviceEditor").then((m) => m.openNewDevice()),
     "file.importDevice": () => import("../pidev/installed").then((m) => m.importLaserDevice()),
+    "file.devices": () => setState({ deviceList: true }),
     "file.export": exportMachineFile,
     "app.quit": () => requestClose(),
     "file.exportSvg": exportArtworkSvg,

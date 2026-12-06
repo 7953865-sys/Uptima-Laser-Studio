@@ -175,10 +175,11 @@ async function deflate(b: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** A device as a .pidev: a zip (deflated) with device.json at its root and the files beside it. */
+/** A device as a .pidev: a zip (deflated) with device.json at its root and the files beside it (JSON values, or
+ *  bytes as they are: a picture). */
 export async function zipPidev(json: Json, files: Files): Promise<Uint8Array> {
   const enc = new TextEncoder();
-  const entries: [string, Uint8Array][] = [["device.json", enc.encode(JSON.stringify(json, null, 2) + "\n")], ...Object.entries(files).map(([p, v]): [string, Uint8Array] => [p, enc.encode(JSON.stringify(v))])];
+  const entries: [string, Uint8Array][] = [["device.json", enc.encode(JSON.stringify(json, null, 2) + "\n")], ...Object.entries(files).map(([p, v]): [string, Uint8Array] => [p, v instanceof Uint8Array ? v : enc.encode(JSON.stringify(v))])];
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let off = 0;

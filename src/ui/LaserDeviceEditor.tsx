@@ -7,15 +7,16 @@ import { useEffect, useMemo, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { setState, toast, useStore } from "../lib/store";
-import { catalog } from "../lib/machineSettings";
+import { catalog, rememberMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, fromCatalog, xtoolProfileFor } from "../lib/laserCatalog";
 import { LIGHTBURN_EXTENSIONS, readLightBurnFile } from "../lib/lbvendor";
 import type { LbDevice } from "../lib/lbdev";
 import { chooseManufacturerSettings } from "../lib/jczFiles";
 import { DRIVERS, LASER_FIELDS, STANDARD_FIELDS, driverById, driverFields, driverOptions, type DriverDescriptor } from "../lib/pidev/drivers";
-import { checkDevice, deviceModels, readPidev } from "../lib/pidev/load";
+import { PICTURE_TYPES, checkDevice, deviceModels, readPidev } from "../lib/pidev/load";
 import { blankDevice, deviceFromMachine, galvoToDevice, nextVersion, startingProfile, suggestId, type Files } from "../lib/pidev/write";
 import type { GalvoSettings, LaserKind, Machine } from "../lib/types";
+import type { Installed } from "../lib/pidev/installed";
 import { PopSelect, Segmented, Toggle } from "./fields";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -101,7 +102,29 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
     setIdEdited(keepId);
     setStep("name");
   };
-  const check = useMemo(() => (pkg ? checkDevice({ json: pkg.json, read: (p) => pkg.files[p] }) : null), [pkg]);
+  const check = useMemo(() => (pkg ? checkDevice({ json: pkg.json, read: (p) => pkg.files[p], raw: (p) => (pkg.files[p] instanceof Uint8Array ? (pkg.files[p] as Uint8Array) : undefined) }) : null), [pkg]);
+  const picture = useMemo(() => {
+    const b = j?.image ? pkg?.files[j.image] : undefined;
+    const type = j?.image ? PICTURE_TYPES[String(j.image).split(".").pop()!.toLowerCase()] : undefined;
+    return b instanceof Uint8Array && type ? URL.createObjectURL(new Blob([b as BlobPart], { type })) : undefined;
+  }, [pkg?.files, j?.image]);
+  useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
+  const choosePicture = async () => {
+    const p = await openFile({ filters: [{ name: "Picture", extensions: Object.keys(PICTURE_TYPES) }] });
+    if (!p || Array.isArray(p) || !pkg) return;
+    const bytes = Uint8Array.from(atob(await api.readB64(p)), (c) => c.charCodeAt(0));
+    if (bytes.length > 2_000_000) return toast("That picture is over 2 MB: a smaller one, please (about 600 pixels across is plenty).", "error");
+    const name = `picture.${p.split(".").pop()!.toLowerCase()}`;
+    const files = { ...pkg.files };
+    if (pkg.json.image) delete files[pkg.json.image];
+    setPkg({ json: { ...pkg.json, image: name }, files: { ...files, [name]: bytes } });
+  };
+  const dropPicture = () => {
+    if (!pkg?.json.image) return;
+    const files = { ...pkg.files };
+    delete files[pkg.json.image];
+    setPkg({ json: { ...pkg.json, image: undefined }, files });
+  };
   const at = STEPS.findIndex(([s]) => s === step);
   const nextStep = () => setStep(STEPS[Math.min(at + 1, STEPS.length - 1)][0]);
 
@@ -128,7 +151,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
     try {
       const dev = await readPidev(Uint8Array.from(atob(await api.readB64(p)), (c) => c.charCodeAt(0)), p);
       const files: Files = {};
-      collectFiles(dev.json, dev.read, files);
+      collectFiles(dev.json, dev.read, files, dev.raw);
       setLoaded({ json: dev.json, files });
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
@@ -216,6 +239,14 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
               <Text label="Model" value={j.model} onChange={(v) => set("model", v)} />
               <Text label="Written by" value={j.author ?? ""} onChange={(v) => set("author", v || undefined)} hint="You, or the manufacturer" />
               <Text label="Support page (optional)" value={j.supportUrl ?? ""} onChange={(v) => set("supportUrl", v || undefined)} />
+            </div>
+            <div className="field">
+              <span className="field-label">Picture (optional, shown in Add Laser)</span>
+              <div className="row device-picture">
+                {picture && <img src={picture} alt="" />}
+                <button className="btn small" onClick={choosePicture}>{picture ? "Change…" : "Choose…"}</button>
+                {picture && <button className="btn small" onClick={dropPicture}>Remove</button>}
+              </div>
             </div>
             <label className="field">
               <span className="field-label">About it (shown when it's picked)</span>
@@ -346,8 +377,9 @@ const toggleIn = (list: string[] | undefined, k: string, on: boolean) => {
 };
 
 /** Every package file a device refers to (lens files, camera data, materials), read for a copy of it. */
-function collectFiles(j: Json, read: (p: string) => unknown, out: Files) {
+function collectFiles(j: Json, read: (p: string) => unknown, out: Files, raw?: (p: string) => Uint8Array | undefined) {
   const add = (p: unknown) => { if (typeof p === "string" && read(p) !== undefined) out[p] = read(p); };
+  if (typeof j.image === "string" && raw?.(j.image)) out[j.image] = raw(j.image);
   for (const v of [j, ...(j.variants ?? []).map((x: Json) => ({ ...x.set }))]) {
     add(get(v, "corrections.lens.cor") ?? v["corrections.lens"]?.cor);
     add(get(v, "corrections.lens.calibration") ?? v["corrections.lens"]?.calibration);
@@ -569,7 +601,7 @@ export async function editDeviceOf(m: Machine): Promise<void> {
     return;
   }
   const files: Files = {};
-  collectFiles(dev.json, dev.read, files);
+  collectFiles(dev.json, dev.read, files, dev.raw);
   const own = dev.source !== "shipped";
   const json = own
     ? { ...dev.json, version: nextVersion(dev.json.version) }
@@ -579,3 +611,112 @@ export async function editDeviceOf(m: Machine): Promise<void> {
 }
 
 export const openNewDevice = () => setState({ deviceEditor: { start: null } });
+
+/** Laser Settings ▸ Save to the Device (docs/PIDEV.md §11.4): a laser from the user's own device puts its settings
+ *  into that device, as its next version, so they are the device's values rather than the user's changes. The
+ *  device's other parts (materials, pages, connections, layer fields) stay as they are. Returns the laser, now on the
+ *  new version, or undefined if it couldn't. */
+export async function saveToDevice(m: Machine): Promise<Machine | undefined> {
+  const inst = await import("../lib/pidev/installed");
+  if (!m.device || m.device.variant || !(await inst.isUsersDevice(m.device.id))) return undefined;
+  const dev = await inst.devicePackage(m.device.id);
+  if (!dev || dev.json.variants?.length) return undefined;
+  const o = dev.json;
+  const files: Files = {};
+  collectFiles(o, dev.read, files, dev.raw);
+  const camera = typeof o.driver?.settings?.camera === "string" ? dev.read(o.driver.settings.camera) : undefined;
+  const w = deviceFromMachine(catalog(), m, { manufacturer: o.manufacturer, model: o.model, id: o.id, version: nextVersion(o.version), author: o.author, watts: o.laser?.watts }, { xtool: camera, profile: o.driver?.settings?.profile });
+  // lens files and calibrations are written afresh from the laser
+  for (const k of Object.keys(files)) if (k.startsWith("lens/")) delete files[k];
+  const json = {
+    ...o,
+    version: w.json.version,
+    laser: { ...w.json.laser, ...(o.laser?.watts ? { watts: o.laser.watts } : {}) },
+    driver: { ...o.driver, settings: w.json.driver.settings },
+    layerFields: { ...(o.layerFields ?? {}), ...(w.json.layerFields ?? {}) },
+    corrections: w.json.corrections,
+    macros: w.json.macros,
+  };
+  for (const k of ["layerFields", "corrections", "macros"] as const) if (json[k] === undefined || (typeof json[k] === "object" && !Array.isArray(json[k]) && !Object.keys(json[k]).length)) delete json[k];
+  await inst.installDevice(json, { ...files, ...w.files }, { updateLasers: false });
+  const { rebaseOnDevice } = await import("../lib/pidev/deviceUpdates");
+  const next = rebaseOnDevice(catalog(), m);
+  // this laser is saved on the new version; other lasers from the device take its new values where they hadn't
+  // changed them
+  rememberMachine(next);
+  setState((s) => ({ machines: s.machines.map((x) => (x.id === next.id ? next : x)), machine: s.machine?.id === next.id ? next : s.machine }));
+  inst.updateLasersFromDevices();
+  return next;
+}
+
+/** File ▸ Laser Devices…: the devices the user installed or made, to edit, save as a file or remove. */
+export function LaserDevicesWindow() {
+  const open = useStore((s) => s.deviceList);
+  const machines = useStore((s) => s.machines);
+  const [list, setList] = useState<Installed[] | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    import("../lib/pidev/installed").then((m) => m.installedDevices()).then((l) => live && setList(l));
+    return () => { live = false; };
+  }, [open, tick, machines]);
+  if (!open) return null;
+  const close = () => setState({ deviceList: false });
+  const lib = () => import("../lib/pidev/installed");
+  const remove = async (d: Installed) => {
+    const { ask } = await import("@tauri-apps/plugin-dialog");
+    const keeps = d.lasers.length ? `\n\n${d.lasers.join(", ")} keep${d.lasers.length === 1 ? "s" : ""} its settings.` : "";
+    const back = d.shipped ? "\n\nPiLight's own version of it comes back in Add Laser's list." : "";
+    if (!(await ask(`Remove the ${d.manufacturer} ${d.model} (version ${d.version}) from Add Laser's list?${back}${keeps}\n\nSave it as a file first if you may want it again.`, { title: "Remove laser device", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" }))) return;
+    await (await lib()).removeInstalledDevice(d.file);
+    toast(`Removed the ${d.manufacturer} ${d.model}.`);
+    setTick((t) => t + 1);
+  };
+  const save = async (d: Installed) => {
+    const path = await (await lib()).exportInstalledDevice(d.file);
+    if (path) toast(`Saved ${path.split(/[\\/]/).pop()}.`);
+  };
+  const edit = async (d: Installed) => {
+    const dev = await (await lib()).devicePackage(d.id);
+    if (!dev) return;
+    const files: Files = {};
+    collectFiles(dev.json, dev.read, files, dev.raw);
+    setState({ deviceList: false, deviceEditor: { start: { json: { ...dev.json, version: nextVersion(dev.json.version) }, files } } });
+  };
+  return (
+    <div className="modal-back">
+      <div className="modal device-list">
+        <header>
+          <h2>Laser devices</h2>
+          <button className="icon-btn" onClick={close}>✕</button>
+        </header>
+        <div className="device-list-body">
+          <div className="muted-text">Devices you imported or made. PiLight's own are always in Add Laser's list.</div>
+          {list === null ? <div className="muted-text">Loading…</div> : !list.length ? <div className="muted-text">None yet. File ▸ Import Laser Device…, or drop a .pidev file on the window, adds one; File ▸ New Laser Device… makes one.</div> : (
+            <table className="device-list-table">
+              <tbody>
+                {list.map((d) => (
+                  <tr key={d.file}>
+                    <td><b>{d.manufacturer} {d.model}</b><div className="muted-text">{d.id} · version {d.version}{d.shipped ? " · replaces PiLight's own" : ""}{d.lasers.length ? ` · used by ${d.lasers.join(", ")}` : ""}</div></td>
+                    <td className="device-list-actions">
+                      <button className="btn small" onClick={() => edit(d)}>Edit…</button>
+                      <button className="btn small" onClick={() => save(d)}>Save as File…</button>
+                      <button className="btn small danger" onClick={() => remove(d)}>Remove…</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <footer>
+          <button className="btn" onClick={() => import("../lib/pidev/installed").then((m) => m.importLaserDevice()).then(() => setTick((t) => t + 1))}>Import…</button>
+          <button className="btn" onClick={() => setState({ deviceList: false, deviceEditor: { start: null } })}>New…</button>
+          <span style={{ flex: 1 }} />
+          <button className="btn primary" onClick={close}>Done</button>
+        </footer>
+      </div>
+    </div>
+  );
+}

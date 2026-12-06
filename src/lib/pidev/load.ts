@@ -20,7 +20,13 @@ export interface Device {
   read: ReadJson;
   /** where it came from: "shipped" (in PiLight), or the file name it was imported from */
   source: string;
+  /** a file in the package as it is (a picture); only packages read from a .pidev have it */
+  raw?: (path: string) => Uint8Array | undefined;
 }
+
+/** The kinds of picture a device may have, by file extension. */
+export const PICTURE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
+const pictureType = (p: unknown) => (typeof p === "string" ? PICTURE_TYPES[p.split(".").pop()!.toLowerCase()] : undefined);
 
 export interface Check {
   errors: string[];
@@ -193,11 +199,17 @@ function checkFields(lf: Json, d: DriverDescriptor, c: Check, at: string, laser:
 }
 
 /** Everything wrong with a device (errors refuse it), and things that are only ignored (warnings). */
-export function checkDevice(dev: Pick<Device, "json" | "read">): Check {
+export function checkDevice(dev: Pick<Device, "json" | "read" | "raw">): Check {
   const c: Check = { errors: [], warnings: [] };
   const j = dev.json;
   schemaErrors(j, schema, "", c.errors);
   if (c.errors.length) return c;
+  if (j.image !== undefined) {
+    if (!pictureType(j.image)) c.errors.push(`image should be a .png, .jpg or .webp file (it's ${j.image})`);
+    else if (dev.raw && !safePath(j.image)) c.errors.push(`image ${j.image} is outside the package`);
+    else if (dev.raw && !dev.raw(j.image)) c.errors.push(`${j.image} isn't in the package`);
+    else if ((dev.raw?.(j.image)?.length ?? 0) > MAX_PICTURE) c.errors.push(`${j.image} is over ${MAX_PICTURE / 1e6} MB`);
+  }
   const vs: Json[] = j.variants ?? [];
   const ids = vs.map((v) => v.id);
   if (new Set(ids).size !== ids.length) c.errors.push("Two variants have the same id");
@@ -250,6 +262,7 @@ export async function readPidev(bytes: Uint8Array, source: string): Promise<Devi
   } catch (e) {
     throw new Error(`Its device.json isn't valid JSON (${(e as Error).message}).`);
   }
+  const raw = (p: string) => (safePath(p) ? files.get(p.replace(/^\.\//, "")) : undefined);
   const cache = new Map<string, unknown>();
   const read: ReadJson = (p) => {
     if (!safePath(p)) return undefined;
@@ -261,7 +274,7 @@ export async function readPidev(bytes: Uint8Array, source: string): Promise<Devi
     }
     return cache.get(p);
   };
-  return { json, read, source };
+  return { json, read, source, raw };
 }
 
 // ---------------------------------------------------------------- into the catalog
@@ -278,6 +291,23 @@ export interface DeviceRef {
 }
 
 const num = (x: unknown) => (typeof x === "number" ? x : undefined);
+
+const MAX_PICTURE = 2_000_000;
+const pictures = new WeakMap<Device, Map<string, string>>();
+/** A device's picture as a data URL (for Add Laser), if it has one. */
+function pictureOf(dev: Device, p: unknown): string | undefined {
+  const type = pictureType(p);
+  const bytes = type && dev.raw?.(p as string);
+  if (!bytes) return undefined;
+  let m = pictures.get(dev);
+  if (!m) pictures.set(dev, (m = new Map()));
+  if (!m.has(p as string)) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    m.set(p as string, `data:${type};base64,${btoa(s)}`);
+  }
+  return m.get(p as string);
+}
 
 /** One version of a device as the catalog model Add Laser uses: the driver's starting profile plus everything
  *  the device says. */
@@ -351,6 +381,7 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
     ...(variant ? { group: j.model, variant: variant.label } : {}),
     ...(xtool ? { xtool } : {}),
     ...(Array.isArray(j.settingsPages) && j.settingsPages.length ? { pages: j.settingsPages } : {}),
+    ...(pictureOf(dev, j.image) ? { image: pictureOf(dev, j.image) } : {}),
     device,
   };
 }

@@ -447,14 +447,23 @@ DIY user can save after step 4.
   - **More:** the layer field checklist, ranges, macros, verified.
   - **Check and save:** problems in plain words; Add this laser / Save to Add Laser's list / Save the device file….
 - **Elsewhere:** File ▸ New Laser Device… opens the editor on its own. Laser Settings ▸ Edit Device… opens the laser's own device: the user's next version if it's theirs, or a new device based on it if it's PiLight's. A laser with no device starts from its settings.
+- **Added later the same day:**
+  - **Picture:** Name it ▸ Picture (`.png`, `.jpg`, `.webp`, up to 2 MB) is kept in the package as it is, named by
+    `image`, and shown in Add Laser. A device whose picture is missing or of another kind is refused.
+  - **Save to the Device** (§11.4): in Laser Settings ▸ Manufacturer's settings, for a laser from the user's own
+    device (one without variants). The laser's settings become the device's next version. Its materials, pages,
+    connections and layer fields stay as they were, and the laser then has no changes of its own.
+  - **"It works"** on a laser from the user's own device also sets `verified` in that device file (same version).
+  - **File ▸ Laser Devices…** lists the devices the user installed or made: Edit… (as the next version), Save as
+    File…, and Remove… After a removal, PiLight's own version comes back if it ships one, and lasers set up from it
+    keep their settings.
+  - **Drag and drop:** a `.pidev` dropped on the window is imported like File ▸ Import Laser Device….
+  - **Add Laser** lists a device's variants as one model with a Version choice (manufacturer ▸ model ▸ version).
 - **Not yet:**
   - editing variants (a device's variants are kept as they are);
   - materials and Laser Settings pages in the editor;
   - GRBL custom fields;
-  - a picture;
   - reading USB ids from a connected laser;
-  - "Save to the device" (§11.4);
-  - "It works" setting `verified` in the user's own device file;
   - Share This Laser through the editor.
 
 ## 12. Safety

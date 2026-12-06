@@ -1174,6 +1174,14 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .maker-value { align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
 
 /* ---------- Laser Device Editor (Add Laser ▸ Set it up myself, File ▸ New Laser Device…) */
+.wiz-device-picture { max-height: 140px; max-width: 260px; align-self: flex-start; border-radius: 8px; border: 1px solid var(--line); background: var(--well); }
+.device-picture img { max-height: 72px; max-width: 120px; border-radius: 6px; border: 1px solid var(--line); background: var(--well); }
+.modal.device-list { width: min(720px, calc(100vw - 40px)); }
+.device-list-body { padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.device-list-table { width: 100%; border-collapse: collapse; }
+.device-list-table td { padding: 8px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.device-list-actions { white-space: nowrap; text-align: right; }
+.device-list-actions .btn { margin-left: 6px; }
 .device-editor { display: flex; flex-direction: column; gap: 0; }
 .device-editor .prefs-tabs { flex-wrap: wrap; }
 .device-editor .prefs-tabs button:disabled { opacity: 0.45; }

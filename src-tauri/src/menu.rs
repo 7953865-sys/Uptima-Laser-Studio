@@ -88,6 +88,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "file.import", "Import Artwork…", Some("CmdOrCtrl+I"))?)
         .item(&item(app, "file.newDevice", "New Laser Device…", None)?)
         .item(&item(app, "file.importDevice", "Import Laser Device…", None)?)
+        .item(&item(app, "file.devices", "Laser Devices…", None)?)
         .item(&item(app, "file.export", "Export Machine File…", Some("CmdOrCtrl+E"))?)
         .item(&item(app, "file.exportSvg", "Export Artwork as SVG…", None)?);
     if !mac {

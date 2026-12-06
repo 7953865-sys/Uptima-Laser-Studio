@@ -2,7 +2,6 @@
 // numbers straight from the controller's `$$` settings.
 import { useEffect, useMemo, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
@@ -11,7 +10,7 @@ import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { userChanges, withMakerValue } from "../lib/pidev/deviceUpdates";
-import { editDeviceOf } from "./LaserDeviceEditor";
+import { editDeviceOf, saveToDevice } from "./LaserDeviceEditor";
 import { machineFromDollars } from "../lib/grblSettings";
 import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle } from "./fields";
@@ -237,6 +236,14 @@ function valueText(path: string, v: unknown): string {
  *  (docs/PIDEV.md §10). A newer device file brings new values for everything not listed. */
 function MakerValues({ m, up }: DeviceTabProps) {
   const changes = useMemo(() => userChanges(catalog(), m), [m]);
+  // a device the user made or installed (not one with variants): "Save to the Device" is offered
+  const [own, setOwn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (m.device && !m.device.variant) import("../lib/pidev/installed").then((x) => x.isUsersDevice(m.device!.id)).then((v) => live && setOwn(v));
+    else setOwn(false);
+    return () => { live = false; };
+  }, [m.device?.id, m.device?.variant, m.device?.version]);
   if (!m.device || !m.deviceBase) return null;
   return (
     <section>
@@ -256,6 +263,15 @@ function MakerValues({ m, up }: DeviceTabProps) {
       ))}
       {changes.length > 1 && (
         <button className="btn" onClick={() => up(withMakerValue(catalog(), m))}>Use all the manufacturer's settings</button>
+      )}
+      {own && changes.length > 0 && (
+        <div className="row">
+          <span className="muted-text" style={{ flex: 1 }}>It's your own device: your settings can become its values, as its next version.</span>
+          <button className="btn" onClick={async () => {
+            const next = await saveToDevice(m).catch((e) => { toast(String(e instanceof Error ? e.message : e), "error"); return undefined; });
+            if (next) { up(next); toast(`Saved to your ${m.maker} ${m.model} device (version ${next.device?.version}).`); }
+          }}>Save to the Device</button>
+        </div>
       )}
     </section>
   );

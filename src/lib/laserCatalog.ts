@@ -34,6 +34,8 @@ export interface CatalogModel {
   xtool?: XtoolProfile;
   /** the manufacturer's own Laser Settings pages (deviceTabs.ts) */
   pages?: import("./deviceTabs").MakerPage[];
+  /** its device's picture (a data URL) */
+  image?: string;
   /** came from a laser device file (.pidev, docs/PIDEV.md): PiLight's own, or one the user installed */
   device?: DeviceRef;
   /** came from a manufacturer file (.lbvendor) the user imported */
@@ -90,6 +92,12 @@ export function addDevice(dev: Device): boolean {
   const names = new Set(models.map((m) => m.model.toLowerCase()));
   mk.models = [...mk.models.filter((m) => !names.has(m.model.toLowerCase())), ...models].sort(byModel);
   return true;
+}
+
+/** Take a device's models out of the catalog (a maker left with none goes too). */
+export function removeDevice(id: string): void {
+  for (const c of LASER_CATALOG) c.models = c.models.filter((m) => m.device?.id !== id);
+  for (let i = LASER_CATALOG.length - 1; i >= 0; i--) if (!LASER_CATALOG[i].models.length) LASER_CATALOG.splice(i, 1);
 }
 
 for (const d of shippedDevices()) addDevice(d);

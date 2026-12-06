@@ -430,6 +430,16 @@ function GrblWhich({ said, where, onPick, onBack, makers = grblCatalog(catalog()
   const models = makers.find((c) => c.maker === maker)?.models ?? [];
   const [mi, setMi] = useState(0);
   const model = models[Math.min(mi, models.length - 1)];
+  // manufacturer ▸ model ▸ version: a device's variants (its lenses…) are one model with a version to pick
+  const entries: { name: string; items: number[]; unverified: boolean }[] = [];
+  models.forEach((x, i) => {
+    const e = x.group ? entries.find((o) => o.name === x.group && models[o.items[0]].group === x.group) : undefined;
+    if (e) e.items.push(i);
+    else entries.push({ name: x.group ?? x.model, items: [i], unverified: false });
+  });
+  for (const e of entries) e.unverified = e.items.every((i) => !models[i].verified && !models[i].imported);
+  const entry = Math.max(0, entries.findIndex((e) => e.items.includes(Math.min(mi, models.length - 1))));
+  const versions = entries[entry]?.items ?? [];
   const [watts, setWatts] = useState<number | undefined>(model?.powers[0]);
   useEffect(() => setWatts(model?.powers[0]), [maker, mi, model?.model]);
   return (
@@ -443,9 +453,17 @@ function GrblWhich({ said, where, onPick, onBack, makers = grblCatalog(catalog()
         </label>
         <label className="field">
           <span className="field-label">Model</span>
-          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model, detail: !x.verified && !x.imported ? UNVERIFIED : undefined }))} />
+          <PopSelect value={String(entry)} onChange={(v) => setMi(entries[+v].items[0])} options={entries.map((e, i) => ({ value: String(i), label: e.name, detail: e.unverified ? UNVERIFIED : undefined }))} />
         </label>
       </div>
+      {versions.length > 1 && (
+        <div className="field">
+          <span className="field-label">Version</span>
+          {versions.length <= 4
+            ? <Segmented<string> value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => [String(i), models[i].variant ?? models[i].model])} />
+            : <PopSelect value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => ({ value: String(i), label: models[i].variant ?? models[i].model }))} />}
+        </div>
+      )}
       {model && !model.verified && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
       {model && model.powers.length > 1 && (
         <div className="field">
@@ -536,6 +554,16 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   const models = (makers.find((c) => c.maker === maker) ?? makers[0]).models;
   const [mi, setMi] = useState(0);
   const model = models[Math.min(mi, models.length - 1)];
+  // manufacturer ▸ model ▸ version: a device's variants (its lenses…) are one model with a version to pick
+  const entries: { name: string; items: number[]; unverified: boolean }[] = [];
+  models.forEach((x, i) => {
+    const e = x.group ? entries.find((o) => o.name === x.group && models[o.items[0]].group === x.group) : undefined;
+    if (e) e.items.push(i);
+    else entries.push({ name: x.group ?? x.model, items: [i], unverified: false });
+  });
+  for (const e of entries) e.unverified = e.items.every((i) => !models[i].verified && !models[i].imported);
+  const entry = Math.max(0, entries.findIndex((e) => e.items.includes(Math.min(mi, models.length - 1))));
+  const versions = entries[entry]?.items ?? [];
   const [watts, setWatts] = useState<number | undefined>(model.powers[0]);
   useEffect(() => setWatts(model.powers[0]), [maker, mi, model.model]);
   const m = fromCatalog(catalog(), maker, model, watts);
@@ -565,9 +593,17 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
         </label>
         <label className="field">
           <span className="field-label">Model</span>
-          <PopSelect value={String(Math.min(mi, models.length - 1))} onChange={(v) => setMi(+v)} options={models.map((x, i) => ({ value: String(i), label: x.model, detail: !x.verified && !x.imported ? UNVERIFIED : undefined }))} />
+          <PopSelect value={String(entry)} onChange={(v) => setMi(entries[+v].items[0])} options={entries.map((e, i) => ({ value: String(i), label: e.name, detail: e.unverified ? UNVERIFIED : undefined }))} />
         </label>
       </div>
+      {versions.length > 1 && (
+        <div className="field">
+          <span className="field-label">Version</span>
+          {versions.length <= 4
+            ? <Segmented<string> value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => [String(i), models[i].variant ?? models[i].model])} />
+            : <PopSelect value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => ({ value: String(i), label: models[i].variant ?? models[i].model }))} />}
+        </div>
+      )}
       {model.powers.length > 1 && (
         <div className="field">
           <span className="field-label">Laser power (optional: used for the virtual laser and starting settings)</span>
@@ -587,6 +623,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
           </div>
         </div>
       )}
+      {model.image && !imp && <img className="wiz-device-picture" src={model.image} alt="" />}
       {model.note && <div className="warning">{model.note}</div>}
       {!model.verified && !imp && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
       {m && <Summary m={m} />}

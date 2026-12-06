@@ -6,11 +6,11 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { LASER_CATALOG, addDevice, fromCatalog, type CatalogModel } from "../src/lib/laserCatalog";
+import { LASER_CATALOG, addDevice, fromCatalog, removeDevice, type CatalogModel } from "../src/lib/laserCatalog";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
 import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
 import { DRIVERS, driverById, driverOptions } from "../src/lib/pidev/drivers";
-import { fillDriverOptions, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
+import { fillDriverOptions, rebaseOnDevice, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
@@ -325,6 +325,41 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   ok(reportedModelPatch(profiles, hand, "P3")?.options?.camera === "lidOpen", "a hand-added xTool that says it's a P3 gets the P3's options");
   ok(reportedModelPatch(profiles, hand, "xTool P2S")?.profile === "p2" && reportedModelPatch(profiles, hand, "P2-55W")?.profile === "p2", "however it names a P2");
   ok(reportedModelPatch(profiles, p3, "P3") === undefined && reportedModelPatch(profiles, x1m, "P3") === undefined, "a laser set up from a device keeps its own");
+}
+
+// ---- a device's picture, removing a device, "Save to the device" (§11.4)
+{
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+  const json = { ...structuredClone(ortur.json), id: "user.test.pictured", model: "Pictured", image: "picture.png" };
+  const dev = await readPidev(await zipPidev(json, { "picture.png": png }), "pictured.pidev");
+  ok(same([...dev.raw!("picture.png")!], [...png]), "a picture goes into the zip as it is");
+  ok(checkDevice(dev).errors.length === 0, `a device with its picture is fine (${checkDevice(dev).errors.join("; ")})`);
+  ok(deviceModels(dev).models[0].image?.startsWith("data:image/png;base64,") === true, "Add Laser gets the picture");
+  const noPic = await readPidev(await zipPidev(json, {}), "nopic.pidev");
+  ok(/picture.png isn't in the package/.test(checkDevice(noPic).errors.join(" ")), "a missing picture is refused");
+  ok(/should be a .png/.test(checkDevice(await readPidev(await zipPidev({ ...json, image: "p.gif" }, { "p.gif": png }), "gif.pidev")).errors.join(" ")), "only pictures of known kinds");
+  // removing an installed device takes it out of the list; PiLight's own comes back
+  ok(addDevice(dev) && LASER_CATALOG.some((c) => c.models.some((m) => m.device?.id === "user.test.pictured")), "an installed device is listed");
+  removeDevice("user.test.pictured");
+  ok(!LASER_CATALOG.some((c) => c.models.some((m) => m.device?.id === "user.test.pictured")), "and gone once removed");
+  const orturId = ortur.json.id;
+  const mine2 = { ...ortur.json, version: "9.0.0", source: "x" };
+  addDevice({ json: mine2, read: ortur.read, source: "mine.pidev" });
+  removeDevice(orturId);
+  ok(!LASER_CATALOG.some((c) => c.models.some((m) => m.device?.id === orturId)), "removing a user's copy of a shipped device clears it");
+  addDevice(ortur);
+  ok(LASER_CATALOG.some((c) => c.models.some((m) => m.device?.id === orturId && m.device.version === ortur.json.version)), "and PiLight's own comes back");
+  // the user's settings become the device's: after the new version, nothing is the user's
+  const om = () => LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.find((x) => x.model === "Aufero 2 S2")!;
+  const base = updateFromDevice(profiles, { ...fromCatalog(profiles, "Ortur", om(), 10)!, id: "laser-save" })!.machine;
+  const tuned = { ...base, maxRate: base.maxRate + 1234, accel: base.accel + 100 };
+  ok(userChanges(profiles, tuned).length === 2, "two settings tuned by the user");
+  const w = deviceFromMachine(profiles, tuned, { manufacturer: ortur.json.manufacturer, model: ortur.json.model, id: orturId, version: "9.1.0" });
+  addDevice({ json: { ...ortur.json, version: "9.1.0", laser: w.json.laser, driver: w.json.driver }, read: ortur.read, source: "mine.pidev" });
+  const rebased = rebaseOnDevice(profiles, tuned);
+  ok(rebased.device?.version === "9.1.0" && userChanges(profiles, rebased).length === 0, `saved to the device, they're its values now (${userChanges(profiles, rebased).map((c) => c.path).join(", ")})`);
+  removeDevice(orturId);
+  addDevice(ortur);
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

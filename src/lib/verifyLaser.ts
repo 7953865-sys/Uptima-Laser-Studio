@@ -38,5 +38,10 @@ export async function sendWorks(m: Machine, extra: { comment?: string; contact?:
   });
   const next = { ...m, worksSent: true };
   if (s.machines.some((x) => x.id === m.id)) keep(next);
+  // a laser from the user's own device file: the file now says it works (docs/PIDEV.md §11.4)
+  if (m.device) {
+    const { markDeviceVerified } = await import("./pidev/installed");
+    if (await markDeviceVerified(m.device.id).catch(() => false)) toast(`Your ${m.maker} ${m.model} device file now says it works.`);
+  }
   return next;
 }

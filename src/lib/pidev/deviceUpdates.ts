@@ -123,6 +123,14 @@ export function updateFromDevice(profiles: Machine[], m: Machine): Updated | und
   return { machine: { ...out, device: ref, deviceBase: stamps(now) }, from: m.device.version, to: ref.version, taken, kept };
 }
 
+/** The laser with its device's current values as the base (after "Save to the device" made its values the
+ *  device's): what still differs is what the device can't say. */
+export function rebaseOnDevice(profiles: Machine[], m: Machine): Machine {
+  const entry = deviceEntryOf(m);
+  const now = entry && deviceValues(profiles, m, entry);
+  return entry && now ? { ...m, device: refOf(entry.model), deviceBase: stamps(now) } : m;
+}
+
 function setPath(m: Machine, p: string, v: unknown) {
   const [k, sk] = p.split(".");
   const o = m as unknown as Record<string, unknown>;

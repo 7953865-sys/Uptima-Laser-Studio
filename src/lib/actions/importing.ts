@@ -74,6 +74,8 @@ export async function importFile(path: string) {
   const bedW = m?.bedW ?? 400, bedH = m?.bedH ?? 400;
   try {
     if (ext === "lbrn" || ext === "lbrn2") return await importLightBurn(path);
+    // a laser device file dropped on the window installs it, as File ▸ Import Laser Device… does
+    if (ext === "pidev") return await import("../pidev/installed").then((d) => d.importLaserDevice(path));
     if (ext === "svg") {
       const text = await api.readText(path);
       const r = parseSvg(text);

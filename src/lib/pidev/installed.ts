@@ -5,7 +5,7 @@ import { ask, message, open as openFile, save as saveFile } from "@tauri-apps/pl
 import { api } from "../api";
 import { getState, log, setState, toast } from "../store";
 import { catalog, rememberMachine } from "../machineSettings";
-import { LASER_CATALOG, addDevice } from "../laserCatalog";
+import { LASER_CATALOG, addDevice, removeDevice } from "../laserCatalog";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
 import { checkDevice, describeGcode, deviceModels, deviceTemplates, newer, readPidev, type Device } from "./load";
@@ -13,6 +13,7 @@ import { driverById } from "./drivers";
 import { fillDriverOptions, labelOf, updateFromDevice } from "./deviceUpdates";
 import { zipPidev, type Files } from "./write";
 import { shippedDevices } from "./shipped";
+import { unzip } from "../lbvendor";
 
 interface Stored {
   file: string;
@@ -69,9 +70,9 @@ function summary(dev: Device): string {
   return lines.filter((l, i) => l || i > 0).join("\n");
 }
 
-/** File ▸ Import Laser Device…: choose a .pidev, check it, show what it adds, and install it. */
-export async function importLaserDevice(): Promise<void> {
-  const path = await openFile({ multiple: false, title: "Import a laser device file", filters: [{ name: "PiLight laser device", extensions: ["pidev"] }] });
+/** File ▸ Import Laser Device… (or a .pidev dropped on the window): check it, show what it adds, and install it. */
+export async function importLaserDevice(given?: string): Promise<void> {
+  const path = given ?? (await openFile({ multiple: false, title: "Import a laser device file", filters: [{ name: "PiLight laser device", extensions: ["pidev"] }] }));
   if (typeof path !== "string") return;
   const file = path.split(/[\\/]/).pop() ?? path;
   await loadInstalledDevices();
@@ -141,6 +142,87 @@ export function updateLasersFromDevices(): void {
   if (said.length) toast(`Updated ${said.join(", ")} from the manufacturer's newer device file. Your own changes were kept (Console has the details).`);
 }
 
+/** A device the user installed or made, as File ▸ Laser Devices… lists it. */
+export interface Installed {
+  file: string;
+  id: string;
+  manufacturer: string;
+  model: string;
+  version: string;
+  /** PiLight ships a device with this id too (it comes back when this one is removed) */
+  shipped: boolean;
+  /** lasers in My Lasers set up from it */
+  lasers: string[];
+}
+
+/** The user's devices (installed or made in the editor), by manufacturer and model. */
+export async function installedDevices(): Promise<Installed[]> {
+  await loadInstalledDevices();
+  const out: Installed[] = [];
+  for (const s of stored) {
+    try {
+      const dev = await readPidev(bytesOf(s.b64), s.file);
+      const j = dev.json;
+      out.push({
+        file: s.file, id: j.id, manufacturer: j.manufacturer, model: j.model, version: j.version,
+        shipped: shippedDevices().some((d) => d.json?.id === j.id),
+        lasers: getState().machines.filter((m) => m.device?.id === j.id).map((m) => m.name),
+      });
+    } catch { /* unreadable: left out (it never loaded) */ }
+  }
+  return out.sort((a, b) => `${a.manufacturer} ${a.model}`.localeCompare(`${b.manufacturer} ${b.model}`));
+}
+
+/** Remove one of the user's devices: it leaves Add Laser's list (PiLight's own version comes back if it ships one).
+ *  Lasers already set up from it keep their settings. */
+export async function removeInstalledDevice(file: string): Promise<void> {
+  await loadInstalledDevices();
+  const s = stored.find((x) => x.file === file);
+  if (!s) return;
+  let id = "";
+  try { id = (await readPidev(bytesOf(s.b64), s.file)).json.id; } catch { /* unreadable: just drop it */ }
+  stored = stored.filter((x) => x !== s);
+  ids.delete(s.b64);
+  persist();
+  if (id) {
+    removeDevice(id);
+    const own = shippedDevices().find((d) => d.json?.id === id);
+    if (own) addDevice(own);
+  }
+}
+
+/** The user's own copy of a device (installed or made by them), if they have one. */
+export async function isUsersDevice(id: string): Promise<boolean> {
+  await loadInstalledDevices();
+  return stored.some((s) => sameId(s, id));
+}
+
+/** "It works" on a laser from the user's own device: their device file now says so (`verified`), same version. */
+export async function markDeviceVerified(id: string): Promise<boolean> {
+  await loadInstalledDevices();
+  const s = stored.find((x) => sameId(x, id));
+  if (!s) return false;
+  const entries = await unzip(bytesOf(s.b64));
+  const json = JSON.parse(new TextDecoder().decode(entries.get("device.json")!));
+  if (json.verified) return false;
+  json.verified = true;
+  const files: Files = {};
+  for (const [p, b] of entries) if (p !== "device.json" && !p.endsWith("/")) files[p] = b;
+  await installDevice(json, files, { updateLasers: false });
+  return true;
+}
+
+/** Save one of the user's devices as a .pidev file, as it is. */
+export async function exportInstalledDevice(file: string): Promise<string | null> {
+  await loadInstalledDevices();
+  const s = stored.find((x) => x.file === file);
+  if (!s) return null;
+  const path = await saveFile({ defaultPath: s.file, filters: [{ name: "PiLight laser device", extensions: ["pidev"] }] });
+  if (!path) return null;
+  await api.writeB64(path, s.b64);
+  return path;
+}
+
 const toB64 = (b: Uint8Array) => {
   let s = "";
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
@@ -149,7 +231,7 @@ const toB64 = (b: Uint8Array) => {
 
 /** A device made in the Laser Device Editor: zipped, checked, kept with the user's devices and put in Add Laser's
  *  list (replacing an older version of it). Returns it as loaded, or throws with what's wrong. */
-export async function installDevice(json: Json, files: Files): Promise<Device> {
+export async function installDevice(json: Json, files: Files, opts: { updateLasers?: boolean } = {}): Promise<Device> {
   await loadInstalledDevices();
   const bytes = await zipPidev(json, files);
   const file = `${json.id}.pidev`;
@@ -159,7 +241,7 @@ export async function installDevice(json: Json, files: Files): Promise<Device> {
   if (!addDevice(dev)) throw new Error("It couldn't be added to the list.");
   stored = [...stored.filter((s) => s.file !== file && !sameId(s, json.id)), { file, b64: toB64(bytes) }];
   persist();
-  updateLasersFromDevices();
+  if (opts.updateLasers !== false) updateLasersFromDevices();
   return dev;
 }
 
