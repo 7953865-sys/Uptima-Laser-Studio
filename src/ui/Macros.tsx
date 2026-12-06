@@ -69,9 +69,9 @@ export function MacroButton() {
     return () => { window.removeEventListener("pointerdown", off); window.removeEventListener("keydown", esc); };
   }, [open]);
 
-  useEffect(() => { if (!connected) setOpen(false); }, [connected]);
-  const why = running ? "Macros wait until the job has finished." : "";
-  const canRun = connected && !why;
+  // the list opens without a laser too (to edit, reorder or put the manufacturer's back); running needs one
+  const why = !connected ? "Connect to run a macro." : running ? "Macros wait until the job has finished." : "";
+  const canRun = !why;
 
   const run = async (m: Macro) => {
     if (!canRun) return why ? toast(why) : undefined;
@@ -124,7 +124,7 @@ export function MacroButton() {
   if (!grbl) return null; // macros send G-code: GRBL lasers only
   return (
     <div className="macro-drop" ref={wrap}>
-      <button type="button" className={`btn macro-toggle ${open ? "on" : ""}`} disabled={!connected} title="Your macros: saved commands to send with one click" onClick={() => setOpen(!open)}>
+      <button type="button" className={`btn macro-toggle ${open ? "on" : ""}`} title="Your macros: saved commands to send with one click" onClick={() => setOpen(!open)}>
         Macros ▾
       </button>
       {open && createPortal(
