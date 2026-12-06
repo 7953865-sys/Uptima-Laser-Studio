@@ -188,7 +188,7 @@ A device can add a layer field only when its driver says how it gets to the lase
 - **`jcz` / `bsl`**: none for now. Their card commands are fixed, and new ones need driver code.
 - **`xtool-v2`**: none for now.
 
-Templates are shown on import (§11), because G-code can change how the machine behaves.
+Templates are shown on import (§12), because G-code can change how the machine behaves.
 
 ## 7. Corrections
 
@@ -252,14 +252,86 @@ Each file is a list of `SharedMaterial` entries (material, thickness, operation,
 | --- | --- | --- |
 | Shipped with PiLight | `devices/*.pidev` in the repo, built in | reviewed in pull requests |
 | Installed by the user | `devices/` in PiLight's app data folder | File ▸ Import Laser Device…, or drag a file onto the window |
-| Converted on import | from `.lbdev` / `.lbvendor` / `.lbzip` | saved as a `.pidev` in app data |
+| Made in PiLight | the Laser Device Editor (§11), from scratch, a LightBurn file or a laser already set up | saved as a `.pidev` in app data, and can be saved to a file to share or ship |
 | Shared | Share This Laser writes a `.pidev` | sent to PiLight or saved as a file |
 
 - When two have the same `id`, the higher `version` wins. A user-installed file beats a shipped one of the same version.
 - **The user's changes are kept apart from the device.** A laser in `machines.json` records the device `id`, its version and variant, plus only the settings the user changed. When the device file is updated, the user gets the manufacturer's new values everywhere they haven't changed something, and Laser Settings can show "manufacturer's value" next to anything they did. The manufacturer's macros and materials work the same way. This is what the 2026-12-01 macros note asked for.
 - A user's laser keeps working if its device file goes away: PiLight keeps a copy of the device it was set up from.
 
-## 11. Safety
+## 11. Making a device: the Laser Device Editor
+
+Anyone who has a laser PiLight doesn't know needs a way to describe it, and the result should be a `.pidev`, not
+a one-off laser that only exists on their computer. So today's **Set it up myself** step in Add Laser becomes the
+**Laser Device Editor**, and **Import LightBurn Laser Definitions** merges into it as one of its starting points.
+The same tool serves:
+
+- **A manufacturer** writing the file to ship with a new laser.
+- **A user with a laser nobody has added**, including one they built themselves.
+- **Anyone improving a device**: a manufacturer releasing a new version, or a user fixing a range.
+
+### 11.1 Add Laser after the change
+
+Add Laser becomes one path that falls through three steps, instead of four ways in to choose from:
+
+1. **Look it up in the device library.** Search or pick by manufacturer and model among every `.pidev` PiLight
+   has: shipped, installed, and later an online index. Most people stop here.
+2. **Not listed? Find my Laser.** PiLight scans USB and the network. If what it finds matches a device in the
+   library (USB ids, GRBL banner, network name), it offers that device. If not, it keeps what it read for step 3.
+3. **Still not known? Set it up myself.** The Laser Device Editor opens, with anything Find my Laser read already
+   filled in. Once saved, the new device is in the library and is added like any other.
+
+Each step has a way to go straight to the next ("It's not listed", "Set it up myself"), and a device file the
+user already has can be opened from step 1 (File ▸ Import Laser Device… does the same).
+
+Everything the editor makes goes through the same path as a known laser: device file → library → Add Laser's
+connection and name steps. There's no second way to build a `Machine`, so a laser set up by hand behaves exactly
+like a shipped one, and a test can check that the editor's output loads.
+
+### 11.2 Starting points
+
+- **From scratch.** The driver's defaults fill everything; the user only answers what's needed.
+- **From a LightBurn file** (`.lbdev`, `.lbvendor`, `.lbzip`). PiLight converts it and fills the editor, and the
+  user reviews it. A `.lbvendor` with several lasers makes one device each (the user picks which). An `.lbzip`'s
+  material settings become the device's materials. What LightBurn can't describe (layer fields, ranges,
+  connections) starts from the driver's defaults.
+- **From a `.pidev`**, to edit it (same `id`, next version) or to make a new device based on it (new `id`, so the
+  two never depend on each other).
+- **From a laser already set up in PiLight**, including what Find my Laser read from it (USB ids, GRBL banner,
+  network name). This is how a manufacturer can capture a working laser's settings, and how Share This Laser works.
+
+### 11.3 Steps
+
+The short path is what Set it up myself asks today; the rest is under **More** and has sensible defaults, so a
+DIY user can save after step 4.
+
+1. **Name it**: manufacturer and model (a DIY builder can put their own name), picture, support link. The `id` is
+   suggested from these, and the version starts at 1.0.0.
+2. **The laser**: type, gantry or galvo, power choices, work area and origin, max height, features.
+3. **Driver**: pick one. Its settings form is generated from the driver's descriptor (§6), so a new driver
+   setting appears here without editor changes. For galvos, choose the manufacturer's markcfg and `.cor` files,
+   which are imported as they are (§7).
+4. **Connections**: tick the links the laser has and pick the one to start on. USB ids, GRBL banner and network
+   names can be read from a connected laser rather than typed (§4.1).
+5. **More** (optional, shown to everyone; nothing in it is required):
+   - **Layer fields**: the driver's fields as a checklist, optional ones included; ranges and defaults for each.
+     GRBL custom fields with their G-code templates.
+   - **Corrections**: lens files, gantry scale.
+   - **Variants**: lenses, sources and powers, each changing only what differs.
+   - **Laser Settings pages, materials and macros**: pages from a simple builder; materials from a `.clb`, a JSON
+     file or the user's own library for this laser.
+6. **Check and save**: the file is checked against the schema and the driver's descriptor, with every problem
+   shown in plain words. Then **Add this laser** (continue to connection and name), **Save the device file…**
+   (to ship or share), or both.
+
+### 11.4 Afterwards
+
+- **File ▸ New Laser Device…** and **Laser Settings ▸ Edit Device…** open the same editor outside Add Laser.
+- For a device the user made themselves, Laser Settings offers **Save to the device**, so a change they made
+  while tuning becomes the device's value (and its version goes up) rather than an override.
+- A device made by a user starts `verified: false` and stays on their computer until they share it.
+
+## 12. Safety
 
 - A `.pidev` is data only. It has no scripts and nothing to run.
 - PiLight checks it against the schema and the driver's descriptor. Unknown keys are kept but ignored (forward compatibility). A file that fails is refused with a readable reason.
@@ -268,7 +340,7 @@ Each file is a list of `SharedMaterial` entries (material, thickness, operation,
 - Unverified devices show as "unverified", as catalog models do today.
 - Code plug-ins (the 2026-12-01 direction: cameras, focusing, job formats) are a separate, later mechanism. A `.pidev` may name a plug-in it needs (`"requires": ["xtool-camera"]`) but never contains one.
 
-## 12. Examples
+## 13. Examples
 
 ### 12.1 A generic GRBL diode laser
 
@@ -341,7 +413,7 @@ commarker-titan1.pidev
 
 (The Q-pulse range here is a placeholder: the Titan 1's markcfg doesn't say; the source's datasheet would. The USB ids shown are the common JCZ ones.) Manufacturer files like these go in a manufacturer's package; PiLight's own repo keeps only the converted JSON, as today.
 
-## 13. Is it worth it?
+## 14. Is it worth it?
 
 **Yes.** Reasons:
 
@@ -359,7 +431,7 @@ Costs and risks:
 - **The xTool camera and Measure profiles** are data, but only xTool code reads them. They stay inside the `xtool-v2` driver settings, which is fine.
 - **Data only goes so far.** A laser that needs new behaviour still needs driver code or, later, a code plug-in.
 
-## 14. Suggested order of work
+## 15. Suggested order of work
 
 1. **Schema and descriptors**: write the JSON Schema for `device.json` and a descriptor for each driver (layer fields, limits, settings schema). Add a test that validates every file in `devices/`.
 2. **Loader**: `.pidev` → today's `CatalogModel` / `Machine`, so Add Laser and Find my Laser work unchanged. Add File ▸ Import Laser Device…
@@ -367,12 +439,14 @@ Costs and risks:
 4. **Layer pane from the device**: replace the hard-coded field rules with the device's field list and ranges, and clamp to ranges before sending.
 5. **Move the shipped lasers out**: generate `devices/*.pidev` from today's tables, check that they match, then delete the tables.
 6. **User changes as overrides** and device updates (§10).
-7. **Share This Laser and `.lbvendor` import write `.pidev`**.
+7. **The Laser Device Editor** (§11): Set it up myself becomes the editor, writing a `.pidev`; Import LightBurn
+   Laser Definitions becomes one of its starting points; Share This Laser saves through it.
 8. **Later**: code plug-ins, signed manufacturer packages, an online device index.
 
-## 15. Open questions
+## 16. Open questions
 
 - Should a package hold several models (a manufacturer's whole range, like `.lbvendor`), or one model with variants? This draft is one model per file. A `.pivendor` zip of several `.pidev` files could come later.
+- Device ids for users' own lasers: `user.<name>.<model>`, or a random id they never see?
 - Signing: should manufacturer-signed packages show as "from ComMarker" rather than "unverified"?
 - Do we keep EZCAD's own field names (FIELDSIZE…) out of the spec entirely, as here, and support them only through `import`?
 - Where does `verified` live once devices are separate: in the file, or in a PiLight-kept list of confirmed device ids and versions (so a file can't claim it)?
