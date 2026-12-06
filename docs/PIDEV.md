@@ -660,7 +660,7 @@ Costs and risks:
 8. **Driver profiles** (§6.3): give `xtool-v2` named profiles and options in place of its model checks. *Done
    2026-12-06* (§6.3, "As built").
 9. **Signed online list**: PiLight signs an online list of devices; manufacturers' packages are marked as theirs.
-   *Built 2026-12-06* (§10.1); the repo and PiLight's key are still to be made.
+   *Done 2026-12-06* (§10.1): the repo is live, signed with PiLight's key, empty for now.
 
 ## 16. Open questions
 
