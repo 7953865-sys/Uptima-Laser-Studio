@@ -46,6 +46,14 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.9.2
+
+- **No more first-runs power limit.** JCZ (EZCAD) fiber and MOPA lasers send power, frequency and Q-pulse from each
+  layer as you set them, kept within the laser's own ranges; the 20 % hold and the "Lift the limit" banner are gone.
+- **Galvo Speed** stops at the laser's max speed.
+- **Galvo models stand alone.** Each galvo in Find my Laser carries its own card, lens and range settings instead of
+  borrowing another model's.
+
 ### 0.9.1
 
 - **Layer settings.** DPI, Line interval, Scan angle, Overscan and Dot width correction have up / down buttons too.
