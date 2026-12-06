@@ -2,8 +2,9 @@
 
 Status: Phase 1 built (§5). Phase 2 (sandboxed plug-ins) is **parked out of the app** (the user, 2026-12-06, §6.0): the sandbox host and a sample plug-in are built and tested in the repo, but PiLight doesn't include them. Originally a design (2026-12-06). Decided with the user: *built-in first, sandbox later*. One plug-in
 interface; PiLight's own model-specific code (xTool, BSL, JCZ) moves behind it inside the app first, with
-manufacturers contributing reviewed code as today. Later the same interface opens to separate plug-ins that run
-sandboxed (WebAssembly), can only talk to their own laser, and are signed through PiLight's online list. A `.pidev`
+manufacturers contributing reviewed code as today. The plan was that the same interface would later open to separate plug-ins that run
+sandboxed (WebAssembly), can only talk to their own laser, and are signed through PiLight's online list; that part is
+parked (§6.0): it would only come in a separate *PiLight for Developers*, if a manufacturer asks. A `.pidev`
 stays data only (docs/PIDEV.md §6.4, §12).
 
 ## 1. Why
@@ -319,7 +320,7 @@ over USB, the network or the virtual laser; installed plug-ins in `<app data>/pl
 (`src-tauri/src/plugins.rs`). Only G-code lasers; no pause, no planned jobs, a frame runs as a job. Tested in Rust
 and test-devices, never seen on screen.
 
-Next steps: a laser names a sandboxed plug-in (a device's driver id served by an installed plug-in, plus a TS driver
+Next steps if this is ever picked up (in *PiLight for Developers*, §6.0, not the main app): a laser names a sandboxed plug-in (a device's driver id served by an installed plug-in, plus a TS driver
 descriptor for it from data), installing one from a file (then from the signed list, §6 "How it arrives"), pause /
 resume, frames and planned jobs in the ABI, and the plug-in's own Laser Settings data pages.
 

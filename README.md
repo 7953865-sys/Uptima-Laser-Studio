@@ -176,7 +176,9 @@ public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xT
 - JCZ: send the layer's Q-pulse; check speed scaling. Full galvo settings (I/O ports, fiber extras) need recordings
   from a fiber laser.
 - Bambu Lab R1 progress lines; the R1 stays file-only (its live connection needs Bambu's signing keys).
-- Plug-in libraries, so a manufacturer can ship the code, settings and default macros for its own lasers.
+- Manufacturers already ship settings and default macros for their lasers in device files. Their own code goes into
+  PiLight's built-in drivers; separate plug-ins are parked out of the app, for a separate *PiLight for Developers*
+  if a manufacturer asks (docs/PLUGINS.md §6.0).
 
 **Galvo calibration**
 

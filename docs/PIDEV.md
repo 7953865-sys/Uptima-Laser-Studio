@@ -274,8 +274,9 @@ profiles set their own; every other profile takes the defaults.
 A `.pidev` is data only, and stays that way. A manufacturer that needs behaviour PiLight's drivers don't have
 works on the driver itself: it can contribute to it, or take over maintaining its own driver and add whatever it
 needs there. Drivers are reviewed, built and tested with PiLight on every platform; code shipped inside device
-files would not be. A driver's code is its plug-in (docs/PLUGINS.md): built in first, later
-optionally a separate sandboxed plug-in, signed and listed like a device, never inside a `.pidev`.
+files would not be. A driver's code is its plug-in (docs/PLUGINS.md), built into PiLight. Separate sandboxed
+plug-ins are parked out of the app (PLUGINS §6.0): if a manufacturer asks, they'd run in a separate *PiLight for
+Developers*. Either way, never inside a `.pidev`.
 
 ## 7. Corrections
 
