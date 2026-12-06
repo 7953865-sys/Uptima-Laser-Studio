@@ -1,5 +1,5 @@
-//! A session with a JCZ galvo card (ComMarker Omni 1): burns, the frame (on the Omni 1 the UV laser at low power,
-//! not a red light), Stop and status,
+//! A session with a JCZ galvo card (any laser on it): burns, the frame (the red pointer port; on some UV lasers that
+//! is the laser itself at low power), Stop and status,
 //! done in the order the maker's software did in our recording (2026-12-04). Messages come from
 //! `pilight_core::jcz`.
 //!
@@ -105,15 +105,6 @@ pub fn run_jcz(app: AppHandle, mut link: JczLink, rx: Receiver<Cmd>) {
                             continue;
                         }
                         mo_used = true;
-                        if !machine.works_sent {
-                            console(
-                                "info",
-                                format!(
-                                    "First runs: power is limited to {:.0}% until you confirm this laser works (Laser Settings ▸ Test OK…).",
-                                    jcz::FIRST_RUNS_MAX_POWER * 100.0
-                                ),
-                            );
-                        }
                     }
                     let total_us = lists.total_us();
                     let secs = total_us as f64 / 1e6;

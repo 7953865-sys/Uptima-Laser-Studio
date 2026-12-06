@@ -5,7 +5,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
-import { liftFirstRunsLimit, sendWorks } from "../lib/verifyLaser";
+import { sendWorks } from "../lib/verifyLaser";
 import { openLaserTest, readDollars } from "../lib/actions";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
@@ -42,7 +42,6 @@ export function MachineDialog() {
           <button className="icon-btn" onClick={close}>✕</button>
         </header>
         {!isNew && unverifiedModel(m) && !m.worksSent && <VerifyBanner m={m} set={setM} close={close} />}
-        {!isNew && !unverifiedModel(m) && firstRunsLimited(m) && <FirstRunsBanner m={m} set={setM} />}
         <div className="prefs-panel">
           <nav className="prefs-tabs">
             {tabs.map((t) => (
@@ -84,29 +83,6 @@ export function MachineDialog() {
             {isNew ? "Add machine" : "Save"}
           </button>
         </footer>
-      </div>
-    </div>
-  );
-}
-
-/** JCZ fiber / MOPA lasers burn at no more than 20 % power until their owner confirms the power control works
- *  (Rust `jcz::FIRST_RUNS_MAX_POWER`): it comes from the published EZCAD command list, not a recording. */
-const firstRunsLimited = (m: Machine) => m.controller === "bjjcz" && (m.kind === "fiber" || m.kind === "mopa") && !m.worksSent;
-
-/** For a JCZ fiber / MOPA laser that isn't an unverified catalog model (Test OK… lifts the limit on those). */
-function FirstRunsBanner({ m, set }: { m: Machine; set: (m: Machine) => void }) {
-  const lift = () => {
-    set(liftFirstRunsLimit(m));
-    toast("Full power is available on this laser now.");
-  };
-  return (
-    <div className="verify-banner">
-      <div>
-        <b>First runs at 20% power.</b> PiLight's power control for this card hasn't been tried on a laser like this yet.
-        Burn a few small tests on scrap; when power, frequency and Q-pulse behave as expected, lift the limit.
-      </div>
-      <div className="row">
-        <button className="btn" onClick={lift}>Lift the limit</button>
       </div>
     </div>
   );

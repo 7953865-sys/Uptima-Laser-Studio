@@ -1,6 +1,9 @@
-//! JCZ (BJJCZ "USBLMCV4", 9588:9899; EZCAD-class) galvo cards: commands, job lists and frames,
-//! clean-room from our own USB recording of the maker's software driving the user's ComMarker Omni 1
-//! (2026-12-04, `captures/omni1.pcapng`, notes in `captures/OMNI1-PROTOCOL-NOTES.md`).
+//! JCZ (BJJCZ "USBLMCV4", 9588:9899; EZCAD-class) galvo cards: commands, job lists and frames, for any laser on
+//! this card. Nothing here is about a particular laser: everything a laser differs in (field, lens corrections,
+//! speeds, delays, frequency range, mirror order, source) comes from its settings (`Machine.galvo`, `kind`).
+//! The card's protocol: clean-room from our own USB recording of EZCAD driving a JCZ card (the user's ComMarker
+//! Omni 1, 2026-12-04, `captures/omni1.pcapng`, notes in `captures/OMNI1-PROTOCOL-NOTES.md`); the fiber / MOPA
+//! source commands from the published EZCAD command list.
 //!
 //! Two kinds of message, both little-endian 16-bit words on bulk OUT 0x02, answers on IN 0x88:
 //! - a **command**: 12 bytes, `op, a, b, c, d, e`, answered with 8 bytes whose last word is the status;
@@ -23,8 +26,8 @@ pub const ST_BUSY: u16 = 0x04;
 /// 1675 / 2233 on the 150 mm lens (436.9 units/mm).
 pub const SPEED_PER_UNIT: f64 = 0.001_277_8;
 
-/// The Q-pulse word the maker's software sent with every burn of the Omni 1 (Q-pulse wasn't varied in
-/// the recording, so how it maps to the setting isn't known yet).
+/// UV sources: the 0x800b word EZCAD sent with every burn in the recording (never varied there, so how it maps to
+/// a setting isn't known yet).
 pub const Q_WORD: u16 = 0x0190;
 
 /// JCZ fiber and MOPA sources (from the published EZCAD / LMC command list, not a recording; the user's choice,
@@ -39,9 +42,6 @@ pub const OP_FIBER_MO: u16 = 0x33;
 pub fn fiber_mo(on: bool) -> [u8; 12] {
     cmd(OP_FIBER_MO, [on as u16, 0, 0, 0, 0])
 }
-/// Until the owner says a JCZ fiber / MOPA laser works (Test OK…), burns go at no more than this share of
-/// full power: its power control comes from the published command list and hasn't been tried on a laser.
-pub const FIRST_RUNS_MAX_POWER: f64 = 0.2;
 /// Mark current word: 0..1 of full power → 0–4095.
 pub fn power_word(p: f64) -> u16 {
     (p.clamp(0.0, 1.0) * 4095.0).round() as u16
@@ -51,8 +51,8 @@ pub fn qswitch_word(khz: f64) -> u16 {
     (2e4 / khz.max(0.1)).round().clamp(1.0, 65535.0) as u16
 }
 
-/// A card's timing values. Generic: they come from the laser's galvo settings, which a maker's
-/// configuration file (EZCAD `markcfg`) will fill; the Omni 1 preset holds what the recording sent.
+/// The card's timing values, from the laser's own galvo settings (a maker's EZCAD `markcfg` fills them, or the
+/// card defaults).
 pub struct Timing {
     pub on_delay: u16,
     pub off_delay: u16,
@@ -284,10 +284,9 @@ fn max_piece(m: &Machine, k: f64) -> f64 {
 /// pulse width), jumps and marks as the maker's software wrote them, then back to the middle.
 pub fn encode_job(job: &Job, m: &Machine) -> Lists {
     let fiber = is_fiber(m);
-    let cap = if m.works_sent { 1.0 } else { FIRST_RUNS_MAX_POWER };
     let fiber_set = |layer: &crate::model::Layer, power: f64| {
         fiber.then(|| FiberSet {
-            power: power_word(power.min(cap)),
+            power: power_word(power),
             pulse_ns: (m.kind == crate::machine::LaserKind::Mopa).then(|| layer.pulse_ns.round().clamp(1.0, 65535.0) as u16),
         })
     };
@@ -668,7 +667,7 @@ mod tests {
     }
 
     /// Fiber and MOPA (the published command list): Q-switch period, mark current and (MOPA) pulse width
-    /// instead of the UV's recorded words; power held to the first-runs limit until the laser is confirmed.
+    /// instead of the UV's recorded words, sent as the layer asks.
     #[test]
     fn mopa_sets_power_frequency_and_pulse() {
         let mut m = omni();
@@ -685,11 +684,9 @@ mod tests {
             encode_job(&job, m).cmds.iter().filter(|c| u16::from_le_bytes([c[0], c[1]]) == op).map(|c| u16::from_le_bytes([c[2], c[3]])).collect()
         };
         assert_eq!(words(&m, 0x801b), vec![500, 500]); // 20000 / 40 kHz, in both blocks (one per power)
-        assert_eq!(words(&m, 0x8012), vec![819, 410]); // 80 % held to 20 % (819); 10 % as asked
+        assert_eq!(words(&m, 0x8012), vec![3276, 410]); // 80 % and 10 %, as asked
         assert_eq!(words(&m, 0x8026), vec![100, 100]);
         assert!(words(&m, 0x800a).is_empty() && words(&m, 0x800b).is_empty());
-        m.works_sent = true;
-        assert_eq!(words(&m, 0x8012), vec![3276, 410]);
         m.kind = crate::machine::LaserKind::Fiber;
         assert!(words(&m, 0x8026).is_empty(), "a Q-switched fiber source has no pulse width setting");
         assert_eq!(fiber_mo(true)[..4], [0x33, 0, 1, 0]);

@@ -55,11 +55,12 @@ export function shareLaser(m: Machine, maker: string, model: string, usb?: Share
   return { format: 1, maker: maker.trim(), model: model.trim(), powers: m.watts ? [m.watts] : [], machine, ...(usb ? { usb } : {}), ...(lensCorrections ? { lensCorrections } : {}), ...(materials?.length ? { materials } : {}) };
 }
 
-/** A shared laser as a catalog model. `base` is a built-in profile on the same controller, so the wizard's
- *  USB-card and network matching finds it; the shared settings override everything else. */
+/** A shared laser as a catalog model: the plain profile for its source, then the sender's settings over all of it
+ *  (they carry the controller, which the wizard's USB-card and network matching uses). Never another laser's
+ *  profile. xTool's own protocol has no plain profile, so its shares start from an xTool one. */
+const PLAIN: Record<string, string> = { diode: "diode-10w", co2: "co2-60w", fiber: "fiber-30w", mopa: "mopa-60w", uv: "uv-5w" };
 export function sharedModel(s: SharedLaser): CatalogModel {
-  const c = s.machine.controller;
-  const base = c === "bjjcz" ? "commarker-omni1" : c === "bsl" ? "commarker-cox" : c === "xtool" ? "xtool-d1pro" : s.machine.motion === "galvo" ? "fiber-30w" : "diode-10w";
+  const base = s.machine.controller === "xtool" ? "xtool-d1pro" : PLAIN[s.machine.kind ?? ""] ?? (s.machine.motion === "galvo" ? "fiber-30w" : "diode-10w");
   return {
     model: s.model,
     base,

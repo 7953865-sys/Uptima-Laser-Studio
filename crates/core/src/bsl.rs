@@ -14,7 +14,8 @@ use crate::plan::Job;
 
 /// The card's clock, ticks per µs (Cypress FX2, 48 MHz).
 pub const TICKS_PER_US: f64 = 48.0;
-/// Field units per mm on the COX's 140 mm lens A: its 20 mm square spanned ~8470 units.
+/// Field units per mm for a 140 mm work area (the only measurement so far: a 20 mm square spanned ~8470 units on
+/// the user's COX). Other work areas scale from it (`k = this × 140 ÷ work width`).
 pub const UNITS_PER_MM_140: f64 = 423.5;
 /// Studio cuts marks into pieces of at most this many µs (2 mm at 1000 mm/s).
 pub const PIECE_US: f64 = 2000.0;

@@ -26,13 +26,6 @@ export function watchFirstJobs() {
   });
 }
 
-/** Lift the first-runs power limit on a JCZ fiber / MOPA laser that isn't a catalog model (nothing is sent). */
-export function liftFirstRunsLimit(m: Machine): Machine {
-  const next = { ...m, worksSent: true };
-  if (getState().machines.some((x) => x.id === m.id)) keep(next);
-  return next;
-}
-
 /** The user says this laser works (Test OK…): tell PiLight's developer, and stop asking. Their comments and
  *  email, if any, are filed privately by the report service. */
 export async function sendWorks(m: Machine, extra: { comment?: string; contact?: string } = {}): Promise<Machine> {

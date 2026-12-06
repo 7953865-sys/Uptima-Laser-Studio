@@ -277,7 +277,7 @@ export function LayersPanel() {
           <>
           <MaterialPicker layerId={layer.id} />
           <div className="grid2">
-            <Num spin label="Speed" unit="mm/s" value={layer.speed} min={0.1} step={1} onChange={(speed) => up({ speed })} />
+            <Num spin label="Speed" unit="mm/s" value={layer.speed} min={0.1} max={machine?.motion === "galvo" ? machine.galvo?.maxSpeed || undefined : undefined} step={1} onChange={(speed) => up({ speed })} />
             {!machine?.fixedPower && <Num spin label="Power" unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(powerMax) => up({ powerMax })} />}
             <Num spin label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && (

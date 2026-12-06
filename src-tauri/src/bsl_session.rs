@@ -1,5 +1,5 @@
-//! A session with a BSL galvo card (ComMarker COX): jobs, framing, Stop and status, done as ComMarker
-//! Studio does in our recording (2026-12-02). Packets come from `pilight_core::bsl`.
+//! A session with a BSL galvo card (any laser on it): jobs, framing, Stop and status, done as ComMarker
+//! Studio does in our recording of the user's COX (2026-12-02). Packets come from `pilight_core::bsl`.
 //!
 //! The recording has no stop command (Studio never stopped a burn), so PiLight streams a job about
 //! two seconds ahead of the laser: Stop stops sending and the laser runs out within ~2 s. The

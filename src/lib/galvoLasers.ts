@@ -4,7 +4,7 @@
 // Aurora 8 PRO), and lasers whose card couldn't be found (WorldStarTech MOPA, AtomStack P2, ComMarker Titan 2). The Omni X is BSL (the user, 2026-12-05).
 //
 // Burning: JCZ fiber and MOPA burn with power, frequency and (MOPA) pulse width from the published EZCAD command
-// list (the user, 2026-12-05; untested on a laser, so first runs are held to 20 % power until Test OK…); JCZ UV as
+// list (the user, 2026-12-05: the layer's values are sent as set, within the model's ranges; untested on a laser yet); JCZ UV as
 // recorded on the Omni 1. On BSL only the COX's RF CO2 is known: fiber, MOPA and UV there refuse to burn until
 // someone records the maker's software setting the power (Rust `Machine::power_unknown`). Lens sizes not all confirmed: Field calibration
 // (Laser Settings ▸ Advanced) corrects them, and a manufacturer's EZCAD files load in Add Laser.
@@ -20,15 +20,16 @@ type Card = "jcz" | "bsl";
 /** [model, card, source, powers (W), lens field mm, lens label for multi-lens models?] */
 type Row = [string, Card, LaserKind, number[], number, string?];
 
-const BASE: Record<Card, Record<string, string>> = {
-  jcz: { fiber: "fiber-30w", mopa: "mopa-60w", uv: "commarker-omni1" },
-  bsl: { fiber: "commarker-cox", mopa: "commarker-cox", uv: "commarker-cox" },
-};
+/** Every model starts from the plain profile for its source (card defaults, no other laser's values) and says
+ *  which card it has; everything else it knows is its own data below (the user, 2026-12-05: no linkage between
+ *  lasers that share a controller). */
+const BASE: Record<string, string> = { fiber: "fiber-30w", mopa: "mopa-60w", uv: "uv-5w" };
+const CONTROLLER: Record<Card, "bjjcz" | "bsl"> = { jcz: "bjjcz", bsl: "bsl" };
 
 const BLOCKED = "Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).";
-const JCZ_FIBER = "Power, frequency and Q-pulse haven't been tried on one of these yet: first runs are held to 20% power until you confirm it works (Laser Settings ▸ Test OK…).";
-const OMNI_X = "UV galvo like the Omni 1 (fixed power: speed and frequency), on a BSL card. Connects and frames. PiLight doesn't know how the BSL card drives a UV source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).";
-const UV_NOTE = "UV galvo on a JCZ (EZCAD) card, driven like the ComMarker Omni 1. Run Field calibration in Laser Settings ▸ Advanced to make it exact.";
+const JCZ_FIBER = "Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…).";
+const OMNI_X = "UV galvo with a fixed-power source (speed and frequency set the mark), on a BSL card. Connects and frames. PiLight doesn't know how the BSL card drives a UV source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).";
+const UV_NOTE = "UV galvo on a JCZ (EZCAD) card. Run Field calibration in Laser Settings ▸ Advanced to make it exact.";
 
 const ROWS: Record<string, Row[]> = {
   ComMarker: [
@@ -83,17 +84,19 @@ const ROWS: Record<string, Row[]> = {
 /** Work area where it isn't the lens field: the Omni X has the Omni 1's lenses (150 mm reaches 165, 70 mm reaches 80). */
 const WORK: Partial<Record<string, number>> = { "Omni X (70 mm lens)": 70, "Omni X (150 mm lens)": 150, "B6 MOPA (150 mm lens)": 150,
   "Titan 1 (110 mm lens)": 110, "Titan 1 (200 mm lens)": 200 };
-/** ComMarker's MOPA markcfg7 values: 1–4000 kHz, galvo 2 is X, red light 3000 mm/s, up to 10000 mm/s, tickle and
- *  first pulse killer on; nothing reversed or distorted. */
-const COMMARKER_MOPA = { galvo2IsX: true, minFreqKhz: 1, maxFreqKhz: 4000, frameSpeed: 3000, maxSpeed: 10000, tickle: true, fpk: true };
-/** Galvo settings beyond the base's: the Omni X is a fixed-power UV like the Omni 1 (the user, 2026-12-05), so its
- * Omni 1 values (20–40 kHz, Q-pulse, frame 3000 / jumps 4000 mm/s) rather than the COX's CO2 PWM. */
+/** Each model's own galvo settings, beyond the card defaults. Lenses of one model share them; different models
+ *  never do, even when their values match. The Omni X: a fixed-power UV (the user, 2026-12-05), 20–40 kHz,
+ *  Q-pulse, frame 3000 / jumps 4000 mm/s. */
 const GALVO: Partial<Record<string, object>> = {
   ...Object.fromEntries(["Omni X (70 mm lens)", "Omni X (150 mm lens)"].map((m) => [m,
     { minFreqKhz: 20, maxFreqKhz: 40, qPulse: true, frameSpeed: 3000, jumpSpeed: 4000 }])),
-  // ComMarker's markcfg7 for the B6 MOPA, 150 mm lens (the user's B6 EZCAD folder, 2026-12-05) and the Titan 1's 110
-  // and 200 mm lenses (ComMarker's Titan 1 EZCAD folders, from the user, 2026-12-05): all the same apart from the field
-  ...Object.fromEntries(["B6 MOPA (150 mm lens)", "Titan 1 (110 mm lens)", "Titan 1 (200 mm lens)"].map((m) => [m, COMMARKER_MOPA])),
+  // the B6 MOPA's markcfg7, 150 mm lens (the user's B6 EZCAD folder, 2026-12-05): 1–4000 kHz, galvo 2 is X, red light
+  // 3000 mm/s, up to 10000 mm/s, tickle and first pulse killer on; nothing reversed or distorted
+  "B6 MOPA (150 mm lens)": { galvo2IsX: true, minFreqKhz: 1, maxFreqKhz: 4000, frameSpeed: 3000, maxSpeed: 10000, tickle: true, fpk: true },
+  // the Titan 1's own markcfg7 files, 110 and 200 mm lenses (ComMarker's Titan 1 EZCAD folders, from the user,
+  // 2026-12-05): the same values for both lenses
+  ...Object.fromEntries(["Titan 1 (110 mm lens)", "Titan 1 (200 mm lens)"].map((m) => [m,
+    { galvo2IsX: true, minFreqKhz: 1, maxFreqKhz: 4000, frameSpeed: 3000, maxSpeed: 10000, tickle: true, fpk: true }])),
 };
 /** The maker's lens corrections (.cor) shipped with a model (src/lib/lensFiles). */
 const COR: Partial<Record<string, unknown>> = {
@@ -125,13 +128,13 @@ export const GALVO_LASERS: CatalogMaker[] = Object.entries(ROWS).map(([maker, ro
     const note = [kind === "uv" ? (card === "jcz" ? UV_NOTE : OMNI_X) : `${what} ${card === "jcz" ? JCZ_FIBER : BLOCKED}`, COR[model] ? COR_NOTE : "", MAKER_MATERIALS[model] ? MATERIALS_NOTE : "", NOTES[maker]].filter(Boolean).join(" ");
     return {
       model,
-      base: BASE[card][kind],
+      base: BASE[kind],
       powers,
       patch: {
-        kind, bedW: WORK[model] ?? field, bedH: WORK[model] ?? field,
+        kind, controller: CONTROLLER[card], bedW: WORK[model] ?? field, bedH: WORK[model] ?? field,
         ...(kind === "uv" ? { fixedPower: true } : {}),
-        // the base's lens corrections and calibration are the Omni 1's own: not for another laser
-        galvo: { fieldSize: field, ...(card === "bsl" ? { pwm: false } : {}), ...GALVO[model], cor: COR[model], correction: undefined } as never,
+        // only this model's own lens corrections; no calibration until one is measured on it
+        galvo: { fieldSize: field, pwm: false, ...GALVO[model], cor: COR[model], correction: undefined } as never,
       },
       note,
       ...(MAKER_MATERIALS[model] ? { makerMaterials: MAKER_MATERIALS[model] } : {}),
