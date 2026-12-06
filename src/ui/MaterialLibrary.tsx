@@ -1,9 +1,10 @@
+import { LaserTree } from "./LaserTree";
 import { useEffect, useMemo, useState } from "react";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, forModel, importJson, importLightBurn, isFavorite, suitsLaser, summary, thicknessLabel, typeAndName, type MaterialEntry } from "../lib/library";
-import { UNVERIFIED, catalogWith, type CatalogMaker } from "../lib/laserCatalog";
+import { catalogWith, type CatalogMaker } from "../lib/laserCatalog";
 import { loadVendors } from "../lib/lbvendor";
 import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
 import type { Dither } from "../lib/types";
@@ -303,24 +304,15 @@ function ImportFor({ file, count, skipped, onImport, onCancel }: { file: string;
   const start = makers.find((c) => c.maker === machine?.maker) ?? makers[0];
   const [maker, setMaker] = useState(start.maker);
   const models = (makers.find((c) => c.maker === maker) ?? makers[0]).models;
-  const [model, setModel] = useState(() => (start.models.find((x) => x.model === machine?.model) ?? start.models[0]).model);
-  const cur = models.find((x) => x.model === model) ?? models[0];
+  const [mi, setMi] = useState(() => Math.max(0, start.models.findIndex((x) => x.model === machine?.model)));
+  const cur = models[Math.min(mi, models.length - 1)];
   return (
     <div className="modal-back" style={{ zIndex: 60 }} onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="modal gs-dialog" role="dialog" aria-label="Import materials">
         <header><h2>Import Materials</h2></header>
         <div className="wiz-form">
           <p className="wiz-lead">Which laser are the {count} setting{count === 1 ? "" : "s"} in {file} for?{skipped ? ` (${skipped} skipped)` : ""}</p>
-          <div className="grid2">
-            <label className="field">
-              <span className="field-label">Manufacturer</span>
-              <PopSelect value={maker} onChange={(v) => { setMaker(v); setModel((makers.find((c) => c.maker === v) ?? makers[0]).models[0].model); }} options={makers.map((c) => ({ value: c.maker, label: c.maker }))} />
-            </label>
-            <label className="field">
-              <span className="field-label">Model</span>
-              <PopSelect value={cur.model} onChange={setModel} options={models.map((x) => ({ value: x.model, label: x.model, detail: !x.verified && !x.imported ? UNVERIFIED : undefined }))} />
-            </label>
-          </div>
+          <LaserTree makers={makers} maker={maker} mi={Math.min(mi, models.length - 1)} onPick={(mk, i) => { setMaker(mk); setMi(i); }} height={240} />
           <div className="muted-text">Every laser you have of this model lists them, including ones you add later.</div>
           <div className="row">
             <span className="spacer" />

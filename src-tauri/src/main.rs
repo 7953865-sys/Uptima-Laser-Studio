@@ -1158,6 +1158,11 @@ fn main() {
             // the virtual laser window goes when the main window does
             if let tauri::WindowEvent::Destroyed = e {
                 if w.label() == "main" {
+                    // keep the window sizes now, not only when the app exits
+                    {
+                        use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+                        let _ = w.app_handle().save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN);
+                    }
                     if let Some(sim) = w.app_handle().get_webview_window("sim") {
                         let _ = sim.destroy();
                     }
