@@ -750,6 +750,11 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
         const h = galvo ? 2 : 3;
         const spec = { name: "t", rows: defaultAxis(r, galvo), cols: defaultAxis(c, galvo), mode: "fill" as const, base: { speed: 100, power: 50, interval: 0.1, passes: 1, frequency: 30 }, cell: galvo ? 8 : 10, gap: galvo ? 3 : 4, x: 30, y: 30, labels: true, labelSize: h };
         const p = planTest(spec);
+        // the full size covers every label and square (what the dialog's fit check and size line use)
+        const minX = Math.min(spec.x, ...p.labels.map((l) => l.x)), minY = Math.min(spec.y, ...p.labels.map((l) => l.y));
+        const maxX = Math.max(spec.x + p.width, ...p.labels.map((l) => l.x + labelWidth(l.text, h))), maxY = Math.max(spec.y + p.height, ...p.labels.map((l) => l.y + h));
+        if (Math.abs(p.fullWidth - (maxX - minX)) > 1e-9 || Math.abs(p.fullHeight - (maxY - minY)) > 1e-9 || p.fullWidth <= p.width || p.fullHeight <= p.height)
+          bad.push(`${galvo ? "galvo" : "gantry"} ${r}×${c}: full size ${p.fullWidth}×${p.fullHeight} for squares ${p.width}×${p.height}`);
         const boxes = [
           ...p.labels.map((l) => ({ what: l.text, x0: l.x, y0: l.y, x1: l.x + labelWidth(l.text, h), y1: l.y + h })),
           ...p.cells.map((q) => ({ what: `square ${q.row},${q.col}`, x0: q.x, y0: q.y, x1: q.x + spec.cell, y1: q.y + spec.cell })),
@@ -760,7 +765,15 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
             if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) bad.push(`${galvo ? "galvo" : "gantry"} ${r}×${c}: "${a.what}" / "${b.what}"`);
           }
       }
-  ok(bad.length === 0, `material test labels don't touch:\n    ${bad.slice(0, 10).join("\n    ")}`);
+  ok(bad.length === 0, `material test labels don't touch, and the full size covers them:\n    ${bad.slice(0, 10).join("\n    ")}`);
+}
+
+// the dialog's fit check (full size with labels against the work area): the default 5 × 5 galvo test fits a
+// 110 mm field, and the same test with 20 mm squares doesn't
+{
+  const spec = (cell: number) => ({ name: "t", rows: defaultAxis("speed", true), cols: defaultAxis("power", true), mode: "fill" as const, base: { speed: 100, power: 50, interval: 0.1, passes: 1, frequency: 30 }, cell, gap: 3, x: 0, y: 0, labels: true, labelSize: 2 });
+  const fits = (cell: number) => { const p = planTest(spec(cell)); return p.fullWidth <= 110 && p.fullHeight <= 110; };
+  ok(fits(8) && !fits(20), `material test fit check: 8 mm squares fit a 110 mm field (${fits(8)}), 20 mm squares don't (${!fits(20)})`);
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

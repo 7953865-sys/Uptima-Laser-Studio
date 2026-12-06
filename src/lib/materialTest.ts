@@ -71,7 +71,9 @@ export interface LabelPlan {
   y: number;
 }
 
-export function planTest(s: TestSpec, su: SpeedUnit = "mm/s"): { cells: CellPlan[]; labels: LabelPlan[]; width: number; height: number } {
+/** `width` / `height`: the squares; `fullWidth` / `fullHeight`: everything that burns, labels included (their widths
+ *  estimated a little over, so a test that "fits" does). */
+export function planTest(s: TestSpec, su: SpeedUnit = "mm/s"): { cells: CellPlan[]; labels: LabelPlan[]; width: number; height: number; fullWidth: number; fullHeight: number } {
   const rv = axisValues(s.rows), cv = axisValues(s.cols);
   const ri = PARAM_INFO[s.rows.param], ci = PARAM_INFO[s.cols.param];
   const baseSettings: Partial<Layer> = {
@@ -111,7 +113,13 @@ export function planTest(s: TestSpec, su: SpeedUnit = "mm/s"): { cells: CellPlan
     labels.push({ text: rowTitle, x: left, y: s.y - h * 3.8 });
     labels.push({ text: `${ci.label} →`, x: Math.max(s.x, left + labelWidth(rowTitle, h) + h * 1.5), y: s.y - h * 3.8 });
   }
-  return { cells, labels, width: cv.length * pitch - s.gap, height: rv.length * pitch - s.gap };
+  const width = cv.length * pitch - s.gap, height = rv.length * pitch - s.gap;
+  let x0 = s.x, y0 = s.y, x1 = s.x + width, y1 = s.y + height;
+  for (const l of labels) {
+    x0 = Math.min(x0, l.x); y0 = Math.min(y0, l.y);
+    x1 = Math.max(x1, l.x + labelWidth(l.text, s.labelSize)); y1 = Math.max(y1, l.y + s.labelSize);
+  }
+  return { cells, labels, width, height, fullWidth: x1 - x0, fullHeight: y1 - y0 };
 }
 
 /** A label's width in mm, a little over Helvetica Bold's (about 0.6 of the height per character on average), so

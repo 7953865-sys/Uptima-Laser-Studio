@@ -72,7 +72,8 @@ export function MaterialTestDialog() {
   const close = () => setState({ materialTestOpen: false });
   const plan = planTest(spec, su);
   const varied = new Set([spec.rows.param, spec.cols.param]);
-  const fits = !machine || (plan.width <= machine.bedW && plan.height <= machine.bedH);
+  // what burns, labels included, has to fit (the squares alone can fit while the labels run off)
+  const fits = !machine || (plan.fullWidth <= machine.bedW && plan.fullHeight <= machine.bedH);
   const b = spec.base;
   const name = testName(spec);
   const current = presets.find((p) => testName(p).toLowerCase() === name.toLowerCase());
@@ -143,9 +144,12 @@ export function MaterialTestDialog() {
             <Num label="Gap" unit="mm" value={spec.gap} min={0} step={1} onChange={(gap) => set({ gap })} />
             <Num label="Label height" unit="mm" value={spec.labelSize} min={1} step={0.5} onChange={(labelSize) => set({ labelSize })} />
           </div>
-          <Toggle label="Engrave labels" value={spec.labels} onChange={(labels) => set({ labels })} hint="Row and column values, on a separate “Test labels” layer you can adjust" />
+          <Toggle label="Engrave labels" value={spec.labels} onChange={(labels) => set({ labels })} hint={`Row and column values, on a layer of their own (“${testName(spec)} labels”) you can adjust`} />
           <div className={fits ? "muted-text" : "warning"}>
-            Grid {fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)}{fits ? ", placed in the middle of the work area" : " — bigger than the work area; use fewer or smaller squares"}.
+            {spec.labels
+              ? <>Test {fmtSizeU(plan.fullWidth, plan.fullHeight, units, units === "in" ? 2 : 0)} with labels (squares {fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)})</>
+              : <>Test {fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)}</>}
+            {fits ? ", placed in the middle of the work area" : machine ? ` — bigger than the work area (${fmtSizeU(machine.bedW, machine.bedH, units, units === "in" ? 2 : 0)}); use fewer or smaller squares${spec.labels ? " or smaller labels" : ""}` : ""}.
           </div>
         </div>
         <footer>
