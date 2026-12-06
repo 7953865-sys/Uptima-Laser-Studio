@@ -400,9 +400,10 @@ pub fn frame_loops(l: &mut Lists, path: &[(f64, f64)], m: &Machine, from: (u16, 
     let k = units_per_mm(m);
     let mm_s = m.galvo.frame_speed.max(1.0);
     let mut at = from;
+    // the frame is the red pointer (on the Omni 1 the beam itself, with the red-dot settings left at 0 / 1)
     let pts: Vec<(u16, u16)> = path
         .iter()
-        .map(|&p| to_units(&f, m, p))
+        .map(|&p| to_units(&f, m, crate::bsl::red_dot(m, p)))
         .collect();
     for _ in 0..loops.max(1) {
         for &p in &pts {
@@ -804,6 +805,26 @@ mod tests {
         m.galvo.cor = None;
         m.galvo.correction = Some(fc);
         assert!(max_piece(&m, units_per_mm(&m)) < 30000.0);
+    }
+
+    #[test]
+    fn the_frame_follows_the_red_dot_settings() {
+        let mut m = omni();
+        let sq = [(65.0, 65.0), (65.0, 85.0), (85.0, 85.0), (85.0, 65.0), (65.0, 65.0)];
+        let trace = |m: &Machine| {
+            let mut l = frame_header(m);
+            frame_loops(&mut l, &sq, m, (CENTRE, CENTRE), 1);
+            l.cmds
+        };
+        let plain = trace(&m);
+        m.galvo.red_dot_offset_x = 1.0;
+        let moved = trace(&m);
+        assert_ne!(plain, moved);
+        // a burn is the same
+        let f = crate::bsl::Field::with_units_per_mm(&m, units_per_mm(&m));
+        let burn = to_units(&f, &m, (65.0, 65.0));
+        m.galvo.red_dot_offset_x = 0.0;
+        assert_eq!(burn, to_units(&f, &m, (65.0, 65.0)));
     }
 
     /// `PILIGHT_COR=<file.cor> cargo test -p pilight-core read_a_real_cor -- --ignored --nocapture`

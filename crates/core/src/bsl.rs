@@ -119,6 +119,16 @@ pub fn pulse(freq_khz: f64, power: f64) -> (u32, u32) {
     (period as u32, (period * duty).round() as u32)
 }
 
+/// Where to aim the red pointer so it shows design point `p` (mm): its scale about the field's middle, then its
+/// offset (mm; Y up, like the galvo offset and EZCAD's REDLIGHTOFFSETY). The pointer's mirror path differs a little
+/// from the beam's; at 0 / 1 this changes nothing (lasers that frame with the beam itself).
+pub fn red_dot(m: &Machine, p: (f64, f64)) -> (f64, f64) {
+    let g = &m.galvo;
+    let s = |v: f64| if v > 0.0 { v } else { 1.0 };
+    let (cx, cy) = (m.bed_w / 2.0, m.bed_h / 2.0);
+    (cx + (p.0 - cx) * s(g.red_dot_scale_x) + g.red_dot_offset_x, cy + (p.1 - cy) * s(g.red_dot_scale_y) - g.red_dot_offset_y)
+}
+
 /// Turns design mm (0…bed, top-left) into field units for a galvo laser.
 pub struct Field {
     w: f64,
@@ -261,6 +271,11 @@ pub fn encode_job(job: &Job, m: &Machine) -> JobRecords {
 /// A frame: the closed path traced with jumps (laser off) at the frame speed, `loops` times.
 pub fn encode_frame(path: &[(f64, f64)], m: &Machine, loops: usize) -> JobRecords {
     let f = Field::new(m);
+    // the frame is the red pointer: aimed by its own offset and scale
+    let red = |x: f64, y: f64| {
+        let (x, y) = red_dot(m, (x, y));
+        f.units(x, y)
+    };
     let g = &m.galvo;
     let mut moves = Vec::new();
     let mut times = Vec::new();
@@ -272,7 +287,7 @@ pub fn encode_frame(path: &[(f64, f64)], m: &Machine, loops: usize) -> JobRecord
                 let pieces = (total / 667.0).ceil().max(1.0) as usize;
                 for k in 1..=pieces {
                     let r = k as f64 / pieces as f64;
-                    let (x, y) = f.units(w[0].0 + (w[1].0 - w[0].0) * r, w[0].1 + (w[1].1 - w[0].1) * r);
+                    let (x, y) = red(w[0].0 + (w[1].0 - w[0].0) * r, w[0].1 + (w[1].1 - w[0].1) * r);
                     let delay = if k == pieces { g.polygon_delay } else { 0.0 } as u32;
                     let t = (total / pieces as f64).round().max(1.0) as u32;
                     moves.push(move_rec(false, t, delay, x, y));
@@ -287,7 +302,7 @@ pub fn encode_frame(path: &[(f64, f64)], m: &Machine, loops: usize) -> JobRecord
     start.push(record(2, 0x1a, &[0; 16]));
     // to the start of the path before tracing
     if let Some(&(x0, y0)) = path.first() {
-        let (x, y) = f.units(x0, y0);
+        let (x, y) = red(x0, y0);
         start.push(move_rec(false, 1000, 100, x, y));
     }
     let end = vec![record(0x0a, 0, &[0, 0, 0, 0x64]), record(2, 0x05, &[]), move_rec(false, 5000, 200, CENTRE, CENTRE)];
@@ -488,6 +503,31 @@ mod tests {
         // switched off: as before
         m.galvo.correction.as_mut().unwrap().on = false;
         assert_eq!(Field::new(&m).units(100.0, 70.0), plain);
+    }
+
+    #[test]
+    fn the_frame_follows_the_red_dot_settings() {
+        let mut m = Machine { bed_w: 140.0, bed_h: 140.0, galvo: GalvoSettings::default(), ..Default::default() };
+        // unset (0) and 1 change nothing
+        assert_eq!(red_dot(&m, (100.0, 30.0)), (100.0, 30.0));
+        m.galvo.red_dot_scale_x = 1.0;
+        m.galvo.red_dot_scale_y = 1.0;
+        let plain = encode_frame(&[(100.0, 70.0), (40.0, 70.0)], &m, 1);
+        // 2 % wider, 1 mm right and 0.5 mm up (Y up, as EZCAD writes it)
+        m.galvo.red_dot_scale_x = 1.02;
+        m.galvo.red_dot_offset_x = 1.0;
+        m.galvo.red_dot_offset_y = 0.5;
+        assert!(close(red_dot(&m, (100.0, 70.0)), (70.0 + 30.0 * 1.02 + 1.0, 69.5)));
+        let moved = encode_frame(&[(100.0, 70.0), (40.0, 70.0)], &m, 1);
+        assert_ne!(plain.start, moved.start);
+        // burns don't use it
+        let f = Field::new(&m);
+        m.galvo.red_dot_offset_x = 0.0;
+        assert_eq!(f.units(100.0, 70.0), Field::new(&m).units(100.0, 70.0));
+    }
+
+    fn close(a: (f64, f64), b: (f64, f64)) -> bool {
+        (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9
     }
 
     #[test]

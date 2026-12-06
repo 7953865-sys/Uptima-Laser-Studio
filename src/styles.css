@@ -1166,6 +1166,11 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .galvo-cal-pic .box { fill: none; stroke: #bbb; stroke-width: 0.6; stroke-dasharray: 3 3; }
 .galvo-cal-text ol .row { margin: 4px 0; gap: 8px; }
 .galvo-cal-note { margin: 0; font-size: 12px; color: var(--muted); border-left: 3px solid var(--accent); padding: 2px 0 2px 8px; }
+.red-dot-align { width: 520px; }
+.red-dot-body { padding: 16px; overflow: auto; }
+.red-dot-pad { display: flex; gap: 24px; align-items: center; justify-content: center; padding: 6px 0; }
+.red-dot-arrows { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; }
+.red-dot-sizes { display: grid; grid-template-columns: repeat(2, 88px); gap: 6px; }
 
 /* Laser Settings: an unverified catalog laser asks whether it works */
 .verify-banner { display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 8px 10px; border-radius: 7px; font-size: 12px;

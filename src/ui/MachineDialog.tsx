@@ -17,6 +17,7 @@ import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings
 import { Num, Segmented, Select, Toggle } from "./fields";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { GalvoCalibrate } from "./GalvoCalibrate";
+import { RedDotAlign } from "./RedDotAlign";
 import { calStale } from "../lib/galvoCal";
 import { defaultSpeedUnit, fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
@@ -507,6 +508,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
   const g: GalvoSettings = { ...DEFAULT_GALVO, ...m.galvo };
   const set = (p: Partial<GalvoSettings>) => up({ galvo: { ...g, ...p } });
   const fiber = m.kind === "fiber" || m.kind === "mopa";
+  const [aligning, setAligning] = useState(false);
   const axis = (k: "galvo1" | "galvo2", label: string) => {
     const a = { ...AXIS, ...g[k] };
     const setA = (p: Partial<GalvoAxis>) => set({ [k]: { ...a, ...p } });
@@ -648,6 +650,11 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             <Num label="Scale X" value={g.redDotScaleX} min={0.5} max={1.5} step={0.001} digits={4} onChange={(redDotScaleX) => set({ redDotScaleX })} />
             <Num label="Scale Y" value={g.redDotScaleY} min={0.5} max={1.5} step={0.001} digits={4} onChange={(redDotScaleY) => set({ redDotScaleY })} />
           </div>
+          <div className="row">
+            <span className="muted-text" style={{ flex: 1 }}>Where the red frame sits against the beam.</span>
+            <button className="btn small" onClick={() => setAligning(true)}>Align…</button>
+          </div>
+          {aligning && <RedDotAlign m={{ ...m, galvo: g }} set={set} onClose={() => setAligning(false)} />}
         </section>
       </div>
     </>
