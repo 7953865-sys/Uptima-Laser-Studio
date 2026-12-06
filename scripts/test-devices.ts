@@ -15,14 +15,14 @@ import { devicesMatching, matchCatalog } from "../src/lib/pidev/match";
 import { entriesOf } from "../src/ui/LaserTree";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
 import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
-import { DRIVERS, driverById, driverOptions } from "../src/lib/pidev/drivers";
+import { DRIVERS, driverById, driverFields, driverOf, driverOptions, ownDriver } from "../src/lib/pidev/drivers";
 import { fillDriverOptions, makerMacros, rebaseOnDevice, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
 import { capsFor, linkCaps, measureHow } from "../src/lib/caps";
-import { connKindsFor, linksFor } from "../src/lib/connKinds";
-import { xtoolProfileFor } from "../src/lib/laserCatalog";
+import { connKindsFor, familyFor, fitsFound, linksFor } from "../src/lib/connKinds";
+import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 
 let failed = 0;
@@ -638,6 +638,73 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const differ = ms.filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
   ok(differ.length === 0, `connection lists match the checks they replace: ${differ.slice(0, 10).join(", ")}`);
   ok(ms.length > 300, `connection lists checked on ${ms.length} lasers`);
+}
+
+// the UI's controller / family checks (docs/PLUGINS.md §7) became driver capabilities and data: every catalog laser
+// and built-in profile (also with the other motion, and each laser kind) gets what the checks they replaced gave.
+// (The old checks, as they were in the UI and src/lib before 2026-12-06.) An xTool on no protocol family is left
+// out: it now gets no xTool capabilities, as for Measure above.
+{
+  const xt = (m: Machine) => (m.controller === "xtool" ? m.family : "");
+  const old = {
+    jog: (m: Machine) => m.controller === "grbl" || xt(m) === "xtool-d" || xt(m) === "xtool-s1",
+    grbl: (m: Machine) => m.controller === "grbl",
+    headOrigin: (m: Machine) => m.controller === "xtool",
+    homeFirstSwitch: (m: Machine) => xt(m) === "xtool-d",
+    v2: (m: Machine) => xt(m) === "xtool-v2",
+    recorder: (m: Machine) => (m.controller === "xtool" ? "xtool" : m.controller === "grbl" ? "grbl" : null),
+    powerUnknown: (m: Machine) => (m.controller === "bjjcz" ? !(m.kind === "uv" || m.kind === "fiber" || m.kind === "mopa") : m.controller === "bsl" ? m.kind !== "co2" : false),
+    jcz: (m: Machine) => m.controller === "bjjcz",
+    galvoCard: (m: Machine) => m.controller === "bjjcz" || m.controller === "bsl",
+    makerApp: (m: Machine) => (m.controller === "xtool" ? "xTool Studio" : null),
+    s1: (m: Machine) => xt(m) === "xtool-s1",
+    baudField: (m: Machine) => m.controller !== "xtool",
+    sources: (m: Machine) => xt(m) === "xtool-v2" && m.motion === "galvo" && m.kind === "mopa",
+    plannedJob: (m: Machine, k: string) => (xt(m) === "xtool-v2" && k === "xtool-v2") || k === "usb-galvo",
+    fits: (m: Machine, k: string) => (m.controller === "xtool" ? k !== "tcp" : k === "tcp"),
+    family: (m: Machine, k: string) => (m.controller === "xtool" && k !== "tcp" ? (k === "xtool-v2" ? "xtool-v2" : "xtool-d") : undefined),
+  };
+  const ms: Machine[] = [];
+  for (const c of LASER_CATALOG) for (const model of c.models) ms.push(fromCatalog(profiles, c.maker, model, model.powers[0])!);
+  for (const p of profiles) ms.push(p, { ...p, motion: p.motion === "galvo" ? "gantry" : "galvo" });
+  for (const m of [...ms]) for (const kind of ["diode", "co2", "fiber", "mopa", "uv"] as const) ms.push({ ...m, kind });
+  ms.push({ ...profiles[0], controller: "ruida", family: "" });
+  const differ: string[] = [];
+  let pairs = 0;
+  for (const m of ms) {
+    if (m.controller === "xtool" && !ownDriver(m)) continue;
+    const k = capsFor(m);
+    const d = driverOf(m);
+    const why = (w: string) => differ.push(`${m.name} (${m.kind}, ${m.motion}): ${w}`);
+    if (k.jog !== old.jog(m)) why("jog");
+    if (k.grblCommands !== old.grbl(m)) why("GRBL commands");
+    if (k.headOrigin !== old.headOrigin(m)) why("head origin");
+    if (k.homeFirstSwitch !== old.homeFirstSwitch(m)) why("Home first switch");
+    if (k.buttonStart !== old.v2(m) || k.lastJob !== old.v2(m) || k.ownFocus !== old.v2(m)) why("button start / last job / own focus");
+    if (k.recorder !== old.recorder(m)) why(`recorder ${k.recorder}`);
+    if ((!!k.powerKnown && !k.powerKnown.includes(m.kind)) !== old.powerUnknown(m)) why("power unknown");
+    if (k.corFile !== old.jcz(m)) why("correction file");
+    if (k.galvoCard !== old.galvoCard(m) || !!d?.galvoCard !== old.galvoCard(m)) why("galvo card");
+    if ((k.makerApp ?? null) !== old.makerApp(m) || (old.makerApp(m) && makerAppFor(m) !== old.makerApp(m))) why("maker's app");
+    if (!!k.note !== old.s1(m)) why("note");
+    // the baud field is on the USB serial step only (galvo cards take no serial connection)
+    if (connKindsFor(m).some(([c]) => c === "serial") && (!d || !!d.settings.baud) !== old.baudField(m)) why("baud field");
+    if (driverFields(ownDriver(m), m.kind, m.motion).has("laserSource") !== old.sources(m)) why("two sources");
+    for (const [connKind] of connKindsFor(m)) {
+      pairs++;
+      if (linkCaps({ machine: m, connKind }).plannedJob !== old.plannedJob(m, connKind)) why(`planned job on ${connKind}`);
+    }
+    // found on the network (only lasers with a network link get that step)
+    const l = linksFor(m);
+    if (l.wifi || l.ethernet)
+      for (const found of ["tcp", "xtool-v2", "xtool-wifi"]) {
+        if (fitsFound(m, found) !== old.fits(m, found)) why(`found as ${found} fits`);
+        if (familyFor(m, found) !== old.family(m, found)) why(`found as ${found}: family ${familyFor(m, found)}`);
+      }
+  }
+  ok(differ.length === 0, `driver capabilities match the name checks they replace:\n    ${[...new Set(differ)].slice(0, 20).join("\n    ")}`);
+  ok(ms.length > 1000 && pairs > 1000, `name checks compared on ${ms.length} lasers, ${pairs} laser × connection pairs`);
+  ok(DRIVERS.every((d) => d.label), "every driver names its controller");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

@@ -8,6 +8,7 @@ import { CONTRIBUTED } from "./contributed";
 import { sharedModel } from "./sharedLasers";
 import { checkDevice, deviceModels, newer, type Device, type DeviceRef } from "./pidev/load";
 import { shippedDevices } from "./pidev/shipped";
+import { driverOf } from "./pidev/drivers";
 
 export interface CatalogModel {
   model: string;
@@ -150,8 +151,9 @@ export function xtoolProfileFor(m: { maker?: string; model?: string } | null | u
 }
 
 /** The app a laser is normally used with (for the laser test's "Show PiLight how … does it" step). */
-export function makerAppFor(m: { maker?: string; controller?: string } | null | undefined): string {
-  if (m?.controller === "xtool") return "xTool Studio";
+export function makerAppFor(m: { maker?: string; controller?: string; family?: string } | null | undefined): string {
+  const own = driverOf(m)?.makerApp;
+  if (own) return own;
   const c = m?.maker ? LASER_CATALOG.find((x) => x.maker.toLowerCase() === m.maker!.toLowerCase()) : undefined;
   return c?.app ?? "LightBurn";
 }

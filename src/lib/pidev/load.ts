@@ -266,7 +266,7 @@ function checkVersion(j: Json, label: string, read: ReadJson, c: Check) {
     c.warnings.push(`settingsPages${at}: fields send G-code, but this laser's driver doesn't run G-code jobs, so it's never sent`);
   checkFields(j.layerFields, d, c, at, j.laser);
   const lens = j.corrections?.lens;
-  if (d.controller === "xtool" && typeof s.camera === "string" && !isPlain(read(s.camera))) c.errors.push(`${s.camera} isn't in the package${at}`);
+  if ("camera" in d.settings && typeof s.camera === "string" && !isPlain(read(s.camera))) c.errors.push(`${s.camera} isn't in the package${at}`);
   for (const f of [lens?.cor, lens?.calibration]) if (typeof f === "string" && read(f) === undefined) c.errors.push(`${f} isn't in the package${at}`);
   if (lens?.cor && d.motion.every((m) => m !== "galvo")) c.warnings.push(`corrections.lens is for galvo lasers; the ${d.name} driver ignores it`);
 }
@@ -454,7 +454,7 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
   const customFields = customFieldsOf(lf);
   if (customFields) patch.customFields = customFields;
   let xtool: CatalogModel["xtool"];
-  if (d.controller === "bjjcz" || d.controller === "bsl") {
+  if (d.galvoCard) {
     // the top travel speed belongs to the laser, the rest to its galvo card
     if (num(s.maxRate) !== undefined) patch.maxRate = s.maxRate;
     delete s.maxRate;
@@ -472,7 +472,8 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
       cor: (cor as never) ?? undefined,
       correction: (cal as never) ?? undefined,
     } as never;
-  } else if (d.controller === "xtool") {
+  } else if ("camera" in d.settings) {
+    // drivers whose camera data is a file in the package (xTool)
     if (typeof s.homeFirst === "boolean") patch.homeFirst = s.homeFirst;
     if (num(s.bedZ) !== undefined) patch.bedZ = s.bedZ;
     if (typeof s.camera === "string") xtool = dev.read(s.camera) as never;

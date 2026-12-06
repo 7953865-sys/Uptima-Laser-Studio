@@ -1,7 +1,7 @@
 // The ways PiLight can connect to a given laser.
 import type { ConnKind } from "./store";
 import type { Machine } from "./types";
-import { DEFAULT_CONNECT, ownDriver } from "./pidev/drivers";
+import { DEFAULT_CONNECT, DRIVERS, ownDriver } from "./pidev/drivers";
 
 export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser"> | null): [ConnKind, string][] {
   // a virtual laser is a laser of its own: it shows its jobs burning in the Virtual Laser window
@@ -10,6 +10,20 @@ export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnl
   if (m?.fileOnly) return [["file", "Save G-code file"]];
   // the laser's driver says (pidev/drivers.ts `connect`)
   return (ownDriver(m)?.connect ?? DEFAULT_CONNECT).kinds as [ConnKind, string][];
+}
+
+/** A laser found answering on a connection type that a driver for its controller offers: that driver's protocol
+ *  family (an xTool set up as a D-series that answers as a V2 switches to the V2). Undefined when no driver with
+ *  profiles offers it (a plain network laser stays as it is). */
+export function familyFor(m: Pick<Machine, "controller">, kind: string): string | undefined {
+  const d = DRIVERS.find((d) => d.controller === m.controller && d.profiles && d.connect?.kinds.some(([k]) => k === kind));
+  return d?.profiles && Object.values(d.profiles)[0]?.family;
+}
+
+/** A laser found on the network at this connection type can be this laser: its own driver offers the type, or a
+ *  driver of its controller does (`familyFor`). */
+export function fitsFound(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser">, kind: string): boolean {
+  return familyFor(m, kind) !== undefined || connKindsFor(m).some(([k]) => k === kind);
 }
 
 export type LinkKind = "usb" | "wifi" | "ethernet";

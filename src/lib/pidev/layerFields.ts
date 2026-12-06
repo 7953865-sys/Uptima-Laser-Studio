@@ -59,7 +59,7 @@ export function layerFieldsFor(m: Machine | null | undefined): LayerFields {
   if (m?.zAxis) ["zOffset", "zStep"].forEach((k) => listed.add(k));
   const hidden = new Set(lf.hide ?? []);
   if (m?.fixedPower) hidden.add("power");
-  const galvo = m?.motion === "galvo" && (m.controller === "bjjcz" || m.controller === "bsl") ? m.galvo : undefined;
+  const galvo = m?.motion === "galvo" && driverOf(m)?.galvoCard ? m.galvo : undefined;
   const xg = m?.motion === "galvo" ? m.galvo : undefined;
   return {
     has: (k) => !hidden.has(k) && (!LASER_FIELDS.includes(k) || listed.has(k)),

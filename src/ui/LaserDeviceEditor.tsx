@@ -338,7 +338,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
               <Segmented<string> value={j.connect?.start ?? ""} onChange={(v) => set("connect.start", v)} options={LINKS.filter(([l]) => j.connect?.[l] !== undefined) as [string, string][]} />
             </div>
             {j.connect?.usb !== undefined && (
-              <UsbIds ids={j.connect.usb.ids ?? []} galvo={d.controller === "bjjcz" || d.controller === "bsl"} onChange={(ids) => set("connect.usb.ids", ids.length ? ids : undefined)} />
+              <UsbIds ids={j.connect.usb.ids ?? []} galvo={!!d.galvoCard} onChange={(ids) => set("connect.usb.ids", ids.length ? ids : undefined)} />
             )}
             {d.id === "grbl" && (
               <Text label="What its controller says when it starts (optional)" value={(j.connect?.grblBanner ?? []).join(", ")} onChange={(v) => set("connect.grblBanner", v.trim() ? v.split(/\s*,\s*/).filter(Boolean) : undefined)} hint="Words from its start-up line, e.g. OLF for Ortur, so Find my Laser can name it" />
@@ -443,7 +443,7 @@ function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; fil
   const base = startingProfile(d, j.laser.kind, s.profile, catalog());
   const fits = DRIVERS.filter((x) => x.kinds.includes(j.laser.kind));
   const setS = (k: string, v: unknown) => setPkg(setPath(j, `driver.settings.${k}`, v));
-  const galvo = d.controller === "bjjcz" || d.controller === "bsl";
+  const galvo = !!d.galvoCard;
   const readMaker = async () => {
     const g = { ...(base?.galvo ?? {}) } as GalvoSettings;
     const r = await chooseManufacturerSettings(g);
@@ -770,7 +770,7 @@ const slugId = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replac
 /** Versions of this laser (lenses, sources, powers), each changing only what differs (docs/PIDEV.md §8). */
 function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; files: Files; setPkg: (json: Json, files?: Files) => void }) {
   const vs: Json[] = j.variants ?? [];
-  const galvo = j.laser.motion === "galvo" && (d.controller === "bjjcz" || d.controller === "bsl");
+  const galvo = j.laser.motion === "galvo" && !!d.galvoCard;
   const put = (list: Json[] | undefined, nf?: Files) => setPkg(list?.length ? { ...j, variants: list } : (({ variants: _v, ...rest }) => rest)(j), nf);
   const putOne = (i: number, v: Json) => put(vs.map((x, n) => (n === i ? v : x)));
   const setIn = (i: number, key: string, value: unknown) => {

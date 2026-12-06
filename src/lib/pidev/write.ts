@@ -81,18 +81,19 @@ export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, e
   let corrections: Json;
   if (m.fixedPower && !B.fixedPower) layerFields.hide = ["power"];
   if (m.customFields?.length) layerFields.custom = m.customFields.map((f) => ({ ...f, ...(f.kind === "boolean" ? { default: !!f.default } : {}) }));
-  if (d.controller === "grbl") {
-    for (const k of Object.keys(d.settings)) if (!same((m as Json)[k], (B as Json)[k])) settings[k] = (m as Json)[k];
-  } else if (d.controller === "bjjcz" || d.controller === "bsl") {
+  if (d.galvoCard) {
     if (m.maxRate !== B.maxRate) settings.maxRate = m.maxRate;
     const g = galvoToDevice(d, m.galvo, B.galvo, files, "lens");
     Object.assign(settings, g.settings);
     if (g.lens) corrections = { lens: g.lens };
     if (g.ranges) layerFields.ranges = g.ranges;
-  } else if (d.controller === "xtool") {
+  } else if ("camera" in d.settings) {
+    // drivers whose camera data is a file in the package (xTool)
     if (!!m.homeFirst !== !!B.homeFirst) settings.homeFirst = !!m.homeFirst;
     if (m.bedZ !== undefined && m.bedZ !== B.bedZ && "bedZ" in d.settings) settings.bedZ = m.bedZ;
     if (extra.xtool) { settings.camera = "camera.json"; files["camera.json"] = extra.xtool; }
+  } else {
+    for (const k of Object.keys(d.settings)) if (!same((m as Json)[k], (B as Json)[k])) settings[k] = (m as Json)[k];
   }
   // driver options the laser has that its profile doesn't
   const given = driverOptions(d, profile);

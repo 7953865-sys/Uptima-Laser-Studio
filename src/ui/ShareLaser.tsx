@@ -8,6 +8,7 @@ import { setState, toast, useStore } from "../lib/store";
 import { sharePackage } from "./LaserDeviceEditor";
 import { Toggle } from "./fields";
 import type { Machine } from "../lib/types";
+import { driverOf } from "../lib/pidev/drivers";
 
 export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }) {
   const [maker, setMaker] = useState(m.maker ?? "");
@@ -23,7 +24,7 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
   const [withMaterials, setWithMaterials] = useState(true);
   // a galvo card on USB: its numbers let Find My Laser recognize this model
   useEffect(() => {
-    if (m.controller !== "bjjcz" && m.controller !== "bsl") return;
+    if (!driverOf(m)?.galvoCard) return;
     api.findUsbLasers().then((l) => setUsb(l.find((u) => u.controller === m.controller) ?? null)).catch(() => {});
   }, [m.controller]);
   const ready = maker.trim() !== "" && model.trim() !== "";

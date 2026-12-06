@@ -3,6 +3,7 @@
 // a laser without any starts from the old shared list in macros.json, or DEFAULT_MACROS.
 import { invoke } from "@tauri-apps/api/core";
 import type { Machine } from "./types";
+import { capsFor } from "./caps";
 
 export interface Macro {
   id: string;
@@ -82,7 +83,7 @@ export function checkMacro(gcode: string): MacroCheck {
 }
 
 /** Macros are for GRBL lasers (USB, network, and the virtual laser, which is GRBL too). */
-export const isGrbl = (m: Pick<Machine, "controller" | "virtualLaser"> | null) => !!m && (m.controller === "grbl" || !!m.virtualLaser);
+export const isGrbl = (m: Machine | null) => !!m && (capsFor(m).grblCommands || !!m.virtualLaser);
 
 /** The list a laser without macros of its own starts from (macros.json from before 2026-12-03, or the defaults). */
 export async function loadMacros(): Promise<Macro[]> {

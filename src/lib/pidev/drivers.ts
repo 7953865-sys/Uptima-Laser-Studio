@@ -59,6 +59,26 @@ export interface DriverCaps {
   /** its cameras come with the driver: the head camera (gantries with the device's camera data) or the field
    *  camera the laser straightens itself (galvos, and gantries without camera data) */
   cameras?: boolean;
+  /** the head moves with the jog buttons (the laser test's Move step) */
+  jog?: boolean;
+  /** it takes GRBL commands: its $ settings (read on connect, Machine Settings ▸ Read), $H to home, macros, the
+   *  G-code tab, and a USB speed PiLight can find */
+  grblCommands?: boolean;
+  /** jobs and frames start where the head is (G92 X0 Y0), or after homing (M28) with Home first */
+  headOrigin?: boolean;
+  /** the laser panel offers Home first (otherwise the head's position is the work area's corner) */
+  homeFirstSwitch?: boolean;
+  /** a job or frame waits for the laser's button, and a first connection may ask for a press or a prompt */
+  buttonStart?: boolean;
+  /** the laser keeps the last job it ran and gives a copy (the laser test's "Fetch the job") */
+  lastJob?: boolean;
+  /** how PiLight can record the manufacturer's app talking to it (docs/LASER-TEST.md): xTool's protocol through
+   *  the Mac's redirect, or GRBL (network: redirect or pointing the app at PiLight; USB: passed on to the port) */
+  recorder?: "xtool" | "grbl";
+  /** the laser sources whose power control PiLight knows (others warn before a job) */
+  powerKnown?: LaserKind[];
+  /** its lens corrections come as a correction file (Machine Settings ▸ Galvo) */
+  corFile?: boolean;
 }
 
 /** How PiLight connects to a driver's lasers: the connection types offered (with their labels), and which one each
@@ -77,6 +97,14 @@ export const DEFAULT_CONNECT: DriverConnect = {
 
 export interface DriverDescriptor {
   id: string;
+  /** the controller, as a laser's summary names it */
+  label: string;
+  /** the app the manufacturer's lasers are normally used with (default: the catalog's, else LightBurn) */
+  makerApp?: string;
+  /** a galvo card: delays, lens and its own settings (`Machine.galvo`); PiLight finds it on USB */
+  galvoCard?: boolean;
+  /** shown under the laser in the Laser panel */
+  note?: string;
   /** raised when the driver gains something devices can ask for (a device's `minDriverVersion`) */
   version: number;
   name: string;
@@ -153,9 +181,10 @@ const XTOOL_FIELDS = { default: ["speed", "power", "passes", "interval", "scanAn
 
 export const DRIVERS: DriverDescriptor[] = [
   {
-    id: "grbl", version: 1, name: "GRBL / grblHAL / FluidNC", controller: "grbl",
+    id: "grbl", version: 1, name: "GRBL / grblHAL / FluidNC", controller: "grbl", label: "GRBL",
     motion: ["gantry"], kinds: ["diode", "co2"], links: ["usb", "wifi", "ethernet", "file"],
     baseByKind: { diode: "diode-10w", co2: "co2-60w" },
+    caps: { jog: true, grblCommands: true, recorder: "grbl" },
     layerFields: {
       default: ["speed", "power", "powerMin", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
       optional: [...Z, "airLevel"],
@@ -170,9 +199,11 @@ export const DRIVERS: DriverDescriptor[] = [
     },
   },
   {
-    id: "jcz", version: 1, name: "JCZ (EZCAD) galvo card", controller: "bjjcz",
+    id: "jcz", version: 1, name: "JCZ (EZCAD) galvo card", controller: "bjjcz", label: "JCZ (EZCAD)", galvoCard: true,
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv"], links: ["usb"],
     baseByKind: GALVO_BASES,
+    // UV as recorded, fiber / MOPA from the published command list
+    caps: { powerKnown: ["uv", "fiber", "mopa"], corFile: true },
     // galvo cards on raw USB: PiLight finds the card itself, no port to pick (as LightBurn)
     connect: { kinds: [["usb-galvo", "USB"]], links: { usb: "usb-galvo" } },
     layerFields: {
@@ -183,10 +214,11 @@ export const DRIVERS: DriverDescriptor[] = [
     settings: GALVO_SETTINGS,
   },
   {
-    id: "bsl", version: 1, name: "BSL galvo card", controller: "bsl",
+    id: "bsl", version: 1, name: "BSL galvo card", controller: "bsl", label: "BSL", galvoCard: true,
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv", "co2"], links: ["usb"],
     baseByKind: { ...GALVO_BASES, co2: "commarker-cox" },
-    caps: { autoFocus: true },
+    // power: the COX's RF CO2 mapping
+    caps: { autoFocus: true, powerKnown: ["co2"] },
     connect: { kinds: [["usb-galvo", "USB"]], links: { usb: "usb-galvo" } },
     layerFields: {
       default: GALVO_FIELDS, optional: ["qPulse", ...Z],
@@ -196,7 +228,7 @@ export const DRIVERS: DriverDescriptor[] = [
     settings: GALVO_SETTINGS,
   },
   {
-    id: "xtool-v2", version: 1, name: "xTool (V2: X1, P2, P3, F-series, M-series)", controller: "xtool",
+    id: "xtool-v2", version: 1, name: "xTool (V2: X1, P2, P3, F-series, M-series)", controller: "xtool", label: "xTool", makerApp: "xTool Studio",
     motion: ["gantry", "galvo"], kinds: ["diode", "co2", "fiber", "mopa", "uv"], links: ["usb", "wifi", "ethernet"],
     profiles: {
       x1: { base: "xtool-x1", family: "xtool-v2" },
@@ -232,7 +264,7 @@ export const DRIVERS: DriverDescriptor[] = [
     },
     settings: XTOOL_V2_SETTINGS,
     // the F2 Ultra's bare-bed lift, measured 2026-12-01 (bare bed 7.62, a 5.94 mm jig plate 13.56)
-    caps: { ownFocus: true, measure: { gantry: "atPoint", galvo: "center" }, bedZ: 7.62, cameras: true },
+    caps: { ownFocus: true, measure: { gantry: "atPoint", galvo: "center" }, bedZ: 7.62, cameras: true, headOrigin: true, buttonStart: true, lastJob: true, recorder: "xtool" },
     // the galvos (F2 Ultra …) on their USB cable show up as a network adapter; PiLight finds them (address "usb")
     connect: {
       kinds: [["xtool-v2", "Wi-Fi"]],
@@ -241,16 +273,19 @@ export const DRIVERS: DriverDescriptor[] = [
     },
   },
   {
-    id: "xtool-d", version: 1, name: "xTool D-series", controller: "xtool",
+    id: "xtool-d", version: 1, name: "xTool D-series", controller: "xtool", label: "xTool", makerApp: "xTool Studio",
     motion: ["gantry"], kinds: ["diode"], links: ["usb", "wifi"],
+    caps: { jog: true, headOrigin: true, homeFirstSwitch: true, recorder: "xtool" },
     profiles: { d1pro: { base: "xtool-d1pro", family: "xtool-d" } },
     connect: { kinds: [["serial", "USB"], ["xtool-wifi", "Wi-Fi"]], links: { usb: "serial", wifi: "xtool-wifi" } },
     layerFields: XTOOL_FIELDS,
     settings: XTOOL_SETTINGS,
   },
   {
-    id: "xtool-s1", version: 1, name: "xTool S1", controller: "xtool",
+    id: "xtool-s1", version: 1, name: "xTool S1", controller: "xtool", label: "xTool", makerApp: "xTool Studio",
+    note: "S1 over USB is experimental: the start sequence comes from xTool's LightBurn setup. Try a low-power test first.",
     motion: ["gantry"], kinds: ["diode"], links: ["usb"],
+    caps: { jog: true, headOrigin: true, recorder: "xtool" },
     profiles: { s1: { base: "xtool-s1", family: "xtool-s1" } },
     connect: { kinds: [["serial", "USB"]], links: { usb: "serial" } },
     layerFields: XTOOL_FIELDS,

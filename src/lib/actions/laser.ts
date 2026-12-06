@@ -159,7 +159,7 @@ export async function readDollars(): Promise<Record<number, number>> {
  *  moment and asks twice if the first gets no answer. The virtual laser is skipped (it's set from PiLight). */
 async function syncFromController(session: number) {
   const m0 = getState().machine;
-  if (!m0 || m0.controller !== "grbl" || getState().connKind === "virtual") return;
+  if (!m0 || !capsFor(m0).grblCommands || getState().connKind === "virtual") return;
   const fresh = () => { const s = getState(); return s.connected && s.session === session && !s.progress?.running && s.machine?.id === m0.id; };
   for (const wait of [1500, 2500]) {
     await new Promise((r) => setTimeout(r, wait));
@@ -201,7 +201,7 @@ export async function connectLaser() {
     // the virtual laser is watched in the Virtual Laser window
     if (s.connKind === "virtual") openSimWindow().catch(() => {});
     // lasers set to home when connected (not the virtual one, unless asked)
-    if (s.machine.homeOnConnect && s.connKind !== "virtual" && s.machine.controller !== "grbl") home(); // GRBL: in syncFromController
+    if (s.machine.homeOnConnect && s.connKind !== "virtual" && !capsFor(s.machine).grblCommands) home(); // GRBL: in syncFromController
   } catch (e) {
     toast(String(e), "error");
   }
@@ -226,7 +226,7 @@ export async function autoConnect() {
     void syncFromController(session);
     if (k === "virtual") openSimWindow().catch(() => {});
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
-    if (m.homeOnConnect && k !== "virtual" && m.controller !== "grbl") home(); // GRBL: in syncFromController
+    if (m.homeOnConnect && k !== "virtual" && !capsFor(m).grblCommands) home(); // GRBL: in syncFromController
   } catch (e) {
     log({ dir: "info", text: `Couldn't connect to ${m.name} automatically (${e}). Press Connect when it's ready.` });
   }
@@ -239,13 +239,11 @@ export async function disconnectLaser() {
   setState({ connected: false, status: null });
 }
 
-/** Galvo cards whose power control PiLight hasn't learned for this source (mirrors Rust `Machine::power_unknown`):
- *  JCZ drives UV (as recorded) and fiber / MOPA (published command list); BSL's mapping is
- *  the COX's RF CO2. */
-export function galvoPowerUnknown(m: Pick<Machine, "controller" | "kind">): boolean {
-  if (m.controller === "bjjcz") return !(m.kind === "uv" || m.kind === "fiber" || m.kind === "mopa");
-  if (m.controller === "bsl") return m.kind !== "co2";
-  return false;
+/** Galvo cards whose power control PiLight hasn't learned for this source (the driver's `powerKnown`; mirrors Rust
+ *  `Machine::power_unknown`). */
+export function galvoPowerUnknown(m: Machine): boolean {
+  const known = capsFor(m).powerKnown;
+  return !!known && !known.includes(m.kind as never);
 }
 
 export async function startJob() {
@@ -272,7 +270,7 @@ export async function startJob() {
   const uploads = linkCaps(s).upload;
   if (uploads) setState({ upload: { state: "preparing", since: Date.now() } });
   try {
-  if (s.machine && ((s.machine.controller === "xtool" && s.machine.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo")) {
+  if (s.machine && linkCaps(s).plannedJob) {
     // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
     // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
     const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
@@ -331,7 +329,7 @@ export async function frameJob() {
     return toast("Nothing to frame — add a shape on a layer with its output on.", "error");
   }
   const m = s.machine;
-  if ((m.controller === "xtool" && m.family === "xtool-v2" && s.connKind === "xtool-v2") || s.connKind === "usb-galvo") {
+  if (linkCaps(s).plannedJob) {
     // xTool V2 (X1…): the machine traces the outline with its red dot, started on its button;
     // galvo cards on USB (BSL): the session traces it laser-off until Stop
     const loop: [number, number][] =
@@ -400,7 +398,7 @@ export async function frameJob() {
   // xTool jobs start with G92 X0 Y0 at the head's position, so a frame must
   // use the same origin and return there, or the next job would shift.
   const lines =
-    m.controller === "xtool"
+    capsFor(m).headOrigin
       ? [...(m.homeFirst ? ["M28"] : []), "G92 X0 Y0", "G90", "M5", ...moves, `G0 X0 Y0 F${f}`]
       : ["G90", "M5", ...moves];
   await api.frameJob(lines.join("\n"));

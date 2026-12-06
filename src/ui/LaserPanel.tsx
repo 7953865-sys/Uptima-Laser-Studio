@@ -24,6 +24,7 @@ import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } f
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { canMeasureHeight, cancelHeightPick, measureMaterial, setMaterialHeight, setsOwnFocus, startHeightPick } from "../lib/actions";
 import { capsFor, linkCaps } from "../lib/caps";
+import { ownDriver } from "../lib/pidev/drivers";
 import { cancelSeries, addRegistrationMarks, alignToPrint, exportArtworkSvg, hasVariableText, useSelectedAsMarks } from "../lib/actions";
 import { lengthError } from "../lib/printCut";
 import { describe } from "../lib/series";
@@ -211,7 +212,9 @@ export function LaserPane() {
   // the IP address to go back to after trying USB (xTool galvos)
   const [netIp, setNetIp] = useState("");
   useEffect(() => setNetIp(isUsbAddress(machine?.address) ? "" : machine?.address ?? ""), [machine?.id]);
-  const xt = machine?.controller === "xtool" ? machine.family : "";
+  const mc = capsFor(machine);
+  // a serial laser whose USB speed isn't one of its settings (the xTool D / S1): fixed, said under Connect
+  const fixedBaud = !!ownDriver(machine) && !ownDriver(machine)!.settings.baud;
   // connection types this machine supports
   const kinds = connKindsFor(machine);
   // each laser remembers how it connects: load that when switching lasers
@@ -272,7 +275,7 @@ export function LaserPane() {
               <span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? "Connected" : "Offline"}</span>
             </div>
           )}
-          {xt === "xtool-d" && (
+          {mc.homeFirstSwitch && (
             <>
               <label className="toggle" title="Home the head (M28) before every job and frame, and place the design in absolute bed coordinates">
                 <input type="checkbox" checked={machine!.homeFirst} disabled={connected && !!progress?.running} onChange={(e) => patchMachine({ homeFirst: e.target.checked })} />
@@ -285,7 +288,7 @@ export function LaserPane() {
               </div>
             </>
           )}
-          {xt === "xtool-s1" && <div className="muted-text">S1 over USB is experimental: the start sequence comes from xTool's LightBurn setup. Try a low-power test first.</div>}
+          {mc.note && <div className="muted-text">{mc.note}</div>}
           <div className="row machine-actions">
             <button className="btn small icon-only" onClick={openNewMachine} aria-label="Add Laser…" title="Add Laser…: find it on USB, pick it by model, import a LightBurn file or set it up yourself">
               <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
@@ -346,7 +349,7 @@ export function LaserPane() {
         {kind === "xtool-v2" && (isUsbAddress(address)
           ? <div className="muted-text">PiLight finds the laser on its USB cable when connecting.</div>
           : <input className="wide" placeholder="Machine IP address, e.g. 192.168.3.60" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />)}
-        {kind === "serial" && xt && <div className="muted-text">USB baud rate {machine!.baud.toLocaleString()} · lines are sent one at a time and the job stops if the machine stops answering.</div>}
+        {kind === "serial" && fixedBaud && <div className="muted-text">USB baud rate {machine!.baud.toLocaleString()} · lines are sent one at a time and the job stops if the machine stops answering.</div>}
         {kind === "tcp" && (
           <input className="wide" placeholder="host:port (e.g. 192.168.1.50:23)" value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
         )}

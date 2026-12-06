@@ -2,6 +2,8 @@
 // its cameras, how Start sends a job. Read from its driver's descriptor (pidev/drivers.ts), the driver options its
 // device picked and the data its device carries, never from its manufacturer or model name. The UI asks here.
 import { ownDriver, type DriverCaps, type MeasureKind } from "./pidev/drivers";
+import type { LaserKind } from "./types";
+import { connKindsFor } from "./connKinds";
 import { xtoolProfileFor } from "./laserCatalog";
 import type { Machine } from "./types";
 import type { XtoolProfile } from "./xcamAlign";
@@ -37,6 +39,32 @@ export interface Caps {
   camera: "none" | "head" | "field";
   /** the device's camera data: targets, red dot and Measure level, measured on a real machine */
   cameraData: XtoolProfile | null;
+  /** the head moves with the jog buttons */
+  jog: boolean;
+  /** takes GRBL commands ($ settings read on connect, $H, macros, the G-code tab, USB speed found by PiLight) */
+  grblCommands: boolean;
+  /** jobs and frames start at the head (G92 X0 Y0), or after M28 with Home first */
+  headOrigin: boolean;
+  /** the laser panel offers Home first */
+  homeFirstSwitch: boolean;
+  /** jobs and frames wait for the laser's button; a first connection may ask for a press */
+  buttonStart: boolean;
+  /** the laser gives a copy of the last job it ran */
+  lastJob: boolean;
+  /** how the manufacturer's app can be recorded talking to it */
+  recorder: "xtool" | "grbl" | null;
+  /** the sources whose power control PiLight knows (null: not a question for this driver) */
+  powerKnown: LaserKind[] | null;
+  /** lens corrections come as a correction file */
+  corFile: boolean;
+  /** a galvo card with its own settings (`Machine.galvo`), found on USB */
+  galvoCard: boolean;
+  /** the controller's name in a laser's summary ("" on no driver) */
+  label: string;
+  /** the manufacturer's usual app, if the driver says */
+  makerApp: string | null;
+  /** a note under the laser in the Laser panel */
+  note: string | null;
 }
 
 type M = Pick<Machine, "controller" | "family" | "motion"> & Partial<Pick<Machine, "maker" | "model" | "options" | "bedZ">>;
@@ -55,22 +83,28 @@ function driverCaps(m: M): DriverCaps {
 }
 
 export function capsFor(m: M | null | undefined): Caps {
-  if (!m) return { ownFocus: false, measure: "none", bedZ: 0, autoFocusSetting: false, camera: "none", cameraData: null };
-  const c = driverCaps(m);
+  const d = ownDriver(m);
+  const c = m ? driverCaps(m) : {};
+  const more = {
+    jog: !!c.jog, grblCommands: !!c.grblCommands, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
+    buttonStart: !!c.buttonStart, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
+    corFile: !!c.corFile, galvoCard: !!d?.galvoCard, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
+  };
+  if (!m) return { ownFocus: false, measure: "none", bedZ: 0, autoFocusSetting: false, camera: "none", cameraData: null, ...more };
   const cameraData = xtoolProfileFor(m);
   let measure: MeasureKind = (c.ownFocus && c.measure?.[m.motion]) || "none";
   // a red-dot measure needs the dot's bed level, from the device's camera data
   if (measure === "atPoint" && !cameraData) measure = "none";
   const camera = c.cameras || cameraData ? (m.motion === "gantry" && cameraData ? "head" : "field") : "none";
-  return { ownFocus: !!c.ownFocus, measure, bedZ: m.bedZ ?? c.bedZ ?? 0, autoFocusSetting: !!c.autoFocus, camera, cameraData };
+  return { ownFocus: !!c.ownFocus, measure, bedZ: m.bedZ ?? c.bedZ ?? 0, autoFocusSetting: !!c.autoFocus, camera, cameraData, ...more };
 }
 
 /** What a connection does (by `connKind`): a laser that takes the whole job as a file (Start uploads it first),
  *  whose button resumes a paused job, and over which the driver's tools (Measure, the head camera) work. */
-const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; tools?: boolean; autoFocus?: boolean }> = {
-  "xtool-v2": { upload: true, buttonResumes: true, tools: true },
+const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean }> = {
+  "xtool-v2": { upload: true, buttonResumes: true, tools: true, plannedJob: true },
   "xtool-wifi": { upload: true },
-  "usb-galvo": { autoFocus: true },
+  "usb-galvo": { autoFocus: true, plannedJob: true },
 };
 
 export interface LinkCaps {
@@ -80,6 +114,8 @@ export interface LinkCaps {
   tools: boolean;
   /** the Focus button (the laser has auto focus, and it's on this link) */
   autoFocus: boolean;
+  /** Start and Frame hand the session the planned job (it builds the laser's file or moves), not G-code lines */
+  plannedJob: boolean;
 }
 
 export function linkCaps(s: { connKind?: string | null; machine?: Machine | null }): LinkCaps {
@@ -90,5 +126,7 @@ export function linkCaps(s: { connKind?: string | null; machine?: Machine | null
     buttonResumes: !!l.buttonResumes,
     tools: !!l.tools,
     autoFocus: !!l.autoFocus && !!m && capsFor(m).autoFocusSetting && !!m.autoFocus,
+    // only on a connection the laser's driver offers (an xTool D can't take the V2's planned job)
+    plannedJob: !!l.plannedJob && !!m && connKindsFor(m).some(([k]) => k === s.connKind),
   };
 }

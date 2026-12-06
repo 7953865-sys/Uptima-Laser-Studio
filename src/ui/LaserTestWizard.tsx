@@ -17,6 +17,7 @@ import { makerAppFor } from "../lib/laserCatalog";
 import { Num } from "./fields";
 import { fmtLen } from "../lib/units";
 import { capsFor } from "../lib/caps";
+import { driverFields, ownDriver } from "../lib/pidev/drivers";
 
 type Answer = "worked" | "failed" | "unsure" | "skipped";
 const ANSWERS: [Answer, string][] = [["worked", "Worked"], ["failed", "Didn't work"], ["unsure", "Not sure"], ["skipped", "Skip"]];
@@ -42,9 +43,8 @@ interface StepDef {
 
 /** The steps that apply to this laser. */
 function stepsFor(m: Machine): StepDef[] {
-  const v2 = m.controller === "xtool" && m.family === "xtool-v2";
-  const galvo = m.motion === "galvo";
-  const canMove = !galvo && (m.controller === "grbl" || (m.controller === "xtool" && (m.family === "xtool-d" || m.family === "xtool-s1")));
+  const c = capsFor(m);
+  const canMove = m.motion !== "galvo" && c.jog;
   const s: StepDef[] = [
     { id: "connect", title: "Connect", short: "Connect", question: "Did PiLight connect to the laser?" },
     { id: "status", title: "Laser status", short: "Status", question: "Does that match the laser (switched on, not busy)?" },
@@ -56,7 +56,7 @@ function stepsFor(m: Machine): StepDef[] {
   if (capsFor(m).camera !== "none") s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });
   // on the network, PiLight can learn what it couldn't do by recording the manufacturer's app (xTool Studio, LightBurn…) doing it
   const app = makerAppFor(m);
-  if (recordWay(m) || v2)
+  if (recordWay(m) || c.lastJob)
     s.push({ id: "studio", title: `Show PiLight how ${app} does it`, short: app === "xTool Studio" ? "Studio" : "App", question: `Did ${app} do what PiLight couldn't?` });
   s.push({ id: "send", title: "Send the report", short: "Send" });
   return s;
@@ -67,23 +67,26 @@ function stepsFor(m: Machine): StepDef[] {
  *  GRBL on USB by adding it in the app as a network laser at 127.0.0.1 (PiLight passes it on to the USB port);
  *  a Ruida on the network by setting its address in the app to 127.0.0.1. */
 function recordWay(m: Machine): "redirect" | "point" | "serial" | "ruida" | null {
-  if (m.controller === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address)) return "redirect";
-  if (m.controller === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC || IS_LINUX ? "redirect" : "point";
-  if (m.controller === "grbl" && m.connKind === "serial" && m.address) return "serial";
+  const rec = capsFor(m).recorder;
+  if (rec === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address)) return "redirect";
+  if (rec === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC || IS_LINUX ? "redirect" : "point";
+  if (rec === "grbl" && m.connKind === "serial" && m.address) return "serial";
+  // Ruida has no driver yet, so nothing but its controller to go by
   if (m.controller === "ruida" && isIp(m.address ?? "")) return "ruida";
   return null;
 }
 
 /** The laser's own ports for the recorder (empty = xTool's). */
 function recordPorts(m: Machine): number[] {
-  if (m.controller !== "grbl") return [];
+  if (capsFor(m).recorder !== "grbl") return [];
   const port = Number((m.address ?? "").split(":")[1]);
   return [port > 0 ? port : 23];
 }
 
-/** Two laser sources in one head (xTool F2 Ultra: MOPA + diode): one test square each. */
+/** Two laser sources in one head (xTool F2 Ultra: MOPA + diode, picked per layer by its driver's Laser source
+ *  field): one test square each. */
 const sourcesFor = (m: Machine): string[] =>
-  m.controller === "xtool" && m.family === "xtool-v2" && m.motion === "galvo" && m.kind === "mopa" ? ["mopa", "diode"] : [""];
+  driverFields(ownDriver(m), m.kind, m.motion).has("laserSource") ? ["mopa", "diode"] : [""];
 
 /** The test page's design: a 20 mm square to frame, or small squares (one per source) to burn, centered on the bed. */
 function testDoc(m: Machine, kind: "frame" | "burn", power: number, speed: number): Doc {
@@ -297,8 +300,10 @@ function Wizard({ start }: { start: Machine }) {
 
   const r = res(step.id);
   const link = linkOf(m);
-  const v2 = machine.controller === "xtool" && machine.family === "xtool-v2";
+  const caps = capsFor(machine);
   const galvo = machine.motion === "galvo";
+  // the job and the frame wait for the laser's button (gantries; galvos trace until Stop)
+  const button = caps.buttonStart && !galvo;
 
   const body = () => {
     switch (step.id) {
@@ -316,7 +321,7 @@ function Wizard({ start }: { start: Machine }) {
                 <input className="wide" value={address} disabled={connected} placeholder="e.g. 192.168.1.50" onChange={(e) => setState({ address: e.target.value })} />
               </label>
             )}
-            {v2 && <p className="muted-text">The first time, the laser shows a prompt or asks for a button press: answer it straight away, it only waits a few seconds.</p>}
+            {caps.buttonStart && <p className="muted-text">The first time, the laser shows a prompt or asks for a button press: answer it straight away, it only waits a few seconds.</p>}
             <div className="row">
               <button className="btn" disabled={!!busy || connected || (link !== "usb" && connKind !== "serial" && !isIp(address))}
                 onClick={() => act("Test link", async () => see(`Test link: ${await api.testLink(connKind, address, m).catch((e) => `failed: ${e}`)}`))}>Test link</button>
@@ -342,7 +347,7 @@ function Wizard({ start }: { start: Machine }) {
           <>
             <p>Make sure nothing is in the way of the head.</p>
             <div className="row">
-              {machine.controller === "grbl" && <button className="btn" disabled={!connected} onClick={() => act("Home", home)}>Home</button>}
+              {caps.grblCommands && <button className="btn" disabled={!connected} onClick={() => act("Home", home)}>Home</button>}
               <button className="btn" disabled={!connected} onClick={() => act("Right 10 mm", () => jog(1, 0, 10, 1500))}>Right {fmtLen(10, units)}</button>
               <button className="btn" disabled={!connected} onClick={() => act("Back 10 mm", () => jog(0, -1, 10, 1500))}>Back {fmtLen(10, units)} (away from you)</button>
             </div>
@@ -351,8 +356,8 @@ function Wizard({ start }: { start: Machine }) {
       case "frame":
         return (
           <>
-            <p>A {fmtLen(20, units)} square is on the work area, in the middle (the “Laser test” page). Frame traces its outline {v2 && !galvo ? "with the red dot" : "with a low-power or pointer beam"}; nothing is burned.</p>
-            {v2 && !galvo && <p className="muted-text">This laser waits for you to press its button to start the frame.</p>}
+            <p>A {fmtLen(20, units)} square is on the work area, in the middle (the “Laser test” page). Frame traces its outline {button ? "with the red dot" : "with a low-power or pointer beam"}; nothing is burned.</p>
+            {button && <p className="muted-text">This laser waits for you to press its button to start the frame.</p>}
             {galvo && <p className="muted-text">Galvo lasers keep tracing until you press Stop.</p>}
             <div className="row">
               <button className="btn primary" disabled={!connected || !!busy} onClick={() => { framed.current = true; act("Frame", frameJob); }}>Frame</button>
@@ -364,14 +369,14 @@ function Wizard({ start }: { start: Machine }) {
         return (
           <>
             <p>
-              Put a piece of scrap material in the middle of the bed{galvo || v2 ? " and focus on it (Measure, or the laser's own focus)" : " and focus the laser on it"}.
+              Put a piece of scrap material in the middle of the bed{galvo || caps.ownFocus ? " and focus on it (Measure, or the laser's own focus)" : " and focus the laser on it"}.
               {sourcesFor(machine).length > 1 ? ` Two ${fmtLen(5, units)} squares burn: the left one with the MOPA source, the right one with the diode.` : ` A ${fmtLen(5, units)} square burns in the middle.`}
             </p>
             <div className="grid2">
               <Num label="Power" unit="%" value={power} min={1} max={30} step={1} onChange={setPower} hint="Keep it low for a first try; raise it if nothing marks" />
               <Num label="Speed" unit="mm/s" value={speed} min={1} max={galvo ? 2000 : 200} step={1} onChange={setSpeed} />
             </div>
-            {v2 && !galvo && <p className="muted-text">This laser waits for you to press its button to start.</p>}
+            {button && <p className="muted-text">This laser waits for you to press its button to start.</p>}
             <div className="row">
               <button className="btn primary" disabled={!connected || !!busy || !!progress?.running} onClick={() => act("Start", startJob)}>Start</button>
               <button className="btn" disabled={!connected || !progress?.running} onClick={() => act("Pause / Resume", pauseResume)}>Pause / Resume</button>
@@ -422,7 +427,7 @@ function Wizard({ start }: { start: Machine }) {
             try {
               see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect", machine.baud));
             } catch (e) {
-              if (!(way === "redirect" && IS_LINUX && machine.controller === "grbl")) throw e;
+              if (!(way === "redirect" && IS_LINUX && caps.recorder === "grbl")) throw e;
               see(`${e} PiLight will record it another way: you change the laser's address in ${app} instead. Press Start recording again.`);
               setWayOverride("point");
               return;
@@ -444,7 +449,7 @@ function Wizard({ start }: { start: Machine }) {
           see(what);
           setJob(what);
         });
-        const fetchPart = v2 && (
+        const fetchPart = caps.lastJob && (
           <>
             <p>If something didn't work here, PiLight can learn it from a job {app} sends: the laser keeps the last job it ran, and PiLight asks it for a copy. Serial numbers and network addresses in it are blanked, and it's kept private.</p>
             <ol className="lt-list">
@@ -459,7 +464,7 @@ function Wizard({ start }: { start: Machine }) {
             </div>
           </>
         );
-        const canRecord = !!way && !(way === "redirect" && !IS_MAC && !(IS_LINUX && machine.controller === "grbl"));
+        const canRecord = !!way && !(way === "redirect" && !IS_MAC && !(IS_LINUX && caps.recorder === "grbl"));
         if (fetchPart && !canRecord) return fetchPart;
         if (!canRecord) return <p>Recording {app} works on a Mac for now. Press Skip to go on.</p>;
         const listen = rec?.listen ?? pointedAt;

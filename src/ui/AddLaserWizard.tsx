@@ -14,7 +14,9 @@ import { DEFAULT_SETTINGS, entryId } from "../lib/library";
 import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import type { LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
-import { LINK_LABEL, USB_ADDRESS, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
+import { LINK_LABEL, USB_ADDRESS, familyFor, fitsFound, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
+import { capsFor } from "../lib/caps";
+import { driverOf } from "../lib/pidev/drivers";
 import type { LaserKind, Machine } from "../lib/types";
 import { disconnectLaser, openLaserTest } from "../lib/actions";
 import { Segmented, PopSelect } from "./fields";
@@ -235,7 +237,7 @@ function Summary({ m }: { m: Machine }) {
     <div className="wiz-summary">
       <div><span>Laser</span>{kind} {m.watts} W · {m.motion === "galvo" ? "galvo" : "gantry"}</div>
       <div><span>Work area</span>{fmtSizeU(m.bedW, m.bedH, getState().units)}{m.maxHeight ? ` · ${fmtLen(m.maxHeight, getState().units)} tall` : ""}</div>
-      <div><span>Controller</span>{m.controller === "grbl" ? "GRBL" : m.controller === "xtool" ? "xTool" : m.controller === "ruida" ? "Ruida" : "EZCAD"}</div>
+      <div><span>Controller</span>{driverOf(m)?.label ?? "Ruida"}</div>
       <div><span>Connection</span>{conn}</div>
       {extras.length > 0 && <div><span>Features</span>{extras.join(", ")}</div>}
     </div>
@@ -368,7 +370,7 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
         <div className="muted-text">It answered, but xTool lasers only say which model they are once paired. Pick it once and PiLight remembers.</div>
         <div className="wiz-trouble">
           {models.map((x) => <button key={x.model} className="btn" onClick={() => useNet(which, x)}>{x.model}</button>)}
-          <button className="btn" onClick={() => onCustom({ controller: "xtool", family: which.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: which.connKind, address: which.address, link: link(which) })}>It's not in the list</button>
+          <button className="btn" onClick={() => onCustom({ controller: "xtool", family: familyFor({ controller: "xtool" }, which.connKind) ?? "xtool-d", connKind: which.connKind, address: which.address, link: link(which) })}>It's not in the list</button>
         </div>
       </div>
     );
@@ -408,7 +410,7 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
         <button key={`${c.vid}:${c.pid}`} className="wiz-found" onClick={() => useGalvo(c)}>
           <b>{c.name}</b>
           <span>On USB · {[c.maker, c.product].filter(Boolean).join(" ")}</span>
-          <span className="muted-text">Galvo laser on a {c.controller === "bsl" ? "BSL" : "JCZ (EZCAD)"} card</span>
+          <span className="muted-text">Galvo laser on a {driverOf(c)?.label} card</span>
         </button>
       ))}
       {net && net.map((n) => {
@@ -713,7 +715,7 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
     try {
       // a GRBL laser on USB: find the speed it answers at, and use that (the Longer Nano is 57600)
       let mm = m;
-      if (m.connKind === "serial" && m.controller === "grbl" && m.address) {
+      if (m.connKind === "serial" && capsFor(m).grblCommands && m.address) {
         const b = await api.serialBaud(m.address, m.baud).catch(() => null);
         if (b && b !== m.baud) { mm = { ...m, baud: b }; up({ baud: b }); }
       }
@@ -727,9 +729,10 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
       try {
         const f = await api.findLink(m.address ?? "", m.connKind ?? "");
         const kind = f.connKind as ConnKind | undefined;
-        if (kind && m.controller === "xtool" && kind !== "tcp") {
-          // an xTool on the other xTool connection: switch to it (the user can't be expected to know which it is)
-          up({ family: kind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: kind, address: (m.address ?? "").split(":")[0] });
+        const family = kind && familyFor(m, kind);
+        if (kind && family) {
+          // e.g. an xTool on the other xTool connection: switch to it (the user can't be expected to know which it is)
+          up({ family, connKind: kind, address: (m.address ?? "").split(":")[0] });
           setTest({ ok: true, text: `Found it, and PiLight will use that. ${f.text}` });
         } else if (kind) {
           setTest({ ok: false, text: f.text, fix: kind });
@@ -744,11 +747,15 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
   // a galvo card on USB is found by PiLight: test straight away, as for a typed IP address
   autoRun.current = (link && link !== "usb" && canTest) || (link === "usb" && m.connKind === "usb-galvo") ? runTest : null;
   const pickNear = (n: NetLaser) => {
-    if (m.controller === "xtool" && n.connKind !== "tcp") up({ family: n.connKind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: n.connKind, address: n.address });
+    const family = familyFor(m, n.connKind);
+    if (family) up({ family, connKind: n.connKind, address: n.address });
     else if (n.connKind === "tcp") up({ connKind: "tcp", address: n.address });
     setNear(null);
   };
-  const fits = (n: NetLaser) => !n.usb && (m.controller === "xtool" ? n.connKind !== "tcp" : n.connKind === "tcp");
+  const fits = (n: NetLaser) => !n.usb && fitsFound(m, n.connKind);
+  // a manufacturer's own protocol (its driver names the manufacturer's app) vs a plain GRBL network laser
+  const makerApp = driverOf(m)?.makerApp;
+  const brand = makerApp ? driverOf(m)!.label : "";
   const applyFound = (kind: ConnKind) => {
     const ip = (m.address ?? "").split(":")[0];
     if (kind === "tcp") up({ controller: "grbl", family: "", connKind: "tcp", address: ip });
@@ -796,7 +803,8 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
               <button className="icon-btn" title="Look for ports again" onClick={scan}>↻</button>
             </div>
           </label>
-          {m.controller !== "xtool" && (
+          {/* the speed is one of the driver's settings (lasers on no driver: GRBL-style, so yes) */}
+          {(!driverOf(m) || !!driverOf(m)!.settings.baud) && (
             <label className="field">
               <span className="field-label">Speed (baud)</span>
               <PopSelect
@@ -826,13 +834,13 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
           {ipBad
             ? <div className="err muted-text">That isn't an IP address: four numbers 0–255 with dots, like 192.168.1.50.</div>
             : <div className="muted-text">
-                {m.controller === "xtool" ? "Don't know it? Let PiLight look, or find it in xTool's app (device info)." : "Don't know it? Let PiLight look, or find it on the laser's screen or your router's list of devices."}
+                {brand ? `Don't know it? Let PiLight look, or find it in ${brand}'s app (device info).` : "Don't know it? Let PiLight look, or find it on the laser's screen or your router's list of devices."}
                 {link === "ethernet" ? " Plug the laser into your router or network switch." : " The laser has to be on the same Wi-Fi network as this computer."}
               </div>}
           <div className="row">
             <button className="btn" disabled={looking} onClick={lookNearby} title="Looks for lasers on this computer's network. Nothing moves">{looking ? "Looking…" : "Find it on the network"}</button>
             {looking && <span className="muted-text">A few seconds…</span>}
-            {near && !near.filter(fits).length && <span className="muted-text">No {m.controller === "xtool" ? "xTool" : "GRBL laser"} answered on this network. Is it switched on and on the same network?</span>}
+            {near && !near.filter(fits).length && <span className="muted-text">No {brand || "GRBL laser"} answered on this network. Is it switched on and on the same network?</span>}
           </div>
           {near && near.filter(fits).map((n) => (
             <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => pickNear(n)}>

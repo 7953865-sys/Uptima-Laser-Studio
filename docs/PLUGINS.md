@@ -248,8 +248,22 @@ before the old path is deleted; the laser runs only on the user's say-so.
 To clear in Phase 1 (from a survey on 2026-12-06):
 
 - ~~`xtoolProfileFor(m)` used as a capability~~: now only inside `capsFor` (as the device's camera data).
-- ~~`family == "xtool-v2"` in `plan.rs`, `lib.rs`, `output.rs`~~ (step 2); `controller` / `family` checks across the UI
-  (`LaserTestWizard`, `AddLaserWizard`, `LaserDeviceEditor`, `MachineDialog`).
+- ~~`family == "xtool-v2"` in `plan.rs`, `lib.rs`, `output.rs`~~ (step 2); ~~`controller` / `family` checks across the
+  UI~~ (*cleared 2026-12-06*). They are driver capabilities in `DriverCaps` (read through `capsFor`): `jog`,
+  `grblCommands` ($ settings read on connect, $H, macros, the G-code tab, the USB speed probe), `headOrigin` (frames
+  start with G92 at the head), `homeFirstSwitch`, `buttonStart`, `lastJob`, `recorder` ("xtool" / "grbl"),
+  `powerKnown`, `corFile`. Or they are driver data: `label`, `makerApp`, `galvoCard`, `note`, whether `baud` is one of
+  its settings, and its Laser source field (two sources in one head). Two link capabilities moved too: `linkCaps().plannedJob`
+  (Start and Frame hand the session the planned job, only on a connection the laser's driver offers) and
+  `familyFor` / `fitsFound` in connKinds.ts (an xTool found answering on its other protocol switches to it). Test:
+  `test-devices` compares each with a copy of the old check, on every catalog laser and built-in profile, with the
+  other motion and every laser kind, and on every connection each one offers. Small differences: the Add Laser
+  summary names a BSL card "BSL" (was "EZCAD") and a JCZ "JCZ (EZCAD)". An xTool on no protocol family gets no xTool
+  capabilities (it can't connect anyway). Left as they are: Ruida's
+  recorder (no driver yet, so its controller is all there is), the device-file reader / writer's per-driver settings
+  (now keyed on `galvoCard` and the driver's `camera` setting; GRBL is the plain case), LightBurn import
+  (`lbdev.ts`, LightBurn's names), the JCZ default-delay migration (`machineSettings.ts`) and the xTool start
+  profile for shared lasers (`sharedLasers.ts`).
 - ~~`GS_BED_Z` constant in `laser.ts`~~: driver data (step 1).
 - `knownLasers.ts` (maker + model patterns → facts such as laser kind): stays as import help for files that don't
   say, but devices should carry the facts.
