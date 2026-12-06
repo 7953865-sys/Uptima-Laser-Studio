@@ -1421,14 +1421,20 @@ mod tests {
         assert!(e.contains("mirrored"), "{e}");
     }
 
-    /// A made-up phone photo for trying the dialog without a laser (A4 sheet):
+    /// A made-up phone photo for trying the dialog without a laser (A4 sheet; `PILIGHT_CAL_FIELD` = the laser's lens
+    /// field in mm, 140 if not set):
     /// `PILIGHT_CAL_SAMPLE=/path/sample.png cargo test --release -p pilight-core write_sample_photo -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn write_sample_photo() {
         let out = std::env::var("PILIGHT_CAL_SAMPLE").expect("PILIGHT_CAL_SAMPLE=<file.png>");
-        let (sheet, layout) = setup();
-        photo(&sheet, &layout, &phone(), false, 7.0).save(&out).unwrap();
+        let field = std::env::var("PILIGHT_CAL_FIELD").ok().and_then(|f| f.parse().ok()).unwrap_or(140.0);
+        let sheet = Sheet::for_paper("a4");
+        let layout = Layout::on_sheet(field, field, &sheet);
+        let img = photo(&sheet, &layout, &phone(), false, 7.0);
+        img.save(&out).unwrap();
+        let r = read_photo(&img, &sheet, &layout).unwrap();
+        assert!(r.sheet && r.missing.is_empty());
         let n = layout.n;
         println!("Top {:.2} mm", dist(laser(layout.node(0, 0)), laser(layout.node(n - 1, 0))));
     }
