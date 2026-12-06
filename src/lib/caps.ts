@@ -1,7 +1,7 @@
 // What a laser can do beyond running a job (docs/PLUGINS.md, Phase 1 step 1): measure the material, focus itself,
 // its cameras, how Start sends a job. Read from its driver's descriptor (pidev/drivers.ts), the driver options its
 // device picked and the data its device carries, never from its manufacturer or model name. The UI asks here.
-import { driverOf, type DriverCaps, type MeasureKind } from "./pidev/drivers";
+import { ownDriver, type DriverCaps, type MeasureKind } from "./pidev/drivers";
 import { xtoolProfileFor } from "./laserCatalog";
 import type { Machine } from "./types";
 import type { XtoolProfile } from "./xcamAlign";
@@ -43,10 +43,9 @@ type M = Pick<Machine, "controller" | "family" | "motion"> & Partial<Pick<Machin
 
 /** The driver's capabilities for this laser, with the device's option choices applied. */
 function driverCaps(m: M): DriverCaps {
-  const d = driverOf(m);
-  if (!d?.caps) return {};
   // a driver with profiles drives only the protocol families its profiles name
-  if (d.profiles && !Object.values(d.profiles).some((p) => p.family === m.family)) return {};
+  const d = ownDriver(m);
+  if (!d?.caps) return {};
   let c: DriverCaps = d.caps;
   for (const [k, spec] of Object.entries(d.options ?? {})) {
     const more = spec.caps?.[m.options?.[k] ?? spec.default];

@@ -52,8 +52,9 @@ pub fn investigate(address: &str, tried: &str) -> Found {
     if host.is_empty() {
         return none("Enter the laser's IP address first.".into());
     }
-    // knock on each port at once: (port, answered, refused)
-    let ports = [xtool::v2::PORT, 8080u16, 23u16];
+    // knock on each plug-in's port at once: (port, answered, refused)
+    let finds = pilight_core::plugin::network_finds();
+    let ports: Vec<u16> = finds.iter().map(|f| f.port).collect();
     let knocks: Vec<_> = ports
         .iter()
         .map(|&p| {
@@ -69,26 +70,15 @@ pub fn investigate(address: &str, tried: &str) -> Found {
         .collect();
     let knocks: Vec<(u16, bool, bool)> = knocks.into_iter().filter_map(|t| t.join().ok()).collect();
     let open = |p: u16| knocks.iter().any(|k| k.0 == p && k.1);
-    if tried != "xtool-v2" && open(xtool::v2::PORT) {
-        if let Ok(mut c) = xtool::v2::XtoolV2::connect(&host) {
-            if c.ping().is_ok() {
-                return Found {
-                    conn_kind: Some("xtool-v2".into()),
-                    text: format!("An xTool at {host} answered on its newer connection (port {}), the one the X1 and F2 use. {ALLOW}", xtool::v2::PORT),
-                };
-            }
-        }
-    }
-    if tried != "xtool-wifi" && open(8080) {
-        let client = xtool::XtoolD::new(&host);
-        if client.ping().is_ok() {
-            let model = client.machine_type().unwrap_or_else(|_| "An xTool".into());
-            return Found { conn_kind: Some("xtool-wifi".into()), text: format!("{model} at {host} answered on the D1-style connection (port 8080).") };
-        }
-    }
-    if tried != "tcp" && open(23) {
-        if let Some(fw) = reach(&host, 23).ok().and_then(grbl_firmware) {
-            return Found { conn_kind: Some("tcp".into()), text: format!("A GRBL laser at {host} answered on port 23 ({fw}).") };
+    // then ask what answered, in the plug-ins' order, by its connection's own protocol
+    for f in finds.iter().filter(|f| f.conn_kind != tried && open(f.port)) {
+        if let Some(model) = check(&host, f.port, f.conn_kind) {
+            let text = match f.conn_kind {
+                "xtool-v2" => format!("An xTool at {host} answered on its newer connection (port {}), the one the X1 and F2 use. {ALLOW}", f.port),
+                "xtool-wifi" => format!("{} at {host} answered on the D1-style connection (port {}).", if model.is_empty() { "An xTool" } else { &model }, f.port),
+                _ => format!("A GRBL laser at {host} answered on port {} ({model}).", f.port),
+            };
+            return Found { conn_kind: Some(f.conn_kind.into()), text };
         }
     }
     let alive = knocks.iter().any(|k| k.1 || k.2);
@@ -149,7 +139,8 @@ fn scan_targets() -> Vec<(std::net::Ipv4Addr, bool)> {
 /// then for what answered an xTool V2 ping, an xTool D model request or a GRBL `$I`. No pairing, nothing moves.
 pub fn scan_network() -> Vec<NetLaser> {
     use std::sync::{Arc, Mutex};
-    let ports = [xtool::v2::PORT, 8080u16, 23u16];
+    let finds = pilight_core::plugin::network_finds();
+    let ports: Vec<u16> = finds.iter().map(|f| f.port).collect();
     let jobs: Vec<(std::net::Ipv4Addr, bool, u16)> =
         scan_targets().into_iter().flat_map(|(a, usb)| ports.iter().map(move |&p| (a, usb, p))).collect();
     let jobs = Arc::new(Mutex::new(jobs));
@@ -177,24 +168,11 @@ pub fn scan_network() -> Vec<NetLaser> {
         .map(|(a, usb, p)| {
             std::thread::spawn(move || -> Option<NetLaser> {
                 let host = a.to_string();
-                let found = |conn_kind: &str, model: String, address: String| Some(NetLaser { address, conn_kind: conn_kind.into(), model, usb });
-                match p {
-                    p if p == xtool::v2::PORT => {
-                        let mut c = xtool::v2::XtoolV2::connect(&host).ok()?;
-                        c.ping().ok()?;
-                        found("xtool-v2", String::new(), if usb { USB_ADDRESS.into() } else { host })
-                    }
-                    8080 => {
-                        let c = xtool::XtoolD::new(&host);
-                        c.ping().ok()?;
-                        found("xtool-wifi", c.machine_type().unwrap_or_default(), host)
-                    }
-                    _ => {
-                        let sock = TcpStream::connect_timeout(&std::net::SocketAddr::from((a, p)), Duration::from_secs(2)).ok()?;
-                        let fw = grbl_firmware(sock)?;
-                        found("tcp", fw, host)
-                    }
-                }
+                let f = pilight_core::plugin::network_finds().into_iter().find(|f| f.port == p)?;
+                let model = check(&host, p, f.conn_kind)?;
+                // an xTool on its USB cable is reached by the "usb" address (its adapter's address can change)
+                let address = if usb && f.conn_kind == "xtool-v2" { USB_ADDRESS.into() } else { host };
+                Some(NetLaser { address, conn_kind: f.conn_kind.into(), model, usb })
             })
         })
         .collect();
@@ -203,6 +181,25 @@ pub fn scan_network() -> Vec<NetLaser> {
     out.sort_by(|a, b| a.address.cmp(&b.address).then(a.conn_kind.cmp(&b.conn_kind)));
     out.dedup_by(|b, a| a.address == b.address && a.conn_kind.starts_with("xtool") && b.conn_kind.starts_with("xtool"));
     out
+}
+
+/// Is what answered on `port` a laser on connection `conn_kind`? Its model (an xTool D-series name, GRBL firmware;
+/// empty for newer xTools, which say after pairing). Read-only: a ping, a model request or GRBL's `$I`.
+fn check(host: &str, port: u16, conn_kind: &str) -> Option<String> {
+    match conn_kind {
+        "xtool-v2" => {
+            let mut c = xtool::v2::XtoolV2::connect(host).ok()?;
+            c.ping().ok()?;
+            Some(String::new())
+        }
+        "xtool-wifi" => {
+            let c = xtool::XtoolD::new(host);
+            c.ping().ok()?;
+            Some(c.machine_type().unwrap_or_default())
+        }
+        "tcp" => grbl_firmware(reach(host, port).ok()?),
+        _ => None,
+    }
 }
 
 const USB_ADDRESS: &str = "usb";
@@ -366,6 +363,21 @@ mod tests {
             println!("{l:?}");
         }
         println!("scan took {:.1} s", t.elapsed().as_secs_f64());
+    }
+
+    #[test]
+    fn plugins_list_the_ports_this_module_knocks_on() {
+        use pilight_core::plugin::{network_finds, NetFind};
+        // the same ports, in the same order, as before the plug-ins carried them (2026-12-06)
+        assert_eq!(
+            network_finds(),
+            vec![
+                NetFind { port: xtool::v2::PORT, conn_kind: "xtool-v2" },
+                NetFind { port: 8080, conn_kind: "xtool-wifi" },
+                NetFind { port: 23, conn_kind: "tcp" },
+            ]
+        );
+        assert!(check("127.0.0.1", 1, "ruida").is_none(), "a connection with no check finds nothing");
     }
 
     #[test]

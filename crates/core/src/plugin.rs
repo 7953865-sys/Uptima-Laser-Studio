@@ -4,7 +4,9 @@
 //!
 //! So far: the planning rules (§4.3), the job's fixed start and end time (§4.5), the output (§4.4: `emit` for the
 //! preview and Save Machine Code, `job_file` for what a session sends) and, in the app, how each plug-in connects
-//! (`src-tauri/src/connect.rs`). Framing, Measure and cameras are still in the sessions (`src-tauri/src/session`).
+//! (`src-tauri/src/connect.rs`), and how its lasers are found (§4.9: USB ids and network ports here; the checks
+//! that talk to what answered are the app's, `usbscan.rs` / `linktest.rs`). Framing, Measure and cameras are still
+//! in the sessions (`src-tauri/src/session`).
 
 use serde::Serialize;
 
@@ -31,6 +33,26 @@ pub enum JobFile {
     /// a JCZ card's list commands
     Jcz(crate::jcz::Lists),
 }
+
+/// A USB device a plug-in drives (galvo cards on raw USB): its vendor and product numbers, the product name it must
+/// give ("" for any: some numbers are a chip maker's stock ones), and what PiLight calls it.
+pub struct UsbId {
+    pub vid: u16,
+    pub pid: u16,
+    pub product: &'static str,
+    pub name: &'static str,
+}
+
+/// How a plug-in's lasers are found on the network: the TCP port its connection listens on, and that connection's
+/// kind (`connKind`). What answered is then checked by that connection's own protocol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NetFind {
+    pub port: u16,
+    pub conn_kind: &'static str,
+}
+
+/// xTool's newer network connection (X1, P-series, F-series, M-series)
+pub const XTOOL_V2_PORT: u16 = 28900;
 
 pub trait LaserPlugin: Send + Sync {
     /// the driver id (`DRIVERS` in src/lib/pidev/drivers.ts)
@@ -74,6 +96,17 @@ pub trait LaserPlugin: Send + Sync {
     fn job_overhead_s(&self, _m: &Machine) -> f64 {
         0.0
     }
+
+    // discovery (§4.9)
+
+    /// USB devices it drives directly (not serial ports).
+    fn usb_ids(&self) -> &'static [UsbId] {
+        &[]
+    }
+    /// How its lasers are found on the network, if they can be.
+    fn network(&self) -> Option<NetFind> {
+        None
+    }
 }
 
 struct Grbl;
@@ -94,6 +127,10 @@ impl LaserPlugin for Grbl {
     fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
         Ok(Payload::Text(crate::gcode::emit_grbl(job, m)))
     }
+    fn network(&self) -> Option<NetFind> {
+        // GRBL over Wi-Fi / Ethernet: a telnet-style port
+        Some(NetFind { port: 23, conn_kind: "tcp" })
+    }
 }
 
 /// xTool lasers that run G-code (D-series, S1) with xTool's setup M-codes (from xTool's public LightBurn device
@@ -101,6 +138,7 @@ impl LaserPlugin for Grbl {
 struct XtoolGcode {
     id: &'static str,
     name: &'static str,
+    net: Option<NetFind>,
 }
 
 /// The G-code an xTool D-series or S1 starts and ends a job with.
@@ -144,6 +182,9 @@ impl LaserPlugin for XtoolGcode {
     fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
         let d = xtool_dialect(job, m)?;
         Ok(Payload::Text(crate::gcode::emit_gcode(job, m, &d, &mut 0)))
+    }
+    fn network(&self) -> Option<NetFind> {
+        self.net
     }
 }
 
@@ -211,6 +252,9 @@ impl LaserPlugin for XtoolV2 {
         // the X1 also checks its air nozzle, moves its focus and homes
         if Self::gantry(m) { crate::xtool_v2::job_overhead_s(m) } else { 0.0 }
     }
+    fn network(&self) -> Option<NetFind> {
+        Some(NetFind { port: XTOOL_V2_PORT, conn_kind: "xtool-v2" })
+    }
 }
 
 /// Drivers with no machine code to show: galvo cards (their sessions send `job_file`) and Ruida (not written yet).
@@ -219,6 +263,7 @@ struct Planned {
     name: &'static str,
     controller: Controller,
     ext: &'static str,
+    usb: &'static [UsbId],
 }
 
 impl LaserPlugin for Planned {
@@ -247,19 +292,44 @@ impl LaserPlugin for Planned {
             _ => Err(format!("PiLight can't send {} jobs yet.", self.name)),
         }
     }
+    fn usb_ids(&self) -> &'static [UsbId] {
+        self.usb
+    }
 }
 
 static GRBL: Grbl = Grbl;
 static XTOOL_V2: XtoolV2 = XtoolV2;
-static XTOOL_D: XtoolGcode = XtoolGcode { id: "xtool-d", name: "xTool D-series" };
-static XTOOL_S1: XtoolGcode = XtoolGcode { id: "xtool-s1", name: "xTool S1" };
-static JCZ: Planned = Planned { id: "jcz", name: "BJJCZ / EZCAD galvo", controller: Controller::Bjjcz, ext: "bjj" };
-static BSL: Planned = Planned { id: "bsl", name: "BSL galvo", controller: Controller::Bsl, ext: "bsl" };
-static RUIDA: Planned = Planned { id: "ruida", name: "Ruida DSP", controller: Controller::Ruida, ext: "rd" };
+// the D-series' own Wi-Fi connection (the S1 is USB only)
+static XTOOL_D: XtoolGcode = XtoolGcode { id: "xtool-d", name: "xTool D-series", net: Some(NetFind { port: 8080, conn_kind: "xtool-wifi" }) };
+static XTOOL_S1: XtoolGcode = XtoolGcode { id: "xtool-s1", name: "xTool S1", net: None };
+static JCZ: Planned = Planned {
+    id: "jcz", name: "BJJCZ / EZCAD galvo", controller: Controller::Bjjcz, ext: "bjj",
+    usb: &[UsbId { vid: 0x9588, pid: 0x9899, product: "", name: "EZCAD (BJJCZ) galvo card" }],
+};
+static BSL: Planned = Planned {
+    id: "bsl", name: "BSL galvo", controller: Controller::Bsl, ext: "bsl",
+    // the ComMarker COX's BSL card (2026-12-02): Cypress 04B4:1004, "SEATHINKING" / "SEA-LASER". 04B4:1004 is also
+    // Cypress's stock number, so it only counts with the SEA-LASER name.
+    usb: &[UsbId { vid: 0x04B4, pid: 0x1004, product: "SEA-LASER", name: "BSL galvo card" }],
+};
+static RUIDA: Planned = Planned { id: "ruida", name: "Ruida DSP", controller: Controller::Ruida, ext: "rd", usb: &[] };
 
-/// Every plug-in PiLight has.
+/// Every plug-in PiLight has. Finding lasers on the network tries them in this order (an xTool that answers on
+/// both its connections is the newer one).
 pub fn plugins() -> [&'static dyn LaserPlugin; 7] {
-    [&GRBL, &XTOOL_V2, &XTOOL_D, &XTOOL_S1, &JCZ, &BSL, &RUIDA]
+    [&XTOOL_V2, &XTOOL_D, &GRBL, &XTOOL_S1, &JCZ, &BSL, &RUIDA]
+}
+
+/// The plug-in and name for a USB device, if a plug-in drives it.
+pub fn usb_device(vid: u16, pid: u16, product: &str) -> Option<(&'static dyn LaserPlugin, &'static UsbId)> {
+    plugins().into_iter().find_map(|p| {
+        p.usb_ids().iter().find(|u| u.vid == vid && u.pid == pid && (u.product.is_empty() || product.eq_ignore_ascii_case(u.product))).map(|u| (p, u))
+    })
+}
+
+/// How lasers are found on the network, in the order to try them.
+pub fn network_finds() -> Vec<NetFind> {
+    plugins().into_iter().filter_map(|p| p.network()).collect()
 }
 
 pub fn plugin_by_id(id: &str) -> Option<&'static dyn LaserPlugin> {

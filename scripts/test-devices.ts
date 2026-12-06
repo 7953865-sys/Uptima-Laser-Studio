@@ -21,6 +21,7 @@ import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
 import { capsFor, linkCaps, measureHow } from "../src/lib/caps";
+import { connKindsFor, linksFor } from "../src/lib/connKinds";
 import { xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 
@@ -606,6 +607,37 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
       }
     }
   ok(asked.length >= 7, `Measure requests for ${asked.length} lasers: ${asked.join("; ")}`);
+}
+
+// connection lists (connKinds.ts) come from the driver descriptors and give what the checks they replaced gave
+{
+  type L = Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "motion"> | null;
+  const oldKinds = (m: L): [string, string][] => {
+    if (m?.virtualLaser) return [["virtual", "Virtual Laser"]];
+    if (m?.fileOnly) return [["file", "Save G-code file"]];
+    const xt = m?.controller === "xtool" ? m.family : "";
+    if (xt === "xtool-d") return [["serial", "USB"], ["xtool-wifi", "Wi-Fi"]];
+    if (xt === "xtool-s1") return [["serial", "USB"]];
+    if (xt === "xtool-v2") return [["xtool-v2", "Wi-Fi"]];
+    if (m?.controller === "bsl" || m?.controller === "bjjcz") return [["usb-galvo", "USB"]];
+    return [["serial", "USB / Serial"], ["tcp", "Network"]];
+  };
+  const oldLinks = (m: L): Record<string, string> => {
+    if (m?.virtualLaser || m?.fileOnly) return {};
+    const xt = m?.controller === "xtool" ? m.family : "";
+    if (xt === "xtool-d") return { usb: "serial", wifi: "xtool-wifi" };
+    if (xt === "xtool-s1") return { usb: "serial" };
+    if (xt === "xtool-v2") return m?.motion === "galvo" ? { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } : { wifi: "xtool-v2", ethernet: "xtool-v2" };
+    if (m?.controller === "bsl" || m?.controller === "bjjcz") return { usb: "usb-galvo" };
+    return { usb: "serial", wifi: "tcp", ethernet: "tcp" };
+  };
+  const ms: L[] = [null];
+  for (const c of LASER_CATALOG) for (const model of c.models) ms.push(fromCatalog(profiles, c.maker, model, model.powers[0]));
+  for (const p of profiles) ms.push(p, { ...p, virtualLaser: true }, { ...p, fileOnly: true }, { ...p, family: "" }, { ...p, motion: p.motion === "galvo" ? "gantry" : "galvo" });
+  ms.push({ controller: "ruida", family: "", motion: "gantry" } as L);
+  const differ = ms.filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
+  ok(differ.length === 0, `connection lists match the checks they replace: ${differ.slice(0, 10).join(", ")}`);
+  ok(ms.length > 300, `connection lists checked on ${ms.length} lasers`);
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

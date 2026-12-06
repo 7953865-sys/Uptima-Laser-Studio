@@ -210,7 +210,16 @@ Order (each step leaves PiLight working and tested):
    which photo call is used follows the protocol the laser answered with (the M1 / M2 take the X1's photo path
    though PiLight shows them a field camera), which belongs inside the xTool plug-in's session, as §4.2 says of
    `is_gs()`. The P-series lift values (`xtool_p3::BED_FOCUS_V`, `APPROACH_MARGIN`) stay in its protocol code.
-5. **Discovery** tables into the plug-ins.
+5. **Discovery** tables into the plug-ins. *Done 2026-12-06.* The galvo cards' USB ids and the network ports
+   (xTool V2 28900, xTool D 8080, GRBL 23) are `LaserPlugin::usb_ids` / `network` (`usb_device`,
+   `network_finds`); `usbscan.rs` and `linktest.rs` (Look on the network, the connection checker) read them, and
+   keep the checks that talk to what answered, by connection kind (`linktest::check`: a V2 ping, a D-series
+   model request, GRBL `$I`). The connection types and physical links each laser offers (`connKindsFor`,
+   `linksFor`) come from the driver descriptors' `connect` (`ownDriver(m)` in drivers.ts; lasers on no driver get
+   `DEFAULT_CONNECT`). Tests: the ports and their order as before (Rust); the connection lists against copies of
+   the old checks for every catalog laser and built-in profile, also as virtual, file-only, on no family and with
+   the other motion (`test-devices`). Serial-port probing (`probe.rs`, GRBL `$I` at the usual speeds) is GRBL's
+   own and stays as it is.
 
 Each move is checked on the lasers PiLight has been tried on (X1, F2 Ultra, P3, ComMarker Omni 1, the virtual lasers)
 before the old path is deleted; the laser runs only on the user's say-so.

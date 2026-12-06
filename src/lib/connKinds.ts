@@ -1,19 +1,15 @@
 // The ways PiLight can connect to a given laser.
 import type { ConnKind } from "./store";
 import type { Machine } from "./types";
+import { DEFAULT_CONNECT, ownDriver } from "./pidev/drivers";
 
 export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser"> | null): [ConnKind, string][] {
   // a virtual laser is a laser of its own: it shows its jobs burning in the Virtual Laser window
   if (m?.virtualLaser) return [["virtual", "Virtual Laser"]];
   // lasers that take a G-code file (e.g. Bambu Lab R1: sent from the manufacturer's app or a card)
   if (m?.fileOnly) return [["file", "Save G-code file"]];
-  const xt = m?.controller === "xtool" ? m.family : "";
-  if (xt === "xtool-d") return [["serial", "USB"], ["xtool-wifi", "Wi-Fi"]];
-  if (xt === "xtool-s1") return [["serial", "USB"]];
-  if (xt === "xtool-v2") return [["xtool-v2", "Wi-Fi"]];
-  // galvo cards on raw USB: PiLight finds the card itself, no port to pick (as LightBurn)
-  if (m?.controller === "bsl" || m?.controller === "bjjcz") return [["usb-galvo", "USB"]];
-  return [["serial", "USB / Serial"], ["tcp", "Network"]];
+  // the laser's driver says (pidev/drivers.ts `connect`)
+  return (ownDriver(m)?.connect ?? DEFAULT_CONNECT).kinds as [ConnKind, string][];
 }
 
 export type LinkKind = "usb" | "wifi" | "ethernet";
@@ -23,13 +19,8 @@ export const LINK_LABEL: Record<LinkKind, string> = { usb: "USB", wifi: "Wi-Fi",
  *  Empty for lasers that don't connect (virtual, file only). */
 export function linksFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "motion"> | null): Partial<Record<LinkKind, ConnKind>> {
   if (m?.virtualLaser || m?.fileOnly) return {};
-  const xt = m?.controller === "xtool" ? m.family : "";
-  if (xt === "xtool-d") return { usb: "serial", wifi: "xtool-wifi" };
-  if (xt === "xtool-s1") return { usb: "serial" };
-  // xTool's galvo lasers (F2 Ultra …) on USB show up as a network adapter; PiLight finds them (address "usb")
-  if (xt === "xtool-v2") return m?.motion === "galvo" ? { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } : { wifi: "xtool-v2", ethernet: "xtool-v2" };
-  if (m?.controller === "bsl" || m?.controller === "bjjcz") return { usb: "usb-galvo" };
-  return { usb: "serial", wifi: "tcp", ethernet: "tcp" };
+  const c = ownDriver(m)?.connect ?? DEFAULT_CONNECT;
+  return ((m?.motion === "galvo" && c.galvoLinks) || c.links) as Partial<Record<LinkKind, ConnKind>>;
 }
 
 /** The laser's physical connection: as chosen, or guessed from its connection type. */

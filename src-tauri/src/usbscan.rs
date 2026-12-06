@@ -1,6 +1,5 @@
-//! Galvo lasers on raw USB (not serial ports): BSL and EZCAD (BJJCZ) cards. Found by their USB
-//! vendor and product numbers only: nothing is opened, sent or moved. The cards themselves will be
-//! driven by their drivers once those are written (BSL: from our own recordings, see CLAUDE.md).
+//! Galvo lasers on raw USB (not serial ports): BSL and EZCAD (BJJCZ) cards. Found by the USB vendor and product
+//! numbers their plug-ins list (`LaserPlugin::usb_ids`, crates/core/src/plugin.rs): nothing is opened, sent or moved.
 
 use serde::Serialize;
 
@@ -18,20 +17,17 @@ pub struct UsbLaser {
     pub pid: u16,
 }
 
-/// Known galvo cards: (vendor, product, product name it gives or "" for any, controller, name).
-/// The ComMarker COX's BSL card (2026-12-02): Cypress 04B4:1004, "SEATHINKING" / "SEA-LASER".
-/// 04B4:1004 is also Cypress's stock number, so it only counts with the SEA-LASER name.
-const KNOWN: &[(u16, u16, &str, &str, &str)] = &[
-    (0x04B4, 0x1004, "SEA-LASER", "bsl", "BSL galvo card"),
-    (0x9588, 0x9899, "", "bjjcz", "EZCAD (BJJCZ) galvo card"),
-];
-
-/// Which known galvo card a USB device is, if any.
+/// Which galvo card a USB device is, if a plug-in drives it: (controller, name).
 pub fn identify(vid: u16, pid: u16, product: &str) -> Option<(&'static str, &'static str)> {
-    KNOWN
-        .iter()
-        .find(|(v, p, name, _, _)| *v == vid && *p == pid && (name.is_empty() || product.eq_ignore_ascii_case(name)))
-        .map(|(_, _, _, c, n)| (*c, *n))
+    use pilight_core::machine::Controller;
+    let (plugin, id) = pilight_core::plugin::usb_device(vid, pid, product)?;
+    let controller = match plugin.controller() {
+        Controller::Bsl => "bsl",
+        Controller::Bjjcz => "bjjcz",
+        // the app only knows galvo cards on raw USB (UsbLaser's controller)
+        _ => return None,
+    };
+    Some((controller, id.name))
 }
 
 /// The galvo cards plugged in now.

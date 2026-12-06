@@ -61,6 +61,20 @@ export interface DriverCaps {
   cameras?: boolean;
 }
 
+/** How PiLight connects to a driver's lasers: the connection types offered (with their labels), and which one each
+ *  physical link (USB, Wi-Fi, Ethernet) uses. `galvoLinks` replaces `links` for its galvo lasers. */
+export interface DriverConnect {
+  kinds: [string, string][];
+  links: Partial<Record<"usb" | "wifi" | "ethernet", string>>;
+  galvoLinks?: Partial<Record<"usb" | "wifi" | "ethernet", string>>;
+}
+
+/** Lasers on no driver PiLight has: GRBL-style, over USB serial or the network. */
+export const DEFAULT_CONNECT: DriverConnect = {
+  kinds: [["serial", "USB / Serial"], ["tcp", "Network"]],
+  links: { usb: "serial", wifi: "tcp", ethernet: "tcp" },
+};
+
 export interface DriverDescriptor {
   id: string;
   /** raised when the driver gains something devices can ask for (a device's `minDriverVersion`) */
@@ -90,6 +104,7 @@ export interface DriverDescriptor {
   };
   settings: Record<string, SettingSpec>;
   caps?: DriverCaps;
+  connect?: DriverConnect;
 }
 
 /** Fields only some lasers have: shown only where a driver or device lists them (and Z only with a Z axis). Every
@@ -158,6 +173,8 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "jcz", version: 1, name: "JCZ (EZCAD) galvo card", controller: "bjjcz",
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv"], links: ["usb"],
     baseByKind: GALVO_BASES,
+    // galvo cards on raw USB: PiLight finds the card itself, no port to pick (as LightBurn)
+    connect: { kinds: [["usb-galvo", "USB"]], links: { usb: "usb-galvo" } },
     layerFields: {
       default: [...GALVO_FIELDS, "qPulse"], optional: Z,
       limits: { power: { min: 0, max: 100 }, frequency: { min: 1, max: 4000 }, qPulse: { min: 1, max: 65535 }, speed: { min: 1, max: 20000 } },
@@ -170,6 +187,7 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv", "co2"], links: ["usb"],
     baseByKind: { ...GALVO_BASES, co2: "commarker-cox" },
     caps: { autoFocus: true },
+    connect: { kinds: [["usb-galvo", "USB"]], links: { usb: "usb-galvo" } },
     layerFields: {
       default: GALVO_FIELDS, optional: ["qPulse", ...Z],
       when: [{ kind: ["mopa", "uv"], show: ["qPulse"] }],
@@ -215,11 +233,18 @@ export const DRIVERS: DriverDescriptor[] = [
     settings: XTOOL_V2_SETTINGS,
     // the F2 Ultra's bare-bed lift, measured 2026-12-01 (bare bed 7.62, a 5.94 mm jig plate 13.56)
     caps: { ownFocus: true, measure: { gantry: "atPoint", galvo: "center" }, bedZ: 7.62, cameras: true },
+    // the galvos (F2 Ultra …) on their USB cable show up as a network adapter; PiLight finds them (address "usb")
+    connect: {
+      kinds: [["xtool-v2", "Wi-Fi"]],
+      links: { wifi: "xtool-v2", ethernet: "xtool-v2" },
+      galvoLinks: { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" },
+    },
   },
   {
     id: "xtool-d", version: 1, name: "xTool D-series", controller: "xtool",
     motion: ["gantry"], kinds: ["diode"], links: ["usb", "wifi"],
     profiles: { d1pro: { base: "xtool-d1pro", family: "xtool-d" } },
+    connect: { kinds: [["serial", "USB"], ["xtool-wifi", "Wi-Fi"]], links: { usb: "serial", wifi: "xtool-wifi" } },
     layerFields: XTOOL_FIELDS,
     settings: XTOOL_SETTINGS,
   },
@@ -227,6 +252,7 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "xtool-s1", version: 1, name: "xTool S1", controller: "xtool",
     motion: ["gantry"], kinds: ["diode"], links: ["usb"],
     profiles: { s1: { base: "xtool-s1", family: "xtool-s1" } },
+    connect: { kinds: [["serial", "USB"]], links: { usb: "serial" } },
     layerFields: XTOOL_FIELDS,
     settings: XTOOL_SETTINGS,
   },
@@ -253,6 +279,14 @@ export function driverOf(m: { controller?: string; family?: string } | null | un
     case "xtool": return driverById(m.family === "xtool-d" ? "xtool-d" : m.family === "xtool-s1" ? "xtool-s1" : "xtool-v2");
     default: return undefined;
   }
+}
+
+/** The driver that drives a laser, if its protocol family is one of the driver's (an xTool on no known family has
+ *  none: PiLight can't speak to it). */
+export function ownDriver(m: { controller?: string; family?: string } | null | undefined): DriverDescriptor | undefined {
+  const d = driverOf(m);
+  if (d?.profiles && !Object.values(d.profiles).some((p) => p.family === m?.family)) return undefined;
+  return d;
 }
 
 /** The laser-specific fields a driver shows for a kind and motion of laser, before the device's own changes. */
