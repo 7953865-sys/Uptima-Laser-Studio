@@ -28,6 +28,9 @@ pub fn closed<R: Runtime>(app: &AppHandle<R>) {
 }
 mod xtool_d;
 mod xtool_v2;
+// sandboxed plug-ins (Phase 2): run in tests until a laser can name one (PLUGINS.md §6)
+#[cfg_attr(not(test), allow(dead_code))]
+mod wasm;
 
 pub use grbl::{run_grbl, GRBL_CONNECT};
 pub use xtool_d::{XTOOL_D_CONNECT, XTOOL_S1_CONNECT};

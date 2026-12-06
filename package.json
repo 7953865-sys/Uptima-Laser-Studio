@@ -15,7 +15,8 @@
     "xtool-capture": "cargo run --release -p xtool --bin xtool-capture --",
     "release": "zsh scripts/release.sh",
     "device-index": "esbuild scripts/device-index.ts --bundle --platform=node --format=esm --outfile=target/device-index.mjs --log-level=warning && node target/device-index.mjs",
-    "test-devices": "esbuild scripts/test-devices.ts --bundle --platform=node --format=esm --outfile=target/test-devices.mjs --log-level=warning && node target/test-devices.mjs"
+    "test-devices": "esbuild scripts/test-devices.ts --bundle --platform=node --format=esm --outfile=target/test-devices.mjs --log-level=warning && node target/test-devices.mjs",
+    "build-plugins": "cargo build -q --release --target wasm32-unknown-unknown --manifest-path plugins/sample-stream/Cargo.toml && cp plugins/sample-stream/target/wasm32-unknown-unknown/release/sample_stream.wasm plugins/sample-stream/plugin.wasm"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12.0",

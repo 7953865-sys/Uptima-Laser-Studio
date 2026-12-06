@@ -1,6 +1,6 @@
 # PiLight laser plug-ins — extension points (design)
 
-Status: **design, nothing built** (2026-12-06). Decided with the user: *built-in first, sandbox later*. One plug-in
+Status: Phase 1 built (§5); Phase 2 step 1, the sandbox host and a sample plug-in, built 2026-12-06 (§6). Originally a design (2026-12-06). Decided with the user: *built-in first, sandbox later*. One plug-in
 interface; PiLight's own model-specific code (xTool, BSL, JCZ) moves behind it inside the app first, with
 manufacturers contributing reviewed code as today. Later the same interface opens to separate plug-ins that run
 sandboxed (WebAssembly), can only talk to their own laser, and are signed through PiLight's online list. A `.pidev`
@@ -262,6 +262,39 @@ before the old path is deleted; the laser runs only on the user's say-so.
 - **Where it stops:** no UI code (pages are data), no access to the design or other lasers, no firing outside
   host commands (§3).
 
+### 6.1 Step 1 (built 2026-12-06): the host and a sample plug-in
+
+- **Runtime: wasmi** (the user chose it 2026-12-06 over wasmtime): a pure-Rust interpreter, small, quick to build,
+  runs on every platform, counts instructions. Plug-ins mostly talk to a link and planning stays in PiLight, so an
+  interpreter is fast enough.
+- **`crates/plugin-host`** (`pilight-plugin-host`, no Tauri): loads a module, links it to an `Io` (its link, the
+  Console, status, progress) and runs its exports under the limits. The ABI (version 1) is documented at the top of
+  its `lib.rs`: exports `pilight_api`, `pilight_alloc`, `memory`, `poll` (required), `open`, `line`, `job`, `stop`,
+  `close`; imports from module `pilight`: `link_write`, `link_read`, `console`, `status`, `progress`, `job_done`. A
+  module importing anything else (WASI files, sockets) doesn't load. `plugin.json` (`Manifest`): id, name, version,
+  `pluginApi`, `drivers`, `wasm` (a file name next to it).
+- **Limits:** 64 MiB of memory (a bigger `memory.grow` fails), 50 M instructions and 2 s per call (1 s for `stop`),
+  64 KiB per message. A plug-in that breaks a limit, traps, points outside its memory or sends unreadable JSON is
+  stopped for good (`Fault`); the session says why in the Console and closes the link.
+- **Firing (§3 rule 2) is enforced:** `link_write` works while the plug-in handles a host command (`open`, `line`,
+  `job`, `stop`, `close`) and in `poll` only while a job PiLight gave it runs (from `job` until it calls `job_done`
+  or the user stops). Otherwise it is refused (-2) and the Console says so once. Stop always works: if `stop` fails,
+  the link closes.
+- **Sample:** `plugins/sample-stream` (Rust, built with `npm run build-plugins` to `plugin.wasm`, 46 KB, committed
+  so the tests don't need the wasm32 target): streams G-code a line at a time, waiting for each `ok`; Stop sends a
+  GRBL soft reset. Its `src/pilight.rs` is the ABI's Rust side, for manufacturers to copy. Building it needs
+  `rustup target add wasm32-unknown-unknown`.
+- **In the app:** `src-tauri/src/session/wasm.rs`: `WasmSession` (a `Session`) and `run_plugin`, tested with the
+  sample on the virtual laser (a job runs to the end and burns, Stop mid-job, a module that won't load). Not yet
+  reachable from the UI.
+- **Tests:** `cargo test -p pilight-plugin-host` (the sample on the GRBL emulator; misbehaving plug-ins written as
+  WebAssembly text: endless loop, endless waiting on the link, writing with no job, a `stop` that never returns,
+  traps, wild pointers, bad JSON, too much memory, wrong API, missing exports, WASI imports).
+
+Next steps: a laser names a sandboxed plug-in (a device's driver id served by an installed plug-in, plus a TS driver
+descriptor for it from data), installing one from a file (then from the signed list, §6 "How it arrives"), pause /
+resume, frames and planned jobs in the ABI, and the plug-in's own Laser Settings data pages.
+
 ## 7. Places that key on names today
 
 To clear in Phase 1 (from a survey on 2026-12-06):
@@ -289,8 +322,7 @@ To clear in Phase 1 (from a survey on 2026-12-06):
 
 ## 8. Open questions
 
-- Phase 2 runtime: wasmtime in Rust (one runtime, all platforms) is the working assumption; confirm when Phase 2
-  starts.
+- ~~Phase 2 runtime~~: wasmi (the user, 2026-12-06), §6.1.
 - Review: who reviews a manufacturer's plug-in before it is listed, and whether manufacturers can list updates
   without a PiLight release (probably yes, as for devices).
 - Whether a manufacturer can take over a built-in plug-in's maintenance (PIDEV §6.4 allows it for drivers).

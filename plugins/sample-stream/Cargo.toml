@@ -1,0 +1,19 @@
+[package]
+name = "sample-stream"
+version = "1.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "A sample PiLight laser plug-in: streams G-code line by line, waiting for each `ok`"
+
+# its own workspace: it builds to WebAssembly, not with the app (npm run build-plugins)
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = true

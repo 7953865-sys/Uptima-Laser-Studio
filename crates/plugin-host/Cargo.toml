@@ -1,0 +1,18 @@
+[package]
+name = "pilight-plugin-host"
+license = "MIT OR Apache-2.0"
+version.workspace = true
+edition.workspace = true
+
+# Runs sandboxed laser plug-ins (docs/PLUGINS.md §6): WebAssembly modules that can only talk to their own laser.
+
+[dependencies]
+# a pure-Rust WebAssembly interpreter: small, runs anywhere, counts instructions (the user chose it 2026-12-06)
+wasmi = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+grbl-sim = { path = "../grbl-sim" }
+# misbehaving plug-ins for the tests, written as WebAssembly text
+wat = "1"
