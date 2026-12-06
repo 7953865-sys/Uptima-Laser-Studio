@@ -108,7 +108,7 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
         <FontPicker value={s.font} onChange={(font) => apply({ font })} />
       </div>
       <div className="grid2">
-        <Num label="Size" unit="mm" value={s.size} min={1} step={1} spin onChange={(size) => apply({ size })} hint="Height of the text" />
+        <Num label="Size" unit="mm" value={s.size} min={1} step={1} onChange={(size) => apply({ size })} hint="Height of the text" />
         <div className="field">
           <span className="field-label">Style</span>
           <div className="row text-options-btns">

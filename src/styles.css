@@ -1224,3 +1224,4 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .laser-tree-none { padding: 8px; }
 /* Laser Settings ▸ Features: a fact about the laser where a switch would change nothing */
 .feature-note { font-size: 12px; padding: 3px 0 5px; }
+.layer-tool-note { margin-top: 8px; line-height: 1.4; }

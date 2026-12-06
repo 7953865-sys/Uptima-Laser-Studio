@@ -25,9 +25,9 @@ function AxisFields({ title, axis, onChange, exclude, galvo, shows }: { title: s
       <div className="mini-title">{title}</div>
       <Select<TestParam> label="Setting" value={axis.param} onChange={(p) => onChange(defaultAxis(p, galvo))} options={params.map((p) => [p, PARAM_INFO[p].label])} />
       <div className="grid3">
-        <Num spin label="From" unit={unit} value={axis.from} min={0} step={info.integer ? 1 : undefined} onChange={(from) => onChange({ ...axis, from })} />
-        <Num spin label="To" unit={unit} value={axis.to} min={0} step={info.integer ? 1 : undefined} onChange={(to) => onChange({ ...axis, to })} />
-        <Num spin label="Count" value={axis.count} min={1} max={20} step={1} onChange={(count) => onChange({ ...axis, count: Math.round(count) })} />
+        <Num label="From" unit={unit} value={axis.from} min={0} step={info.integer ? 1 : undefined} onChange={(from) => onChange({ ...axis, from })} />
+        <Num label="To" unit={unit} value={axis.to} min={0} step={info.integer ? 1 : undefined} onChange={(to) => onChange({ ...axis, to })} />
+        <Num label="Count" value={axis.count} min={1} max={20} step={1} onChange={(count) => onChange({ ...axis, count: Math.round(count) })} />
       </div>
       <div className="muted-text">{axisValues(axis).map((v) => fmtValue(axis.param, v, su)).join(" · ")}{info.unit === "mm/s" ? ` ${su}` : info.unit && !["%", "×"].includes(info.unit) ? ` ${info.unit}` : ""}</div>
     </div>
@@ -124,17 +124,17 @@ export function MaterialTestDialog() {
           <div className="mini-title">Everything else</div>
           <Segmented<LayerMode> value={spec.mode} onChange={(mode) => set({ mode })} options={[["fill", "Engrave (fill)"], ["line", "Cut / score (line)"]]} />
           <div className="grid3">
-            {!varied.has("speed") && <Num spin label="Speed" unit="mm/s" value={b.speed} min={0.1} onChange={(speed) => set({ base: { ...b, speed } })} />}
-            {!varied.has("power") && <Num spin label="Power" unit="%" value={b.power} min={0} max={100} onChange={(power) => set({ base: { ...b, power } })} />}
-            {!varied.has("interval") && spec.mode === "fill" && <Num spin label="Interval" unit="mm" value={b.interval} min={0.001} step={0.01} onChange={(interval) => set({ base: { ...b, interval } })} />}
-            {!varied.has("passes") && <Num spin label="Passes" value={b.passes} min={1} max={50} step={1} onChange={(v) => set({ base: { ...b, passes: Math.round(v) } })} />}
-            {fields.has("frequency") && !varied.has("frequency") && <Num spin label="Frequency" unit="kHz" value={b.frequency} min={1} onChange={(frequency) => set({ base: { ...b, frequency } })} />}
+            {!varied.has("speed") && <Num label="Speed" unit="mm/s" value={b.speed} min={0.1} onChange={(speed) => set({ base: { ...b, speed } })} />}
+            {!varied.has("power") && <Num label="Power" unit="%" value={b.power} min={0} max={100} onChange={(power) => set({ base: { ...b, power } })} />}
+            {!varied.has("interval") && spec.mode === "fill" && <Num label="Interval" unit="mm" value={b.interval} min={0.001} step={0.01} onChange={(interval) => set({ base: { ...b, interval } })} />}
+            {!varied.has("passes") && <Num label="Passes" value={b.passes} min={1} max={50} step={1} onChange={(v) => set({ base: { ...b, passes: Math.round(v) } })} />}
+            {fields.has("frequency") && !varied.has("frequency") && <Num label="Frequency" unit="kHz" value={b.frequency} min={1} onChange={(frequency) => set({ base: { ...b, frequency } })} />}
           </div>
           <div className="mini-title">Layout</div>
           <div className="grid3">
-            <Num spin label="Square" unit="mm" value={spec.cell} min={1} step={1} onChange={(cell) => set({ cell })} />
-            <Num spin label="Gap" unit="mm" value={spec.gap} min={0} step={1} onChange={(gap) => set({ gap })} />
-            <Num spin label="Label height" unit="mm" value={spec.labelSize} min={1} step={0.5} onChange={(labelSize) => set({ labelSize })} />
+            <Num label="Square" unit="mm" value={spec.cell} min={1} step={1} onChange={(cell) => set({ cell })} />
+            <Num label="Gap" unit="mm" value={spec.gap} min={0} step={1} onChange={(gap) => set({ gap })} />
+            <Num label="Label height" unit="mm" value={spec.labelSize} min={1} step={0.5} onChange={(labelSize) => set({ labelSize })} />
           </div>
           <Toggle label="Engrave labels" value={spec.labels} onChange={(labels) => set({ labels })} hint="Row and column values, on a separate “Test labels” layer you can adjust" />
           <div className={fits ? "muted-text" : "warning"}>

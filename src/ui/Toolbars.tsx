@@ -394,19 +394,19 @@ function PropsBar() {
   return (
     <div className={`tb-fields ${none ? "off" : ""}`}>
       <div className="tb-col">
-        <Num label="X" unit="mm" value={ax} step={1} onChange={(x) => updateItems(ids, (it) => translate(it, x - ax, 0))} hint="Distance of the anchor point from the left edge (see the 3 × 3 grid)" />
-        <Num label="Y" unit="mm" value={upY(ay)} step={1} onChange={(y) => updateItems(ids, (it) => translate(it, 0, upY(y) - ay))} hint="Height of the anchor point above the lower-left corner (see the 3 × 3 grid)" />
+        <Num spin={false} label="X" unit="mm" value={ax} step={1} onChange={(x) => updateItems(ids, (it) => translate(it, x - ax, 0))} hint="Distance of the anchor point from the left edge (see the 3 × 3 grid)" />
+        <Num spin={false} label="Y" unit="mm" value={upY(ay)} step={1} onChange={(y) => updateItems(ids, (it) => translate(it, 0, upY(y) - ay))} hint="Height of the anchor point above the lower-left corner (see the 3 × 3 grid)" />
       </div>
       <button className={`tb-lock ${lock ? "on" : ""}`} title={lock ? "Proportions locked — width and height change together" : "Proportions unlocked"} onClick={() => setLock(!lock)}>
         <I d={lock ? "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" : "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2"} />
       </button>
       <div className="tb-col">
-        <Num label="Width" unit="mm" value={w} min={0.01} step={1} onChange={setW} />
-        <Num label="Height" unit="mm" value={h} min={0.01} step={1} onChange={setH} />
+        <Num spin={false} label="Width" unit="mm" value={w} min={0.01} step={1} onChange={setW} />
+        <Num spin={false} label="Height" unit="mm" value={h} min={0.01} step={1} onChange={setH} />
       </div>
       <div className="tb-col tb-pct">
-        <Num key={`pw${w}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctW} hint="Scale the width by a percentage" />
-        <Num key={`ph${h}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctH} hint="Scale the height by a percentage" />
+        <Num spin={false} key={`pw${w}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctW} hint="Scale the width by a percentage" />
+        <Num spin={false} key={`ph${h}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctH} hint="Scale the height by a percentage" />
       </div>
       <div className="tb-anchor" title="Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ">
         {[0, 0.5, 1].map((yy) =>

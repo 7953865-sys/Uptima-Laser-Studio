@@ -16,7 +16,7 @@ interface NumProps {
   max?: number;
   hint?: string;
   digits?: number;
-  /** show ▲ / ▼ buttons to step the value (typing still works) */
+  /** ▲ / ▼ buttons to step the value (typing still works); on unless false (a toolbar's tight row) */
   spin?: boolean;
 }
 
@@ -93,7 +93,7 @@ function NumField(props: NumProps & { precision?: number }) {
           }}
         />
         {props.unit && <em>{props.unit}</em>}
-        {props.spin && (
+        {props.spin !== false && (
           <span className="num-spin">
             {([[1, "▲", "Larger"], [-1, "▼", "Smaller"]] as const).map(([dir, glyph, tip]) => (
               <button

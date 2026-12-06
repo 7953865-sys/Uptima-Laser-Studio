@@ -159,7 +159,7 @@ export function LayersPanel() {
   const frequencyField = () => {
     const r = rng("frequency");
     return (
-      <Num spin label="Frequency" unit="kHz" value={layer.frequencyKhz} min={r.min ?? 1} max={r.max} step={r.step ?? 5} onChange={(frequencyKhz) => up({ frequencyKhz })}
+      <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={r.min ?? 1} max={r.max} step={r.step ?? 5} onChange={(frequencyKhz) => up({ frequencyKhz })}
         hint={r.hint ?? (r.max !== undefined && sourceFirst ? `This laser takes ${r.min ?? 1}–${r.max} kHz` : undefined)} />
     );
   };
@@ -289,22 +289,22 @@ export function LayersPanel() {
           <>
           <MaterialPicker layerId={layer.id} />
           <div className="grid2">
-            <Num spin label="Speed" unit="mm/s" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
-            {has("power") && <Num spin label="Power" unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
-            <Num spin label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
+            <Num label="Speed" unit="mm/s" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
+            {has("power") && <Num label="Power" unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
+            <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
               <div className="grid2 grid-row">
-                <Num spin label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
+                <Num label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
                   onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint="Lines (and dots) per inch: the same setting as the line interval" />
-                <Num spin label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
+                <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
               </div>
             )}
             {/* JCZ (EZCAD) lasers: the source's settings matter most, so they come right before Scan angle (the user) */}
             {sourceFirst && (
               <>
                 {has("frequency") && frequencyField()}
-                {has("qPulse") && <Num spin label="Q-Pulse" unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)")} />}
+                {has("qPulse") && <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)")} />}
               </>
             )}
             {/* Overscan starts its own line, on the left, with Scan angle beside it (the user, 2026-12-04) */}
@@ -313,7 +313,7 @@ export function LayersPanel() {
                 <OverscanField layer={layer} up={up} />
               </div>
             )}
-            {layer.mode === "fill" && !layer.offsetFill && <Num spin label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
+            {layer.mode === "fill" && !layer.offsetFill && <Num label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
             {layer.mode === "fill" && !layer.offsetFill && layer.passes > 1 && (
               <Num label="Angle per pass" unit="°" value={layer.angleStep} step={15} onChange={(angleStep) => up({ angleStep })} hint="Turn the scan lines this much on each further pass, so deep engravings come out smooth instead of ridged (e.g. 45° or 90°). 0 = every pass the same" />
             )}
@@ -406,8 +406,8 @@ export function LayersPanel() {
               <div className="grid-cut-ends">
                 {!layer.perforate && !layer.tabs && (
                   <>
-                    <Num spin label="Overcut" unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint="Carry closed cuts past where they started, so the last bit is sure to be through" />
-                    <Num spin label="Lead-in" unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint="Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off" />
+                    <Num label="Overcut" unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint="Carry closed cuts past where they started, so the last bit is sure to be through" />
+                    <Num label="Lead-in" unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint="Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off" />
                   </>
                 )}
                 <div className="grid-toggle">
@@ -495,7 +495,12 @@ export function LayersPanel() {
             </>
           )}
           </>
-          ) : null}
+          ) : (
+            <div className="muted-text layer-tool-note">
+              A tool layer is never burned and isn't counted in the time estimate. Use it for guides, jigs and notes. With
+              its output on, Frame traces it, so you can see where the work goes on the bed.
+            </div>
+          )}
         </div>
       )}
     </Section>
