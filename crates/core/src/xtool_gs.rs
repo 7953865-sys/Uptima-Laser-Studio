@@ -64,9 +64,18 @@ pub fn gs_motion_gcode(job: &Job, m: &Machine) -> String {
         g.push('\n');
     }
     g.push_str(&format!("# {mark} HEAD\nG0 F180000\nM4 S0\nG1 F180000\nG0 X0 Y0\n"));
+    // Where the beam really is (the head above parks it at 0, 0) and where the planner thinks it is (its
+    // start is the laser's own zero: the field's center on a galvo). A cut is drawn from the beam's real
+    // place, so when the two differ the job jumps there first. Without this, a design starting exactly at
+    // the center lost its first jump and burned a line from the corner (the UV, 2026-12-06).
+    let mut real = (0.0_f64, 0.0_f64);
+    let mut planned = (job.start.x, job.start.y);
     for s in &job.sections {
         let layer_max = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
         if layer_max <= 0.0 {
+            if let Some(mv) = s.moves.last() {
+                planned = (mv.x, mv.y);
+            }
             continue;
         }
         g.push_str(&format!("# {mark} VECTOR HEAD\n# motion_start\nG4P1\n"));
@@ -85,12 +94,17 @@ pub fn gs_motion_gcode(job: &Job, m: &Machine) -> String {
             if mv.rapid || mv.power <= 0.0 {
                 g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
             } else {
+                if (real.0 - planned.0).abs() > 1e-6 || (real.1 - planned.1).abs() > 1e-6 {
+                    g.push_str(&format!("G0X{}Y{}\n", num(planned.0), num(planned.1)));
+                }
                 let sv = (mv.power * m.s_max).round().max(1.0) as i64;
                 // Studio puts S and F on the first cut of a block; repeating them is harmless
                 let _ = first_cut;
                 first_cut = false;
                 g.push_str(&format!("G1X{}Y{}S{}F{}\n", num(x), num(y), sv, num(mv.feed)));
             }
+            real = (x, y);
+            planned = (x, y);
         }
         g.push_str(&format!("# {mark} VECTOR TAIL\n# motion_end\n"));
     }
@@ -372,6 +386,17 @@ mod tests {
         // Studio wrote these lines with leading zeros (G00Q40, G01X0106.5860…); the packed bytes are the same numbers
         let d = description(&job, &m);
         assert!(d.contains("\"light\":\"uv\"") && d.contains("\"frequency\":40") && !d.contains("processingLightSource"), "{d}");
+        // a design starting exactly at the field's center (the planner's start, so it plans no jump there) still
+        // jumps there first: the job parks the beam at 0, 0 (the UV burned a line from the corner, 2026-12-06)
+        let mut centered = job.clone();
+        centered.start = crate::model::Pt::new(100.0, 100.0);
+        centered.sections[0].moves = vec![
+            crate::plan::Mv { x: 120.0, y: 100.0, power: 0.3, feed: 6000.0, rapid: false },
+            crate::plan::Mv { x: 120.0, y: 120.0, power: 0.3, feed: 6000.0, rapid: false },
+        ];
+        let c = gs_motion_gcode(&centered, &m);
+        assert!(c.contains("M523P40\n# blockConfig={\"powerFactor\":0.3,\"isVector\":true,\"crossDot\":false}\nG0X100Y100\nG1X120Y100S300F6000\nG1X120Y120S300F6000\n"), "{c}");
+        assert_eq!(c.matches("G0X100Y100").count(), 1, "{c}");
         let f = gs_frame_gcode(&[(99.379, 79.577), (106.586, 79.577)], &m);
         assert!(f.contains("# GS009-4 HEAD") && f.contains("G21\nG90") && f.contains("S117F1440000") && f.contains("\"powerFactor\":0.117"), "{f}");
     }
