@@ -18,7 +18,10 @@ const INDEX_URL: &str = "https://raw.githubusercontent.com/stevemakeseverything/
 
 /// PiLight's index keys: Ed25519 public keys, raw 32 bytes in base64 (`npm run device-index -- new-key` prints one).
 /// More than one lets a new key take over from an old one.
-const INDEX_KEYS: &[&str] = &[];
+const INDEX_KEYS: &[&str] = &[
+    // PiLight's key, made 2026-12-06 (the private half is kept by the maintainer, never in a repo)
+    "2Uke5WQsN9G/fWJHoBxZ03w4YO1akMz0TrEaEvOmNI0=",
+];
 
 const MAX_INDEX: u64 = 4 << 20;
 const MAX_PACKAGE: u64 = 32 << 20;
