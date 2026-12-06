@@ -138,7 +138,7 @@ GRBL / xTool D (with xTool's `M28` / `G92`), `build_frame_zip` with the red-dot 
 
 ### 4.7 Focus and Measure
 
-`caps.measure` / `caps.auto_focus` and `Session::measure`. The bed constants become device data (`focus` block in the
+`caps.measure` / `caps.auto_focus` and `Session::measure` (today: `Cmd::Measure` with a `MeasureHow`, step 4). The bed constants become device data (`focus` block in the
 driver settings): `bedBelowFocus` (X1, today in the catalog's xTool profile), the F2 Ultra's bed height (today
 `GS_BED_Z` in `laser.ts`), P-series bed lift values (today `xtool_p3::BED_FOCUS_V` etc.), BSL focus target.
 
@@ -201,7 +201,15 @@ Order (each step leaves PiLight working and tested):
    lasers): the `Session` trait itself, splitting the 780-line `run_xtool_v2` loop, and the session's upload path
    still follows the protocol the laser answered with (`gs`) while the file follows its device data (the same for
    every catalog laser). Still open from step 2: `send_xtool_v2_job` applies the X1 layer rule twice.
-4. **Cameras and Measure** behind `Session::camera` / `measure` with the photo / height events.
+4. **Cameras and Measure** behind `Session::camera` / `measure` with the photo / height events. *Measure seam done
+   2026-12-06:* a Measure request says how (`MeasureHow`: `atPoint` with the device's dot level, `center` with the
+   bare-bed lift, `bedLift`, `sensor`), built by `measureHow(capsFor(m))` in `src/lib/caps.ts`; the xTool session
+   picks its branch from it instead of from its `focus` option, and the one number that meant three things
+   (`bed_below_focus`) is gone. A request the laser doesn't answer to is refused with a message. Same values on
+   the wire for every catalog laser (checked in `test-devices`); not tried on the lasers. Cameras stay as they are:
+   which photo call is used follows the protocol the laser answered with (the M1 / M2 take the X1's photo path
+   though PiLight shows them a field camera), which belongs inside the xTool plug-in's session, as §4.2 says of
+   `is_gs()`. The P-series lift values (`xtool_p3::BED_FOCUS_V`, `APPROACH_MARGIN`) stay in its protocol code.
 5. **Discovery** tables into the plug-ins.
 
 Each move is checked on the lasers PiLight has been tried on (X1, F2 Ultra, P3, ComMarker Omni 1, the virtual lasers)

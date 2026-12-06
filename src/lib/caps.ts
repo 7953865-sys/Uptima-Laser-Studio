@@ -6,6 +6,23 @@ import { xtoolProfileFor } from "./laserCatalog";
 import type { Machine } from "./types";
 import type { XtoolProfile } from "./xcamAlign";
 
+/** A Measure request as the laser's session takes it (Rust `session::MeasureHow`): how, and that way's value. */
+export type MeasureHow =
+  | { kind: "atPoint"; bedBelowFocus: number }
+  | { kind: "center"; bedZ: number }
+  | { kind: "bedLift" }
+  | { kind: "sensor" };
+
+/** How to ask this laser to measure, from its capabilities (null: it doesn't; type the height). */
+export function measureHow(c: Caps): MeasureHow | null {
+  switch (c.measure) {
+    case "atPoint": return c.cameraData ? { kind: "atPoint", bedBelowFocus: c.cameraData.bedBelowFocus } : null;
+    case "center": return { kind: "center", bedZ: c.bedZ };
+    case "bedLift": return { kind: "bedLift" };
+    default: return null;
+  }
+}
+
 export interface Caps {
   /** sets its own focus from the material height (the Material height box) */
   ownFocus: boolean;

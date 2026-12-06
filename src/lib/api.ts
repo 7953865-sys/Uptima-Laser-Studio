@@ -3,6 +3,7 @@ import type { Blob, DotSeen } from "./xcamAlign";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { CalCard, CalFit, CalPhoto, Paper, PhotoRead } from "./galvoCal";
+import type { MeasureHow } from "./caps";
 import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Progress } from "./types";
 
 /** A galvo card found on raw USB (`usbscan.rs`). */
@@ -117,7 +118,9 @@ export const api = {
   laserPromptOk: () => invoke<void>("laser_prompt_ok"),
   xtoolLookAt: (at: { x: number; y: number }, machine: Machine) => invoke<void>("xtool_look_at", { x: at.x, y: at.y, machine }),
   xtoolCameraLearn: (machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { machine, points }),
-  measureXtoolHeight: (at: { x: number; y: number }, machine: Machine, bedBelowFocus: number) => invoke<void>("measure_xtool_height", { x: at.x, y: at.y, machine, bedBelowFocus }),
+  /** Measure the material (or focus) at a design point, the way the laser's capabilities say (`measureHow`); the
+   *  result arrives as an `xtool-height` event. */
+  measureHeight: (at: { x: number; y: number }, machine: Machine, how: MeasureHow) => invoke<void>("measure_xtool_height", { x: at.x, y: at.y, machine, how }),
   stopJob: () => invoke<void>("stop_job"),
   /** galvo field calibration (galvo_cal_cmd.rs) */
   galvoCalCard: (machine: Machine, paper: Paper) => invoke<CalCard>("galvo_cal_card", { machine, paper }),

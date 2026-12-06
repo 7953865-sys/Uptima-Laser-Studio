@@ -20,7 +20,7 @@ import { fillDriverOptions, makerMacros, rebaseOnDevice, reportedModelPatch, sta
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
-import { capsFor, linkCaps } from "../src/lib/caps";
+import { capsFor, linkCaps, measureHow } from "../src/lib/caps";
 import { xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 
@@ -590,6 +590,22 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const p2m = fromCatalog(profiles, "xTool", p2)!;
   ok(capsFor(p2m).measure === "bedLift" && capsFor({ ...p2m, options: { ...p2m.options, focus: "measure" } }).measure === "none", "the focus option picks how a P-series laser measures (red dot needs camera data)");
   ok(capsFor({ ...p2m, family: "" }).measure === "none", "an xTool laser on no V2 family gets no V2 capabilities");
+  // every laser that Measures gets a request its session takes, with the value it had before (2026-12-06)
+  const asked: string[] = [];
+  for (const c of LASER_CATALOG)
+    for (const model of c.models) {
+      const m = fromCatalog(profiles, c.maker, model, model.powers[0])!;
+      const k = capsFor(m);
+      const how = measureHow(k);
+      if (k.measure === "none") ok(how === null, `${c.maker} ${model.model}: no Measure request`);
+      else {
+        asked.push(`${c.maker} ${model.model}: ${how?.kind}`);
+        ok(!!how && how.kind === k.measure, `${c.maker} ${model.model}: a ${k.measure} request`);
+        if (how?.kind === "atPoint") ok(how.bedBelowFocus === xtoolProfileFor(m)!.bedBelowFocus, `${model.model}: its camera data's dot level`);
+        if (how?.kind === "center") ok(how.bedZ === 7.62, `${model.model}: the bare-bed lift`);
+      }
+    }
+  ok(asked.length >= 7, `Measure requests for ${asked.length} lasers: ${asked.join("; ")}`);
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

@@ -77,7 +77,6 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     // jobs go as one packed G-code file, not the F2 Ultra's .xf (P2, P2S, P3), and the material is measured with the
     // IR sensor and the bed lifted to focus
     let gcode_jobs = option("jobFormat") == "gcode";
-    let bed_focus = option("focus") == "bedLift";
     // its overview camera is fixed above the bed, no lid to open (P2 / P2S)
     let fixed_camera = option("camera") == "overview";
     // its camera grid, fetched with the first photo
@@ -226,7 +225,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     }
                     last_heard = Instant::now();
                 }
-                Ok(Cmd::Measure { x, y, bed_w, .. }) if gs && bed_focus => {
+                Ok(Cmd::Measure { x, y, bed_w, how: MeasureHow::BedLift, .. }) if gs => {
                     // P-series (P3): as xTool Studio measures (2026-12-02 recording): IR distance at the
                     // spot, move the head aside, raise the bed to 1.5 mm short of focus, read again
                     use pilight_core::xtool_p3 as p3;
@@ -275,10 +274,9 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_heard = Instant::now();
                     last_ping = Instant::now();
                 }
-                Ok(Cmd::Measure { bed_below_focus, .. }) if gs => {
+                Ok(Cmd::Measure { how: MeasureHow::Center { bed_z }, .. }) if gs => {
                     // F2 Ultra: Measure is its own auto-focus, at the field's center; it moves its lift
-                    // to focus and reports where. For these lasers `bed_below_focus` carries the lift
-                    // position on the bare bed, so material height = z − that.
+                    // to focus and reports where. Material height = z − the lift on the bare bed.
                     if mode == "WorkPause" || mode == "WorkPlay" {
                         console("error", "The laser is busy with a job; measure when it's idle.".into());
                         let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
@@ -287,7 +285,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     console("info", "Measuring and focusing (the head moves, the laser stays off)…".into());
                     match client.gs_autofocus().and_then(|_| client.gs_wait_focus(Duration::from_secs(60))) {
                         Ok(z) => {
-                            let h = ((z - bed_below_focus).max(0.0) * 10.0).round() / 10.0;
+                            let h = ((z - bed_z).max(0.0) * 10.0).round() / 10.0;
                             console("info", format!("Focused ✓ — material height {h:.1} mm (lift at {z:.2})."));
                             let _ = app.emit("xtool-height", HeightMsg { height: Some(h), ok: true });
                         }
@@ -299,7 +297,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     last_heard = Instant::now();
                     last_ping = Instant::now();
                 }
-                Ok(Cmd::Measure { x, y, bed_w, bed_h, bed_below_focus }) => {
+                Ok(Cmd::Measure { x, y, bed_w, bed_h, how: MeasureHow::AtPoint { bed_below_focus } }) if !gs => {
                     let fail = |e: String| {
                         console("error", e);
                         let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
@@ -334,6 +332,11 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
                     }
                     last_heard = Instant::now();
                     last_ping = Instant::now();
+                }
+                Ok(Cmd::Measure { how, .. }) => {
+                    // a way of measuring this laser doesn't answer to (its device and the laser disagree)
+                    console("error", format!("This laser doesn't measure that way ({how:?}). Type the material height instead."));
+                    let _ = app.emit("xtool-height", HeightMsg { height: None, ok: false });
                 }
                 Ok(Cmd::LookAt { x, y, bed_w, bed_h }) => {
                     let msg = if mode == "WorkPause" || mode == "WorkPlay" {

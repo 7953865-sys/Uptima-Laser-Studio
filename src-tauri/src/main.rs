@@ -335,9 +335,9 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, do
 /// xTool V2: measure the material height with the red dot at a design point
 /// (the target on the canvas).
 #[tauri::command]
-fn measure_xtool_height(state: State<'_, AppState>, x: f64, y: f64, machine: Machine, bed_below_focus: f64) -> R<()> {
+fn measure_xtool_height(state: State<'_, AppState>, x: f64, y: f64, machine: Machine, how: session::MeasureHow) -> R<()> {
     let (mx, my) = machine.to_machine(x, y);
-    send(&state, Cmd::Measure { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h, bed_below_focus })
+    send(&state, Cmd::Measure { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h, how })
 }
 
 /// xTool V2: take a photo with a machine camera; the result arrives as an

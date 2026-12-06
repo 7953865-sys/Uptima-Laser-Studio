@@ -1,7 +1,7 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
 import { pageSendsFor } from "../deviceTabs";
 import { defaultSpeedUnit } from "../units";
-import { capsFor, linkCaps } from "../caps";
+import { capsFor, linkCaps, measureHow } from "../caps";
 import { hideSimWindow, openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
 import { getPrefs } from "../prefs";
@@ -420,7 +420,7 @@ export async function focusLaser() {
   if (!s.connected || !s.machine) return toast("Connect to the laser first.", "error");
   setState({ measuring: true });
   try {
-    await api.measureXtoolHeight({ x: 0, y: 0 }, placedMachine(s.machine), 0);
+    await api.measureHeight({ x: 0, y: 0 }, placedMachine(s.machine), { kind: "sensor" });
   } catch (e) {
     setState({ measuring: false });
     toast(String(e), "error");
@@ -528,25 +528,15 @@ export async function measureMaterial() {
   setState({ measuring: true });
   try {
     const m = s.machine;
-    const caps = capsFor(m);
-    if (caps.measure === "center") {
-      // F2 Ultra: its own auto-focus at the center; it focuses itself and reports the height
-      await api.measureXtoolHeight({ x: m.bedW / 2, y: m.bedH / 2 }, placedMachine(m), caps.bedZ);
-      return;
-    }
-    if (caps.measure === "bedLift") {
-      // P3: its own distance sensor at the target; the bed moves to focus
-      const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
-      await api.measureXtoolHeight(at, placedMachine(m), 0);
-      return;
-    }
-    const profile = caps.measure === "atPoint" ? caps.cameraData : null;
-    if (!profile) {
+    const how = measureHow(capsFor(m));
+    if (!how) {
       setState({ measuring: false, heightPicking: false });
       return toast("PiLight hasn't been set up to measure with this model yet — type the material height instead.", "error");
     }
-    const at = s.heightTarget ?? { x: m.bedW / 2, y: m.bedH / 2 };
-    await api.measureXtoolHeight(at, placedMachine(m), profile.bedBelowFocus);
+    // the F2 Ultra measures at the field's center (its own auto-focus); the X1 with its red dot and the P-series
+    // with its distance sensor at the target
+    const center = { x: m.bedW / 2, y: m.bedH / 2 };
+    await api.measureHeight(how.kind === "center" ? center : (s.heightTarget ?? center), placedMachine(m), how);
   } catch (e) {
     setState({ measuring: false, heightPicking: false });
     toast(String(e), "error");

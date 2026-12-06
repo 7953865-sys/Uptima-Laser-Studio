@@ -46,10 +46,8 @@ pub enum Cmd {
     JobV2(Box<pilight_core::plan::Job>, Box<Machine>, f64, String),
     /// xTool V2: trace this closed path (design mm) with the red dot; machine, material height
     FrameV2(Vec<(f64, f64)>, Box<Machine>, f64),
-    /// xTool V2: measure the material height with the red dot at this beam
-    /// position (machine mm)
-    /// (`bed_below_focus` comes from the model's catalog profile)
-    Measure { x: f64, y: f64, bed_w: f64, bed_h: f64, bed_below_focus: f64 },
+    /// measure the material (or focus) at this beam position (machine mm), the way the laser's capabilities say
+    Measure { x: f64, y: f64, bed_w: f64, bed_h: f64, how: MeasureHow },
     /// xTool V2: take a photo with a machine camera ("far" = workspace), material height (mm)
     CameraSnap(String, f64),
     /// the user answered PiLight's prompt on the laser ("the lid is open")
@@ -62,6 +60,28 @@ pub enum Cmd {
     LearnCamera(Box<Machine>, Vec<(f64, f64, f64, f64)>),
     Stop,
     Disconnect,
+}
+
+/// How a laser measures the material, as its capabilities say (`capsFor(m).measure` in src/lib/caps.ts,
+/// docs/PLUGINS.md §4.7), with the value that way needs. The result is an `xtool-height` event.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum MeasureHow {
+    /// the red dot at a point (X1): how far the empty bed's dot level is above its focus level (the device's
+    /// camera data)
+    AtPoint {
+        #[serde(rename = "bedBelowFocus")]
+        bed_below_focus: f64,
+    },
+    /// its own auto-focus at the field's center (F-series): the lift position it reports on the bare bed, mm
+    Center {
+        #[serde(rename = "bedZ")]
+        bed_z: f64,
+    },
+    /// its distance sensor, with the bed raised to focus (P-series)
+    BedLift,
+    /// the head's sensor finds the focus (BSL galvo cards)
+    Sensor,
 }
 
 #[derive(Clone, Serialize)]
@@ -150,4 +170,20 @@ fn strip(l: &str) -> String {
         None => l,
     };
     l.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MeasureHow;
+
+    #[test]
+    fn reads_the_measure_requests_the_app_sends() {
+        // as `measureHow` in src/lib/caps.ts writes them
+        let r = |j: &str| serde_json::from_str::<MeasureHow>(j).unwrap();
+        assert!(matches!(r(r#"{"kind":"atPoint","bedBelowFocus":1.25}"#), MeasureHow::AtPoint { bed_below_focus } if bed_below_focus == 1.25));
+        assert!(matches!(r(r#"{"kind":"center","bedZ":7.62}"#), MeasureHow::Center { bed_z } if bed_z == 7.62));
+        assert!(matches!(r(r#"{"kind":"bedLift"}"#), MeasureHow::BedLift));
+        assert!(matches!(r(r#"{"kind":"sensor"}"#), MeasureHow::Sensor));
+        assert!(serde_json::from_str::<MeasureHow>(r#"{"kind":"guess"}"#).is_err());
+    }
 }
