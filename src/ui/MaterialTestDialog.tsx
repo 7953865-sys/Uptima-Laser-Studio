@@ -145,7 +145,8 @@ export function MaterialTestDialog() {
             <Num label="Label height" unit="mm" value={spec.labelSize} min={1} step={0.5} onChange={(labelSize) => set({ labelSize })} />
           </div>
           <Toggle label="Engrave labels" value={spec.labels} onChange={(labels) => set({ labels })} hint={`Row and column values, on a layer of their own (“${testName(spec)} labels”) you can adjust`} />
-          <div className={fits ? "muted-text" : "warning"}>
+          {/* the same box either way, two lines tall, so the dialog (centered) doesn't move when the warning comes and goes */}
+          <div className={`test-size ${fits ? "muted-text" : "warning"}`}>
             {spec.labels
               ? <>Test {fmtSizeU(plan.fullWidth, plan.fullHeight, units, units === "in" ? 2 : 0)} with labels (squares {fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)})</>
               : <>Test {fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)}</>}
@@ -156,7 +157,7 @@ export function MaterialTestDialog() {
           <span className="muted-text">Tip: Cut selected graphics lets you re-run one square.</span>
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
-          <button className="btn primary" onClick={async () => { close(); await materialTestGrid(spec); }}>Add test grid</button>
+          <button className="btn primary" disabled={!fits} title={fits ? undefined : "The test is bigger than the work area"} onClick={async () => { close(); await materialTestGrid(spec); }}>Add test grid</button>
         </footer>
       </div>
     </div>

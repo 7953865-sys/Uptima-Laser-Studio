@@ -541,6 +541,8 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 
 /* ---- Material test */
 .test-dialog { width: 780px; }
+.test-size { box-sizing: border-box; min-height: calc(2 * 1.45em + 14px); line-height: 1.45; padding: 6px 8px; border-width: 1px; border-style: solid; border-radius: 7px; font-size: 12px; }
+.test-size.muted-text { border-color: transparent; }
 .test-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; }
 .test-axis { display: flex; flex-direction: column; gap: 6px; }
 .test-name-row { display: flex; gap: 8px; align-items: flex-end; }
