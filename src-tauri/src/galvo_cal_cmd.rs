@@ -2,7 +2,7 @@
 //! work is in `pilight_core::galvo_cal`; these only pass it to the UI (`src/ui/GalvoCalibrate.tsx`).
 
 use base64::Engine;
-use pilight_core::galvo_cal::{self, CalPoint, FieldCorrection, Layout, PhotoRead, Sheet};
+use pilight_core::galvo_cal::{self, CalPoint, FieldCorrection, Layout, PhotoRead, RulerLengths, Sheet};
 use pilight_core::model::Path;
 use pilight_core::Machine;
 use serde::Serialize;
@@ -138,6 +138,15 @@ pub struct CalFit {
 pub fn galvo_cal_fit(machine: Machine, paper: String, read: PhotoRead, top: f64, left: Option<f64>) -> R<CalFit> {
     let layout = layout_for(&machine, &Sheet::for_paper(&paper));
     let points = galvo_cal::landed(&layout, &read, top, left)?;
+    let correction = galvo_cal::fit(&layout, &points)?;
+    Ok(CalFit { correction, points })
+}
+
+/// No photo: the six ruler lengths between the burned crosses → the correction (scale and squareness only).
+#[tauri::command]
+pub fn galvo_cal_ruler(machine: Machine, paper: String, lengths: RulerLengths) -> R<CalFit> {
+    let layout = layout_for(&machine, &Sheet::for_paper(&paper));
+    let points = galvo_cal::ruler_points(&layout, &lengths)?;
     let correction = galvo_cal::fit(&layout, &points)?;
     Ok(CalFit { correction, points })
 }

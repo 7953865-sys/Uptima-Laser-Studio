@@ -2,7 +2,7 @@ import type { Blob, DotSeen } from "./xcamAlign";
 // Thin bridge to the Rust backend (Tauri commands + events).
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { CalCard, CalFit, CalPhoto, Paper, PhotoRead } from "./galvoCal";
+import type { CalCard, CalFit, CalPhoto, Paper, PhotoRead, RulerLengths } from "./galvoCal";
 import type { MeasureHow } from "./caps";
 import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Progress } from "./types";
 
@@ -131,6 +131,7 @@ export const api = {
   galvoCalSheet: (paper: Paper) => invoke<string>("galvo_cal_sheet", { paper }),
   galvoCalPhoto: (path: string, machine: Machine, paper: Paper, scan = false, dpi: number | null = null) => invoke<CalPhoto>("galvo_cal_photo", { path, machine, paper, scan, dpi }),
   galvoCalFit: (machine: Machine, paper: Paper, read: PhotoRead, top: number, left: number | null) => invoke<CalFit>("galvo_cal_fit", { machine, paper, read, top, left }),
+  galvoCalRuler: (machine: Machine, paper: Paper, lengths: RulerLengths) => invoke<CalFit>("galvo_cal_ruler", { machine, paper, lengths }),
   frameJob: (gcode: string) => invoke<void>("frame_job", { gcode }),
   frameXtoolV2: (path: [number, number][], machine: Machine, thickness: number) => invoke<void>("frame_xtool_v2", { path, machine, thickness }),
   setSimSpeed: (speed: number) => invoke<void>("set_sim_speed", { speed }),

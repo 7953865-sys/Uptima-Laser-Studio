@@ -1123,6 +1123,7 @@ fn main() {
             galvo_cal_cmd::galvo_cal_sheet,
             galvo_cal_cmd::galvo_cal_photo,
             galvo_cal_cmd::galvo_cal_fit,
+            galvo_cal_cmd::galvo_cal_ruler,
             open_sim_window,
             hide_sim_window,
             reset_main_window,

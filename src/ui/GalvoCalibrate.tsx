@@ -8,18 +8,21 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
 import { takeDrops } from "../lib/dropTarget";
-import { calBasis, calDoc, defaultPaper, PAPERS, uncalibrated, type CalCard, type CalFit, type CalPhoto, type Paper } from "../lib/galvoCal";
+import { calBasis, calDoc, defaultPaper, PAPERS, uncalibrated, type CalCard, type CalFit, type CalPhoto, type Paper, type RulerLengths } from "../lib/galvoCal";
 import { makeLayer, useStore } from "../lib/store";
 import type { FieldCorrection, Machine } from "../lib/types";
 import { fmtLen } from "../lib/units";
-import { Num, Segmented, Toggle } from "./fields";
+import { Num, Segmented } from "./fields";
 
 // remembered while PiLight runs
 let lastBurn = { power: 20, speed: 500 };
 let lastTop = 0;
 let lastLeft = 0;
 let lastPaper: Paper = defaultPaper();
-let lastScan = false;
+/** how the burn gets measured: a photo and one ruler length, a flatbed scan, or six ruler lengths alone */
+type Method = "photo" | "scan" | "ruler";
+let lastMethod: Method = "photo";
+let lastRuler: RulerLengths = { top: 0, right: 0, bottom: 0, left: 0, down: 0, up: 0 };
 let lastDpi = 0;
 
 type Step = "burn" | "measure";
@@ -52,7 +55,7 @@ export function GalvoCalibrate({ m, onSave, onClose }: { m: Machine; onSave: (c:
 }
 
 /** The printed sheet with the burn in its box; with `ruler`, the one edge to measure. */
-function SheetPicture({ card, ruler, left }: { card: CalCard | null; ruler?: boolean; left?: boolean }) {
+function SheetPicture({ card, ruler, left, six }: { card: CalCard | null; ruler?: boolean; left?: boolean; six?: boolean }) {
   if (!card) return <div className="galvo-cal-pic" />;
   const { n, hx, hy } = card.layout;
   const half = Math.max(hx, hy) + 18; // the box, roughly
@@ -97,7 +100,14 @@ function SheetPicture({ card, ruler, left }: { card: CalCard | null; ruler?: boo
         {shapes}
         <rect x={c - hx + 0.5 * sx - 1.6} y={c - hy + 0.25 * sy - 1.6} width={3.2} height={3.2} />
       </g>
-      {ruler && (
+      {six && (
+        <g className="ruler">
+          {([[x0, y0, x1, y0], [x1, y0, x1, c + hy], [x1, c + hy, x0, c + hy], [x0, c + hy, x0, y0], [x0, y0, x1, c + hy], [x0, c + hy, x1, y0]] as const).map(([a, b, d, e], k) => (
+            <line key={k} x1={a} y1={b} x2={d} y2={e} markerStart="url(#gc-a)" markerEnd="url(#gc-a)" />
+          ))}
+        </g>
+      )}
+      {ruler && !six && (
         <g className="ruler">
           <line x1={x0} y1={y0 - 8} x2={x1} y2={y0 - 8} markerStart="url(#gc-a)" markerEnd="url(#gc-a)" />
           <text x={(x0 + x1) / 2} y={y0 - 10}>{left ? "Top" : "Measure this"}</text>
@@ -210,8 +220,12 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
   const [left, setLeftState] = useState(lastLeft);
   const setLeft = (v: number) => setLeftState((lastLeft = v));
   // a flatbed scan instead of a photo: true to size, so no ruler (DPI 0: the file's own)
-  const [scan, setScanState] = useState(lastScan);
-  const setScan = (v: boolean) => setScanState((lastScan = v));
+  const [method, setMethodState] = useState(lastMethod);
+  const setMethod = (v: Method) => setMethodState((lastMethod = v));
+  const scan = method === "scan";
+  const byRuler = method === "ruler";
+  const [lengths, setLengthsState] = useState(lastRuler);
+  const setLength = (k: keyof RulerLengths, v: number) => setLengthsState((o) => (lastRuler = { ...o, [k]: v }));
   const [dpi, setDpiState] = useState(lastDpi);
   const setDpi = (v: number) => setDpiState((lastDpi = v));
   const [path, setPath] = useState("");
@@ -243,7 +257,7 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
   readLatest.current = readPhoto;
   useEffect(() => takeDrops((paths) => paths[0] && readLatest.current(paths[0])), []);
   // scan or photo, or another DPI: read the same file again
-  useEffect(() => { if (path) readPhoto(path); }, [scan, dpi]);
+  useEffect(() => { if (path && !byRuler) readPhoto(path); }, [scan, dpi]);
   const choose = async () => {
     const f = await openFile({ multiple: false, filters: [{ name: "Photo", extensions: ["jpg", "jpeg", "png", "heic", "heif", "webp", "tif", "tiff"] }] });
     if (typeof f === "string") readPhoto(f);
@@ -252,11 +266,15 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
   useEffect(() => {
     setFit(null);
     setFitErr("");
+    if (byRuler) {
+      if (Object.values(lengths).every((v) => v > 1)) api.galvoCalRuler(m, paper, lengths).then(setFit, (e) => setFitErr(String(e)));
+      return;
+    }
     if (!photo || !(photo.read.scan || top > 1)) return;
     // a photo without the printed sheet needs the left edge too
     if (!photo.read.sheet && !(left > 1)) return;
     api.galvoCalFit(m, photo.paper ?? paper, photo.read, top, photo.read.sheet ? null : left).then(setFit, (e) => setFitErr(String(e)));
-  }, [photo, top, left]);
+  }, [photo, top, left, byRuler, lengths, paper]);
 
   // how far each dot landed from where it should, for coloring it on the photo
   const errAt = useMemo(() => {
@@ -272,14 +290,19 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
     onSave({ ...c, on: true, date: new Date().toISOString().slice(0, 10), basis: calBasis(m) });
   };
   const expected = card ? fmtLen(2 * card.layout.hx, units) : "";
-  const noSheet = !!photo && !photo.read.sheet;
-  const scanned = scan || !!photo?.read.scan;
+  const noSheet = !byRuler && !!photo && !photo.read.sheet;
+  const tall = card ? fmtLen(2 * card.layout.hy, units) : "";
+  const diag = card ? fmtLen(2 * Math.hypot(card.layout.hx, card.layout.hy), units) : "";
+  const about = (v: string) => (v ? `about ${v.replace(/ (mm|in)$/, "")}` : undefined);
+  const scanned = !byRuler && (scan || !!photo?.read.scan);
 
   return (
     <>
       <div className="galvo-cal-body">
         <div className="galvo-cal-left">
-          {photo ? (
+          {byRuler ? (
+            <SheetPicture card={card} six />
+          ) : photo ? (
             <div className="galvo-cal-photo">
               <img src={photo.preview} width={photo.previewW} height={photo.previewH} alt="" />
               <svg viewBox={`0 0 ${photo.previewW} ${photo.previewH}`}>
@@ -300,7 +323,7 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
               )}
             </div>
           )}
-          {photo && (
+          {photo && !byRuler && (
             <div className="row">
               <span className="muted-text" style={{ flex: 1 }}>
                 Found {photo.read.dots.length} of {photo.read.dots.length + photo.read.missing.length} dots.
@@ -308,18 +331,38 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
               <button className="btn small" onClick={choose}>Another Photo…</button>
             </div>
           )}
-          {photo?.paper && (
+          {photo?.paper && !byRuler && (
             <p className="galvo-cal-note">
               This is the {PAPERS.find(([v]) => v === photo.paper)?.[1]} sheet, so PiLight switched the paper size to it.
             </p>
           )}
-          {err && <p className="galvo-cal-warn">{err}</p>}
+          {err && !byRuler && <p className="galvo-cal-warn">{err}</p>}
         </div>
         <div className="galvo-cal-text">
-          <SheetPicture card={card} ruler={!scanned} left={noSheet} />
-          <Toggle label="It's a flatbed scan (no ruler needed)" value={scan} onChange={setScan}
-            hint="A scanner keeps the sheet true to size, so PiLight needs no ruler reading and no phone angle is involved" />
-          {scanned ? (
+          <Segmented<Method> value={method} onChange={setMethod} options={[
+            ["photo", "Photo", "A phone photo of the sheet, and the top edge measured with a ruler"],
+            ["scan", "Flatbed scan", "A scanner keeps the sheet true to size: no ruler, and no phone angle"],
+            ["ruler", "Ruler only", "No photo or scanner: six lengths between the crosses, measured with a ruler"],
+          ]} />
+          {!byRuler && <SheetPicture card={card} ruler={!scanned} left={noSheet} />}
+          {byRuler ? (
+            <>
+              <p>
+                With a steel ruler, measure between the four crosses, middle to middle: the four edges (about {expected} across
+                and {tall} down) and both diagonals (about {diag}). The top-left cross is the one with the small square beside it.
+              </p>
+              <div className="grid2">
+                {([["top", "Top edge", expected], ["bottom", "Bottom edge", expected], ["left", "Left edge", tall], ["right", "Right edge", tall],
+                  ["down", "Top-left to bottom-right", diag], ["up", "Bottom-left to top-right", diag]] as const).map(([k, label, want]) => (
+                  <Num key={k} label={label} unit="mm" value={lengths[k]} min={0} step={0.1} blank={0} placeholder={about(want)} onChange={(v) => setLength(k, v)} />
+                ))}
+              </div>
+              <p className="galvo-cal-note">
+                A ruler sees only the crosses, so this fixes the field's size and squareness but not a bulge between them. For
+                that, use a photo or a scan.
+              </p>
+            </>
+          ) : scanned ? (
             <>
               <p>
                 Lay the sheet face down on a flatbed scanner and scan the whole burn (300 or 600 DPI is plenty). A scan is
@@ -343,10 +386,10 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
               beside it) to the middle of the top-right cross. It should be close to {expected}.
             </p>
           )}
-          {!scanned && <div className="grid2">
+          {!scanned && !byRuler && <div className="grid2">
             {/* 0 = not measured yet: an empty field with the length to expect */}
-            <Num label="Top edge" unit="mm" value={top} min={0} step={0.1} blank={0} placeholder={expected ? `about ${expected.replace(/ (mm|in)$/, "")}` : undefined} onChange={setTop} />
-            {noSheet && <Num label="Left edge" unit="mm" value={left} min={0} step={0.1} blank={0} placeholder={expected ? `about ${expected.replace(/ (mm|in)$/, "")}` : undefined} onChange={setLeft} />}
+            <Num label="Top edge" unit="mm" value={top} min={0} step={0.1} blank={0} placeholder={about(expected)} onChange={setTop} />
+            {noSheet && <Num label="Left edge" unit="mm" value={left} min={0} step={0.1} blank={0} placeholder={about(tall)} onChange={setLeft} />}
           </div>}
           {noSheet && !scanned && (
             <p className="galvo-cal-note">
@@ -354,7 +397,7 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
               phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.
             </p>
           )}
-          {!photo && !scanned && (
+          {!photo && !scanned && !byRuler && (
             <p className="muted-text">
               Then take a photo of the whole sheet, from above, in even light without shadows or glare. Standing back a little
               and using the phone's 2× lens gives a straighter picture. Send it to this computer (AirDrop, email…) and drop it in.
@@ -370,7 +413,7 @@ function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; c
               </p>
               <p className="muted-text">
                 The field burned {pct(c.scaleXPct)} too {c.scaleXPct >= 0 ? "wide" : "narrow"} and {pct(c.scaleYPct)} too{" "}
-                {c.scaleYPct >= 0 ? "tall" : "short"}. On the photo: green dots were close, yellow up to 1 mm off, red further.
+                {c.scaleYPct >= 0 ? "tall" : "short"}.{!byRuler && " On the photo: green dots were close, yellow up to 1 mm off, red further."}
               </p>
             </div>
           )}

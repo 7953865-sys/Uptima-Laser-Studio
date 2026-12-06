@@ -1153,6 +1153,59 @@ pub fn landed(layout: &Layout, read: &PhotoRead, top: f64, left: Option<f64>) ->
     Ok(read.dots.iter().map(|d| CalPoint { i: d.i, j: d.j, asked: layout.node(d.i, d.j), landed: place((d.sx, d.sy)) }).collect())
 }
 
+/// A ruler's six lengths between the burned crosses, mm: the four edges and both diagonals.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RulerLengths {
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub left: f64,
+    /// top-left cross to bottom-right cross
+    pub down: f64,
+    /// bottom-left cross to top-right cross
+    pub up: f64,
+}
+
+/// No photo: where the crosses landed from a ruler's six lengths (top edge level, mm from their middle), and every
+/// grid point placed by the shape they make. Gets the scale and squareness right, not the bulge between the crosses.
+pub fn ruler_points(layout: &Layout, r: &RulerLengths) -> Result<Vec<CalPoint>, String> {
+    let n = layout.n - 1;
+    let asked = [layout.node(0, 0), layout.node(n, 0), layout.node(n, n), layout.node(0, n)];
+    let pairs = [(0, 1, r.top, "top"), (1, 2, r.right, "right"), (2, 3, r.bottom, "bottom"), (3, 0, r.left, "left"), (0, 2, r.down, "top-left to bottom-right"), (3, 1, r.up, "bottom-left to top-right")];
+    for (a, b, v, name) in pairs {
+        let want = dist(asked[a], asked[b]);
+        if !(v > 0.0) {
+            return Err(format!("Type the {name} measurement too."));
+        }
+        if (v / want - 1.0).abs() > 0.1 {
+            return Err(format!("The {name} measurement should be close to {want:.0} mm: check it and try again."));
+        }
+    }
+    // top-left cross at 0, top-right on the x axis: the top length and the other two crosses are unknown
+    let at = |p: &[f64]| [(0.0, 0.0), (p[0], 0.0), (p[1], p[2]), (p[3], p[4])];
+    let resid = |p: &[f64]| pairs.iter().map(|&(a, b, v, _)| dist(at(p)[a], at(p)[b]) - v).collect::<Vec<_>>();
+    let (w, h) = (2.0 * layout.hx, 2.0 * layout.hy);
+    let p = least_squares(&resid, vec![r.top, w, h, 0.0, h], 30);
+    // four sides and two diagonals of a flat shape agree with each other; lengths that don't were misread
+    let worst = resid(&p).iter().fold(0.0f64, |m, e| m.max(e.abs()));
+    if worst > 0.5 {
+        return Err(format!("These lengths don't fit together (they disagree by about {worst:.1} mm): measure again, crosses' centers to centers."));
+    }
+    let c = at(&p);
+    let (mx, my) = (c.iter().map(|q| q.0).sum::<f64>() / 4.0, c.iter().map(|q| q.1).sum::<f64>() / 4.0);
+    let landed: Vec<(f64, f64)> = c.iter().map(|q| (q.0 - mx, q.1 - my)).collect();
+    let hm = homography(&asked, &landed).ok_or("These lengths don't make a field shape: measure again.")?;
+    let mut pts = Vec::new();
+    for j in 0..layout.n {
+        for i in 0..layout.n {
+            let a = layout.node(i, j);
+            pts.push(CalPoint { i, j, asked: a, landed: apply_h(&hm, a) });
+        }
+    }
+    Ok(pts)
+}
+
 /// Fit the correction to where the dots landed. Needs most of the grid.
 pub fn fit(layout: &Layout, pts: &[CalPoint]) -> Result<FieldCorrection, String> {
     let need = layout.n * layout.n * 7 / 10;
@@ -1387,6 +1440,30 @@ mod tests {
     fn setup() -> (Sheet, Layout) {
         let sheet = Sheet::for_paper("a4");
         (sheet, Layout::on_sheet(140.0, 140.0, &sheet))
+    }
+
+    #[test]
+    fn fits_from_a_ruler() {
+        let layout = Layout::on_sheet(110.0, 110.0, &Sheet::for_paper("a4"));
+        let n = layout.n - 1;
+        let c = [layout.node(0, 0), layout.node(n, 0), layout.node(n, n), layout.node(0, n)].map(laser);
+        let r = RulerLengths { top: dist(c[0], c[1]), right: dist(c[1], c[2]), bottom: dist(c[2], c[3]), left: dist(c[3], c[0]), down: dist(c[0], c[2]), up: dist(c[3], c[1]) };
+        let pts = ruler_points(&layout, &r).unwrap();
+        assert_eq!(pts.len(), layout.n * layout.n);
+        let fc = fit(&layout, &pts).unwrap();
+        // the scale the crosses show (this laser also bulges between them, which a ruler can't see)
+        let (sx, sy) = ((r.top + r.bottom) / 4.0 / layout.hx - 1.0, (r.left + r.right) / 4.0 / layout.hy - 1.0);
+        assert!((fc.scale_x_pct - 100.0 * sx).abs() < 0.15, "{} {}", fc.scale_x_pct, 100.0 * sx);
+        assert!((fc.scale_y_pct - 100.0 * sy).abs() < 0.15, "{} {}", fc.scale_y_pct, 100.0 * sy);
+        assert!(fc.scale_x_pct > 1.5 && fc.scale_y_pct < -1.0);
+        assert!(fc.after_max_mm < 0.1 && fc.before_max_mm > 0.5, "{} {}", fc.before_max_mm, fc.after_max_mm);
+        // a misread length
+        let e = ruler_points(&layout, &RulerLengths { down: r.down + 3.0, ..r }).unwrap_err();
+        assert!(e.contains("don't fit together"), "{e}");
+        let e = ruler_points(&layout, &RulerLengths { left: 0.0, ..r }).unwrap_err();
+        assert!(e.contains("left"), "{e}");
+        let e = ruler_points(&layout, &RulerLengths { top: r.top * 1.2, ..r }).unwrap_err();
+        assert!(e.contains("top measurement should be close"), "{e}");
     }
 
     #[test]
