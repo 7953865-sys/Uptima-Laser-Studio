@@ -771,6 +771,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn pilights_field_calibration_goes_before_the_manufacturers_table() {
+        use crate::galvo_cal::FieldCorrection;
+        // a calibration that sends everything 10 % further out left–right
+        let mut px = vec![0.0; 10];
+        let mut py = vec![0.0; 10];
+        px[1] = 1.1 * 60.0;
+        py[2] = 60.0;
+        let fc = FieldCorrection { on: true, hx: 60.0, hy: 60.0, px, py, ..Default::default() };
+        let t = CorTable { units_per_mm: 65536.0 / 150.0, dx: vec![100; COR_N * COR_N], dy: vec![0; COR_N * COR_N] };
+        let mut m = omni();
+        m.galvo.galvo2_is_x = false;
+        let p = (m.bed_w / 2.0 + 30.0, m.bed_h / 2.0);
+        let at = |m: &Machine| to_units(&crate::bsl::Field::with_units_per_mm(m, units_per_mm(m)), m, p);
+        for cor in [None, Some(t)] {
+            m.galvo.cor = cor.clone();
+            m.galvo.correction = None;
+            let plain = at(&m);
+            m.galvo.correction = Some(fc.clone());
+            let cal = at(&m);
+            // the calibration stretches the move from the middle; the table's shift stays on top of it
+            let shift = if cor.is_some() { -100.0 } else { 0.0 };
+            let from_mid = |u: u16| u as f64 - 32768.0 - shift;
+            assert!((from_mid(cal.0) - 1.1 * from_mid(plain.0)).abs() < 2.0, "{cor:?} {plain:?} {cal:?}", cor = cor.is_some());
+            assert_eq!(cal.1, plain.1);
+            // switched off in the Advanced tab: as before
+            m.galvo.correction.as_mut().unwrap().on = false;
+            assert_eq!(at(&m), plain);
+        }
+        // with a calibration, long lines are cut finer so they bend with it
+        m.galvo.cor = None;
+        m.galvo.correction = Some(fc);
+        assert!(max_piece(&m, units_per_mm(&m)) < 30000.0);
+    }
+
     /// `PILIGHT_COR=<file.cor> cargo test -p pilight-core read_a_real_cor -- --ignored --nocapture`
     #[test]
     #[ignore]
