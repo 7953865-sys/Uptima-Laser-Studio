@@ -35,7 +35,8 @@ same laser as before, for every power. Where the data came from:
 - WeCreat Vision, Vision Pro and Vista, Aliencell X1 (2026-12-06, from the manufacturers' LightBurn files the user has,
   `~/Developer/lbdevs`): work areas, origin (rear left), USB speed (WeCreat 500000 baud), max power S1000, and the
   manufacturers' macros. WeCreat's start / end G-code and M4 power mode come from the files' G-code blocks (`start_user`,
-  then `end_user` + `end_cmd`); their files also send M16 after every rapid move, which the GRBL driver can't do yet. The
+  then `end_user` + `end_cmd`); their files also send M16 after every rapid move, which the devices do too (`gcode.afterRapid`, 2026-12-06: Vision
+  and Vista 1.2.0, Vision Pro 1.1.0; only these three lasers' output changed). The
   Vision homes on connect, as its file says. The Aliencell X1 comes in 20 / 40 / 60 W versions with slightly different
   work areas, and its macros (Detect, IR offset, focal length) and end G-code come from the 2026-01-30 files.
   Checked against those files on 2026-12-06: the first version had guessed G-code and macros, so the three are at

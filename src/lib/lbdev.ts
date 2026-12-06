@@ -91,7 +91,7 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   const blocks = readBlocks(s.GCodeBlocks);
   if (blocks) {
     patch.gcode = blocks;
-    const parts = [blocks.header && "file header", blocks.start && "start", blocks.end && "end"].filter(Boolean);
+    const parts = [blocks.header && "file header", blocks.start && "start", blocks.end && "end", blocks.afterRapid && "after each rapid move"].filter(Boolean);
     if (parts.length) found.push(`its own G-code (${parts.join(", ")})`);
     if (!blocks.fireCodes) found.push("power set on each move (no M3/M5)");
     const g = s.GCodeBlocks as Record<string, unknown>;
@@ -151,11 +151,14 @@ function readBlocks(raw: unknown): GcodeBlocks | null {
   const b: GcodeBlocks = {
     header: text("header"),
     start: text("start_user"),
-    end: text("end_user"),
+    // LightBurn sends its own end commands after the user's end block
+    end: [text("end_user"), text("end_cmd")].filter(Boolean).join("\n"),
     // LightBurn leaves fire_on empty when power is only the S on each move
     fireCodes: "fire_on" in g ? fireOn !== "" : true,
     airOn: text("air_on"),
     airOff: text("air_off"),
+    // the rapid-move template's lines after the move itself (WeCreat: M16)
+    afterRapid: text("move_rapid").split("\n").slice(1).map((l) => l.trim()).filter(Boolean).join("\n"),
   };
-  return b.header || b.start || b.end || !b.fireCodes || b.airOn || b.airOff ? b : null;
+  return b.header || b.start || b.end || !b.fireCodes || b.airOn || b.airOff || b.afterRapid ? b : null;
 }

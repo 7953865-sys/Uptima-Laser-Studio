@@ -127,6 +127,8 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
     page_gcode(&mut out, m, "start");
     let air_on = if blocks.air_on.trim().is_empty() { "M8".to_string() } else { blocks.air_on.trim().to_string() };
     let air_off = if blocks.air_off.trim().is_empty() { "M9".to_string() } else { blocks.air_off.trim().to_string() };
+    // the device's lines after each rapid move; the next move states its G again
+    let after_rapid = crate::machine::GcodeBlocks::lines(&blocks.after_rapid);
 
     let mut last_g = -1i32;
     let mut last_f = -1i64;
@@ -207,6 +209,12 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
                         last_g = 0;
                     }
                     let _ = writeln!(out, "{axes}");
+                    if !after_rapid.is_empty() {
+                        for l in &after_rapid {
+                            let _ = writeln!(out, "{l}");
+                        }
+                        last_g = -1;
+                    }
                 } else {
                     if last_g != 1 {
                         out.push_str("G1");
@@ -239,6 +247,12 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
                     last_g = 0;
                 }
                 let _ = writeln!(out, "X{}Y{}", num(x), num(y));
+                if !after_rapid.is_empty() {
+                    for l in &after_rapid {
+                        let _ = writeln!(out, "{l}");
+                    }
+                    last_g = -1;
+                }
                 cur = [x, y];
                 i += 1;
                 continue;

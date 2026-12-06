@@ -262,6 +262,7 @@ mod tests {
             fire_codes: false,
             air_on: "M8 S100".into(),
             air_off: "M8 S0".into(),
+            after_rapid: String::new(),
         };
         let g = generate(&doc, &m, &ImageStore::new()).unwrap().gcode;
         assert!(g.starts_with("; printer_model=Test\n"), "{g}");
@@ -270,6 +271,16 @@ mod tests {
         assert!(!g.contains("M4 S0") && !g.contains("M5") && !g.contains("M2\n"), "{g}");
         assert!(g.contains("M8 S100\n") && g.trim_end().ends_with("M400\nM18 X Y"), "{g}");
         assert!(g.contains("S800"));
+        // lines after each rapid move, and the next move says G0 / G1 again
+        m.gcode.after_rapid = "M16".into();
+        let g = generate(&doc, &m, &ImageStore::new()).unwrap().gcode;
+        let rapids = g.lines().filter(|l| l.starts_with("G0X") || l.starts_with("G0 X")).count();
+        assert!(rapids > 0 && g.matches("\nM16\n").count() == rapids, "{g}");
+        for (a, b) in g.lines().zip(g.lines().skip(1)) {
+            if a == "M16" {
+                assert!(!b.starts_with('X') && !b.starts_with('Y'), "a move after M16 states its G: {b}\n{g}");
+            }
+        }
     }
 
     #[test]

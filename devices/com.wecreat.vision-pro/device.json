@@ -1,12 +1,12 @@
 {
   "pidev": 1,
   "id": "com.wecreat.vision-pro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "WeCreat",
   "model": "Vision Pro",
   "author": "PiLight",
   "app": "WeCreat MakeIt",
-  "about": "Enclosed diode laser on WeCreat's GRBL-style controller, over USB at 500000 baud (PiLight sets that). The start and end G-code, power mode (M4) and macros are from WeCreat's LightBurn file. WeCreat's file also sends M16 after every rapid move, which PiLight doesn't do yet. Its camera isn't used by PiLight yet. Not tried with PiLight yet.",
+  "about": "Enclosed diode laser on WeCreat's GRBL-style controller, over USB at 500000 baud (PiLight sets that). The start and end G-code, power mode (M4) and macros are from WeCreat's LightBurn file. Like WeCreat's file, PiLight sends M16 after every rapid move. Its camera isn't used by PiLight yet. Not tried with PiLight yet.",
   "laser": {
     "kind": "diode",
     "motion": "gantry",
@@ -31,7 +31,8 @@
         "end": "G1S0\nM5\nM9\nM107X0Y0\nG0F15000\nG0Z0\nG0Y0\nG0X0\nM21S1\nM6\nM2\nM17",
         "fireCodes": true,
         "airOn": "",
-        "airOff": ""
+        "airOff": "",
+        "afterRapid": "M16"
       },
       "dynamicPower": true
     }

@@ -263,11 +263,13 @@ pub struct GcodeBlocks {
     /// air assist on / off (empty: M8 / M9)
     pub air_on: String,
     pub air_off: String,
+    /// written after every rapid (G0) move, as some manufacturers' LightBurn files add to theirs (WeCreat: M16)
+    pub after_rapid: String,
 }
 
 impl Default for GcodeBlocks {
     fn default() -> Self {
-        Self { header: String::new(), start: String::new(), end: String::new(), fire_codes: true, air_on: String::new(), air_off: String::new() }
+        Self { header: String::new(), start: String::new(), end: String::new(), fire_codes: true, air_on: String::new(), air_off: String::new(), after_rapid: String::new() }
     }
 }
 

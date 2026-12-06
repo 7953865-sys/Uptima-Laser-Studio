@@ -392,14 +392,14 @@ registerDeviceTab({ id: "machine", label: "Machine & Work Area", order: 10, show
 registerDeviceTab({ id: "gcode", label: "G-code", order: 30, showFor: (m) => capsFor(m).gcodeJobs, Page: GcodeTab });
 registerDeviceTab({ id: "advanced", label: "Advanced", order: 40, showFor: (m) => m.motion === "galvo" && !capsFor(m).gcodeJobs, Page: GalvoTab });
 
-const NO_BLOCKS: GcodeBlocks ={ header: "", start: "", end: "", fireCodes: true, airOn: "", airOff: "" };
+const NO_BLOCKS: GcodeBlocks = { header: "", start: "", end: "", fireCodes: true, airOn: "", airOff: "", afterRapid: "" };
 
 /** Lasers whose jobs are G-code: G-code around each job (the manufacturer's or the user's own, anything goes), and how
  *  jobs go out (LightBurn's GCode page). Shown even when empty, so people can add their own. */
 function GcodeTab({ m, up }: DeviceTabProps) {
   const g = { ...NO_BLOCKS, ...m.gcode };
   const set = (p: Partial<GcodeBlocks>) => up({ gcode: { ...g, ...p } });
-  const area = (label: string, k: "header" | "start" | "end", hint: string, rows: number) => (
+  const area = (label: string, k: "header" | "start" | "end" | "afterRapid", hint: string, rows: number) => (
     <label className="field" title={hint}>
       <span className="field-label">{label}</span>
       <textarea className="mono gcode-block" rows={rows} spellCheck={false} value={g[k]} onChange={(e) => set({ [k]: e.target.value })} placeholder="(none)" />
@@ -414,6 +414,7 @@ function GcodeTab({ m, up }: DeviceTabProps) {
           {area("File header", "header", "Written at the very top of the file (some firmware reads its comments)", 2)}
           {area("Start of job", "start", "Machine setup, written before the job", 6)}
           {area("End of job", "end", "Written after the job, in place of PiLight's park and M2", 6)}
+          {area("After each rapid move", "afterRapid", "Written after every rapid (G0) move, as some manufacturers' files do (WeCreat: M16)", 2)}
         </section>
       </div>
       <div className="prefs-col">

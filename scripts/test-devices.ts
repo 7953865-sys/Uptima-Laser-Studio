@@ -24,6 +24,7 @@ import { capsFor, linkCaps, measureHow } from "../src/lib/caps";
 import { connKindsFor, familyFor, fitsFound, linksFor } from "../src/lib/connKinds";
 import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
+import { parseLbdev } from "../src/lib/lbdev";
 
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
@@ -245,6 +246,18 @@ ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 
   const tw = deviceFromMachine(profiles, titanM, { manufacturer: "ComMarker", model: "Titan 1 test" });
   const z = await readPidev(await zipPidev(tw.json, tw.files), "t.pidev");
   ok(checkDevice(z).errors.length === 0 && same(z.read("lens/lens.json"), titanM.galvo?.cor), "a written .pidev zip reads back, lens file and all");
+}
+
+// ---- LightBurn import: a Custom GCode device's blocks, its end commands and what follows each rapid move
+{
+  const [d] = parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "Test", Name: "Custom GCode", Width: 100, Height: 80, Settings: {
+    GCodeBlocks: { start_user: "M14 S1", end_user: "G0X0Y0\nM6", end_cmd: "M2", move_rapid: "G0 [X]{x}[Y]{y}\nM16", tool_on: "M4" },
+  } }] }));
+  const g = d.patch.gcode!;
+  ok(g.start === "M14 S1" && g.end === "G0X0Y0\nM6\nM2" && g.afterRapid === "M16", `start, end + end commands, after each rapid move (${JSON.stringify(g)})`);
+  ok(d.found.some((f) => f.includes("after each rapid move")), "and says so");
+  const [plain] = parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "P", Name: "GRBL", Width: 100, Height: 80, Settings: { GCodeBlocks: { move_rapid: "G0 [X]{x}[Y]{y}" } } }] }));
+  ok(plain.patch.gcode === undefined, "a plain rapid template adds nothing");
 }
 
 // ---- the editor's "Start from scratch": a blank device on every driver and laser kind is valid once named

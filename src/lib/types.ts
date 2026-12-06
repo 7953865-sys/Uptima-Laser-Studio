@@ -396,6 +396,8 @@ export interface GcodeBlocks {
   /** air assist on / off (empty: M8 / M9) */
   airOn: string;
   airOff: string;
+  /** after every rapid (G0) move, as some manufacturers' LightBurn files add (WeCreat: M16); empty: nothing */
+  afterRapid?: string;
 }
 
 export type StartMode = "absolute" | "current" | "user";
