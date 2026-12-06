@@ -1,70 +1,90 @@
-//! How each laser plug-in connects (docs/PLUGINS.md §4.2): for a connection kind, what it opens and which session
-//! runs it. Chosen by the laser's plug-in (`pilight_core::plugin::plugin_for`), not by its controller or family.
-//! The sessions themselves (`session/`, `bsl_session.rs`, `jcz_session.rs`) are unchanged by this.
+//! How a laser plug-in connects (docs/PLUGINS.md §4.2). Each plug-in's session side is a `Connect`, kept next to
+//! its session (`session/grbl.rs`, `session/xtool_d.rs`, `session/xtool_v2/`, `bsl_session.rs`, `jcz_session.rs`):
+//! which connection kinds it opens for a laser, and how it opens one and starts its session. `connect` finds it by
+//! the laser's plug-in id (`pilight_core::plugin::plugin_for`); nothing here goes by controller, family or model.
+//! The virtual laser plays any laser as a GRBL machine.
 
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
 use pilight_core::Machine;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::link::{self, Link, SerialLink, TcpLink, VirtualLink};
-use crate::{bsl_link, bsl_session, jcz_link, jcz_session, linktest, session, start_session, AppState, R};
+use crate::session::{Cmd, Flow};
+use crate::{bsl_session, jcz_session, session, start_session, AppState, R};
+
+/// What a plug-in needs to start its session.
+pub struct Cx<'a> {
+    pub app: AppHandle,
+    pub state: &'a State<'a, AppState>,
+}
+
+impl Cx<'_> {
+    /// Run a session on its own thread; the app's commands reach it through `rx`.
+    pub fn start(&self, run: impl FnOnce(AppHandle, Receiver<Cmd>) + Send + 'static) {
+        let (tx, rx) = channel();
+        let app = self.app.clone();
+        start_session(self.state, tx, move || run(app, rx));
+    }
+}
+
+/// A laser plug-in's connect side.
+pub trait Connect: Sync {
+    /// the plug-in it belongs to (`LaserPlugin::id`)
+    fn id(&self) -> &'static str;
+    /// Whether it opens connection `kind` for this laser: `Ok(true)` it does, `Ok(false)` that kind isn't one of
+    /// its (the app says why), `Err` its own reason this laser can't use it.
+    fn opens(&self, kind: &str, m: &Machine) -> Result<bool, String>;
+    /// Open `kind` at `address` and start the session (only for a kind `opens` took).
+    fn open(&self, cx: &Cx, kind: &str, address: &str, machine: Machine) -> R<()>;
+}
+
+/// Every plug-in that has a session. Ruida has none yet.
+pub fn connectors() -> [&'static dyn Connect; 6] {
+    [&session::GRBL_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT]
+}
+
+pub fn connector(id: &str) -> Option<&'static dyn Connect> {
+    connectors().into_iter().find(|c| c.id() == id)
+}
+
+/// Which plug-in opens `kind` for this laser, or why none does.
+pub fn route(kind: &str, m: &Machine) -> Result<&'static dyn Connect, String> {
+    let plugin = pilight_core::plugin::plugin_for(m);
+    match connector(plugin.id()).map(|c| c.opens(kind, m).map(|ok| ok.then_some(c))) {
+        Some(Ok(Some(c))) => Ok(c),
+        Some(Err(e)) => Err(e),
+        None | Some(Ok(None)) => Err(refused(kind, plugin.name())),
+    }
+}
+
+/// Why a laser's plug-in doesn't open a connection kind.
+fn refused(kind: &str, name: &str) -> String {
+    match kind {
+        "usb-galvo" => format!("A USB galvo connection is for lasers on a BSL or JCZ (EZCAD) card, not {name} lasers."),
+        "xtool-wifi" => "Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into(),
+        "xtool-v2" => "This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into(),
+        "serial" | "tcp" => format!("{name} machines need their own driver, which is not written yet. Use the virtual laser to test jobs."),
+        other => format!("unknown connection type {other}"),
+    }
+}
 
 pub fn connect(app: AppHandle, state: &State<AppState>, kind: &str, address: &str, machine: Machine) -> R<()> {
-    let plugin = pilight_core::plugin::plugin_for(&machine);
-    match (plugin.id(), kind) {
-        // the virtual laser plays any laser as a GRBL machine
-        (_, "virtual") => stream(app, state, kind, address, machine),
-        ("bsl", "usb-galvo") => {
-            let link = bsl_link::BslLink::open()?;
-            let (tx, rx) = channel();
-            start_session(state, tx, move || bsl_session::run_bsl(app, link, rx));
-            Ok(())
-        }
-        ("jcz", "usb-galvo") => {
-            let link = jcz_link::JczLink::open()?;
-            let (tx, rx) = channel();
-            start_session(state, tx, move || jcz_session::run_jcz(app, link, rx));
-            Ok(())
-        }
-        (_, "usb-galvo") => Err(format!("A USB galvo connection is for lasers on a BSL or JCZ (EZCAD) card, not {} lasers.", plugin.name())),
-        ("xtool-d", "xtool-wifi") if machine.family == "xtool-d" => {
-            let client = xtool::XtoolD::new(address.trim());
-            client.ping().map_err(|e| format!("No xTool answered at {}: {e}", client.addr))?;
-            let (tx, rx) = channel();
-            start_session(state, tx, move || session::run_xtool_http(app, client, rx));
-            Ok(())
-        }
-        (_, "xtool-wifi") => Err("Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into()),
-        ("xtool-v2", "xtool-v2") => {
-            let host = if linktest::is_usb(address) { linktest::find_xtool_usb()? } else { address.trim().to_string() };
-            let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
-            let key = if machine.id.is_empty() { host.clone() } else { machine.id.clone() };
-            let options = machine.options.clone();
-            let (tx, rx) = channel();
-            start_session(state, tx, move || session::run_xtool_v2(app, client, host, key, options, rx));
-            Ok(())
-        }
-        (_, "xtool-v2") => Err("This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into()),
-        (_, "serial" | "tcp") => match plugin.id() {
-            "grbl" | "xtool-s1" => stream(app, state, kind, address, machine),
-            "xtool-d" if machine.family == "xtool-d" => stream(app, state, kind, address, machine),
-            "xtool-d" | "xtool-v2" => {
-                Err("This xTool model uses xTool's newer encrypted protocol, which PiLight can't drive yet. Use the virtual laser to test jobs.".into())
-            }
-            _ => Err(format!("{} machines need their own driver, which is not written yet. Use the virtual laser to test jobs.", plugin.name())),
-        },
-        (_, other) => Err(format!("unknown connection type {other}")),
+    let cx = Cx { app, state };
+    // the virtual laser plays any laser as a GRBL machine
+    if kind == "virtual" {
+        return stream(&cx, kind, address, machine, Flow::grbl());
     }
+    route(kind, &machine)?.open(&cx, kind, address, machine)
 }
 
 /// Lasers that take G-code line by line (GRBL, the xTool D-series and S1 over USB or the network), and the virtual
 /// laser.
-fn stream(app: AppHandle, state: &State<AppState>, kind: &str, address: &str, machine: Machine) -> R<()> {
+pub fn stream(cx: &Cx, kind: &str, address: &str, machine: Machine, flow: Flow) -> R<()> {
     let link: Box<dyn Link> = match kind {
         "virtual" => {
-            let app2 = app.clone();
+            let app2 = cx.app.clone();
             let m = machine.clone();
             // x0, y0, x1, y1 (design mm), power, feed, z0, z1 (Z / A axis)
             let mut batch: Vec<[f32; 8]> = Vec::new();
@@ -73,7 +93,7 @@ fn stream(app: AppHandle, state: &State<AppState>, kind: &str, address: &str, ma
                 machine.bed_w,
                 machine.bed_h,
                 machine.max_rate,
-                state.sim_speed.clone(),
+                cx.state.sim_speed.clone(),
                 Box::new(move |burns| {
                     for b in burns {
                         let (x0, y0) = m.to_design(b.x0 as f64, b.y0 as f64);
@@ -93,10 +113,63 @@ fn stream(app: AppHandle, state: &State<AppState>, kind: &str, address: &str, ma
     };
     // everything over USB and the network goes in the connection log (not the virtual laser)
     let link: Box<dyn Link> = if kind == "virtual" { link } else { Box::new(link::Logged::new(link)) };
-    let (tx, rx) = channel();
-    // xTool over USB: one line at a time and stop if the machine goes quiet
-    let xtool = machine.controller == pilight_core::machine::Controller::Xtool;
-    let flow = if kind == "serial" && xtool { session::Flow::careful() } else { session::Flow::grbl() };
-    start_session(state, tx, move || session::run_grbl(app, link, machine, rx, flow));
+    cx.start(move |app, rx| session::run_grbl(app, link, machine, rx, flow));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pilight_core::machine::{presets, Controller};
+
+    /// The routing before the plug-ins connected themselves (`connect` as of 2026-12-06): which plug-in's session
+    /// opened a connection kind for a laser, or the message refusing it. "virtual" isn't routed.
+    fn old_route(kind: &str, m: &Machine) -> Result<&'static str, String> {
+        let plugin = pilight_core::plugin::plugin_for(m);
+        match (plugin.id(), kind) {
+            ("bsl", "usb-galvo") => Ok("bsl"),
+            ("jcz", "usb-galvo") => Ok("jcz"),
+            (_, "usb-galvo") => Err(format!("A USB galvo connection is for lasers on a BSL or JCZ (EZCAD) card, not {} lasers.", plugin.name())),
+            ("xtool-d", "xtool-wifi") if m.family == "xtool-d" => Ok("xtool-d"),
+            (_, "xtool-wifi") => Err("Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into()),
+            ("xtool-v2", "xtool-v2") => Ok("xtool-v2"),
+            (_, "xtool-v2") => Err("This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into()),
+            (_, "serial" | "tcp") => match plugin.id() {
+                "grbl" | "xtool-s1" => Ok(plugin.id()),
+                "xtool-d" if m.family == "xtool-d" => Ok("xtool-d"),
+                "xtool-d" | "xtool-v2" => Err("This xTool model uses xTool's newer encrypted protocol, which PiLight can't drive yet. Use the virtual laser to test jobs.".into()),
+                _ => Err(format!("{} machines need their own driver, which is not written yet. Use the virtual laser to test jobs.", plugin.name())),
+            },
+            (_, other) => Err(format!("unknown connection type {other}")),
+        }
+    }
+
+    #[test]
+    fn every_plugin_with_a_session_connects_itself() {
+        for p in pilight_core::plugin::plugins() {
+            assert_eq!(connector(p.id()).is_some(), p.id() != "ruida", "{}", p.id());
+        }
+        let ids: Vec<_> = connectors().iter().map(|c| c.id()).collect();
+        assert!(ids.iter().all(|id| pilight_core::plugin::plugin_by_id(id).is_some()), "{ids:?}");
+    }
+
+    #[test]
+    fn routes_as_before() {
+        let kinds = ["serial", "tcp", "usb-galvo", "xtool-wifi", "xtool-v2", "file", "bogus"];
+        let families = ["", "xtool-d", "xtool-s1", "xtool-v2", "other"];
+        let controllers = [Controller::Grbl, Controller::Xtool, Controller::Bjjcz, Controller::Bsl, Controller::Ruida];
+        let mut n = 0;
+        for base in presets() {
+            for c in controllers {
+                for f in families {
+                    let m = Machine { controller: c, family: f.into(), ..base.clone() };
+                    for k in kinds {
+                        assert_eq!(route(k, &m).map(|c| c.id()), old_route(k, &m), "{k} for {c:?} / {f:?} ({})", base.id);
+                        n += 1;
+                    }
+                }
+            }
+        }
+        assert!(n > 500, "{n}");
+    }
 }

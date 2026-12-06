@@ -89,7 +89,10 @@ Events: status, progress, console line, measured height, photo, prompt ("Open th
 The host opens the link (`Link` in `src-tauri/src/link.rs`: serial, TCP, virtual; plus HTTP/WebSocket and USB),
 logs it (`link::Logged`, the connection log) and runs the session on its own thread, as today.
 
-Built (2026-12-06, §5 step 3): `connect.rs` picks by plug-in id and connection kind; `trait Session`
+Built (2026-12-06, §5 step 3): each plug-in's session side is a `Connect` (`src-tauri/src/connect.rs`, the impls
+next to their sessions): `opens(kind, laser)` says whether it takes a connection kind (or its own reason not to),
+and `open` opens the link and starts the session. It lives in the app rather than on `LaserPlugin` because
+sessions need Tauri and `crates/core` doesn't. `connect::route` finds it by plug-in id; `trait Session`
 (`src-tauri/src/session/mod.rs`) is the `Cmd` enum as methods, run by `session::run`, and every session implements
 it. `is_gs()` (protocol detected at connect) stays inside the xTool plug-in.
 
@@ -210,8 +213,13 @@ Order (each step leaves PiLight working and tested):
    stand-in session for the runner's order, `Quit` and `close`. Not tried on the real lasers yet (X1, P3, F2 Ultra,
    ComMarker): one small job, a frame, Measure and a photo on each before calling it done. *Real-laser checks:* X1 passed 2026-12-06 (saved pairing, red-dot frame, tiny job, Measure, photo, Stop; the photo was ~2 mm off, fixed with the Camera panel's Fine-tune: calibration drift, the camera values are unchanged); P3 passed 2026-12-06 (connect, tiny job, Measure with the lift, lid-camera photo, Stop; photo fine-tuned −0.4 / −0.5 mm); F2 Ultra passed 2026-12-06 (connect, looping frame, tiny job, Measure at the center, photo); F2 Ultra UV passed 2026-12-06 over Wi-Fi (first time on Wi-Fi; frame, tiny job, Measure and photo, the last two also firsts on the UV). It found an older bug in `gs_motion_gcode`: a design starting exactly at the field's center (the planner's start) lost its first jump and burned a line from the corner where the job parks the beam; fixed (the writer jumps whenever the beam isn't where the cut starts) and burned right after; ComMarker Omni 1 (JCZ) passed 2026-12-06 (connect, looping frame, tiny job, Disconnect during a frame turned the beam off: the session's `close`); Sculpfun (GRBL, USB) passed 2026-12-06 (connect, tiny job, Stop, Console). ComMarker COX (BSL) passed 2026-12-06. Every laser kind on the shop Mac has now run on the new runner. Still as before: the
    session's upload path follows the protocol the laser answered with (`gs`) while the file follows its device data
-   (the same for every catalog laser), and `connect.rs` still starts each session by its own entry function
-   (`run_grbl`, `run_xtool_v2`, …) rather than `LaserPlugin::connect`. *X1 double cap fixed 2026-12-06:* `send_xtool_v2_job` used to apply the X1 layer rule
+   (the same for every catalog laser). *Plug-ins connect themselves, 2026-12-06:* `connect.rs` no longer starts
+   sessions by name: each plug-in's `Connect` (next to its session) says which connection kinds it opens for a
+   laser and starts its session; `connect::route` picks by plug-in id, and the refusals for a kind no plug-in takes
+   are the app's. The routing test compares every preset with every controller, family and connection kind
+   against a copy of the old table (same session or the same message). The xTool D plug-in's check that a laser is
+   really a D-series (`family`) is inside its connector. Checked on the virtual laser (connect, a job,
+   disconnect); nothing on the wire changed. Phase 1 is done. *X1 double cap fixed 2026-12-06:* `send_xtool_v2_job` used to apply the X1 layer rule
    before planning and the planner applied it again, so a layer's Overscan % was taken of the capped 600 mm/s on
    the laser but of the layer's own speed in the preview, estimate and frame. Now the planner takes the % of the
    speed the laser runs the layer at (`layer_for_job`), `send_xtool_v2_job` just plans, and the Overscan field asks

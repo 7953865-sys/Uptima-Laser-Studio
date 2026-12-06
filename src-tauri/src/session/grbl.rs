@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// The GRBL plug-in's connect side (docs/PLUGINS.md §4.2): USB (serial) or the network, streamed with GRBL's flow
+/// control.
+pub struct GrblConnect;
+pub static GRBL_CONNECT: GrblConnect = GrblConnect;
+
+impl crate::connect::Connect for GrblConnect {
+    fn id(&self) -> &'static str {
+        "grbl"
+    }
+    fn opens(&self, kind: &str, _m: &Machine) -> Result<bool, String> {
+        Ok(matches!(kind, "serial" | "tcp"))
+    }
+    fn open(&self, cx: &crate::connect::Cx, kind: &str, address: &str, machine: Machine) -> Result<(), String> {
+        crate::connect::stream(cx, kind, address, machine, Flow::grbl())
+    }
+}
+
 pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Machine, rx: Receiver<Cmd>, flow: Flow) {
     let _ = app.emit("laser-console", ConsoleMsg { dir: "info", text: format!("Connected via {}", link.describe()) });
     let mut s = Grbl {

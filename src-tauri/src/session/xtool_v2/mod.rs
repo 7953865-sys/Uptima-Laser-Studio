@@ -16,6 +16,37 @@ use camera::*;
 use pairing::*;
 use super::*;
 
+/// Why an xTool on the newer protocol can't use a plain G-code connection.
+pub(crate) const NEEDS_V2: &str =
+    "This xTool model uses xTool's newer encrypted protocol, which PiLight can't drive yet. Use the virtual laser to test jobs.";
+
+/// The xTool V2 plug-in's connect side: its own network connection (or USB, found as a network device), paired on
+/// connect.
+pub struct XtoolV2Connect;
+pub static XTOOL_V2_CONNECT: XtoolV2Connect = XtoolV2Connect;
+
+impl crate::connect::Connect for XtoolV2Connect {
+    fn id(&self) -> &'static str {
+        "xtool-v2"
+    }
+    fn opens(&self, kind: &str, _m: &Machine) -> Result<bool, String> {
+        match kind {
+            "xtool-v2" => Ok(true),
+            "serial" | "tcp" => Err(NEEDS_V2.into()),
+            _ => Ok(false),
+        }
+    }
+    fn open(&self, cx: &crate::connect::Cx, _kind: &str, address: &str, machine: Machine) -> Result<(), String> {
+        use crate::linktest;
+        let host = if linktest::is_usb(address) { linktest::find_xtool_usb()? } else { address.trim().to_string() };
+        let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
+        let key = if machine.id.is_empty() { host.clone() } else { machine.id.clone() };
+        let options = machine.options.clone();
+        cx.start(move |app, rx| run_xtool_v2(app, client, host, key, options, rx));
+        Ok(())
+    }
+}
+
 /// Read the machine's CO2 focus calibration (V that focuses on the empty bed).
 pub(crate) fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'static str, String)) -> Option<f64> {
     match client.co2_bed_focus_v() {

@@ -16,6 +16,24 @@ use pilight_core::machine::Machine;
 use tauri::{AppHandle, Emitter};
 
 use crate::jcz_link::JczLink;
+
+/// The JCZ plug-in's connect side: its card on raw USB, which PiLight finds itself.
+pub struct ConnectJcz;
+pub static CONNECT: ConnectJcz = ConnectJcz;
+
+impl crate::connect::Connect for ConnectJcz {
+    fn id(&self) -> &'static str {
+        "jcz"
+    }
+    fn opens(&self, kind: &str, _m: &pilight_core::Machine) -> Result<bool, String> {
+        Ok(kind == "usb-galvo")
+    }
+    fn open(&self, cx: &crate::connect::Cx, _kind: &str, _address: &str, _machine: pilight_core::Machine) -> Result<(), String> {
+        let link = JczLink::open()?;
+        cx.start(move |app, rx| run_jcz(app, link, rx));
+        Ok(())
+    }
+}
 use crate::session::{Cmd, ConsoleMsg, Host, MeasureHow, Next, Progress, Session, Status};
 
 /// Frame loops per refill.

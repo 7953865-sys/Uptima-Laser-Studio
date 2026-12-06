@@ -29,9 +29,9 @@ pub fn closed<R: Runtime>(app: &AppHandle<R>) {
 mod xtool_d;
 mod xtool_v2;
 
-pub use grbl::run_grbl;
-pub use xtool_d::run_xtool_http;
-pub use xtool_v2::run_xtool_v2;
+pub use grbl::{run_grbl, GRBL_CONNECT};
+pub use xtool_d::{XTOOL_D_CONNECT, XTOOL_S1_CONNECT};
+pub use xtool_v2::XTOOL_V2_CONNECT;
 pub(crate) use xtool_v2::{load_pairing, save_pairing};
 
 pub enum Cmd {

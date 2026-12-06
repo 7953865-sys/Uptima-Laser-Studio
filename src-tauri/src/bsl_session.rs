@@ -14,6 +14,24 @@ use pilight_core::bsl;
 use tauri::{AppHandle, Emitter};
 
 use crate::bsl_link::BslLink;
+
+/// The BSL plug-in's connect side: its card on raw USB, which PiLight finds itself.
+pub struct ConnectBsl;
+pub static CONNECT: ConnectBsl = ConnectBsl;
+
+impl crate::connect::Connect for ConnectBsl {
+    fn id(&self) -> &'static str {
+        "bsl"
+    }
+    fn opens(&self, kind: &str, _m: &pilight_core::Machine) -> Result<bool, String> {
+        Ok(kind == "usb-galvo")
+    }
+    fn open(&self, cx: &crate::connect::Cx, _kind: &str, _address: &str, _machine: pilight_core::Machine) -> Result<(), String> {
+        let link = BslLink::open()?;
+        cx.start(move |app, rx| run_bsl(app, link, rx));
+        Ok(())
+    }
+}
 use crate::session::{Cmd, ConsoleMsg, HeightMsg, Host, MeasureHow, Next, Progress, Session, Status};
 
 /// How far ahead of the laser PiLight sends, µs of moves.

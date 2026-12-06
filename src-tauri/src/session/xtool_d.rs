@@ -1,6 +1,57 @@
 //! Older xTool lasers (D1, S1…) over Wi-Fi: the HTTP connection.
 
 use super::*;
+use crate::connect::{stream, Connect, Cx};
+
+/// Older xTools over USB take G-code one line at a time and stop if the machine goes quiet.
+fn xtool_flow(kind: &str) -> Flow {
+    if kind == "serial" { Flow::careful() } else { Flow::grbl() }
+}
+
+/// The xTool D-series plug-in's connect side: Wi-Fi (its HTTP connection), or G-code over USB or the network. An
+/// xTool on no known protocol family lands on this plug-in too, and can't connect.
+pub struct XtoolDConnect;
+pub static XTOOL_D_CONNECT: XtoolDConnect = XtoolDConnect;
+
+impl Connect for XtoolDConnect {
+    fn id(&self) -> &'static str {
+        "xtool-d"
+    }
+    fn opens(&self, kind: &str, m: &Machine) -> Result<bool, String> {
+        let d = m.family == "xtool-d";
+        match kind {
+            "xtool-wifi" => Ok(d),
+            "serial" | "tcp" if d => Ok(true),
+            "serial" | "tcp" => Err(super::xtool_v2::NEEDS_V2.into()),
+            _ => Ok(false),
+        }
+    }
+    fn open(&self, cx: &Cx, kind: &str, address: &str, machine: Machine) -> Result<(), String> {
+        if kind != "xtool-wifi" {
+            return stream(cx, kind, address, machine, xtool_flow(kind));
+        }
+        let client = xtool::XtoolD::new(address.trim());
+        client.ping().map_err(|e| format!("No xTool answered at {}: {e}", client.addr))?;
+        cx.start(move |app, rx| run_xtool_http(app, client, rx));
+        Ok(())
+    }
+}
+
+/// The xTool S1 plug-in's connect side: G-code over USB or the network.
+pub struct XtoolS1Connect;
+pub static XTOOL_S1_CONNECT: XtoolS1Connect = XtoolS1Connect;
+
+impl Connect for XtoolS1Connect {
+    fn id(&self) -> &'static str {
+        "xtool-s1"
+    }
+    fn opens(&self, kind: &str, _m: &Machine) -> Result<bool, String> {
+        Ok(matches!(kind, "serial" | "tcp"))
+    }
+    fn open(&self, cx: &Cx, kind: &str, address: &str, machine: Machine) -> Result<(), String> {
+        stream(cx, kind, address, machine, xtool_flow(kind))
+    }
+}
 
 /// xTool D-series over Wi-Fi: jobs are uploaded as a file and run by the
 /// machine; we poll its status and progress.
