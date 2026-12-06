@@ -117,6 +117,9 @@ pub struct Sheet {
     pub box_half: f64,
 }
 
+/// The paper sizes the sheet comes in (`Sheet::for_paper`).
+pub const PAPERS: [&str; 4] = ["a4", "letter", "a3", "tabloid"];
+
 impl Sheet {
     /// "a4", "letter", "a3", "tabloid" (anything else: A4), portrait.
     pub fn for_paper(name: &str) -> Sheet {
@@ -729,6 +732,15 @@ pub fn read_photo(img: &image::DynamicImage, sheet: &Sheet, layout: &Layout) -> 
     Ok(PhotoRead { width: w0 as u32, height: h0 as u32, sheet: cam.is_some(), printed: seen_px, camera_rms_mm: rms, corners, dots, missing })
 }
 
+/// Which of these papers' printed sheet is in the photo, if any: for a photo whose sheet wasn't found with the paper
+/// chosen (a sheet printed on another day, when PiLight had another paper size). Each size has its own number of
+/// targets around the ring, so one can't pass for another.
+pub fn paper_in_photo<'a>(img: &image::DynamicImage, papers: &[&'a str]) -> Option<&'a str> {
+    let (comps, ..) = patches(img, false);
+    let size = (img.width() as f64, img.height() as f64);
+    papers.iter().copied().find(|p| find_ring(&comps, &Sheet::for_paper(p), size).is_ok())
+}
+
 /// The printed ring: the camera fitted to it, how well (mm rms), the targets seen (px) and their patches.
 fn find_ring(comps: &[Comp], sheet: &Sheet, size: (f64, f64)) -> Result<(Camera, f64, Vec<(f64, f64)>, Vec<usize>), String> {
     let (w0, h0) = size;
@@ -1202,12 +1214,17 @@ mod tests {
 
     /// The phone: ~9 px/mm, turned 12°, tilted, with barrel distortion.
     fn phone() -> Phone {
+        phone_for(&Sheet::for_paper("a4"))
+    }
+
+    /// The phone over a sheet of this paper (the A4 ring at the same size in the picture as ever, bigger papers further back).
+    fn phone_for(sheet: &Sheet) -> Phone {
         let (w, h) = (2400u32, 2300u32);
         let d = ((w as f64).powi(2) + (h as f64).powi(2)).sqrt() / 2.0;
-        let (s, a) = (8.5 / d, 12f64.to_radians());
+        let (s, a) = (8.5 / d * 186.0 / sheet.ring, 12f64.to_radians());
         let mut g = [s * a.cos(), -s * a.sin(), 0.0, s * a.sin(), s * a.cos(), 0.0, 0.0006, -0.0004, 1.0];
-        // the ring's middle (93, 93) in the picture's middle
-        let c = apply_h(&g, (93.0, 93.0));
+        // the ring's middle in the picture's middle
+        let c = apply_h(&g, (sheet.ring / 2.0, sheet.ring / 2.0));
         for k in 0..3 {
             g[k] -= c.0 * g[6 + k];
             g[3 + k] -= c.1 * g[6 + k];
@@ -1412,6 +1429,21 @@ mod tests {
             assert!(dist(p.landed, laser(p.asked)) < 0.05, "corner {k}: {:?} vs {:?}", p.landed, laser(p.asked));
         }
         assert!(fit(&layout, &pts).is_ok());
+    }
+
+    #[test]
+    fn finds_the_paper_the_sheet_was_printed_on() {
+        for paper in PAPERS {
+            let sheet = Sheet::for_paper(paper);
+            let layout = Layout::on_sheet(110.0, 110.0, &sheet);
+            let img = photo(&sheet, &layout, &phone_for(&sheet), false, 7.0);
+            let others: Vec<&str> = PAPERS.iter().copied().filter(|p| *p != paper).collect();
+            assert_eq!(paper_in_photo(&img, &others), None, "{paper} passed for another size");
+            assert_eq!(paper_in_photo(&img, &PAPERS), Some(paper), "{paper} not found");
+            // read with another paper chosen, it's not taken for a sheet
+            let wrong = Sheet::for_paper(others[0]);
+            assert!(read_photo(&img, &wrong, &Layout::on_sheet(110.0, 110.0, &wrong)).map_or(true, |r| !r.sheet));
+        }
     }
 
     #[test]

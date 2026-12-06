@@ -41,7 +41,7 @@ export function GalvoCalibrate({ m, onSave, onClose }: { m: Machine; onSave: (c:
         {step === "burn" ? (
           <BurnStep m={m} card={card} paper={paper} setPaper={setPaper} next={() => setStep("measure")} />
         ) : (
-          <MeasureStep m={m} card={card} paper={paper} back={() => setStep("burn")} onSave={onSave} />
+          <MeasureStep m={m} card={card} paper={paper} setPaper={setPaper} back={() => setStep("burn")} onSave={onSave} />
         )}
       </div>
     </div>,
@@ -202,7 +202,7 @@ function BurnStep({ m, card, paper, setPaper, next }: { m: Machine; card: CalCar
   );
 }
 
-function MeasureStep({ m, card, paper, back, onSave }: { m: Machine; card: CalCard | null; paper: Paper; back: () => void; onSave: (c: FieldCorrection) => void }) {
+function MeasureStep({ m, card, paper, setPaper, back, onSave }: { m: Machine; card: CalCard | null; paper: Paper; setPaper: (p: Paper) => void; back: () => void; onSave: (c: FieldCorrection) => void }) {
   const [top, setTopState] = useState(lastTop);
   const setTop = (v: number) => setTopState((lastTop = v));
   const [left, setLeftState] = useState(lastLeft);
@@ -219,7 +219,10 @@ function MeasureStep({ m, card, paper, back, onSave }: { m: Machine; card: CalCa
     setReading(true);
     setPhoto(null);
     try {
-      setPhoto(await api.galvoCalPhoto(path, m, paper));
+      const p = await api.galvoCalPhoto(path, m, paper);
+      // the sheet was printed on another paper size: the rest goes by that one
+      if (p.paper) setPaper(p.paper);
+      setPhoto(p);
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -238,7 +241,7 @@ function MeasureStep({ m, card, paper, back, onSave }: { m: Machine; card: CalCa
     if (!photo || !(top > 1)) return;
     // a photo without the printed sheet needs the left edge too
     if (!photo.read.sheet && !(left > 1)) return;
-    api.galvoCalFit(m, paper, photo.read, top, photo.read.sheet ? null : left).then(setFit, (e) => setFitErr(String(e)));
+    api.galvoCalFit(m, photo.paper ?? paper, photo.read, top, photo.read.sheet ? null : left).then(setFit, (e) => setFitErr(String(e)));
   }, [photo, top, left]);
 
   // how far each dot landed from where it should, for coloring it on the photo
@@ -289,6 +292,11 @@ function MeasureStep({ m, card, paper, back, onSave }: { m: Machine; card: CalCa
               </span>
               <button className="btn small" onClick={choose}>Another Photo…</button>
             </div>
+          )}
+          {photo?.paper && (
+            <p className="galvo-cal-note">
+              This is the {PAPERS.find(([v]) => v === photo.paper)?.[1]} sheet, so PiLight switched the paper size to it.
+            </p>
           )}
           {err && <p className="galvo-cal-warn">{err}</p>}
         </div>

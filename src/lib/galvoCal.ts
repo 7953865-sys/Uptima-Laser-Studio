@@ -17,7 +17,8 @@ export interface PhotoRead {
   dots: PhotoDot[];
   missing: [number, number][];
 }
-export interface CalPhoto { read: PhotoRead; preview: string; previewW: number; previewH: number }
+/** `paper`: the paper size the printed sheet was found on, when it isn't the one chosen (the photo was read with it) */
+export interface CalPhoto { read: PhotoRead; preview: string; previewW: number; previewH: number; paper?: Paper | null }
 export interface CalPoint { i: number; j: number; asked: [number, number]; landed: [number, number] }
 export interface CalFit { correction: FieldCorrection; points: CalPoint[] }
 

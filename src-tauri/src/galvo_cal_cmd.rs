@@ -57,6 +57,8 @@ pub struct CalPhoto {
     preview: String,
     preview_w: u32,
     preview_h: u32,
+    /// the paper the printed sheet was found on, when it isn't the one chosen (read with that one)
+    paper: Option<String>,
 }
 
 /// Read a photo of the burned sheet (a file the user dropped or chose).
@@ -68,11 +70,26 @@ pub async fn galvo_cal_photo(path: String, machine: Machine, paper: String) -> R
             Ok(i) => i,
             Err(e) => galvo_cal::load_photo(&as_jpeg(&path).ok_or(e.clone())?).map_err(|_| e)?,
         };
-        let sheet = Sheet::for_paper(&paper);
-        let read = galvo_cal::read_photo(&img, &sheet, &layout_for(&machine, &sheet))?;
+        let read_on = |p: &str| {
+            let sheet = Sheet::for_paper(p);
+            galvo_cal::read_photo(&img, &sheet, &layout_for(&machine, &sheet))
+        };
+        let mut read = read_on(&paper);
+        // no printed sheet for this paper: a sheet printed on another size (on another day) is read with that one
+        let mut found_on = None;
+        if !matches!(&read, Ok(r) if r.sheet) {
+            let others: Vec<&str> = galvo_cal::PAPERS.iter().copied().filter(|p| *p != paper).collect();
+            if let Some(p) = galvo_cal::paper_in_photo(&img, &others) {
+                if let Ok(r) = read_on(p) {
+                    read = Ok(r);
+                    found_on = Some(p.to_string());
+                }
+            }
+        }
+        let read = read?;
         let (jpg, preview_w, preview_h) = galvo_cal::preview_jpeg(&img, 1400);
         let preview = format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpg));
-        Ok(CalPhoto { read, preview, preview_w, preview_h })
+        Ok(CalPhoto { read, preview, preview_w, preview_h, paper: found_on })
     })
     .await
     .map_err(|e| e.to_string())?
