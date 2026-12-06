@@ -10,7 +10,9 @@ import { createHash } from "node:crypto";
 import { buildIndex } from "./device-index";
 import { onlineState } from "../src/lib/pidev/online";
 import { join, relative } from "node:path";
-import { LASER_CATALOG, addDevice, fromCatalog, removeDevice, type CatalogModel } from "../src/lib/laserCatalog";
+import { LASER_CATALOG, addDevice, fromCatalog, removeDevice, type CatalogMaker, type CatalogModel } from "../src/lib/laserCatalog";
+import { devicesMatching, matchCatalog } from "../src/lib/pidev/match";
+import { entriesOf } from "../src/ui/LaserTree";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
 import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
 import { DRIVERS, driverById, driverOptions } from "../src/lib/pidev/drivers";
@@ -499,6 +501,25 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   rmSync(repo, { recursive: true, force: true });
   ok(onlineState({ id: "com.ortur.aufero2-s2", version: "1.0.0" }).state === "have" && onlineState({ id: "com.ortur.aufero2-s2", version: "1.0.1" }).state === "update"
     && onlineState({ id: "com.ortur.aufero2-s2", version: "0.9.0" }).state === "have" && onlineState({ id: "com.example.none", version: "1.0.0" }).state === "new", "online devices: new, an update, or already here");
+}
+
+// ---- Find my Laser: devices that recognise what was found (match.ts), and the list's tree (LaserTree entriesOf)
+{
+  const jcz = devicesMatching(LASER_CATALOG, { usb: { vid: 0x9588, pid: 0x9899 } });
+  ok(jcz.length > 1 && jcz.every((m) => m.model.device?.connect?.usb?.ids?.length) && jcz.every((m) => m.why === "its USB ids"), `a common galvo card's USB ids narrow the list to the lasers that have them (${jcz.length})`);
+  ok(devicesMatching(LASER_CATALOG, { usb: { vid: 0x1a86, pid: 0x7523 } }).length === 0, "USB ids no device lists match nothing");
+  const olf = devicesMatching(LASER_CATALOG, { said: "Grbl 1.1f ['$' for help] [OLF 2.1.0]" });
+  ok(olf.length > 0 && olf.every((m) => m.maker === "Ortur" && /OLF/.test(m.why)), `words in a GRBL banner pick the manufacturer's lasers (${olf.map((m) => m.model.model).join(", ")})`);
+  ok(devicesMatching(LASER_CATALOG, { said: "Grbl 1.1h ['$' for help]" }).length === 0, "a plain GRBL banner matches nothing");
+  const fake = [{ maker: "Acme", models: [
+    { ...LASER_CATALOG[0].models[0], model: "Net One", device: { id: "x.a", version: "1.0.0", source: "t", connect: { wifi: { discover: { nameStartsWith: "ACME-" } } } } },
+    { ...LASER_CATALOG[0].models[0], model: "Plain", device: { id: "x.b", version: "1.0.0", source: "t", connect: {} } },
+  ] }] as CatalogMaker[];
+  const net = devicesMatching(fake, { netName: "acme-4F21" });
+  ok(net.length === 1 && net[0].model.model === "Net One" && matchCatalog(net)[0].models.length === 1, "a network name matches the device that names its start");
+  const titanMk = LASER_CATALOG.find((c) => c.maker === "ComMarker")!;
+  const es = entriesOf(titanMk.models);
+  ok(es.some((e) => e.name === "Titan 1" && e.items.length > 1) && es.reduce((n, e) => n + e.items.length, 0) === titanMk.models.length, "the tree shows a device's versions as one model");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

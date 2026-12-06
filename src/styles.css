@@ -1204,3 +1204,18 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .device-materials { gap: 6px; margin-bottom: 4px; }
 .device-macro { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; align-items: start; margin-bottom: 6px; }
 .device-editor textarea { width: 100%; box-sizing: border-box; font: inherit; }
+
+/* Add Laser's tree of lasers (LaserTree.tsx) */
+.laser-tree { display: flex; flex-direction: column; gap: 6px; }
+.laser-tree-find { width: 100%; box-sizing: border-box; }
+.laser-tree-list { overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; background: var(--panel); }
+.laser-tree-list button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 5px; padding: 4px 8px; font: inherit; color: inherit; cursor: pointer; }
+.laser-tree-list button:hover:not(.picked) { background: var(--panel-2); }
+.laser-tree-maker { font-weight: 600; }
+.laser-tree-arrow { display: inline-block; width: 14px; opacity: 0.7; }
+.laser-tree-model { padding-left: 24px !important; }
+.laser-tree-version { padding-left: 42px !important; font-size: 12px; }
+.laser-tree-list button.picked { background: var(--sel); color: var(--sel-text); }
+.laser-tree-list button.picked .muted-text, .laser-tree-list button.picked .laser-tree-tag { color: inherit; opacity: 0.85; }
+.laser-tree-tag { margin-left: 6px; font-size: 11px; opacity: 0.65; font-style: italic; }
+.laser-tree-none { padding: 8px; }

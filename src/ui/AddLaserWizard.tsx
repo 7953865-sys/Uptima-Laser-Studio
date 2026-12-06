@@ -8,7 +8,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api, type NetLaser, type UsbLaser } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
-import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
+import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { addEntries } from "../lib/libraryActions";
 import { DEFAULT_SETTINGS, entryId } from "../lib/library";
 import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, removeVendorModel, type Vendor } from "../lib/lbvendor";
@@ -19,6 +19,8 @@ import type { LaserKind, Machine } from "../lib/types";
 import { disconnectLaser, openLaserTest } from "../lib/actions";
 import { Segmented, PopSelect } from "./fields";
 import { LaserDeviceEditor } from "./LaserDeviceEditor";
+import { LaserTree } from "./LaserTree";
+import { devicesMatching, matchCatalog, type Match, type Seen } from "../lib/pidev/match";
 import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Path = "find" | "model" | "custom";
@@ -258,6 +260,8 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
   const [whichGalvo, setWhichGalvo] = useState<UsbLaser | null>(null);
   /** a GRBL laser was found: which catalog laser is it? (GRBL can't say) */
   const [whichGrbl, setWhichGrbl] = useState<{ f?: Found; n?: NetLaser } | null>(null);
+  /** USB ids of the serial ports, by port, to match devices' USB ids */
+  const [portIds, setPortIds] = useState<Record<string, { vid: number; pid: number }>>({});
   const scan = async () => {
     setBusy(true);
     setFound(null);
@@ -271,7 +275,9 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
     const usb = api.findLasers().catch((e) => { setUsbNote(String(e)); return [] as Found[]; });
     const lan = api.findNetworkLasers().catch(() => [] as NetLaser[]);
     const cards = api.findUsbLasers().catch(() => [] as UsbLaser[]);
-    const [u, n, g] = await Promise.all([usb, lan, cards]);
+    const ids = api.listPorts().then((ps) => Object.fromEntries(ps.filter((p) => p.vid != null && p.pid != null).map((p) => [p.name, { vid: p.vid!, pid: p.pid! }]))).catch(() => ({}));
+    const [u, n, g, pi] = await Promise.all([usb, lan, cards, ids]);
+    setPortIds(pi);
     setFound(u);
     setNet(n);
     setGalvos(g);
@@ -335,7 +341,8 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
       onPick({ ...cm, controller: "grbl", family: "", connKind: "tcp", address: n!.address, link: "wifi" });
     };
     const said = f ? [f.desc, f.firmware, ...f.lines].join(" ") : n!.model;
-    return <GrblWhich said={said} where={f ? `USB ${f.port.split("/").pop()}` : n!.address} onPick={done} onBack={() => setWhichGrbl(null)} />;
+    const seen: Seen = f ? { usb: portIds[f.port], said } : { said, netName: n!.model };
+    return <GrblWhich said={said} where={f ? `USB ${f.port.split("/").pop()}` : n!.address} onPick={done} onBack={() => setWhichGrbl(null)} seen={seen} />;
   }
   if (whichGalvo) {
     const c = whichGalvo;
@@ -344,6 +351,7 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
         said={`${c.maker} ${c.product}`}
         where={`the ${c.name}`}
         makers={catalogOn(catalog(), c.controller)}
+        seen={{ usb: { vid: c.vid, pid: c.pid } }}
         lead={`The card says who made it (${[c.maker, c.product].filter(Boolean).join(" ")}), not which laser it's in. Pick it once and PiLight remembers.`}
         onPick={(pick) => pick
           ? useGalvo(c, pick)
@@ -419,51 +427,48 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
 
 /** Find my Laser found a GRBL controller: which laser is it? A GRBL board doesn't say, so PiLight guesses the
  *  maker from what it reports (its name, $I) and asks. The controller's own settings ($130/$131…) still win. */
-function GrblWhich({ said, where, onPick, onBack, makers = grblCatalog(catalog()), lead }: {
+function GrblWhich({ said, where, onPick, onBack, makers: every = grblCatalog(catalog()), lead, seen }: {
   said: string; where: string;
   onPick: (pick?: { maker: string; model: CatalogModel; watts?: number }) => void; onBack: () => void;
   /** the lasers to pick from (GRBL ones by default) and what to say about the find */
   makers?: CatalogMaker[]; lead?: string;
+  /** what was found, to offer the devices that recognise it (their USB ids, banner, network name) */
+  seen?: Seen;
 }) {
-  const guess = guessMaker(makers, said);
+  const matches = seen ? devicesMatching(every, seen) : [];
+  // with matches, only those are listed until the user asks for every laser
+  const [all, setAll] = useState(!matches.length);
+  const makers = all ? every : matchCatalog(matches);
+  const at = (cat: CatalogMaker[], m: Match) => Math.max(0, cat.find((c) => c.maker === m.maker)?.models.indexOf(m.model) ?? 0);
+  const guess = matches[0]?.maker ?? guessMaker(makers, said);
   const [maker, setMaker] = useState(guess ?? makers[0]?.maker ?? "");
   const models = makers.find((c) => c.maker === maker)?.models ?? [];
-  const [mi, setMi] = useState(0);
+  const [mi, setMi] = useState(matches[0] ? at(makers, matches[0]) : 0);
+  const showAll = (v: boolean) => {
+    setAll(v);
+    // keep the laser picked if it's in the new list, else the first match
+    const cur = models[Math.min(mi, models.length - 1)];
+    const cat = v ? every : matchCatalog(matches);
+    const keep = cat.find((c) => c.maker === maker)?.models.indexOf(cur) ?? -1;
+    if (keep >= 0) setMi(keep);
+    else if (matches[0]) { setMaker(matches[0].maker); setMi(at(cat, matches[0])); }
+  };
   const model = models[Math.min(mi, models.length - 1)];
-  // manufacturer ▸ model ▸ version: a device's variants (its lenses…) are one model with a version to pick
-  const entries: { name: string; items: number[]; unverified: boolean }[] = [];
-  models.forEach((x, i) => {
-    const e = x.group ? entries.find((o) => o.name === x.group && models[o.items[0]].group === x.group) : undefined;
-    if (e) e.items.push(i);
-    else entries.push({ name: x.group ?? x.model, items: [i], unverified: false });
-  });
-  for (const e of entries) e.unverified = e.items.every((i) => !models[i].verified && !models[i].imported);
-  const entry = Math.max(0, entries.findIndex((e) => e.items.includes(Math.min(mi, models.length - 1))));
-  const versions = entries[entry]?.items ?? [];
   const [watts, setWatts] = useState<number | undefined>(model?.powers[0]);
   useEffect(() => setWatts(model?.powers[0]), [maker, mi, model?.model]);
   return (
     <div className="wiz-form">
       <p className="wiz-lead">Which laser is on {where}?</p>
       <div className="muted-text">{lead ?? "It's a GRBL laser, but GRBL doesn't say which model it is. Pick it once and PiLight remembers. The work area the laser reports is used either way."}</div>
-      <div className="grid2">
-        <label className="field">
-          <span className="field-label">Manufacturer</span>
-          <PopSelect value={maker} onChange={(v) => { setMaker(v); setMi(0); }} options={makers.map((c) => ({ value: c.maker, label: c.maker }))} />
-        </label>
-        <label className="field">
-          <span className="field-label">Model</span>
-          <PopSelect value={String(entry)} onChange={(v) => setMi(entries[+v].items[0])} options={entries.map((e, i) => ({ value: String(i), label: e.name, detail: e.unverified ? UNVERIFIED : undefined }))} />
-        </label>
-      </div>
-      {versions.length > 1 && (
-        <div className="field">
-          <span className="field-label">Version</span>
-          {versions.length <= 4
-            ? <Segmented<string> value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => [String(i), models[i].variant ?? models[i].model])} />
-            : <PopSelect value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => ({ value: String(i), label: models[i].variant ?? models[i].model }))} />}
+      {matches.length > 0 && (
+        <div className="wiz-summary">
+          <div>{matches.length === 1
+            ? <>It looks like the <b>{matches[0].maker} {matches[0].model.group ?? matches[0].model.model}</b>, going by {matches[0].why}.</>
+            : <>{matches.length} lasers PiLight knows fit, going by {matches[0].why}. Pick yours.</>}</div>
+          <div className="row"><button className="link-btn" onClick={() => showAll(!all)}>{all ? "Show only the matching lasers" : "Show every laser"}</button></div>
         </div>
       )}
+      <LaserTree makers={makers} maker={maker} mi={Math.min(mi, Math.max(0, models.length - 1))} onPick={(mk, i) => { setMaker(mk); setMi(i); }} height={220} />
       {model && !model.verified && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
       {model && model.powers.length > 1 && (
         <div className="field">
@@ -556,16 +561,6 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   const models = (makers.find((c) => c.maker === maker) ?? makers[0]).models;
   const [mi, setMi] = useState(0);
   const model = models[Math.min(mi, models.length - 1)];
-  // manufacturer ▸ model ▸ version: a device's variants (its lenses…) are one model with a version to pick
-  const entries: { name: string; items: number[]; unverified: boolean }[] = [];
-  models.forEach((x, i) => {
-    const e = x.group ? entries.find((o) => o.name === x.group && models[o.items[0]].group === x.group) : undefined;
-    if (e) e.items.push(i);
-    else entries.push({ name: x.group ?? x.model, items: [i], unverified: false });
-  });
-  for (const e of entries) e.unverified = e.items.every((i) => !models[i].verified && !models[i].imported);
-  const entry = Math.max(0, entries.findIndex((e) => e.items.includes(Math.min(mi, models.length - 1))));
-  const versions = entries[entry]?.items ?? [];
   const [watts, setWatts] = useState<number | undefined>(model.powers[0]);
   useEffect(() => setWatts(model.powers[0]), [maker, mi, model.model]);
   const m = fromCatalog(catalog(), maker, model, watts);
@@ -588,24 +583,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   return (
     <div className="wiz-form">
       <p className="wiz-lead">Which laser is it?</p>
-      <div className="grid2">
-        <label className="field">
-          <span className="field-label">Manufacturer</span>
-          <PopSelect value={maker} onChange={(v) => { setMaker(v); setMi(0); }} options={makers.map((c) => ({ value: c.maker, label: c.maker }))} />
-        </label>
-        <label className="field">
-          <span className="field-label">Model</span>
-          <PopSelect value={String(entry)} onChange={(v) => setMi(entries[+v].items[0])} options={entries.map((e, i) => ({ value: String(i), label: e.name, detail: e.unverified ? UNVERIFIED : undefined }))} />
-        </label>
-      </div>
-      {versions.length > 1 && (
-        <div className="field">
-          <span className="field-label">Version</span>
-          {versions.length <= 4
-            ? <Segmented<string> value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => [String(i), models[i].variant ?? models[i].model])} />
-            : <PopSelect value={String(mi)} onChange={(v) => setMi(+v)} options={versions.map((i) => ({ value: String(i), label: models[i].variant ?? models[i].model }))} />}
-        </div>
-      )}
+      <LaserTree makers={makers} maker={maker} mi={Math.min(mi, models.length - 1)} onPick={(mk, i) => { setMaker(mk); setMi(i); }} />
       {model.powers.length > 1 && (
         <div className="field">
           <span className="field-label">Laser power (optional: used for the virtual laser and starting settings)</span>

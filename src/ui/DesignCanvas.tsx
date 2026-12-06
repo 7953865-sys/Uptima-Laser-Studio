@@ -936,6 +936,8 @@ export function DesignCanvas() {
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
       if (getState().view !== "design") return;
+      // nothing acts on the design behind a dialog (a key meant for one of its fields that missed it)
+      if (document.querySelector(".modal-back")) return;
       if (e.key === " ") { spaceDown.current = true; e.preventDefault(); return; }
       if (e.metaKey || e.ctrlKey) return;
       const action = !e.altKey && !e.shiftKey ? ACTION_KEYS[e.key.toLowerCase()] : undefined;

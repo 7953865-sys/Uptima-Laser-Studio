@@ -418,6 +418,21 @@ Everything the editor makes goes through the same path as a known laser: device 
 connection and name steps. There's no second way to build a `Machine`, so a laser set up by hand behaves exactly
 like a shipped one, and a test can check that the editor's output loads.
 
+**As built (2026-12-06):**
+
+- **The list** (`src/ui/LaserTree.tsx`) is a tree, manufacturer ▸ model ▸ version, with a search box that matches
+  manufacturer, model and version names ("titan 150"). A device's versions are one model, opened when it's picked
+  or matched. Unverified lasers say so beside their name. By manufacturer and model and Find my Laser's "Which
+  laser is it?" both use it. "Not listed? Look Online…" is under it (§10.1).
+- **Find my Laser offers matching devices** (`src/lib/pidev/match.ts`, `devicesMatching`): a device recognises its
+  laser by `connect.usb.ids` (a USB serial port's or galvo card's ids), `connect.grblBanner` (words in what a GRBL
+  board says) or `wifi` / `ethernet` `discover.nameStartsWith` (its network name). One match is picked for the
+  user ("It looks like the Ortur Aufero 2 S2, going by “OLF” in what it says"). Several are listed alone, with
+  Show every laser; ids many lasers share (the common JCZ card) only narrow the list. With no match, PiLight
+  guesses the manufacturer from what was said, as before.
+- Today's devices give little to match on (JCZ cards' ids and Ortur's banner); manufacturers' devices are expected
+  to add their own.
+
 ### 11.2 Starting points
 
 - **From scratch.** The driver's defaults fill everything; the user only answers what's needed.
