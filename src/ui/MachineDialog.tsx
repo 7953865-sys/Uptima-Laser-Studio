@@ -5,7 +5,7 @@ import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
-import { openLaserTest, readDollars } from "../lib/actions";
+import { autoFocusMatters, cameraFromDriver, canMeasureHeight, openLaserTest, readDollars } from "../lib/actions";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
@@ -202,8 +202,17 @@ function MachinePage({ m, up }: DeviceTabProps) {
         </section>
         <section>
           <h3>Features</h3>
-          <Toggle label="Auto focus" value={!!m.autoFocus} onChange={(autoFocus) => up({ autoFocus })} hint="The laser can measure and set its own focus" />
-          <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera for placing designs" />
+          {/* only switches that change something on this laser */}
+          {autoFocusMatters(m) ? (
+            <Toggle label="Auto focus" value={!!m.autoFocus} onChange={(autoFocus) => up({ autoFocus })} hint="The laser can find its own focus: a Focus button appears next to Frame when it's connected over USB" />
+          ) : canMeasureHeight({ ...getState(), machine: m }) ? (
+            <div className="feature-note muted-text">Measures the material and focuses itself (Measure, in the Laser pane)</div>
+          ) : null}
+          {cameraFromDriver(m) ? (
+            <div className="feature-note muted-text">Camera: the laser's own, used from the Camera pane</div>
+          ) : (
+            <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera (a webcam) for placing designs: turns on the Camera pane" />
+          )}
           <Toggle label="Home when connected" value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect, homeChosen: true })} hint="PiLight homes the head as soon as it connects (needs limit switches)" />
           <Toggle label="Laser automatically connects" value={prefs.autoConnect} onChange={(autoConnect) => setPrefs({ ...getPrefs(), autoConnect })} hint="When PiLight opens and when you switch lasers in the Laser pane. One setting for all your lasers" />
           {m.maker && !m.device && <div className="muted-text">{m.maker} {m.model}</div>}

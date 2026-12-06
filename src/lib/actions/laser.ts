@@ -515,6 +515,15 @@ export function focusesByBedLift(s = getState()) {
 const GS_BED_Z = 7.62;
 
 /** Lasers that set their own focus height from the material height (xTool X1 and kin, over the network). */
+/** Lasers whose camera comes with their driver (xTool's own cameras): the Camera pane uses it whatever the
+ *  laser's Camera setting says, so Laser Settings shows it instead of a switch. */
+export function cameraFromDriver(m: Machine | null | undefined) {
+  return !!m && (!!xtoolProfileFor(m) || (m.controller === "xtool" && m.family === "xtool-v2"));
+}
+
+/** Where the laser's Auto focus setting does something: BSL galvo lasers get a Focus button (`canAutoFocus`). */
+export const autoFocusMatters = (m: Machine | null | undefined) => m?.controller === "bsl";
+
 export function setsOwnFocus(s = getState()) {
   return !!s.machine && s.machine.controller === "xtool" && s.machine.family === "xtool-v2";
 }
