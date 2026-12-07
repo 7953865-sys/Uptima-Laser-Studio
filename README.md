@@ -46,6 +46,19 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.10.6
+
+- **13 new themes, each in light and dark:** Workshop, Moss, Anodized Blue, Copper, Patina, Amethyst, Garnet,
+  Ember, Laser Orange, Brass, Denim Apron, Phosphor and Drafting Paper. Pick one in Preferences ▸ General ▸ Themes:
+  one list with Custom, Light and Dark branches and a chip of each theme's colors. "Match the system's light or dark
+  mode" switches between a theme's two versions with your computer.
+- **Preferences is wider,** in three columns; Mouse wheel and Keyboard shortcuts are on General.
+- **Keyboard shortcuts list:** search it by key as well as by name (type "cmd+u", "alt left", "pgup"), see the
+  Mac's own keys (Hide, Full Screen, Minimize) and Cut / Copy / Paste, and **Print…** it as a one-page sheet.
+  Preferences has a link straight to it.
+- **Tooltips show the keys in use,** PiLight's or LightBurn's, and Ctrl on Windows and Linux.
+- **Add a Laser no longer scrolls:** the window is taller and the list of lasers makes room for what's below it.
+
 ### 0.10.5
 
 - **LightBurn's center-align keys** (with LightBurn keyboard shortcuts on): Alt + PgUp lines the selected shapes'
