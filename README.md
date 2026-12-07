@@ -46,6 +46,12 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.10.4
+
+- **More LightBurn keys** (with LightBurn keyboard shortcuts on): Alt + arrows align the selected shapes (left, right,
+  top, bottom), and > / < rotate them 45°.
+- **Right-click menus show the keys in use**, PiLight's or LightBurn's, the same as the main menus.
+
 ### 0.10.3
 
 - **LightBurn keyboard shortcuts** (Preferences ▸ Canvas ▸ Keyboard shortcuts). Pick LightBurn and PiLight uses
