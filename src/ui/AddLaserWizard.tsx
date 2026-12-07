@@ -15,10 +15,10 @@ import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, remove
 import type { LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, familyFor, fitsFound, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
-import { capsFor } from "../lib/caps";
+import { capsFor, galvoCard } from "../lib/caps";
 import { driverOf } from "../lib/pidev/drivers";
 import type { LaserKind, Machine } from "../lib/types";
-import { disconnectLaser, openLaserTest } from "../lib/actions";
+import { disconnectLaser, openLaserTest, openSetupChecklist } from "../lib/actions";
 import { Segmented, PopSelect } from "./fields";
 import { LaserDeviceEditor } from "./LaserDeviceEditor";
 import { LaserTree } from "./LaserTree";
@@ -51,6 +51,7 @@ export function AddLaserWizard() {
   const [draft, setDraft] = useState<Machine | null>(null);
   const [name, setName] = useState("");
   const [testAfter, setTestAfter] = useState(false);
+  const [setupAfter, setSetupAfter] = useState(true);
   /** Find my Laser found an xTool that isn't in the list: the custom step starts from what was found */
   const [preset, setPreset] = useState<Partial<Machine> | null>(null);
   const [tested, setTested] = useState<boolean | null>(null);
@@ -58,7 +59,7 @@ export function AddLaserWizard() {
   const [alsoAdd, setAlsoAdd] = useState<string[]>([]);
   const machines = useStore((s) => s.machines);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setPreset(null); setTested(null); setAlsoAdd([]); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setSetupAfter(true); setPreset(null); setTested(null); setAlsoAdd([]); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -114,7 +115,11 @@ export function AddLaserWizard() {
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
     if (materialCount) toast(`Added “${m.name}” with ${materialCount} material setting${materialCount === 1 ? "" : "s"} in the Material Library.`);
     else toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
-    if (testAfter && !m.virtualLaser && !m.fileOnly) openLaserTest(m);
+    const test = testAfter && !m.virtualLaser && !m.fileOnly;
+    if (test) openLaserTest(m);
+    // the setup checklist: under the laser test (drawn before it); a galvo card's is in Laser Settings, which would
+    // open beside the test, so that waits for Help ▸ Set Up My Laser…
+    if (setupAfter && !m.virtualLaser && !(test && galvoCard(m))) openSetupChecklist();
   };
   const steps = path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
   const at = step === "choose" ? 0 : step === "name" ? steps.length - 1 : step === "connect" ? 2 : 1;
@@ -185,6 +190,12 @@ export function AddLaserWizard() {
                 <label className="toggle" title="Connect, frame and burn a tiny test, step by step. If something doesn't work, the report helps get it fixed">
                   <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />
                   <span>Test it step by step after adding (recommended if it's new to PiLight or won't connect)</span>
+                </label>
+              )}
+              {!draft.virtualLaser && (
+                <label className="toggle" title="The things to do once with a new laser, in order (later: Help ▸ Set Up My Laser…)">
+                  <input type="checkbox" checked={setupAfter} onChange={(e) => setSetupAfter(e.target.checked)} />
+                  <span>Show the setup checklist after adding ({galvoCard(draft) ? "field calibration, red dot, timing" : "first burn, focus, material test"})</span>
                 </label>
               )}
               {variants.length > 0 && (
