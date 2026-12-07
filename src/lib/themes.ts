@@ -181,7 +181,7 @@ const PALETTES: Palette[] = [
 ];
 BUILTIN_THEMES.push(...PALETTES.flatMap(familyThemes));
 
-export const DEFAULT_THEME = "pilight";
+export const DEFAULT_THEME = "anodized-blue"; // the user, 2026-12-07 (was PiLight)
 /** Pseudo-theme: PiLight in light mode, PiLight Dark in dark mode. "system:<light>|<dark>" does the same for any two. */
 export const SYSTEM_THEME = "system";
 const SYS = "system:";

@@ -8,7 +8,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { setState, toast, useStore } from "../lib/store";
 import { getPrefs, setPrefs } from "../lib/prefs";
 import {
-  BUILTIN_THEMES, THEME_VARS, allThemes, applyTheme, prefTheme, loadCustomThemes, previewTheme, resolveTheme, themeFileJson, type Theme,
+  BUILTIN_THEMES, DEFAULT_THEME, THEME_VARS, allThemes, applyTheme, prefTheme, loadCustomThemes, previewTheme, resolveTheme, themeFileJson, type Theme,
 } from "../lib/themes";
 
 /** The colors, in the groups people think in. */
@@ -115,7 +115,7 @@ export function ThemeEditor() {
     if (!editingFile || !(await ask(`Delete the theme “${draft.name}”?`, { title: "Delete theme", kind: "warning" }))) return;
     await invoke("themes_delete", { file: editingFile }).catch((e) => toast(String(e), "error"));
     await loadCustomThemes();
-    if (getPrefs().theme === `custom:${editingFile}`) setPrefs({ ...getPrefs(), theme: "pilight" });
+    if (getPrefs().theme === `custom:${editingFile}`) setPrefs({ ...getPrefs(), theme: DEFAULT_THEME });
     close();
   };
   const startFrom = (id: string) => {

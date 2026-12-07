@@ -131,8 +131,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "file.saveAs", &tr("Save Project As…"), Some("CmdOrCtrl+Shift+S"))?)
         .separator()
         .item(&item(app, "file.import", &tr("Import Artwork…"), Some("CmdOrCtrl+I"))?)
-        .item(&item(app, "file.newDevice", &tr("New Laser Device…"), None)?)
-        .item(&item(app, "file.importDevice", &tr("Import Laser Device…"), None)?)
         .item(&item(app, "file.devices", &tr("Laser Devices…"), None)?)
         .item(&item(app, "file.export", &tr("Export Machine File…"), Some("CmdOrCtrl+E"))?)
         .item(&item(app, "file.exportSvg", &tr("Export Artwork as SVG…"), None)?);

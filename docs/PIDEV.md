@@ -344,7 +344,7 @@ A variant names its set (`"materials": "110"`); a device without variants uses t
 | Source | Where | Notes |
 | --- | --- | --- |
 | Shipped with PiLight | `devices/<id>/` folders in the repo, packed into `.pidev` files at build time | reviewed in pull requests |
-| Installed by the user | `devices/` in PiLight's app data folder | File ▸ Import Laser Device…, or drag a file onto the window |
+| Installed by the user | `devices/` in PiLight's app data folder | File ▸ Laser Devices… ▸ Import…, or drag a file onto the window |
 | Made in PiLight | the Laser Device Editor (§11), from scratch, a LightBurn file or a laser already set up | saved as a `.pidev` in app data, and can be saved to a file to share or ship |
 | Shared | Share This Laser writes a `.pidev` | sent to PiLight or saved as a file |
 | PiLight's online list | a public repo (`PiLight-devices`), signed by PiLight (§10.1) | Look Online…, only when asked |
@@ -358,7 +358,7 @@ A variant names its set (`"materials": "110"`); a device without variants uses t
 - A laser keeps all its settings in `machines.json`, as before. That is the copy that keeps it working if its device goes away.
 - It also keeps `device` (id, version, variant) and `deviceBase`: a stamp of each setting its device gave it, by path (`bedW`, `galvo.frameSpeed`, `macros#<id>`). Big values (lens corrections) are stamped as a short hash.
 - **The user's changes** are the settings whose value no longer matches its stamp. Some things are always the user's own and are never compared: name, power, how it's connected, where jobs start, rotary, test presets, choices on the manufacturer's Laser Settings pages. Values the laser reports itself (a GRBL board's `$$`) count as the user's, so they win over the manufacturer's.
-- **Updates** happen at start (after installed devices load) and after File ▸ Import Laser Device… brings a newer version. A laser whose device is newer takes the new value wherever the user hasn't changed it, and keeps the user's own. Console lists what was taken and kept, and a toast says which lasers were updated.
+- **Updates** happen at start (after installed devices load) and after File ▸ Laser Devices… ▸ Import… brings a newer version. A laser whose device is newer takes the new value wherever the user hasn't changed it, and keeps the user's own. Console lists what was taken and kept, and a toast says which lasers were updated.
 - **Macros** go by id. A manufacturer's changed macro is taken unless the user edited it, one the user deleted stays deleted, and new ones are added at the end. The Macros list marks the manufacturer's macros by name (and "edited"), can put one back as the manufacturer made it, and can restore deleted ones. Materials already in the library are the user's: an update doesn't touch them.
 - **Lasers set up before this**, including from the old built-in tables, find their device by manufacturer and model at the next start and remember its current values. Nothing changes on them then.
 - **Laser Settings ▸ Machine ▸ Manufacturer's settings** lists each setting the user changed, with the manufacturer's value. "Use manufacturer's" puts one back, and "Use all the manufacturer's settings" puts them all back.
@@ -418,7 +418,7 @@ Add Laser becomes one path that falls through three steps, instead of four ways 
    filled in. Once saved, the new device is in the library and is added like any other.
 
 Each step has a way to go straight to the next ("It's not listed", "Set it up myself"), and a device file the
-user already has can be opened from step 1 (File ▸ Import Laser Device… does the same).
+user already has can be opened from step 1 (File ▸ Laser Devices… ▸ Import… does the same).
 
 Everything the editor makes goes through the same path as a known laser: device file → library → Add Laser's
 connection and name steps. There's no second way to build a `Machine`, so a laser set up by hand behaves exactly
@@ -480,7 +480,7 @@ DIY user can save after step 4.
 
 ### 11.4 Afterwards
 
-- **File ▸ New Laser Device…** and **Laser Settings ▸ Edit Device…** open the same editor outside Add Laser.
+- **Laser Settings ▸ Edit Device…** opens the same editor outside Add Laser (File ▸ New Laser Device… was removed 2026-12-07; Add Laser ▸ Set it up myself makes a new one).
 - For a device the user made themselves, Laser Settings offers **Save to the device**, so a change they made
   while tuning becomes the device's value (and its version goes up) rather than an override.
 - A device made by a user starts `verified: false` and stays on their computer until they share it. Reporting
@@ -501,7 +501,7 @@ DIY user can save after step 4.
   - **Connections:** links, start, USB ids, GRBL banner.
   - **More:** the layer field checklist, ranges, macros, verified.
   - **Check and save:** problems in plain words; Add this laser / Save to Add Laser's list / Save the device file….
-- **Elsewhere:** File ▸ New Laser Device… opens the editor on its own. Laser Settings ▸ Edit Device… opens the laser's own device: the user's next version if it's theirs, or a new device based on it if it's PiLight's. A laser with no device starts from its settings.
+- **Elsewhere:** Laser Settings ▸ Edit Device… opens the laser's own device: the user's next version if it's theirs, or a new device based on it if it's PiLight's. A laser with no device starts from its settings.
 - **Added later the same day:**
   - **Picture:** Name it ▸ Picture (`.png`, `.jpg`, `.webp`, up to 2 MB) is kept in the package as it is, named by
     `image`, and shown in Add Laser. A device whose picture is missing or of another kind is refused.
@@ -512,7 +512,7 @@ DIY user can save after step 4.
   - **File ▸ Laser Devices…** lists the devices the user installed or made: Edit… (as the next version), Save as
     File…, and Remove… After a removal, PiLight's own version comes back if it ships one, and lasers set up from it
     keep their settings.
-  - **Drag and drop:** a `.pidev` dropped on the window is imported like File ▸ Import Laser Device….
+  - **Drag and drop:** a `.pidev` dropped on the window is imported like File ▸ Laser Devices… ▸ Import….
   - **Add Laser** lists a device's variants as one model with a Version choice (manufacturer ▸ model ▸ version).
   - **Custom layer fields** (§6.2, GRBL): the editor's More step adds them (name, key, number or on / off, range,
     starting value, G-code before and after the layer). Template values are checked: only numbers, the fields'
@@ -674,7 +674,7 @@ Costs and risks:
 ## 15. Suggested order of work
 
 1. **Schema and descriptors**: write the JSON Schema for `device.json` and a descriptor for each driver (layer fields, limits, settings schema). Add a test that validates every device in `devices/`, and a build step that packs each folder into a `.pidev`.
-2. **Loader**: `.pidev` → today's `CatalogModel` / `Machine`, so Add Laser and Find my Laser work unchanged. Add File ▸ Import Laser Device…
+2. **Loader**: `.pidev` → today's `CatalogModel` / `Machine`, so Add Laser and Find my Laser work unchanged. Add File ▸ Laser Devices… ▸ Import…
 3. **Proof with three lasers**: a GRBL diode, the Titan 1, the xTool X1 (one per driver style). Write them as files, load them, and compare against the built-in entries in a test.
 4. **Layer pane from the device**: replace the hard-coded field rules with the device's field list and ranges, and clamp to ranges before sending.
 5. **Move the shipped lasers out**: generate `devices/<id>/` folders from today's tables, check that they match, then delete the tables. *Done 2026-12-06*: 208 device folders (220 lasers, lenses as variants), each checked to set up the identical laser at every power before the tables were deleted; sources in `devices/README.md`.

@@ -2,7 +2,7 @@
 // (.pidev), from scratch, a LightBurn file, another device file, or a laser already set up. It works on device.json
 // itself; the driver's settings form comes from its descriptor (pidev/drivers.ts). Saved devices go into Add
 // Laser's list like any other, and can be saved as a file to share or ship. In Add Laser it is "Set it up myself";
-// File ▸ New Laser Device… and Laser Settings ▸ Edit Device… open it on its own.
+// Laser Settings ▸ Edit Device… opens it on its own.
 import { useEffect, useMemo, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
@@ -938,7 +938,7 @@ function TextInput({ label, value, onChange, placeholder, disabled }: { label: s
   );
 }
 
-/** File ▸ New Laser Device… / Laser Settings ▸ Edit Device…: the editor in a window of its own. */
+/** Laser Settings ▸ Edit Device…: the editor in a window of its own. */
 export function LaserDeviceEditorWindow() {
   const open = useStore((s) => s.deviceEditor);
   if (!open) return null;
@@ -977,7 +977,6 @@ export async function editDeviceOf(m: Machine): Promise<void> {
   if (!own) toast("PiLight's own device can't be changed here: this is a new device based on it.");
 }
 
-export const openNewDevice = () => setState({ deviceEditor: { start: null } });
 
 /** Laser Settings ▸ Save to the Device (docs/PIDEV.md §11.4): a laser from the user's own device puts its settings
  *  into that device, as its next version, so they are the device's values rather than the user's changes. The
@@ -1060,7 +1059,7 @@ export function LaserDevicesWindow() {
         </header>
         <div className="device-list-body">
           <div className="muted-text">Devices you imported or made. PiLight's own are always in Add Laser's list.</div>
-          {list === null ? <div className="muted-text">Loading…</div> : !list.length ? <div className="muted-text">None yet. File ▸ Import Laser Device…, or drop a .pidev file on the window, adds one; File ▸ New Laser Device… makes one.</div> : (
+          {list === null ? <div className="muted-text">Loading…</div> : !list.length ? <div className="muted-text">None yet. Import… below, or dropping a .pidev file on the window, adds one; New… or Add Laser ▸ Set it up myself makes one.</div> : (
             <table className="device-list-table">
               <tbody>
                 {list.map((d) => (

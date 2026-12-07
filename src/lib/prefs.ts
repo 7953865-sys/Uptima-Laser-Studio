@@ -1,6 +1,7 @@
 // Preferences (PiLight ▸ Preferences…): how the editor behaves, kept between
 // runs. Machine-specific settings live in Laser Settings instead.
 import { useSyncExternalStore } from "react";
+import { DEFAULT_THEME } from "./themes";
 
 export interface Prefs {
   /** UI theme id (built-in or "custom:<file>") */
@@ -59,7 +60,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  theme: "pilight",
+  theme: DEFAULT_THEME,
   themeSystem: false,
   language: "auto",
   speedTime: "auto",

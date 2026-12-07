@@ -1226,7 +1226,7 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .feedback-dialog input { width: 100%; }
 .maker-value { align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
 
-/* ---------- Laser Device Editor (Add Laser ▸ Set it up myself, File ▸ New Laser Device…) */
+/* ---------- Laser Device Editor (Add Laser ▸ Set it up myself, Laser Settings ▸ Edit Device…) */
 .wiz-device-picture { max-height: 140px; max-width: 260px; align-self: flex-start; border-radius: 8px; border: 1px solid var(--line); background: var(--well); }
 .device-picture img { max-height: 72px; max-width: 120px; border-radius: 6px; border: 1px solid var(--line); background: var(--well); }
 .modal.device-list { width: min(720px, calc(100vw - 40px)); }

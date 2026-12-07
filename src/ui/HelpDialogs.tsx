@@ -9,6 +9,8 @@ import { connectLaser, importDialog, setUnits } from "../lib/actions";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { addVirtualLaser } from "../lib/machineSettings";
+
+const onMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { fmtSizeU } from "../lib/units";
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
@@ -166,7 +168,7 @@ export function GettingStarted() {
             <div className="row">
               <button className={`btn small ${units === "mm" ? "primary" : ""}`} onClick={() => setUnits("mm")}>Millimeters</button>
               <button className={`btn small ${units === "in" ? "primary" : ""}`} onClick={() => setUnits("in")}>Inches</button>
-              <span className="muted-text">Change any time: View ▸ Switch Units</span>
+              <span className="muted-text">Change any time: {onMac ? "PiLight" : "File"} ▸ Preferences…</span>
             </div>
           ))}
           {step(3, "Connect", (

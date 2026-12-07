@@ -1,4 +1,4 @@
-// Laser devices the user installed (File ▸ Import Laser Device…): the .pidev files, kept as they came in
+// Laser devices the user installed (File ▸ Laser Devices… ▸ Import…): the .pidev files, kept as they came in
 // PiLight's app data (devices.json), loaded into the catalog at start.
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message, open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
@@ -73,7 +73,7 @@ function summary(dev: Device): string {
   return lines.filter((l, i) => l || i > 0).join("\n");
 }
 
-/** File ▸ Import Laser Device… (or a .pidev dropped on the window): check it, show what it adds, and install it. */
+/** File ▸ Laser Devices… ▸ Import… (or a .pidev dropped on the window): check it, show what it adds, and install it. */
 export async function importLaserDevice(given?: string): Promise<void> {
   const path = given ?? (await openFile({ multiple: false, title: "Import a laser device file", filters: [{ name: "PiLight laser device", extensions: ["pidev"] }] }));
   if (typeof path !== "string") return;

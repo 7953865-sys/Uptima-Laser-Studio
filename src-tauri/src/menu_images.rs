@@ -139,6 +139,27 @@ pub fn tidy_edit_menu() {
         if bar.is_null() {
             return;
         }
+        // macOS 13+ renames the app menu's ⌘, item "Settings…"; PiLight calls it Preferences… (the user, 2026-12-07)
+        let first: *mut AnyObject = msg_send![bar, itemAtIndex: 0isize];
+        let app_menu: *mut AnyObject = if first.is_null() { std::ptr::null_mut() } else { msg_send![first, submenu] };
+        if !app_menu.is_null() {
+            let want = crate::menu::tr("Preferences…");
+            let m: isize = msg_send![app_menu, numberOfItems];
+            for j in 0..m {
+                let it: *mut AnyObject = msg_send![app_menu, itemAtIndex: j];
+                let key = text(msg_send![it, keyEquivalent]);
+                let mods: usize = msg_send![it, keyEquivalentModifierMask];
+                const CMD: usize = 1 << 20;
+                if key == "," && mods == CMD && text(msg_send![it, title]) != want {
+                    if let (Some(string_cls), Ok(c)) = (AnyClass::get(c"NSString"), std::ffi::CString::new(want.as_str())) {
+                        let t: *mut AnyObject = msg_send![string_cls, stringWithUTF8String: c.as_ptr()];
+                        if !t.is_null() {
+                            let _: () = msg_send![it, setTitle: t];
+                        }
+                    }
+                }
+            }
+        }
         let n: isize = msg_send![bar, numberOfItems];
         for i in 0..n {
             let top: *mut AnyObject = msg_send![bar, itemAtIndex: i];
