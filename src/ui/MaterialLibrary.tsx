@@ -11,6 +11,7 @@ import type { Dither } from "../lib/types";
 import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
 import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { layerFieldsFor } from "../lib/pidev/layerFields";
+import { addMakerMaterials, makerMaterialsFor } from "../lib/makerMaterials";
 
 const ORDER = MODE_CHOICES.map(([c]) => c);
 
@@ -105,6 +106,17 @@ export function MaterialLibrary() {
     toast(`Exported ${out.length} setting(s).`);
   };
 
+  /** the manufacturer's settings for this laser (its device file), for a laser set up before they shipped */
+  const maker = makerMaterialsFor(machine);
+  const addMaker = () => {
+    if (!machine) return;
+    const r = addMakerMaterials(machine);
+    if (!r) return;
+    if (!r.added) return toast(`“${machine.name}” already has all ${r.had} of the manufacturer's settings.`);
+    setScope("machine");
+    toast(`Added ${r.added} of the manufacturer's setting${r.added === 1 ? "" : "s"} for “${machine.name}”${r.had ? ` (it had the other ${r.had})` : ""}: untested, so check each on a scrap first.`);
+  };
+
   /** A blank setting for this laser, selected and ready to name. */
   const addNew = () => {
     const now = new Date().toISOString();
@@ -134,6 +146,11 @@ export function MaterialLibrary() {
           <Segmented<Scope> value={scope} onChange={(s) => { setScope(s); setSel(null); }} options={[["machine", "This laser"], ["all", "All lasers"]]} />
           <button className="btn small primary" onClick={addNew} title="Add a material setting by hand">＋ New</button>
           <input className="lib-search" placeholder="Search materials…" value={q} onChange={(e) => setQ(e.target.value)} />
+          {maker && (
+            <button className="btn small" onClick={addMaker} title={`${maker.source}, ${machine!.watts} W: ${maker.list.length} settings for “${machine!.name}”. Any it already has are skipped.`}>
+              Manufacturer's Settings
+            </button>
+          )}
           <button className="btn small" onClick={doImport} title="PiLight JSON or LightBurn .clb">Import…</button>
           <button className="btn small" onClick={doExport}>Export…</button>
           <button className="icon-btn" onClick={close}>✕</button>

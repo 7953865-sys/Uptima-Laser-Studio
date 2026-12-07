@@ -1,23 +1,69 @@
 {
   "pidev": 1,
   "id": "com.commarker.cox",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "ComMarker",
   "model": "COX",
   "author": "PiLight",
   "app": "ComMarker Studio",
   "about": "RF CO2 galvo on a BSL card. PiLight's BSL driver isn't written yet: design and preview here; burning comes once its USB connection has been recorded.",
-  "laser": { "kind": "co2", "motion": "galvo", "watts": [40], "features": { "autoFocus": true } },
-  "driver": { "id": "bsl" },
-  "connect": { "start": "usb", "usb": {} },
+  "laser": {
+    "kind": "co2",
+    "motion": "galvo",
+    "watts": [
+      40
+    ],
+    "features": {
+      "autoFocus": true
+    }
+  },
+  "driver": {
+    "id": "bsl"
+  },
+  "connect": {
+    "start": "usb",
+    "usb": {}
+  },
   "variants": [
     {
       "id": "140-a",
       "label": "140 mm lens A",
       "default": true,
       "verified": true,
-      "set": { "laser.workArea": { "x": 140, "y": 140 } }
+      "set": {
+        "laser.workArea": {
+          "x": 140,
+          "y": 140
+        }
+      },
+      "materials": "140-a"
     },
-    { "id": "200-b", "label": "200 mm lens B", "set": { "laser.workArea": { "x": 200, "y": 200 } } }
-  ]
+    {
+      "id": "200-b",
+      "label": "200 mm lens B",
+      "set": {
+        "laser.workArea": {
+          "x": 200,
+          "y": 200
+        }
+      },
+      "materials": "200-b"
+    }
+  ],
+  "materials": {
+    "sets": {
+      "140-a": {
+        "source": "ComMarker's 40 W settings sheet (PDF) for the 140 mm lens",
+        "byWatts": {
+          "40": "materials/140-40W.json"
+        }
+      },
+      "200-b": {
+        "source": "ComMarker's 40 W settings sheet (PDF) for the 200 mm lens",
+        "byWatts": {
+          "40": "materials/200-40W.json"
+        }
+      }
+    }
+  }
 }

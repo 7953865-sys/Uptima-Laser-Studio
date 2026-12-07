@@ -1,37 +1,100 @@
 {
-  "pidev": 1,
-  "id": "com.commarker.b6-mopa",
-  "version": "1.0.0",
-  "manufacturer": "ComMarker",
-  "model": "B6 MOPA",
-  "author": "PiLight",
-  "app": "ComMarker Studio",
-  "laser": { "kind": "mopa", "motion": "galvo" },
-  "driver": { "id": "jcz" },
-  "connect": { "start": "usb", "usb": { "ids": [{ "vid": "0x9588", "pid": "0x9899" }] } },
-  "variants": [
+ "pidev": 1,
+ "id": "com.commarker.b6-mopa",
+ "version": "1.1.0",
+ "manufacturer": "ComMarker",
+ "model": "B6 MOPA",
+ "author": "PiLight",
+ "app": "ComMarker Studio",
+ "laser": {
+  "kind": "mopa",
+  "motion": "galvo"
+ },
+ "driver": {
+  "id": "jcz"
+ },
+ "connect": {
+  "start": "usb",
+  "usb": {
+   "ids": [
     {
-      "id": "110",
-      "label": "110 mm lens",
-      "default": true,
-      "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…).",
-      "set": {
-        "laser.watts": [20, 30],
-        "laser.workArea": { "x": 110, "y": 110 },
-        "corrections.lens": { "fieldSize": 110 }
-      }
-    },
-    {
-      "id": "150",
-      "label": "150 mm lens",
-      "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…). Comes set up with ComMarker's own lens corrections and settings (from the EZCAD software shipped with it).",
-      "set": {
-        "laser.watts": [60],
-        "laser.workArea": { "x": 150, "y": 150 },
-        "driver.settings": { "galvo2IsX": true, "frameSpeed": 3000, "tickle": true, "fpk": true },
-        "corrections.lens": { "fieldSize": 170, "cor": "lens/150.json" },
-        "layerFields.ranges": { "frequency": { "min": 1, "max": 4000 }, "speed": { "max": 10000 } }
-      }
+     "vid": "0x9588",
+     "pid": "0x9899"
     }
-  ]
+   ]
+  }
+ },
+ "variants": [
+  {
+   "id": "110",
+   "label": "110 mm lens",
+   "default": true,
+   "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…).",
+   "set": {
+    "laser.watts": [
+     20,
+     30
+    ],
+    "laser.workArea": {
+     "x": 110,
+     "y": 110
+    },
+    "corrections.lens": {
+     "fieldSize": 110
+    }
+   },
+   "materials": "110"
+  },
+  {
+   "id": "150",
+   "label": "150 mm lens",
+   "about": "MOPA galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…). Comes set up with ComMarker's own lens corrections and settings (from the EZCAD software shipped with it).",
+   "set": {
+    "laser.watts": [
+     20,
+     60
+    ],
+    "laser.workArea": {
+     "x": 150,
+     "y": 150
+    },
+    "driver.settings": {
+     "galvo2IsX": true,
+     "frameSpeed": 3000,
+     "tickle": true,
+     "fpk": true
+    },
+    "corrections.lens": {
+     "fieldSize": 170,
+     "cor": "lens/150.json"
+    },
+    "layerFields.ranges": {
+     "frequency": {
+      "min": 1,
+      "max": 4000
+     },
+     "speed": {
+      "max": 10000
+     }
+    }
+   },
+   "materials": "150"
+  }
+ ],
+ "materials": {
+  "sets": {
+   "110": {
+    "source": "ComMarker's LightBurn library for the 110 mm lens",
+    "byWatts": {
+     "20": "materials/110-20W.json"
+    }
+   },
+   "150": {
+    "source": "ComMarker's LightBurn library for the 150 mm lens",
+    "byWatts": {
+     "20": "materials/150-20W.json"
+    }
+   }
+  }
+ }
 }

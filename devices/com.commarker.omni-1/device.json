@@ -1,12 +1,19 @@
 {
   "pidev": 1,
   "id": "com.commarker.omni-1",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "ComMarker",
   "model": "Omni 1",
   "author": "PiLight",
   "app": "ComMarker Studio",
-  "laser": { "kind": "uv", "motion": "galvo", "watts": [5] },
+  "laser": {
+    "kind": "uv",
+    "motion": "galvo",
+    "watts": [
+      5,
+      10
+    ]
+  },
   "driver": {
     "id": "jcz",
     "settings": {
@@ -21,8 +28,25 @@
       "qPulse": true
     }
   },
-  "connect": { "start": "usb", "usb": { "ids": [{ "vid": "0x9588", "pid": "0x9899" }] } },
-  "layerFields": { "ranges": { "frequency": { "min": 20, "max": 40 } } },
+  "connect": {
+    "start": "usb",
+    "usb": {
+      "ids": [
+        {
+          "vid": "0x9588",
+          "pid": "0x9899"
+        }
+      ]
+    }
+  },
+  "layerFields": {
+    "ranges": {
+      "frequency": {
+        "min": 20,
+        "max": 40
+      }
+    }
+  },
   "variants": [
     {
       "id": "70",
@@ -30,9 +54,16 @@
       "default": true,
       "about": "UV galvo on a JCZ (EZCAD) card. Comes set up with ComMarker's lens corrections. Run Field calibration in Laser Settings ▸ Advanced to make it exact for your laser.",
       "set": {
-        "laser.workArea": { "x": 70, "y": 70 },
-        "corrections.lens": { "fieldSize": 80, "cor": "lens/70.json" }
-      }
+        "laser.workArea": {
+          "x": 70,
+          "y": 70
+        },
+        "corrections.lens": {
+          "fieldSize": 80,
+          "cor": "lens/70.json"
+        }
+      },
+      "materials": "70"
     },
     {
       "id": "150",
@@ -40,9 +71,34 @@
       "about": "UV galvo on a JCZ (EZCAD) card. Comes set up with ComMarker's lens corrections and a calibration measured on an Omni 1, so it's within about a millimeter from the start. Run Field calibration in Laser Settings ▸ Advanced to make it exact for your laser.",
       "verified": true,
       "set": {
-        "laser.workArea": { "x": 150, "y": 150 },
-        "corrections.lens": { "fieldSize": 165, "cor": "lens/150.json", "calibration": "lens/150-calibration.json" }
+        "laser.workArea": {
+          "x": 150,
+          "y": 150
+        },
+        "corrections.lens": {
+          "fieldSize": 165,
+          "cor": "lens/150.json",
+          "calibration": "lens/150-calibration.json"
+        }
+      },
+      "materials": "150"
+    }
+  ],
+  "materials": {
+    "sets": {
+      "70": {
+        "source": "ComMarker's settings sheet (PDF) for the 70 mm lens",
+        "byWatts": {
+          "5": "materials/70-5W.json"
+        }
+      },
+      "150": {
+        "source": "ComMarker's settings sheet (PDF) for the 150 mm lens",
+        "byWatts": {
+          "5": "materials/150-5W.json",
+          "10": "materials/150-10W.json"
+        }
       }
     }
-  ]
+  }
 }

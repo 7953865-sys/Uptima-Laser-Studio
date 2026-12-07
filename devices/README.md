@@ -88,6 +88,22 @@ ComMarker Titan 1 (2026-12-05): ComMarker's LightBurn material libraries (`MarkP
 they differ from `DEFAULT_SETTINGS`. Add Laser puts the chosen power's list into the new laser's library, untested.
 There's no 200 W library.
 
+ComMarker B4, B4 MOPA, B6 and B6 MOPA (2026-12-07): ComMarker's LightBurn libraries for each lens and power
+(`<watts>w_<lens>mm_Lightburn.clb`, from the user), converted with `npm run -s clb-to-materials -- <file.clb> <out.json>`.
+The B4 MOPA's 150 mm lens and the plain B6 (150 mm, 20 / 30 W) were added with them. The user's Titan 1 files match the
+100 W ones already here.
+
+ComMarker Omni 1, Omni X and COX (2026-12-07): ComMarker's settings sheets (PDFs, from the user), typed in row by row:
+Omni 1 5 W (70 and 150 mm; the newer "Speed" tables plus the 4 extra rows of the general table) and 10 W (150 mm),
+Omni X 6 W (70 and 150 mm) and 12 W (70 and 250 mm; the 250 mm lens was added for it, 12 W only, field 275 mm by the
+same 1.1 ratio as the other lenses), COX 40 W (140 and 200 mm). How the columns map:
+- Pulse-Width / Q-pulse is the layer's Q-Pulse (`pulseNs`), as printed; the sheets give no unit.
+- A photo row's "NNN us" is a dot time, not a speed: its speed is the interval ÷ dot time (same time per dot), and
+  ComMarker's figure stays in the setting's name. DPI is interval = 25.4 / DPI.
+- "3D Slice" is grayscale (as `importLightBurn` reads LightBurn's 3D Slice). Defocus, depth and "negative image" notes
+  have no field, so they're in the name. The sheets give no power (the UV lasers are fixed power).
+- Mode isn't printed: rows with a line distance are fill, cut rows are line, photo rows are image.
+
 ## xTool
 
 - P2, P2S and P3 work the same way (the user, 2026-12-02): the F2 Ultra's request set over the V2 connection, and their

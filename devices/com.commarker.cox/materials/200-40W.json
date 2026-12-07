@@ -1,0 +1,436 @@
+[
+ {
+  "material": "Plywood",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 60,
+   "frequencyKhz": 10,
+   "interval": 0.03
+  },
+  "tested": false
+ },
+ {
+  "material": "Plywood",
+  "thickness": null,
+  "name": "Photo, negative image; ComMarker's dot time 80 µs",
+  "settings": {
+   "mode": "image",
+   "powerMax": 40,
+   "frequencyKhz": 15,
+   "interval": 0.0847,
+   "speed": 1059
+  },
+  "tested": false
+ },
+ {
+  "material": "Plywood",
+  "thickness": 3,
+  "name": "Cut",
+  "settings": {
+   "mode": "line",
+   "speed": 10,
+   "powerMax": 90,
+   "frequencyKhz": 5
+  },
+  "tested": false
+ },
+ {
+  "material": "Walnut",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 40,
+   "frequencyKhz": 12,
+   "interval": 0.03
+  },
+  "tested": false
+ },
+ {
+  "material": "Bamboo",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1200,
+   "powerMax": 40,
+   "frequencyKhz": 15,
+   "interval": 0.03
+  },
+  "tested": false
+ },
+ {
+  "material": "Cork",
+  "thickness": null,
+  "name": "Engrave (coasters)",
+  "settings": {
+   "mode": "fill",
+   "speed": 2000,
+   "powerMax": 10,
+   "frequencyKhz": 20,
+   "interval": 0.05
+  },
+  "tested": false
+ },
+ {
+  "material": "Black Acrylic",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1200,
+   "powerMax": 40,
+   "frequencyKhz": 15,
+   "interval": 0.05
+  },
+  "tested": false
+ },
+ {
+  "material": "Black Acrylic",
+  "thickness": null,
+  "name": "Photo (ComMarker's dot time 80 µs)",
+  "settings": {
+   "mode": "image",
+   "powerMax": 30,
+   "frequencyKhz": 15,
+   "interval": 0.0847,
+   "dither": "halftone",
+   "speed": 1059
+  },
+  "tested": false
+ },
+ {
+  "material": "Black Acrylic",
+  "thickness": 3,
+  "name": "Cut",
+  "settings": {
+   "mode": "line",
+   "speed": 5,
+   "powerMax": 100,
+   "frequencyKhz": 5
+  },
+  "tested": false
+ },
+ {
+  "material": "Transparent Acrylic",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1200,
+   "powerMax": 40,
+   "frequencyKhz": 15,
+   "interval": 0.04
+  },
+  "tested": false
+ },
+ {
+  "material": "Transparent Acrylic",
+  "thickness": null,
+  "name": "Photo; use high contrast: dark subject, bright background; ComMarker's dot time 80 µs",
+  "settings": {
+   "mode": "image",
+   "powerMax": 50,
+   "frequencyKhz": 15,
+   "interval": 0.0635,
+   "dither": "halftone",
+   "speed": 794
+  },
+  "tested": false
+ },
+ {
+  "material": "Transparent Acrylic",
+  "thickness": null,
+  "name": "Lamp base photo (ComMarker's dot time 80 µs)",
+  "settings": {
+   "mode": "image",
+   "powerMax": 25,
+   "frequencyKhz": 15,
+   "interval": 0.0635,
+   "dither": "halftone",
+   "speed": 794
+  },
+  "tested": false
+ },
+ {
+  "material": "Colorful Acrylic",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1300,
+   "powerMax": 30,
+   "frequencyKhz": 15,
+   "interval": 0.03
+  },
+  "tested": false
+ },
+ {
+  "material": "Painted Metal",
+  "thickness": null,
+  "name": "Engrave (card)",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 60,
+   "frequencyKhz": 15,
+   "interval": 0.03,
+   "passes": 2
+  },
+  "tested": false
+ },
+ {
+  "material": "Painted Metal",
+  "thickness": null,
+  "name": "Photo; lower contrast and brightness slightly for better portrait result; ComMarker's dot time 100 µs",
+  "settings": {
+   "mode": "image",
+   "powerMax": 30,
+   "frequencyKhz": 12,
+   "interval": 0.0635,
+   "dither": "halftone",
+   "speed": 635
+  },
+  "tested": false
+ },
+ {
+  "material": "Black Coated Tumbler",
+  "thickness": null,
+  "name": "Remove coat (passes blank in PDF)",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 50,
+   "frequencyKhz": 8,
+   "interval": 0.03,
+   "scanAngle": 45
+  },
+  "tested": false
+ },
+ {
+  "material": "ABS/PE/PS",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 8,
+   "frequencyKhz": 15,
+   "interval": 0.06
+  },
+  "tested": false
+ },
+ {
+  "material": "PET/PETG",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 9,
+   "frequencyKhz": 20,
+   "interval": 0.07
+  },
+  "tested": false
+ },
+ {
+  "material": "Silicone",
+  "thickness": null,
+  "name": "Engrave, cross fill 45°",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 10,
+   "frequencyKhz": 15,
+   "interval": 0.05,
+   "scanAngle": 45,
+   "crosshatch": true
+  },
+  "tested": false
+ },
+ {
+  "material": "Rubber",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 40,
+   "frequencyKhz": 15,
+   "interval": 0.04
+  },
+  "tested": false
+ },
+ {
+  "material": "Genuine Leather (Brown)",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 20,
+   "frequencyKhz": 15,
+   "interval": 0.05
+  },
+  "tested": false
+ },
+ {
+  "material": "Black Leather",
+  "thickness": null,
+  "name": "Engrave (white result)",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 15,
+   "frequencyKhz": 17,
+   "interval": 0.04
+  },
+  "tested": false
+ },
+ {
+  "material": "Brown Leather",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 10,
+   "frequencyKhz": 18,
+   "interval": 0.05
+  },
+  "tested": false
+ },
+ {
+  "material": "Denim",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 10,
+   "frequencyKhz": 6,
+   "interval": 0.07
+  },
+  "tested": false
+ },
+ {
+  "material": "Felt",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 3,
+   "frequencyKhz": 10,
+   "interval": 0.08
+  },
+  "tested": false
+ },
+ {
+  "material": "Towel",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 2000,
+   "powerMax": 3,
+   "frequencyKhz": 15,
+   "interval": 0.08
+  },
+  "tested": false
+ },
+ {
+  "material": "Glass",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 40,
+   "frequencyKhz": 10,
+   "interval": 0.05
+  },
+  "tested": false
+ },
+ {
+  "material": "Ceramic",
+  "thickness": null,
+  "name": "Engrave",
+  "settings": {
+   "mode": "fill",
+   "speed": 1000,
+   "powerMax": 60,
+   "frequencyKhz": 10,
+   "interval": 0.03
+  },
+  "tested": false
+ },
+ {
+  "material": "Slate",
+  "thickness": null,
+  "name": "Engrave (coasters)",
+  "settings": {
+   "mode": "fill",
+   "speed": 1200,
+   "powerMax": 40,
+   "frequencyKhz": 15,
+   "interval": 0.05
+  },
+  "tested": false
+ },
+ {
+  "material": "Stone",
+  "thickness": null,
+  "name": "Mark; use smooth artificial stone for best results",
+  "settings": {
+   "mode": "fill",
+   "speed": 1200,
+   "powerMax": 55,
+   "frequencyKhz": 10,
+   "interval": 0.04
+  },
+  "tested": false
+ },
+ {
+  "material": "Paper",
+  "thickness": null,
+  "name": "Mark",
+  "settings": {
+   "mode": "fill",
+   "speed": 1500,
+   "powerMax": 2,
+   "frequencyKhz": 15,
+   "interval": 0.08
+  },
+  "tested": false
+ },
+ {
+  "material": "Paper",
+  "thickness": null,
+  "name": "Cut",
+  "settings": {
+   "mode": "line",
+   "speed": 100,
+   "powerMax": 50,
+   "frequencyKhz": 10
+  },
+  "tested": false
+ },
+ {
+  "material": "Leaf",
+  "thickness": null,
+  "name": "Photo, negative image; ComMarker's dot time 60 µs",
+  "settings": {
+   "mode": "image",
+   "powerMax": 30,
+   "frequencyKhz": 12,
+   "interval": 0.0847,
+   "speed": 1412
+  },
+  "tested": false
+ }
+]

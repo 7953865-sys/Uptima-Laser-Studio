@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.commarker.b4",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "ComMarker",
   "model": "B4",
   "author": "PiLight",
@@ -15,12 +15,35 @@
       "id": "110",
       "label": "110 mm lens",
       "default": true,
+      "materials": "110",
       "set": { "laser.workArea": { "x": 110, "y": 110 }, "corrections.lens": { "fieldSize": 110 } }
     },
     {
       "id": "200",
       "label": "200 mm lens",
+      "materials": "200",
       "set": { "laser.workArea": { "x": 200, "y": 200 }, "corrections.lens": { "fieldSize": 200 } }
     }
-  ]
+  ],
+  "materials": {
+    "sets": {
+      "110": {
+        "source": "ComMarker's LightBurn library for the 110 mm lens",
+        "byWatts": {
+          "20": "materials/110-20W.json",
+          "30": "materials/110-30W.json",
+          "100": "materials/110-100W.json"
+        }
+      },
+      "200": {
+        "source": "ComMarker's LightBurn library for the 200 mm lens",
+        "byWatts": {
+          "20": "materials/200-20W.json",
+          "30": "materials/200-30W.json",
+          "50": "materials/200-50W.json",
+          "100": "materials/200-100W.json"
+        }
+      }
+    }
+  }
 }

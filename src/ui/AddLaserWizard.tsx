@@ -11,6 +11,7 @@ import { getState, setState, toast, useStore, type ConnKind } from "../lib/store
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { addEntries } from "../lib/libraryActions";
+import { addMakerMaterials } from "../lib/makerMaterials";
 import { DEFAULT_SETTINGS, entryId } from "../lib/library";
 import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, removeVendorModel, type Vendor } from "../lib/lbvendor";
 import type { LbDevice } from "../lib/lbdev";
@@ -88,17 +89,16 @@ export function AddLaserWizard() {
     // the material settings that come with a catalog laser, into that laser's library (not yet tested here): the
     // manufacturer's own for the chosen power, else a shared laser's
     const withMaterials = (lm: Machine): number => {
+      const maker = addMakerMaterials(lm);
+      if (maker) return maker.added;
       const cm = LASER_CATALOG.find((c) => c.maker.toLowerCase() === (draft.maker ?? "").toLowerCase())?.models.find((x) => x.model === lm.model);
-      const maker = cm?.makerMaterials?.byPower[lm.watts ?? 0];
-      const list = maker ?? cm?.materials ?? [];
+      const list = cm?.materials ?? [];
       if (!list.length) return 0;
       const now = new Date().toISOString();
       addEntries(list.map((e) => ({
         ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings }, id: entryId(), machineId: lm.id, machineName: lm.name, tested: false,
-        source: maker ? ("lightburn" as const) : ("shared" as const), created: now, updated: now,
-        notes: [e.notes, maker
-          ? `${cm!.makerMaterials!.source}, ${lm.watts} W. Check it on a scrap first.`
-          : `Came with the shared ${draft.maker} ${lm.model}${e.tested ? " (tested on the sender's laser)" : ""}.`].filter(Boolean).join(" "),
+        source: "shared" as const, created: now, updated: now,
+        notes: [e.notes, `Came with the shared ${draft.maker} ${lm.model}${e.tested ? " (tested on the sender's laser)" : ""}.`].filter(Boolean).join(" "),
       })));
       return list.length;
     };

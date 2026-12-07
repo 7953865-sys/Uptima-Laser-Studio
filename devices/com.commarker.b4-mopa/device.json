@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.commarker.b4-mopa",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "ComMarker",
   "model": "B4 MOPA",
   "author": "PiLight",
@@ -15,12 +15,35 @@
       "id": "110",
       "label": "110 mm lens",
       "default": true,
+      "materials": "110",
       "set": { "laser.workArea": { "x": 110, "y": 110 }, "corrections.lens": { "fieldSize": 110 } }
+    },
+    {
+      "id": "150",
+      "label": "150 mm lens",
+      "materials": "150",
+      "set": { "laser.workArea": { "x": 150, "y": 150 }, "corrections.lens": { "fieldSize": 150 } }
     },
     {
       "id": "200",
       "label": "200 mm lens",
       "set": { "laser.workArea": { "x": 200, "y": 200 }, "corrections.lens": { "fieldSize": 200 } }
     }
-  ]
+  ],
+  "materials": {
+    "sets": {
+      "110": {
+        "source": "ComMarker's LightBurn library for the 110 mm lens",
+        "byWatts": {
+          "100": "materials/110-100W.json"
+        }
+      },
+      "150": {
+        "source": "ComMarker's LightBurn library for the 150 mm lens",
+        "byWatts": {
+          "100": "materials/150-100W.json"
+        }
+      }
+    }
+  }
 }

@@ -1,0 +1,60 @@
+{
+  "pidev": 1,
+  "id": "com.commarker.b6",
+  "version": "1.0.0",
+  "manufacturer": "ComMarker",
+  "model": "B6",
+  "author": "PiLight",
+  "app": "ComMarker Studio",
+  "about": "Fiber galvo on a JCZ (EZCAD) card. Power, frequency and Q-pulse are sent from each layer as you set them. Not tried on one of these yet: once you've run it, say how it went (Laser Settings ▸ Test OK…).",
+  "laser": {
+    "kind": "fiber",
+    "motion": "galvo",
+    "watts": [
+      20,
+      30
+    ]
+  },
+  "driver": {
+    "id": "jcz"
+  },
+  "connect": {
+    "start": "usb",
+    "usb": {
+      "ids": [
+        {
+          "vid": "0x9588",
+          "pid": "0x9899"
+        }
+      ]
+    }
+  },
+  "variants": [
+    {
+      "id": "150",
+      "label": "150 mm lens",
+      "default": true,
+      "materials": "150",
+      "set": {
+        "laser.workArea": {
+          "x": 150,
+          "y": 150
+        },
+        "corrections.lens": {
+          "fieldSize": 150
+        }
+      }
+    }
+  ],
+  "materials": {
+    "sets": {
+      "150": {
+        "source": "ComMarker's LightBurn library for the 150 mm lens",
+        "byWatts": {
+          "20": "materials/150-20W.json",
+          "30": "materials/150-30W.json"
+        }
+      }
+    }
+  }
+}
