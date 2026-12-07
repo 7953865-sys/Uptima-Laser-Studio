@@ -38,11 +38,12 @@ impl crate::connect::Connect for XtoolV2Connect {
     }
     fn open(&self, cx: &crate::connect::Cx, _kind: &str, address: &str, machine: Machine) -> Result<(), String> {
         use crate::linktest;
-        let host = if linktest::is_usb(address) { linktest::find_xtool_usb()? } else { address.trim().to_string() };
+        let usb = linktest::is_usb(address);
+        let host = if usb { linktest::find_xtool_usb()? } else { address.trim().to_string() };
         let client = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the xTool at {host}: {e}"))?;
         let key = if machine.id.is_empty() { host.clone() } else { machine.id.clone() };
         let options = machine.options.clone();
-        cx.start(move |app, rx| run_xtool_v2(app, client, host, key, options, rx));
+        cx.start(move |app, rx| run_xtool_v2(app, client, host, usb, key, options, rx));
         Ok(())
     }
 }
@@ -73,7 +74,7 @@ pub(crate) fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'
 /// uploads job files on Start; the machine runs them on its own button.
 /// `options`: the laser's driver options (docs/PIDEV.md §6.3), from its device's profile. They say how it takes
 /// jobs, photos and measurements; the session never goes by the model's name.
-pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, pair_key: String, options: std::collections::BTreeMap<String, String>, rx: Receiver<Cmd>) {
+pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, usb: bool, pair_key: String, options: std::collections::BTreeMap<String, String>, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
         let _ = app.emit("laser-console", ConsoleMsg { dir, text });
     };
@@ -107,6 +108,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     let mut s = XtoolV2 {
         client,
         host,
+        usb,
         pair_key,
         gs,
         options,
@@ -144,6 +146,8 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
 pub(super) struct XtoolV2 {
     client: xtool::v2::XtoolV2,
     host: String,
+    /// connected over USB (the laser's USB network adapter), so a reconnect looks for the adapter again
+    usb: bool,
     pair_key: String,
     /// the F2 Ultra / P-series request set (found at connect), not the X1's
     gs: bool,

@@ -4,6 +4,9 @@
 use super::*;
 use super::gs::gs_translate;
 
+/// How long a dropped link keeps trying to come back before the session ends.
+const RECONNECT_FOR: Duration = Duration::from_secs(60);
+
 impl XtoolV2 {
     /// the job's progress: the X1 only says start / pause / finish, so it's the time against PiLight's estimate
     fn emit_prog(&self, app: &AppHandle, running: bool, done: bool) {
@@ -22,9 +25,8 @@ impl XtoolV2 {
         }
         if self.last_ping.elapsed() > Duration::from_secs(3) {
             self.last_ping = Instant::now();
-            if self.client.keepalive().is_err() {
-                h.console("error", "Lost contact with the xTool.".into());
-                return Next::Quit;
+            if let Err(e) = self.client.keepalive() {
+                return self.reconnect(h, &e);
             }
         }
         // listen to what the machine reports (process events, state, lid)
@@ -42,20 +44,60 @@ impl XtoolV2 {
                 }
             }
             Ok(None) => {}
-            Err(e) => {
-                h.console("error", format!("Lost contact with the xTool: {e}. If xTool Studio is open, close it and connect again: the laser may talk to one program at a time."));
-                return Next::Quit;
-            }
+            Err(e) => return self.reconnect(h, &e),
         }
         if self.last_heard.elapsed() > Duration::from_secs(15) {
-            h.console("error", "Lost contact with the xTool (no reply for 15 s).".into());
-            return Next::Quit;
+            return self.reconnect(h, "no reply for 15 s");
         }
         if self.awaiting_ready.is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
             self.awaiting_ready = None;
             h.console("error", "The laser didn't confirm the job, so it probably didn't accept the file. Nothing will run.".into());
         }
         Next::Go
+    }
+
+    /// The link dropped (a USB adapter that went away for a moment, Wi-Fi, the laser hanging up): connect again
+    /// by itself, with the saved pairing, for up to a minute. A job the laser is running carries on meanwhile; its
+    /// reports pick up again once connected. Disconnect stops the wait.
+    pub(super) fn reconnect(&mut self, h: &Host, why: &str) -> Next {
+        h.console("error", format!("Lost contact with the xTool ({why}). Reconnecting…"));
+        let until = Instant::now() + RECONNECT_FOR;
+        let mut tries = 0;
+        while Instant::now() < until {
+            // hear Disconnect; anything else can't be done until the laser is back
+            loop {
+                match h.rx.try_recv() {
+                    Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => return Next::Quit,
+                    Err(TryRecvError::Empty) => break,
+                    Ok(_) => h.console("error", "Not connected to the laser right now (reconnecting); try again in a moment.".into()),
+                }
+            }
+            if tries > 0 {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            tries += 1;
+            let host = if self.usb { crate::linktest::find_xtool_usb().ok() } else { Some(self.host.clone()) };
+            let Some(host) = host else { continue };
+            let Ok(mut client) = xtool::v2::XtoolV2::connect(&host) else { continue };
+            if client.ping().is_err() {
+                continue;
+            }
+            match v2_pair(h.app, &mut client, &host, &self.pair_key, h.rx) {
+                Paired::Quit => return Next::Quit,
+                Paired::No => continue,
+                Paired::Yes => {}
+            }
+            self.client = client;
+            self.host = host;
+            self.heard();
+            h.console("info", "Reconnected ✓".into());
+            return Next::Go;
+        }
+        h.console(
+            "error",
+            "Couldn't reconnect to the xTool. Check that it's on and its cable or Wi-Fi, then Connect again. If xTool Studio is open, close it: the laser may talk to one program at a time.".into(),
+        );
+        Next::Quit
     }
 
     /// One report, in the X1's shape (the F2 Ultra's are translated first).
