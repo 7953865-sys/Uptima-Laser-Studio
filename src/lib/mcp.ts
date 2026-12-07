@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, inTauri } from "./api";
 import TOOLS from "./mcpTools.json";
 import { getPrefs } from "./prefs";
+import { speedUnitFor } from "./units";
 import { addItems, commit, getState, layerFor, makeLayer, newId, redo, setState, toast, undo, updateItems, updateLayer } from "./store";
 import { itemBox, rotateAbout, scaleAbout, shapePaths, translate, unionBox } from "./geom";
 import { parseSvg } from "./svg";
@@ -327,7 +328,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       entries: list.slice(0, 200).map((e) => ({
         id: e.id, label: entryLabel(e), machine: e.machineName || "any", tested: e.tested,
         type: typeName(e.settings), speed_mm_s: e.settings.speed, power_max: e.settings.powerMax, passes: e.settings.passes,
-        summary: summary(e.settings, u),
+        summary: summary(e.settings, u, speedUnitFor(u, getPrefs().speedTime)),
       })),
     };
   },

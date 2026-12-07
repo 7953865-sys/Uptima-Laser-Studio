@@ -2,6 +2,7 @@
 // (store `menuKeys`, the current shortcut style's), the OS's Cut / Copy / Paste, and the keys the canvas
 // listens for itself (lib/shortcuts.ts). Written the platform's way (⌘ on a Mac, Ctrl elsewhere).
 import { useStore } from "../lib/store";
+import { t } from "../lib/i18n";
 import { usePrefs } from "../lib/prefs";
 import { actionKeys, prettyKey, ZOOM_KEYS } from "../lib/shortcuts";
 
@@ -24,6 +25,6 @@ export function useKeyTip(): (id: string, label: string, more?: string) => strin
       if (z) k = prettyKey(`CmdOrCtrl+${z}`, mac);
     }
     if (!k) k = Object.entries(actionKeys(lb)).find(([, a]) => a.id === cmd)?.[0].toUpperCase() ?? "";
-    return `${label}${k ? ` (${k})` : ""}${more}`;
+    return `${k ? t("{label} ({key})", { label, key: k }) : label}${more}`;
   };
 }

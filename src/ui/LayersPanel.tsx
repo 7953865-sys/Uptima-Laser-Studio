@@ -5,13 +5,14 @@ import { fmtLen, fmtSpeed } from "../lib/units";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { layerFieldsFor } from "../lib/pidev/layerFields";
 import { differences, isFavorite, summary, thicknessLabel, typeAndName } from "../lib/library";
-import { MODE_CHOICES, modeChoice, modeLabel, modePatch, type ModeChoice } from "../lib/layerMode";
+import { MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
 import { fitsLayer } from "../lib/actions";
 import { api } from "../lib/api";
 import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
 import { useKeyTip } from "./keyTip";
+import { t } from "../lib/i18n";
 
 /** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100): of the speed the laser runs the
  * layer at (an X1 fill set faster than it scans runs at 600 mm/s). Some lasers' drivers set a shortest run-up for a
@@ -39,15 +40,15 @@ function OverscanField({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) =>
   return (
     <Num
       spin
-      label="Overscan"
+      label={t("Overscan")}
       unit="%"
       value={shown}
       min={minPct}
       step={0.5}
       onChange={(overscanPct) => up({ overscanPct, overscanAuto: false })}
       hint={min != null
-        ? `${fmtLen(mm, units)} at ${fmtSpeed(speed, su)} · this laser needs at least ${fmtLen(min, units)}`
-        : `${fmtLen(mm, units)} at ${fmtSpeed(speed, su)}: laser-off run-out so the head is at speed`}
+        ? t("{len} at {speed} · this laser needs at least {min}", { len: fmtLen(mm, units), speed: fmtSpeed(speed, su), min: fmtLen(min, units) })
+        : t("{len} at {speed}: laser-off run-out so the head is at speed", { len: fmtLen(mm, units), speed: fmtSpeed(speed, su) })}
     />
   );
 }
@@ -77,9 +78,9 @@ export function LayersPanel() {
   };
   // the − button deletes the selected layer: never the last one, nor one that has objects on it
   const cantRemove = (id: string | undefined) =>
-    !id ? "No layer selected"
-    : layers.length < 2 ? "A design needs at least one layer"
-    : counts.get(id) ? "This layer has objects on it: move or delete them first"
+    !id ? t("No layer selected")
+    : layers.length < 2 ? t("A design needs at least one layer")
+    : counts.get(id) ? t("This layer has objects on it: move or delete them first")
     : null;
   const removeLayer = (id: string) => {
     if (cantRemove(id)) return;
@@ -160,8 +161,8 @@ export function LayersPanel() {
   const frequencyField = () => {
     const r = rng("frequency");
     return (
-      <Num label="Frequency" unit="kHz" value={layer.frequencyKhz} min={r.min ?? 1} max={r.max} step={r.step ?? 5} onChange={(frequencyKhz) => up({ frequencyKhz })}
-        hint={r.hint ?? (r.max !== undefined && sourceFirst ? `This laser takes ${r.min ?? 1}–${r.max} kHz` : undefined)} />
+      <Num label={t("Frequency")} unit="kHz" value={layer.frequencyKhz} min={r.min ?? 1} max={r.max} step={r.step ?? 5} onChange={(frequencyKhz) => up({ frequencyKhz })}
+        hint={r.hint ?? (r.max !== undefined && sourceFirst ? t("This laser takes {min}–{max} kHz", { min: r.min ?? 1, max: r.max }) : undefined)} />
     );
   };
   // hiding / locking a layer also lets go of anything selected on it
@@ -175,8 +176,8 @@ export function LayersPanel() {
       right={<div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 2 }}>
         <button
           className="icon-btn"
-          title={cantRemove(layer?.id) ? `Delete the selected layer (${cantRemove(layer?.id)!.toLowerCase()})` : "Delete the selected layer"}
-          aria-label="Delete layer"
+          title={cantRemove(layer?.id) ? t("Delete the selected layer ({reason})", { reason: cantRemove(layer?.id)!.toLowerCase() }) : t("Delete the selected layer")}
+          aria-label={t("Delete layer")}
           disabled={!!cantRemove(layer?.id)}
           onClick={() => layer && removeLayer(layer.id)}
           style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
@@ -185,7 +186,7 @@ export function LayersPanel() {
             <path d="M2.5 8h11" />
           </svg>
         </button>
-        <button className="icon-btn" title="Add layer" aria-label="Add layer" onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>
+        <button className="icon-btn" title={t("Add layer")} aria-label={t("Add layer")} onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>
           {/* drawn, so it's the size of the panel's other icons (the ＋ character came out small) */}
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M8 2.5v11M2.5 8h11" />
@@ -193,16 +194,16 @@ export function LayersPanel() {
         </button>
       </div>}
     >
-      <div className="layer-list" ref={listRef} title="Layers run from the top down. Drag a layer to change the order">
+      <div className="layer-list" ref={listRef} title={t("Layers run from the top down. Drag a layer to change the order")}>
         {layers.map((l, i) => (
           <div
             key={l.id}
             onPointerDown={(e) => rowDown(e, l.id)}
             className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${picked.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
-              !picked.length ? `Show “${l.name}” settings`
-              : !picked.some((it) => fits(it, l)) ? (l.mode === "image" ? "Only pictures can go on an Image layer" : "Pictures can only go on an Image layer")
-              : `Move the selected ${l.mode === "image" ? "pictures" : "objects"} to “${l.name}”`
+              !picked.length ? t("Show “{name}” settings", { name: l.name })
+              : !picked.some((it) => fits(it, l)) ? (l.mode === "image" ? t("Only pictures can go on an Image layer") : t("Pictures can only go on an Image layer"))
+              : (l.mode === "image" ? t("Move the selected pictures to “{name}”", { name: l.name }) : t("Move the selected objects to “{name}”", { name: l.name }))
             }
             onClick={() => {
               if (swallowClick.current) return;
@@ -218,26 +219,26 @@ export function LayersPanel() {
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
               <div className="layer-sub">
-                {l.mode === "tool" ? <>tool · framed, not burned · {counts.get(l.id) ?? 0} obj</> : <>{modeLabel(l).toLowerCase()} · {fmtSpeed(l.speed, su)} · {!has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`}{l.passes > 1 ? ` · ×${l.passes}` : ""} · {counts.get(l.id) ?? 0} obj</>}
+                {l.mode === "tool" ? t("tool · framed, not burned · {n} obj", { n: counts.get(l.id) ?? 0 }) : t("{mode} · {speed} · {power}{passes} · {n} obj", { mode: modeName(l).toLowerCase(), speed: fmtSpeed(l.speed, su), power: !has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`, passes: l.passes > 1 ? ` · ×${l.passes}` : "", n: counts.get(l.id) ?? 0 })}
               </div>
             </div>
             <button
               className={`layer-flag ${l.hidden ? "set" : ""}`}
-              title={l.hidden ? "Hidden on the canvas — click to show (output is separate)" : "Hide on the canvas (still cuts if output is on)"}
+              title={l.hidden ? t("Hidden on the canvas — click to show (output is separate)") : t("Hide on the canvas (still cuts if output is on)")}
               onClick={(e) => { e.stopPropagation(); setLayerFlag(l.id, { hidden: !l.hidden }); }}
             >
               {l.hidden ? "◌" : "◉"}
             </button>
             <button
               className={`layer-flag ${l.locked ? "set" : ""}`}
-              title={l.locked ? "Locked — can't be selected or moved. Click to unlock" : "Lock: keep visible but unselectable (jigs, templates)"}
+              title={l.locked ? t("Locked — can't be selected or moved. Click to unlock") : t("Lock: keep visible but unselectable (jigs, templates)")}
               onClick={(e) => { e.stopPropagation(); setLayerFlag(l.id, { locked: !l.locked }); }}
             >
               {l.locked ? "🔒" : "🔓"}
             </button>
             <button
               className={`eye ${l.enabled ? "on" : ""}`}
-              title={l.enabled ? "Output on — click to skip this layer" : "Output off"}
+              title={l.enabled ? t("Output on — click to skip this layer") : t("Output off")}
               onClick={(e) => { e.stopPropagation(); updateLayer(l.id, { enabled: !l.enabled }); }}
             >
               {l.enabled ? "●" : "○"}
@@ -245,7 +246,7 @@ export function LayersPanel() {
             {l.mode !== "tool" && (
               <button
                 className={`air ${l.airAssist ? "on" : ""}`}
-                title={l.airAssist ? "Air assist on — click to turn it off for this layer" : "Air assist off — click to turn it on"}
+                title={l.airAssist ? t("Air assist on — click to turn it off for this layer") : t("Air assist off — click to turn it on")}
                 onClick={(e) => { e.stopPropagation(); updateLayer(l.id, { airAssist: !l.airAssist }); }}
               >
                 {/* a fan: four blades round a hub */}
@@ -267,22 +268,22 @@ export function LayersPanel() {
       {layer && (
         <div className="layer-settings">
           <div className="field">
-            <span className="field-label">Layer</span>
+            <span className="field-label">{t("Layer")}</span>
             <div className="row">
               <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />
-              <input className="name-input" value={layer.name} placeholder="Layer Name" onChange={(e) => up({ name: e.target.value })} />
+              <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
             </div>
           </div>
           <Select<ModeChoice>
-            label="Mode"
+            label={t("Mode")}
             value={modeChoice(layer)}
-            options={MODE_CHOICES.map(([v, label]) => [v, label] as [ModeChoice, string])}
-            hint={MODE_CHOICES.find(([v]) => v === modeChoice(layer))?.[2]}
+            options={MODE_CHOICES.map(([v]) => [v, modeText(v)] as [ModeChoice, string])}
+            hint={modeHint(modeChoice(layer))}
             onChange={(c) => {
               // keep pictures on Image layers and everything else off them
               const next = { ...layer, ...modePatch(c) };
               if (items.some((it) => it.layerId === layer.id && !fitsLayer(it, next)))
-                return toast(next.mode === "image" ? "This layer has shapes or text on it, so it can't become an Image layer." : "This layer has pictures on it, so it has to stay an Image layer.", "error");
+                return toast(next.mode === "image" ? t("This layer has shapes or text on it, so it can't become an Image layer.") : t("This layer has pictures on it, so it has to stay an Image layer."), "error");
               up(modePatch(c));
             }}
           />
@@ -290,22 +291,22 @@ export function LayersPanel() {
           <>
           <MaterialPicker layerId={layer.id} />
           <div className="grid2">
-            <Num label="Speed" unit="mm/s" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
-            {has("power") && <Num label="Power" unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
-            <Num label="Passes" value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
+            <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
+            {has("power") && <Num label={t("Power")} unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
+            <Num label={t("Passes")} value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
               <div className="grid2 grid-row">
-                <Num label="DPI" value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
-                  onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint="Lines (and dots) per inch: the same setting as the line interval" />
-                <Num label="Line interval" unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint="Distance between engraved lines (the same setting as DPI)" />
+                <Num label={t("DPI")} value={Math.round((25.4 / layer.interval) * 10) / 10} min={1} max={25400} step={1}
+                  onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint={t("Lines (and dots) per inch: the same setting as the line interval")} />
+                <Num label={t("Line interval")} unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint={t("Distance between engraved lines (the same setting as DPI)")} />
               </div>
             )}
             {/* JCZ (EZCAD) lasers: the source's settings matter most, so they come right before Scan angle (the user) */}
             {sourceFirst && (
               <>
                 {has("frequency") && frequencyField()}
-                {has("qPulse") && <Num label="Q-Pulse" unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? "Pulse length. Frequency and speed matter far more on a UV laser" : "Pulse length (MOPA: shorter pulses for color marking)")} />}
+                {has("qPulse") && <Num label={t("Q-Pulse")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? t("Pulse length. Frequency and speed matter far more on a UV laser") : t("Pulse length (MOPA: shorter pulses for color marking)"))} />}
               </>
             )}
             {/* Overscan starts its own line, on the left, with Scan angle beside it (the user, 2026-12-04) */}
@@ -314,35 +315,35 @@ export function LayersPanel() {
                 <OverscanField layer={layer} up={up} />
               </div>
             )}
-            {layer.mode === "fill" && !layer.offsetFill && <Num label="Scan angle" unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
+            {layer.mode === "fill" && !layer.offsetFill && <Num label={t("Scan angle")} unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
             {layer.mode === "fill" && !layer.offsetFill && layer.passes > 1 && (
-              <Num label="Angle per pass" unit="°" value={layer.angleStep} step={15} onChange={(angleStep) => up({ angleStep })} hint="Turn the scan lines this much on each further pass, so deep engravings come out smooth instead of ridged (e.g. 45° or 90°). 0 = every pass the same" />
+              <Num label={t("Angle per pass")} unit="°" value={layer.angleStep} step={15} onChange={(angleStep) => up({ angleStep })} hint={t("Turn the scan lines this much on each further pass, so deep engravings come out smooth instead of ridged (e.g. 45° or 90°). 0 = every pass the same")} />
             )}
           </div>
           {layer.mode === "image" && (
             /* Image mode beside Dot width correction; grayscale has no dot width, so Min power takes that spot */
             <div className="grid2">
               <Select
-                label="Image mode"
+                label={t("Image mode")}
                 value={layer.dither}
                 onChange={(dither) => up({ dither })}
                 options={[
-                  ["jarvis", "Jarvis (photos)"], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", "Atkinson (contrast)"],
-                  ["ordered", "Ordered / Bayer"], ["halftone", "Halftone"], ["threshold", "Threshold (B&W)"], ["grayscale", "Grayscale (variable power)"],
+                  ["jarvis", t("Jarvis (photos)")], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", t("Atkinson (contrast)")],
+                  ["ordered", t("Ordered / Bayer")], ["halftone", t("Halftone")], ["threshold", t("Threshold (B&W)")], ["grayscale", t("Grayscale (variable power)")],
                 ]}
               />
               {layer.dither === "grayscale" ? (
-                <Num label="Min power" unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint="Power used for the lightest gray" />
+                <Num label={t("Min power")} unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint={t("Power used for the lightest gray")} />
               ) : (
                 <Num
                   spin
-                  label="Dot width correction"
+                  label={t("Dot width correction")}
                   unit="mm"
                   value={layer.dotWidth}
                   min={0}
                   step={0.01}
                   onChange={(dotWidth) => up({ dotWidth })}
-                  hint="If photos come out too dark or muddy, your beam burns wider than the line interval. Each burned run is fired this much shorter. Start around half your spot size; 0 = off"
+                  hint={t("If photos come out too dark or muddy, your beam burns wider than the line interval. Each burned run is fired this much shorter. Start around half your spot size; 0 = off")}
                 />
               )}
             </div>
@@ -350,16 +351,16 @@ export function LayersPanel() {
           {/* Bi-directional and Ramp on one line (the user, 2026-12-04); Outline after fill is down with the toggles */}
           {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
             <div className="grid2 toggle-pair">
-              <Toggle label="Bi-directional" value={layer.bidir} onChange={(bidir) => up({ bidir })} />
-              {layer.mode === "fill" && <Toggle label="Ramp" value={layer.ramp} onChange={(ramp) => up({ ramp })} hint="Power fades in from the edges — sloped walls for rubber stamps and stronger raised detail" />}
+              <Toggle label={t("Bi-directional")} value={layer.bidir} onChange={(bidir) => up({ bidir })} />
+              {layer.mode === "fill" && <Toggle label={t("Ramp")} value={layer.ramp} onChange={(ramp) => up({ ramp })} hint={t("Power fades in from the edges — sloped walls for rubber stamps and stronger raised detail")} />}
             </div>
           )}
           {layer.mode === "fill" && !layer.offsetFill && (
             <>
               {layer.ramp && (
                 <div className="grid2">
-                  <Num label="Ramp length" unit="mm" value={layer.rampLength} min={0.1} step={0.25} onChange={(rampLength) => up({ rampLength })} hint="How far in from the edge power reaches full" />
-                  <Num label="Edge power" unit="%" value={layer.rampMin} min={0} max={100} step={1} onChange={(rampMin) => up({ rampMin })} hint="Power right at the edge" />
+                  <Num label={t("Ramp length")} unit="mm" value={layer.rampLength} min={0.1} step={0.25} onChange={(rampLength) => up({ rampLength })} hint={t("How far in from the edge power reaches full")} />
+                  <Num label={t("Edge power")} unit="%" value={layer.rampMin} min={0} max={100} step={1} onChange={(rampMin) => up({ rampMin })} hint={t("Power right at the edge")} />
                 </div>
               )}
             </>
@@ -367,15 +368,15 @@ export function LayersPanel() {
           {layer.mode === "image" && layer.dither === "halftone" && (
             <div className="grid2">
               <Num
-                label="Dot size"
+                label={t("Dot size")}
                 unit="mm"
                 value={layer.halftoneCell}
                 min={Math.max(0.05, layer.interval * 2)}
                 step={0.1}
                 onChange={(halftoneCell) => up({ halftoneCell })}
-                hint={`${Math.round(25.4 / layer.halftoneCell)} lines per inch · ${Math.round(layer.halftoneCell / layer.interval)} scan lines per dot`}
+                hint={t("{lpi} lines per inch · {n} scan lines per dot", { lpi: Math.round(25.4 / layer.halftoneCell), n: Math.round(layer.halftoneCell / layer.interval) })}
               />
-              <Num label="Screen angle" unit="°" value={layer.halftoneAngle} step={15} onChange={(halftoneAngle) => up({ halftoneAngle })} hint="45° hides the grid best" />
+              <Num label={t("Screen angle")} unit="°" value={layer.halftoneAngle} step={15} onChange={(halftoneAngle) => up({ halftoneAngle })} hint={t("45° hides the grid best")} />
             </div>
           )}
           {/* galvo / fiber: the laser source and pulse frequency, above the cut settings */}
@@ -383,11 +384,11 @@ export function LayersPanel() {
             <>
               {twoSources && (
                 <Select<"mopa" | "diode">
-                  label="Laser source"
+                  label={t("Laser source")}
                   value={layer.laserSource === "diode" ? "diode" : "mopa"}
-                  options={[["mopa", "MOPA (fiber)"], ["diode", "Diode (blue)"]]}
+                  options={[["mopa", t("MOPA (fiber)")], ["diode", t("Diode (blue)")]]}
                   onChange={(v) => up({ laserSource: v })}
-                  hint="Which of the laser's two sources burns this layer"
+                  hint={t("Which of the laser's two sources burns this layer")}
                 />
               )}
               {has("frequency") && !(twoSources && layer.laserSource === "diode") && (
@@ -395,7 +396,7 @@ export function LayersPanel() {
                   {frequencyField()}
                   {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
                   {has("qPulse") && (
-                    <Num label="Pulse width" unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? "MOPA only — shorter pulses for color marking"} />
+                    <Num label={t("Pulse width")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? t("MOPA only — shorter pulses for color marking")} />
                   )}
                 </div>
               )}
@@ -407,63 +408,63 @@ export function LayersPanel() {
               <div className="grid-cut-ends">
                 {!layer.perforate && !layer.tabs && (
                   <>
-                    <Num label="Overcut" unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint="Carry closed cuts past where they started, so the last bit is sure to be through" />
-                    <Num label="Lead-in" unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint="Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off" />
+                    <Num label={t("Overcut")} unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint={t("Carry closed cuts past where they started, so the last bit is sure to be through")} />
+                    <Num label={t("Lead-in")} unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint={t("Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off")} />
                   </>
                 )}
                 <div className="grid-toggle">
-                  <Toggle label="Start at corners" value={layer.startAtCorners} onChange={(startAtCorners) => up({ startAtCorners })} hint="Begin each closed cut at a sharp corner, where the small start / stop mark hides, instead of the nearest point" />
+                  <Toggle label={t("Start at corners")} value={layer.startAtCorners} onChange={(startAtCorners) => up({ startAtCorners })} hint={t("Begin each closed cut at a sharp corner, where the small start / stop mark hides, instead of the nearest point")} />
                 </div>
               </div>
               {!layer.perforate && !layer.tabs && layer.leadIn > 0 && (
-                <Toggle label="Lead-out too" value={layer.leadOut} onChange={(leadOut) => up({ leadOut })} hint="Leave the cut the same way, into the scrap" />
+                <Toggle label={t("Lead-out too")} value={layer.leadOut} onChange={(leadOut) => up({ leadOut })} hint={t("Leave the cut the same way, into the scrap")} />
               )}
               <Select<"any" | "clockwise" | "anticlockwise">
-                label="Cut direction"
+                label={t("Cut direction")}
                 value={layer.cutDirection}
                 onChange={(cutDirection) => up({ cutDirection })}
-                options={[["any", "As drawn"], ["clockwise", "Clockwise ↻"], ["anticlockwise", "Counterclockwise ↺"]]}
+                options={[["any", t("As drawn")], ["clockwise", t("Clockwise ↻")], ["anticlockwise", t("Counterclockwise ↺")]]}
               />
               <div className="row toggle-pair">
-                <Toggle label="Perforate" value={layer.perforate} onChange={(perforate) => up({ perforate })} hint="Dashed cut — for fold lines and tear-off edges" />
-                {!layer.perforate && <Toggle label="Holding tabs" value={layer.tabs} onChange={(tabs) => up({ tabs })} hint="Leave small uncut bridges so parts stay in the sheet" />}
+                <Toggle label={t("Perforate")} value={layer.perforate} onChange={(perforate) => up({ perforate })} hint={t("Dashed cut — for fold lines and tear-off edges")} />
+                {!layer.perforate && <Toggle label={t("Holding tabs")} value={layer.tabs} onChange={(tabs) => up({ tabs })} hint={t("Leave small uncut bridges so parts stay in the sheet")} />}
               </div>
               {layer.perforate && (
                 <div className="grid2">
-                  <Num label="Cut" unit="mm" value={layer.perfCut} min={0.05} step={0.5} onChange={(perfCut) => up({ perfCut })} hint="Length of each burned dash" />
-                  <Num label="Skip" unit="mm" value={layer.perfSkip} min={0.05} step={0.5} onChange={(perfSkip) => up({ perfSkip })} hint="Uncut gap between dashes" />
+                  <Num label={t("Cut||perforation: length of each burned dash")} unit="mm" value={layer.perfCut} min={0.05} step={0.5} onChange={(perfCut) => up({ perfCut })} hint={t("Length of each burned dash")} />
+                  <Num label={t("Skip||perforation: length of each gap")} unit="mm" value={layer.perfSkip} min={0.05} step={0.5} onChange={(perfSkip) => up({ perfSkip })} hint={t("Uncut gap between dashes")} />
                 </div>
               )}
               {layer.tabs && !layer.perforate && (
                 <>
                   <div className="grid2">
-                    <Num label="Tabs per shape" value={layer.tabCount} min={1} max={50} step={1} onChange={(v) => up({ tabCount: Math.max(1, Math.round(v)) })} />
-                    <Num label="Tab width" unit="mm" value={layer.tabSize} min={0.05} step={0.1} onChange={(tabSize) => up({ tabSize })} />
+                    <Num label={t("Tabs per shape")} value={layer.tabCount} min={1} max={50} step={1} onChange={(v) => up({ tabCount: Math.max(1, Math.round(v)) })} />
+                    <Num label={t("Tab width")} unit="mm" value={layer.tabSize} min={0.05} step={0.1} onChange={(tabSize) => up({ tabSize })} />
                   </div>
-                  <Toggle label="Skip inner shapes" value={layer.tabsSkipInner} onChange={(tabsSkipInner) => up({ tabsSkipInner })} hint="Holes and cut-outs inside a part drop free" />
+                  <Toggle label={t("Skip inner shapes")} value={layer.tabsSkipInner} onChange={(tabsSkipInner) => up({ tabsSkipInner })} hint={t("Holes and cut-outs inside a part drop free")} />
                 </>
               )}
             </>
           )}
           {(has("zOffset") || has("zStep")) && (
             <div className="grid2">
-              {has("zOffset") && <Num label="Focus offset" unit="mm" value={layer.zOffset} step={0.5} onChange={(zOffset) => up({ zOffset })} hint="Move the focus this far into the material (negative = above it, to defocus)" />}
+              {has("zOffset") && <Num label={t("Focus offset")} unit="mm" value={layer.zOffset} step={0.5} onChange={(zOffset) => up({ zOffset })} hint={t("Move the focus this far into the material (negative = above it, to defocus)")} />}
               {has("zStep") && layer.passes > 1 && (
-                <Num label="Z step per pass" unit="mm" value={layer.zStep} min={0} step={0.5} onChange={(zStep) => up({ zStep })} hint="Lower the focus this much after each pass — for cutting thick material. The head returns to focus at the end of the job" />
+                <Num label={t("Z step per pass")} unit="mm" value={layer.zStep} min={0} step={0.5} onChange={(zStep) => up({ zStep })} hint={t("Lower the focus this much after each pass — for cutting thick material. The head returns to focus at the end of the job")} />
               )}
             </div>
           )}
           {/* two columns, so Outline after fill lines up under Ramp */}
           <div className={layer.mode === "fill" ? "grid2 toggle-pair" : "toggles"}>
-            {layer.mode === "fill" && <Toggle label="Engrave shapes individually" value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint="Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out" />}
-            {layer.mode === "fill" && <Toggle label="Outline after engraving" value={layer.outline} onChange={(outline) => up({ outline })} hint="Trace the shapes' edges after engraving them, for a crisp border" />}
-            {layer.mode === "fill" && <Toggle label="Use offset pattern" value={layer.offsetFill} onChange={(offsetFill) => up({ offsetFill })} hint="Trace each shape's outline inward ring by ring instead of scanning back and forth: crisp edges, and fast on galvos" />}
-            {layer.mode === "fill" && !layer.offsetFill && <Toggle label="Crosshatch" value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
+            {layer.mode === "fill" && <Toggle label={t("Engrave shapes individually")} value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint={t("Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out")} />}
+            {layer.mode === "fill" && <Toggle label={t("Outline after engraving")} value={layer.outline} onChange={(outline) => up({ outline })} hint={t("Trace the shapes' edges after engraving them, for a crisp border")} />}
+            {layer.mode === "fill" && <Toggle label={t("Use offset pattern")} value={layer.offsetFill} onChange={(offsetFill) => up({ offsetFill })} hint={t("Trace each shape's outline inward ring by ring instead of scanning back and forth: crisp edges, and fast on galvos")} />}
+            {layer.mode === "fill" && !layer.offsetFill && <Toggle label={t("Crosshatch")} value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
           </div>
           {layer.mode === "fill" && layer.outline && (
             <div className="grid2">
-              <Num label="Outline speed" unit="mm/s" value={layer.outlineSpeed} min={0.1} step={1} onChange={(outlineSpeed) => up({ outlineSpeed })} />
-              {has("power") && <Num label="Outline power" unit="%" value={layer.outlinePower} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
+              <Num label={t("Outline speed")} unit="mm/s" value={layer.outlineSpeed} min={0.1} step={1} onChange={(outlineSpeed) => up({ outlineSpeed })} />
+              {has("power") && <Num label={t("Outline power")} unit="%" value={layer.outlinePower} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
             </div>
           )}
           {fields.custom.length > 0 && (
@@ -478,17 +479,17 @@ export function LayersPanel() {
             </div>
           )}
           {has("airLevel") && layer.airAssist && (
-            <Num label="Air strength" unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint="How hard the air assist blows for this layer. Lower it if light pieces get blown around" />
+            <Num label={t("Air strength")} unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint={t("How hard the air assist blows for this layer. Lower it if light pieces get blown around")} />
           )}
           {has("wobble") && (
             <>
               {layer.mode === "line" && (
                 <>
-                  <Toggle label="Wobble" value={layer.wobble} onChange={(wobble) => up({ wobble })} hint="Spiral along cut lines to widen the kerf" />
+                  <Toggle label={t("Wobble")} value={layer.wobble} onChange={(wobble) => up({ wobble })} hint={t("Spiral along cut lines to widen the kerf")} />
                   {layer.wobble && (
                     <div className="grid2">
-                      <Num label="Wobble size" unit="mm" value={layer.wobbleSize} min={0.01} step={0.05} onChange={(wobbleSize) => up({ wobbleSize })} />
-                      <Num label="Wobble step" unit="mm" value={layer.wobbleStep} min={0.01} step={0.05} onChange={(wobbleStep) => up({ wobbleStep })} />
+                      <Num label={t("Wobble size")} unit="mm" value={layer.wobbleSize} min={0.01} step={0.05} onChange={(wobbleSize) => up({ wobbleSize })} />
+                      <Num label={t("Wobble step")} unit="mm" value={layer.wobbleStep} min={0.01} step={0.05} onChange={(wobbleStep) => up({ wobbleStep })} />
                     </div>
                   )}
                 </>
@@ -498,8 +499,7 @@ export function LayersPanel() {
           </>
           ) : (
             <div className="muted-text layer-tool-note">
-              A tool layer is never burned and isn't counted in the time estimate. Use it for guides, jigs and notes. With
-              its output on, Frame traces it, so you can see where the work goes on the bed.
+              {t("A tool layer is never burned and isn't counted in the time estimate. Use it for guides, jigs and notes. With its output on, Frame traces it, so you can see where the work goes on the bed.")}
             </div>
           )}
         </div>
@@ -509,11 +509,11 @@ export function LayersPanel() {
 }
 
 const LABELS: Record<string, string> = {
-  mode: "type", speed: "speed", powerMax: "power", powerMin: "min power", passes: "passes", interval: "interval", scanAngle: "angle",
-  dither: "image mode", bidir: "bi-directional", overscan: "overscan", airAssist: "air", frequencyKhz: "frequency", pulseNs: "pulse",
-  wobble: "wobble", wobbleSize: "wobble size", wobbleStep: "wobble step",
-  tabs: "tabs", tabCount: "tab count", tabSize: "tab width", tabsSkipInner: "skip inner tabs", crosshatch: "crosshatch",
-  startAtCorners: "start at corners", cutDirection: "cut direction", leadIn: "lead-in", leadOut: "lead-out", score: "type", angleStep: "angle per pass", fillIndividually: "fill individually", zOffset: "focus offset", zStep: "Z step", outline: "outline", outlineSpeed: "outline speed", outlinePower: "outline power", ramp: "ramp", rampLength: "ramp length", rampMin: "ramp start power", dotWidth: "dot width", halftoneCell: "dot size", halftoneAngle: "screen angle", overcut: "overcut", perforate: "perforation", perfCut: "dash", perfSkip: "dash gap",
+  mode: t("type"), speed: t("speed"), powerMax: t("power"), powerMin: t("min power"), passes: t("passes"), interval: t("interval"), scanAngle: t("angle"),
+  dither: t("image mode"), bidir: t("bi-directional"), overscan: t("overscan"), airAssist: t("air"), frequencyKhz: t("frequency"), pulseNs: t("pulse"),
+  wobble: t("wobble"), wobbleSize: t("wobble size"), wobbleStep: t("wobble step"),
+  tabs: t("tabs"), tabCount: t("tab count"), tabSize: t("tab width"), tabsSkipInner: t("skip inner tabs"), crosshatch: t("crosshatch"),
+  startAtCorners: t("start at corners"), cutDirection: t("cut direction"), leadIn: t("lead-in"), leadOut: t("lead-out"), score: t("type"), angleStep: t("angle per pass"), fillIndividually: t("fill individually"), zOffset: t("focus offset"), zStep: t("Z step"), outline: t("outline"), outlineSpeed: t("outline speed"), outlinePower: t("outline power"), ramp: t("ramp"), rampLength: t("ramp length"), rampMin: t("ramp start power"), dotWidth: t("dot width"), halftoneCell: t("dot size"), halftoneAngle: t("screen angle"), overcut: t("overcut"), perforate: t("perforation"), perfCut: t("dash"), perfSkip: t("dash gap"),
 };
 
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */
@@ -545,33 +545,33 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           className="preset grow"
           value=""
           disabled={!favs.length}
-          placeholder="Favorite Materials"
-          hint={favs.length ? "Apply one of this laser's favorite settings to the layer" : "No favorites for this laser yet: star materials in the material library (📚) to list them here"}
+          placeholder={t("Favorite Materials")}
+          hint={favs.length ? t("Apply one of this laser's favorite settings to the layer") : t("No favorites for this laser yet: star materials in the material library (📚) to list them here")}
           onChange={pick}
           options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
         />
-        <button className="icon-btn" title={tip("tools.library", "Open the material library")} onClick={() => setState({ libraryOpen: true })}>📚</button>
+        <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} onClick={() => setState({ libraryOpen: true })}>📚</button>
       </div>
       {layer.material && (
         <div className={`mat-link ${diff.length ? "changed" : ""}`}>
-          <span title="Settings came from this library entry">📚 {layer.material.label}</span>
+          <span title={t("Settings came from this library entry")}>📚 {layer.material.label}</span>
           {!linked ? (
-            <em>(entry deleted)</em>
+            <em>{t("(entry deleted)")}</em>
           ) : diff.length ? (
             <>
-              <em title={[...new Set(diff.map((k) => LABELS[k] ?? k))].join(", ")}>changed: {[...new Set(diff.map((k) => LABELS[k] ?? k))].slice(0, 3).join(", ")}{new Set(diff.map((k) => LABELS[k] ?? k)).size > 3 ? "…" : ""}</em>
-              <button className="link-btn" onClick={() => updateEntryFromLayer(linked.id, layerId)}>Update entry</button>
-              <button className="link-btn" onClick={() => applyEntry(layerId, linked)}>Revert</button>
+              <em title={[...new Set(diff.map((k) => LABELS[k] ?? k))].join(", ")}>{t("changed: {list}", { list: [...new Set(diff.map((k) => LABELS[k] ?? k))].slice(0, 3).join(", ") + (new Set(diff.map((k) => LABELS[k] ?? k)).size > 3 ? "…" : "") })}</em>
+              <button className="link-btn" onClick={() => updateEntryFromLayer(linked.id, layerId)}>{t("Update entry")}</button>
+              <button className="link-btn" onClick={() => applyEntry(layerId, linked)}>{t("Revert")}</button>
             </>
           ) : (
-            <em>✓ matches</em>
+            <em>{t("✓ matches")}</em>
           )}
         </div>
       )}
       {saving ? (
         <SaveForm layerId={layerId} onDone={() => setSaving(false)} />
       ) : (
-        <button className="link-btn" onClick={() => setSaving(true)}>＋ Save these settings to the library…</button>
+        <button className="link-btn" onClick={() => setSaving(true)}>{t("＋ Save these settings to the library…")}</button>
       )}
     </div>
   );
@@ -589,17 +589,17 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
   const materials = [...new Set(entries.map((e) => e.material))].sort();
   return (
     <div className="sub-box">
-      <div className="mini-title">Save to library · {machine?.name} · {modeLabel(layer)}</div>
+      <div className="mini-title">{t("Save to library · {laser} · {mode}", { laser: machine?.name ?? "", mode: modeName(layer) })}</div>
       <div className="grid2">
-        <label className="field"><span className="field-label">Material</span><input list="lib-mats" autoFocus value={material} placeholder="e.g. Birch plywood" onChange={(e) => setMaterial(e.target.value)} /></label>
-        <label className="field"><span className="field-label">Name (optional)</span><input value={name} placeholder="e.g. Deep, Blue" onChange={(e) => setName(e.target.value)} /></label>
-        <Num label="Thickness" unit="mm" value={thickness} min={0} step={0.5} onChange={setThickness} hint="0 = doesn't matter (engraving)" />
-        <div style={{ paddingTop: 18 }}><Toggle label="Tested on a real cut" value={tested} onChange={setTested} /></div>
+        <label className="field"><span className="field-label">{t("Material")}</span><input list="lib-mats" autoFocus value={material} placeholder={t("e.g. Birch plywood")} onChange={(e) => setMaterial(e.target.value)} /></label>
+        <label className="field"><span className="field-label">{t("Name (optional)")}</span><input value={name} placeholder={t("e.g. Deep, Blue")} onChange={(e) => setName(e.target.value)} /></label>
+        <Num label={t("Thickness")} unit="mm" value={thickness} min={0} step={0.5} onChange={setThickness} hint={t("0 = doesn't matter (engraving)")} />
+        <div style={{ paddingTop: 18 }}><Toggle label={t("Tested on a real cut")} value={tested} onChange={setTested} /></div>
       </div>
-      <input placeholder="Notes (optional) — focus, air, supplier…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <input placeholder={t("Notes (optional) — focus, air, supplier…")} value={notes} onChange={(e) => setNotes(e.target.value)} />
       <datalist id="lib-mats">{materials.map((m) => <option key={m} value={m} />)}</datalist>
       <div className="row">
-        <button className="btn small" onClick={onDone}>Cancel</button>
+        <button className="btn small" onClick={onDone}>{t("Cancel")}</button>
         <span className="spacer" />
         <button
           className="btn small primary"
@@ -609,7 +609,7 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
             onDone();
           }}
         >
-          Save
+          {t("Save")}
         </button>
       </div>
     </div>

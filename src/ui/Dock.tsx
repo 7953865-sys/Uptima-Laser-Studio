@@ -10,6 +10,7 @@ import {
   setDrag, setSplit, setWidth, useDock, useDrag, type Float, type PaneId, type Where,
 } from "../lib/dock";
 import { api } from "../lib/api";
+import { t } from "../lib/i18n";
 import { useStore } from "../lib/store";
 import { LayersPanel } from "./LayersPanel";
 import { CameraPane, ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, PrintCutPane, RotaryPane } from "./LaserPanel";
@@ -37,7 +38,7 @@ function dropTarget(x: number, y: number): { over: Where | null; index: number |
     const strip = g.querySelector(".dock-tabs")?.getBoundingClientRect();
     let index: number | null = null;
     if (strip && y >= strip.top && y <= strip.bottom) {
-      index = tabs.findIndex((t) => x < t.getBoundingClientRect().left + t.offsetWidth / 2);
+      index = tabs.findIndex((tab) => x < tab.getBoundingClientRect().left + tab.offsetWidth / 2);
       if (index < 0) index = tabs.length;
     }
     return { over, index };
@@ -75,8 +76,8 @@ function tabDown(e: React.MouseEvent, id: PaneId, where: Where) {
     (ev) => {
       setDrag(null);
       if (!moved) return activate(where, id);
-      const t = dropTarget(ev.clientX, ev.clientY);
-      if (t.over) dockPane(id, t.over, t.index);
+      const hit = dropTarget(ev.clientX, ev.clientY);
+      if (hit.over) dockPane(id, hit.over, hit.index);
       else floatPane(id, Math.max(8, ev.clientX - 60), Math.max(8, ev.clientY - 14));
     },
   );
@@ -89,9 +90,9 @@ async function addMenu(where: Where) {
     items: [
       ...(hidden.length
         ? hidden.map((id) => ({ text: PANES[id].title, action: () => dockPane(id, where) }))
-        : [{ text: "All panes are showing", enabled: false }]),
+        : [{ text: t("All panes are showing"), enabled: false }]),
       { item: "Separator" as const },
-      { text: "Reset Panel Layout", action: resetLayout },
+      { text: t("Reset Panel Layout"), action: resetLayout },
     ],
   });
   await menu.popup();
@@ -110,11 +111,11 @@ function DockGroup({ where, grow, minHeight }: { where: Where; grow: number; min
             {dropping && drag?.index === i && <span className="dock-caret" />}
             <div
               className={`dock-tab ${g.active === id ? "on" : ""} ${drag?.id === id ? "dragging" : ""}`}
-              title={`${PANES[id].hint}\nDrag to move, or out over the design to float it`}
+              title={`${PANES[id].hint}\n${t("Drag to move, or out over the design to float it")}`}
               onMouseDown={(e) => tabDown(e, id, where)}
             >
               <span>{PANES[id].title}</span>
-              <button className="dock-x" title={`Close ${PANES[id].title} (bring it back with +)`} onMouseDown={(e) => e.stopPropagation()} onClick={() => closePane(id)}>
+              <button className="dock-x" title={t("Close {title} (bring it back with +)", { title: PANES[id].title })} onMouseDown={(e) => e.stopPropagation()} onClick={() => closePane(id)}>
                 ×
               </button>
             </div>
@@ -122,7 +123,7 @@ function DockGroup({ where, grow, minHeight }: { where: Where; grow: number; min
         ))}
         {dropping && drag?.index === g.tabs.length && <span className="dock-caret" />}
         <span className="spacer" />
-        <button className="dock-btn" title="Show another pane here" onClick={() => addMenu(where)}>＋</button>
+        <button className="dock-btn" title={t("Show another pane here")} onClick={() => addMenu(where)}>＋</button>
       </div>
       {g.tabs.length ? (
         g.tabs.map((id) => (
@@ -133,7 +134,7 @@ function DockGroup({ where, grow, minHeight }: { where: Where; grow: number; min
           </div>
         ))
       ) : (
-        <div className="dock-empty">Drag a tab here, or use ＋</div>
+        <div className="dock-empty">{t("Drag a tab here, or use ＋")}</div>
       )}
     </section>
   );
@@ -191,9 +192,9 @@ export function DockSidebar() {
   };
   return (
     <aside className="sidebar dock" ref={ref} style={{ width: d.width }}>
-      <div className="dock-resize" title="Drag to resize" onMouseDown={widthDown} />
+      <div className="dock-resize" title={t("Drag to resize")} onMouseDown={widthDown} />
       <DockGroup where="top" grow={gt} />
-      {topN > 0 && botN > 0 && <div className="dock-split" title="Drag to resize" onMouseDown={splitDown} />}
+      {topN > 0 && botN > 0 && <div className="dock-split" title={t("Drag to resize")} onMouseDown={splitDown} />}
       <DockGroup where="bottom" grow={gb} minHeight={botMin || undefined} />
     </aside>
   );
@@ -214,8 +215,8 @@ function FloatingPane({ f, z }: { f: Float; z: number }) {
       },
       (ev) => {
         setDrag(null);
-        const t = dropTarget(ev.clientX, ev.clientY);
-        if (t.over) dockPane(f.id, t.over, t.index); // snap back into the dock
+        const hit = dropTarget(ev.clientX, ev.clientY);
+        if (hit.over) dockPane(f.id, hit.over, hit.index); // snap back into the dock
         else saveLayout();
       },
     );
@@ -227,12 +228,12 @@ function FloatingPane({ f, z }: { f: Float; z: number }) {
   };
   return (
     <div className="float-pane" style={{ left: f.x, top: f.y, width: f.w, height: f.h, zIndex: 30 + z }} onMouseDown={() => raiseFloat(f.id)}>
-      <header onMouseDown={titleDown} title="Drag onto the top or bottom of the right-hand panel to dock it">
+      <header onMouseDown={titleDown} title={t("Drag onto the top or bottom of the right-hand panel to dock it")}>
         <b>{PANES[f.id].title}</b>
         <span className="spacer" />
-        <button className="dock-btn" title="Dock at the top" onMouseDown={(e) => e.stopPropagation()} onClick={() => dockPane(f.id, "top")}>⬒</button>
-        <button className="dock-btn" title="Dock at the bottom" onMouseDown={(e) => e.stopPropagation()} onClick={() => dockPane(f.id, "bottom")}>⬓</button>
-        <button className="dock-btn" title="Close (bring it back with + in the panel)" onMouseDown={(e) => e.stopPropagation()} onClick={() => closePane(f.id)}>×</button>
+        <button className="dock-btn" title={t("Dock at the top")} onMouseDown={(e) => e.stopPropagation()} onClick={() => dockPane(f.id, "top")}>⬒</button>
+        <button className="dock-btn" title={t("Dock at the bottom")} onMouseDown={(e) => e.stopPropagation()} onClick={() => dockPane(f.id, "bottom")}>⬓</button>
+        <button className="dock-btn" title={t("Close (bring it back with + in the panel)")} onMouseDown={(e) => e.stopPropagation()} onClick={() => closePane(f.id)}>×</button>
       </header>
       <div className="dock-body">{CONTENT[f.id]()}</div>
       <div className="float-size" onMouseDown={sizeDown} />
@@ -251,7 +252,7 @@ export function FloatingPanes() {
       {drag && !dragFloating && (
         <div className="dock-ghost" style={{ left: drag.x + 12, top: drag.y + 8 }}>
           {PANES[drag.id].title}
-          <small>{drag.over ? `Dock at the ${drag.over}` : "Float here"}</small>
+          <small>{drag.over === "top" ? t("Dock at the top") : drag.over ? t("Dock at the bottom") : t("Float here")}</small>
         </div>
       )}
     </>

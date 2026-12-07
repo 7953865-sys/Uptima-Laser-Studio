@@ -4,6 +4,7 @@ import { PHOTO, XTOOL_CAM, XTOOL_FIELD, closeCamera, isStill, refreshXtool, refr
 import { setState, toast, useStore } from "../lib/store";
 import { Num, Section, Toggle } from "./fields";
 import { fmtLenU } from "../lib/units";
+import { t } from "../lib/i18n";
 
 export function CameraPanel() {
   const machine = useStore((s) => s.machine);
@@ -50,7 +51,7 @@ export function CameraPanel() {
         return;
       }
       if (!sourceElement()) await startSavedCamera();
-      if (!updateOverlay()) toast(calib?.source === PHOTO ? "Load a new photo with Align… to refresh a photo overlay." : "The camera isn't available — is it plugged in?", "error");
+      if (!updateOverlay()) toast(calib?.source === PHOTO ? t("Load a new photo with Align… to refresh a photo overlay.") : t("The camera isn't available — is it plugged in?"), "error");
     } catch (e) {
       toast(String(e).replace(/^Error: /, ""), "error");
     } finally {
@@ -59,45 +60,45 @@ export function CameraPanel() {
   };
 
   return (
-    <Section title="Camera" className={hasCamera ? "" : "pane-off"} right={hasCamera && <>
-      {headCamOk && <button className="btn small" onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title="Close-ups from the camera on the laser head">Head camera…</button>}
-      {!fieldCam && <button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{calib ? "Re-align…" : "Align…"}</button>}
+    <Section title={t("Camera")} className={hasCamera ? "" : "pane-off"} right={hasCamera && <>
+      {headCamOk && <button className="btn small" onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title={t("Close-ups from the camera on the laser head")}>{t("Head camera…")}</button>}
+      {!fieldCam && <button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{calib ? t("Re-align…") : t("Align…")}</button>}
     </>}>
       {!hasCamera && (
         <div className="muted-text cam-none">
-          {machine ? <>{machine.name} has no camera. If you've added one, turn on Camera in </> : "Pick a laser to use its camera."}
-          {machine && <button className="link-btn" onClick={() => setState({ machineDraft: machine })}>Laser Settings</button>}
+          {machine ? <>{t("{name} has no camera. If you've added one, turn on Camera in", { name: machine.name })} </> : t("Pick a laser to use its camera.")}
+          {machine && <button className="link-btn" onClick={() => setState({ machineDraft: machine })}>{t("Laser Settings")}</button>}
         </div>
       )}
       <fieldset disabled={!hasCamera} className="pane-fieldset">
       {!calib && fieldCam ? (
         <>
-          <div className="muted-text">Show the material under your design with the laser's own camera. It's calibrated at the factory, so there's nothing to align.</div>
+          <div className="muted-text">{t("Show the material under your design with the laser's own camera. It's calibrated at the factory, so there's nothing to align.")}</div>
           <div className="row">
-            <button className="btn small" disabled={busy} onClick={refresh}>{busy ? <><span className="spinner" />Taking photo…</> : "Take photo"}</button>
+            <button className="btn small" disabled={busy} onClick={refresh}>{busy ? <><span className="spinner" />{t("Taking photo…")}</> : t("Take photo")}</button>
           </div>
         </>
       ) : !calib ? (
-        <div className="muted-text">Show the material on the bed under your design. Align a camera mounted above the laser (or use a photo of the bed) to get started.</div>
+        <div className="muted-text">{t("Show the material on the bed under your design. Align a camera mounted above the laser (or use a photo of the bed) to get started.")}</div>
       ) : (
         <>
           <div className="cam-facts">
-            <span>{calib.source === PHOTO ? "📷 Photo" : calib.source === XTOOL_CAM ? "📷 xTool X1 camera" : calib.source === XTOOL_FIELD ? "📷 xTool camera (factory calibrated)" : `🎥 ${calib.label}`}</span>
-            <span className={calib.maxMm < 1.2 ? "ok" : "warn"} title={`Average ${fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2)}, worst ${fmtLenU(calib.maxMm, units, units === "in" ? 4 : 2)}`}>±{fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2)}</span>
+            <span>{calib.source === PHOTO ? "📷 " + t("Photo") : calib.source === XTOOL_CAM ? "📷 " + t("xTool X1 camera") : calib.source === XTOOL_FIELD ? "📷 " + t("xTool camera (factory calibrated)") : `🎥 ${calib.label}`}</span>
+            <span className={calib.maxMm < 1.2 ? "ok" : "warn"} title={t("Average {avg}, worst {worst}", { avg: fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2), worst: fmtLenU(calib.maxMm, units, units === "in" ? 4 : 2) })}>±{fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2)}</span>
             <span>{new Date(calib.created).toLocaleDateString()}</span>
           </div>
           <div className="row">
-            <Toggle label="Show on canvas" value={show} onChange={(v) => setState({ cameraOverlay: v })} />
+            <Toggle label={t("Show on canvas")} value={show} onChange={(v) => setState({ cameraOverlay: v })} />
             <span className="spacer" />
-            <input type="range" min={0.15} max={1} step={0.05} value={opacity} title="Overlay opacity" onChange={(e) => setState({ cameraOpacity: parseFloat(e.target.value) })} style={{ width: 90 }} />
+            <input type="range" min={0.15} max={1} step={0.05} value={opacity} title={t("Overlay opacity")} onChange={(e) => setState({ cameraOpacity: parseFloat(e.target.value) })} style={{ width: 90 }} />
           </div>
-          <div className="cam-nudge" title="If engravings land a little off from the camera image, shift the image to match (+ = right / toward the front)">
-            <Num label="Fine-tune X" unit="mm" value={calib.nudgeX ?? 0} step={0.1} digits={1} onChange={(v) => setNudge(v, calib.nudgeY ?? 0)} />
-            <Num label="Fine-tune Y" unit="mm" value={calib.nudgeY ?? 0} step={0.1} digits={1} onChange={(v) => setNudge(calib.nudgeX ?? 0, v)} />
+          <div className="cam-nudge" title={t("If engravings land a little off from the camera image, shift the image to match (+ = right / toward the front)")}>
+            <Num label={t("Fine-tune X")} unit="mm" value={calib.nudgeX ?? 0} step={0.1} digits={1} onChange={(v) => setNudge(v, calib.nudgeY ?? 0)} />
+            <Num label={t("Fine-tune Y")} unit="mm" value={calib.nudgeY ?? 0} step={0.1} digits={1} onChange={(v) => setNudge(calib.nudgeX ?? 0, v)} />
           </div>
           <div className="row">
-            <button className="btn small" disabled={busy} onClick={refresh}>{busy ? <><span className="spinner" />Taking photo…</> : "Update image"}</button>
-            {!isStill(calib.source) && <Toggle label="Live (1 fps)" value={live} onChange={(v) => { if (v && !sourceElement()) startSavedCamera(); setLive(v); }} />}
+            <button className="btn small" disabled={busy} onClick={refresh}>{busy ? <><span className="spinner" />{t("Taking photo…")}</> : t("Update image")}</button>
+            {!isStill(calib.source) && <Toggle label={t("Live (1 fps)")} value={live} onChange={(v) => { if (v && !sourceElement()) startSavedCamera(); setLive(v); }} />}
             <span className="spacer" />
             <button
               className="link-btn"
@@ -113,7 +114,7 @@ export function CameraPanel() {
                 saveCalibs();
               }}
             >
-              Forget
+              {t("Forget")}
             </button>
           </div>
         </>

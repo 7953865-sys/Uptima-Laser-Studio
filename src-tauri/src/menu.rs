@@ -35,6 +35,18 @@ const LIGHTBURN_KEYS: &[(&str, Option<&str>)] = &[
     ("tools.artLibrary", None),
 ];
 
+/// The interface language's text, English → translation (`set_language`, sent by the UI from its language file).
+/// Empty for English.
+pub static STRINGS: std::sync::Mutex<Option<std::collections::HashMap<String, String>>> = std::sync::Mutex::new(None);
+
+/// A menu label in the interface language (`npm run i18n` collects every `tr("…")` for the language files).
+/// View ▸ Language: (id, label, ticked) per choice, sent by the interface (`set_language`); empty until then.
+pub static LANG_MENU: std::sync::Mutex<Vec<(String, String, bool)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn tr(en: &str) -> String {
+    STRINGS.lock().unwrap().as_ref().and_then(|m| m.get(en)).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| en.to_string())
+}
+
 pub fn lightburn() -> bool {
     LIGHTBURN.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -111,163 +123,178 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     SHORTCUTS.lock().unwrap().clear();
     // About opens PiLight's own About box (the same one the toolbar logo opens)
 
-    let mut file = SubmenuBuilder::new(app, "File")
-        .item(&item(app, "file.new", "New Project", Some("CmdOrCtrl+N"))?)
-        .item(&item(app, "file.open", "Open Project…", Some("CmdOrCtrl+O"))?)
+    let mut file = SubmenuBuilder::new(app, tr("File"))
+        .item(&item(app, "file.new", &tr("New Project"), Some("CmdOrCtrl+N"))?)
+        .item(&item(app, "file.open", &tr("Open Project…"), Some("CmdOrCtrl+O"))?)
         .separator()
-        .item(&item(app, "file.save", "Save Project", Some("CmdOrCtrl+S"))?)
-        .item(&item(app, "file.saveAs", "Save Project As…", Some("CmdOrCtrl+Shift+S"))?)
+        .item(&item(app, "file.save", &tr("Save Project"), Some("CmdOrCtrl+S"))?)
+        .item(&item(app, "file.saveAs", &tr("Save Project As…"), Some("CmdOrCtrl+Shift+S"))?)
         .separator()
-        .item(&item(app, "file.import", "Import Artwork…", Some("CmdOrCtrl+I"))?)
-        .item(&item(app, "file.newDevice", "New Laser Device…", None)?)
-        .item(&item(app, "file.importDevice", "Import Laser Device…", None)?)
-        .item(&item(app, "file.devices", "Laser Devices…", None)?)
-        .item(&item(app, "file.export", "Export Machine File…", Some("CmdOrCtrl+E"))?)
-        .item(&item(app, "file.exportSvg", "Export Artwork as SVG…", None)?);
+        .item(&item(app, "file.import", &tr("Import Artwork…"), Some("CmdOrCtrl+I"))?)
+        .item(&item(app, "file.newDevice", &tr("New Laser Device…"), None)?)
+        .item(&item(app, "file.importDevice", &tr("Import Laser Device…"), None)?)
+        .item(&item(app, "file.devices", &tr("Laser Devices…"), None)?)
+        .item(&item(app, "file.export", &tr("Export Machine File…"), Some("CmdOrCtrl+E"))?)
+        .item(&item(app, "file.exportSvg", &tr("Export Artwork as SVG…"), None)?);
     if !mac {
         file = file
             .separator()
-            .item(&item(app, "app.prefs", "Preferences…", Some("Ctrl+,"))?)
-            .item(&item(app, "app.settings", "Laser Settings…", Some("Ctrl+Shift+,"))?)
-            .item(&item(app, "laser.add", "Add Laser…", None)?)
+            .item(&item(app, "app.prefs", &tr("Preferences…"), Some("Ctrl+,"))?)
+            .item(&item(app, "app.settings", &tr("Laser Settings…"), Some("Ctrl+Shift+,"))?)
+            .item(&item(app, "laser.add", &tr("Add Laser…"), None)?)
             .separator()
             // goes through the UI so unsaved changes can be saved first
-            .item(&item(app, "app.quit", "Exit", None)?);
+            .item(&item(app, "app.quit", &tr("Exit"), None)?);
     }
     let file = file.build()?;
 
-    let edit = SubmenuBuilder::new(app, "Edit")
-        .item(&item(app, "edit.undo", "Undo", Some("CmdOrCtrl+Z"))?)
-        .item(&item(app, "edit.redo", "Redo", Some(if mac { "Cmd+Shift+Z" } else { "Ctrl+Y" }))?)
+    let edit = SubmenuBuilder::new(app, tr("Edit"))
+        .item(&item(app, "edit.undo", &tr("Undo"), Some("CmdOrCtrl+Z"))?)
+        .item(&item(app, "edit.redo", &tr("Redo"), Some(if mac { "Cmd+Shift+Z" } else { "Ctrl+Y" }))?)
         .separator()
-        .cut()
-        .copy()
-        .paste()
-        .item(&item(app, "edit.duplicate", "Duplicate", Some("CmdOrCtrl+D"))?)
-        .item(&item(app, "edit.delete", "Delete", None)?)
+        .cut_with_text(tr("Cut"))
+        .copy_with_text(tr("Copy"))
+        .paste_with_text(tr("Paste"))
+        .item(&item(app, "edit.duplicate", &tr("Duplicate"), Some("CmdOrCtrl+D"))?)
+        .item(&item(app, "edit.delete", &tr("Delete"), None)?)
         .separator()
-        .item(&item(app, "edit.selectAll", "Select All", Some("CmdOrCtrl+A"))?)
+        .item(&item(app, "edit.selectAll", &tr("Select All"), Some("CmdOrCtrl+A"))?)
         .build()?;
 
-    let arrange = SubmenuBuilder::new(app, "Arrange")
-        .item(&item(app, "arrange.group", "Group", Some("CmdOrCtrl+G"))?)
-        .item(&item(app, "arrange.ungroup", "Ungroup", Some("CmdOrCtrl+Shift+G"))?)
+    let arrange = SubmenuBuilder::new(app, tr("Arrange"))
+        .item(&item(app, "arrange.group", &tr("Group"), Some("CmdOrCtrl+G"))?)
+        .item(&item(app, "arrange.ungroup", &tr("Ungroup"), Some("CmdOrCtrl+Shift+G"))?)
         .separator()
-        .item(&item(app, "arrange.breakApart", "Break Apart", Some("CmdOrCtrl+Alt+B"))?)
-        .item(&item(app, "arrange.combine", "Combine", Some("CmdOrCtrl+Alt+C"))?)
-        .item(&item(app, "arrange.toPath", "Convert to Path", Some("CmdOrCtrl+Shift+P"))?)
+        .item(&item(app, "arrange.breakApart", &tr("Break Apart"), Some("CmdOrCtrl+Alt+B"))?)
+        .item(&item(app, "arrange.combine", &tr("Combine"), Some("CmdOrCtrl+Alt+C"))?)
+        .item(&item(app, "arrange.toPath", &tr("Convert to Path"), Some("CmdOrCtrl+Shift+P"))?)
         .separator()
-        .item(&item(app, "arrange.alignLeft", "Align Left", None)?)
-        .item(&item(app, "arrange.alignHCenter", "Align Centers Horizontally", None)?)
-        .item(&item(app, "arrange.alignRight", "Align Right", None)?)
+        .item(&item(app, "arrange.alignLeft", &tr("Align Left"), None)?)
+        .item(&item(app, "arrange.alignHCenter", &tr("Align Centers Horizontally"), None)?)
+        .item(&item(app, "arrange.alignRight", &tr("Align Right"), None)?)
         .separator()
-        .item(&item(app, "arrange.alignTop", "Align Top", None)?)
-        .item(&item(app, "arrange.alignVCenter", "Align Centers Vertically", None)?)
-        .item(&item(app, "arrange.alignBottom", "Align Bottom", None)?)
-        .item(&item(app, "arrange.alignCenter", "Center on Each Other", None)?)
+        .item(&item(app, "arrange.alignTop", &tr("Align Top"), None)?)
+        .item(&item(app, "arrange.alignVCenter", &tr("Align Centers Vertically"), None)?)
+        .item(&item(app, "arrange.alignBottom", &tr("Align Bottom"), None)?)
+        .item(&item(app, "arrange.alignCenter", &tr("Center on Each Other"), None)?)
         .separator()
-        .item(&item(app, "arrange.distH", "Distribute Horizontally", None)?)
-        .item(&item(app, "arrange.distV", "Distribute Vertically", None)?)
+        .item(&item(app, "arrange.distH", &tr("Distribute Horizontally"), None)?)
+        .item(&item(app, "arrange.distV", &tr("Distribute Vertically"), None)?)
         .separator()
-        .item(&item(app, "arrange.centerBed", "Center on Work Area", None)?)
-        .item(&item(app, "arrange.flipH", "Flip Horizontal", None)?)
-        .item(&item(app, "arrange.flipV", "Flip Vertical", None)?)
-        .item(&item(app, "arrange.rotate90", "Rotate 90°", None)?)
+        .item(&item(app, "arrange.centerBed", &tr("Center on Work Area"), None)?)
+        .item(&item(app, "arrange.flipH", &tr("Flip Horizontal"), None)?)
+        .item(&item(app, "arrange.flipV", &tr("Flip Vertical"), None)?)
+        .item(&item(app, "arrange.rotate90", &tr("Rotate 90°"), None)?)
         .separator()
-        .item(&item(app, "arrange.nest", "Nest Parts", Some("CmdOrCtrl+Alt+N"))?)
+        .item(&item(app, "arrange.nest", &tr("Nest Parts"), Some("CmdOrCtrl+Alt+N"))?)
         .build()?;
 
-    let tools = SubmenuBuilder::new(app, "Tools")
-        .item(&item(app, "tools.union", "Weld / Union", None)?)
-        .item(&item(app, "tools.subtract", "Subtract", None)?)
-        .item(&item(app, "tools.intersect", "Intersect", None)?)
-        .item(&item(app, "tools.exclude", "Exclude", None)?)
+    let tools = SubmenuBuilder::new(app, tr("Tools"))
+        .item(&item(app, "tools.union", &tr("Weld / Union"), None)?)
+        .item(&item(app, "tools.subtract", &tr("Subtract"), None)?)
+        .item(&item(app, "tools.intersect", &tr("Intersect"), None)?)
+        .item(&item(app, "tools.exclude", &tr("Exclude"), None)?)
         .separator()
-        .item(&item(app, "tools.offset", "Offset Shapes…", Some("CmdOrCtrl+Shift+O"))?)
-        .item(&item(app, "tools.join", "Auto-join Shapes", None)?)
-        .item(&item(app, "tools.dedupe", "Delete Duplicates", None)?)
-        .item(&item(app, "tools.array", "Grid / Circular Array…", None)?)
+        .item(&item(app, "tools.offset", &tr("Offset Shapes…"), Some("CmdOrCtrl+Shift+O"))?)
+        .item(&item(app, "tools.join", &tr("Auto-join Shapes"), None)?)
+        .item(&item(app, "tools.dedupe", &tr("Delete Duplicates"), None)?)
+        .item(&item(app, "tools.array", &tr("Grid / Circular Array…"), None)?)
         .separator()
-        .item(&item(app, "tools.trace", "Trace Image Simple", Some("CmdOrCtrl+T"))?)
-        .item(&item(app, "tools.mask", "Mask Image to Shape", None)?)
-        .item(&item(app, "tools.materialTest", "Material Test…", None)?)
-        .item(&item(app, "tools.library", "Material Library…", Some("CmdOrCtrl+Shift+L"))?)
+        .item(&item(app, "tools.trace", &tr("Trace Image Simple"), Some("CmdOrCtrl+T"))?)
+        .item(&item(app, "tools.mask", &tr("Mask Image to Shape"), None)?)
+        .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
+        .item(&item(app, "tools.library", &tr("Material Library…"), Some("CmdOrCtrl+Shift+L"))?)
         .separator()
-        .item(&item(app, "tools.boxMaker", "Box Maker (finger joints)…", Some("CmdOrCtrl+Shift+B"))?)
-        .item(&item(app, "tools.barcode", "QR Code / Barcode…", None)?)
-        .item(&item(app, "tools.artLibrary", "Art Library…", Some("CmdOrCtrl+Shift+A"))?)
+        .item(&item(app, "tools.boxMaker", &tr("Box Maker (finger joints)…"), Some("CmdOrCtrl+Shift+B"))?)
+        .item(&item(app, "tools.barcode", &tr("QR Code / Barcode…"), None)?)
+        .item(&item(app, "tools.artLibrary", &tr("Art Library…"), Some("CmdOrCtrl+Shift+A"))?)
         .build()?;
 
     // One toggle per dock pane (show if hidden, close if shown).
     // Keep the ids and titles in step with PANES in src/lib/dock.ts.
-    let view = SubmenuBuilder::new(app, "View")
-        .item(&item(app, "view.design", "Design", Some("CmdOrCtrl+1"))?)
-        .item(&item(app, "view.sim", "Virtual Laser", Some("CmdOrCtrl+2"))?)
-        .item(&item(app, "view.gcode", "Preview & Machine Code", Some("CmdOrCtrl+3"))?)
+    let view = SubmenuBuilder::new(app, tr("View"))
+        .item(&item(app, "view.design", &tr("Design"), Some("CmdOrCtrl+1"))?)
+        .item(&item(app, "view.sim", &tr("Virtual Laser"), Some("CmdOrCtrl+2"))?)
+        .item(&item(app, "view.gcode", &tr("Preview & Machine Code"), Some("CmdOrCtrl+3"))?)
         .separator()
-        .item(&item(app, "view.zoomSel", "Zoom to Selection", Some("CmdOrCtrl+Shift+0"))?)
+        .item(&item(app, "view.zoomSel", &tr("Zoom to Selection"), Some("CmdOrCtrl+Shift+0"))?)
         .separator()
-        .item(&panel_item(app, "view.panel.layers", "Layers")?)
-        .item(&panel_item(app, "view.panel.laser", "Laser")?)
-        .item(&panel_item(app, "view.panel.job", "Job")?)
-        .item(&panel_item(app, "view.panel.console", "Console")?)
-        .item(&panel_item(app, "view.panel.move", "Move")?)
-        .item(&panel_item(app, "view.panel.history", "History")?)
-        .item(&panel_item(app, "view.panel.printcut", "Print & Cut")?)
-        .item(&panel_item(app, "view.panel.camera", "Camera")?)
-        .item(&panel_item(app, "view.panel.rotary", "Rotary")?)
+        .item(&panel_item(app, "view.panel.layers", &tr("Layers"))?)
+        .item(&panel_item(app, "view.panel.laser", &tr("Laser"))?)
+        .item(&panel_item(app, "view.panel.job", &tr("Job"))?)
+        .item(&panel_item(app, "view.panel.console", &tr("Console"))?)
+        .item(&panel_item(app, "view.panel.move", &tr("Move"))?)
+        .item(&panel_item(app, "view.panel.history", &tr("History"))?)
+        .item(&panel_item(app, "view.panel.printcut", &tr("Print & Cut"))?)
+        .item(&panel_item(app, "view.panel.camera", &tr("Camera"))?)
+        .item(&panel_item(app, "view.panel.rotary", &tr("Rotary"))?)
         .separator()
-        .fullscreen()
+        .fullscreen_with_text(tr("Toggle Full Screen"))
         .build()?;
 
-    let mut help = SubmenuBuilder::new(app, "Help")
-        .item(&item(app, "help.start", "Getting Started", None)?)
-        .item(&item(app, "help.shortcuts", "Keyboard Shortcuts", Some("CmdOrCtrl+/"))?)
-        .item(&item(app, "help.virtualLaser", "Testing with the Virtual Laser", None)?)
-        .item(&item(app, "help.assistant", "Using an AI Assistant", None)?)
+    // A menu of its own at the end of the menu bar, just the globe (the user, 2026-12-07): easy to find, even for
+    // someone who can't read the menus' language yet. The menu bar has no separators, so spaces set it apart.
+    // Filled by the interface (`set_language`), so it's missing for a moment at start.
+    let langs = LANG_MENU.lock().unwrap().clone();
+    let language = if langs.is_empty() {
+        None
+    } else {
+        let mut sub = SubmenuBuilder::new(app, "\u{2003}🌐");
+        for (id, label, on) in &langs {
+            sub = if id == "-" { sub.separator() } else { sub.item(&CheckMenuItemBuilder::with_id(id, label).checked(*on).build(app)?) };
+        }
+        Some(sub.build()?)
+    };
+
+    let mut help = SubmenuBuilder::new(app, tr("Help"))
+        .item(&item(app, "help.start", &tr("Getting Started"), None)?)
+        .item(&item(app, "help.shortcuts", &tr("Keyboard Shortcuts"), Some("CmdOrCtrl+/"))?)
+        .item(&item(app, "help.virtualLaser", &tr("Testing with the Virtual Laser"), None)?)
+        .item(&item(app, "help.assistant", &tr("Using an AI Assistant"), None)?)
         .separator()
-        .item(&item(app, "help.connection", "Test My Laser…", None)?)
-        .item(&item(app, "help.setup", "Set Up My Laser…", None)?)
-        .item(&item(app, "help.report", "Report a Problem…", None)?)
-        .item(&item(app, "help.suggest", "Suggest a Feature…", None)?)
-        .item(&item(app, "help.feedback", "Send Feedback…", None)?);
+        .item(&item(app, "help.connection", &tr("Test My Laser…"), None)?)
+        .item(&item(app, "help.setup", &tr("Set Up My Laser…"), None)?)
+        .item(&item(app, "help.report", &tr("Report a Problem…"), None)?)
+        .item(&item(app, "help.suggest", &tr("Suggest a Feature…"), None)?)
+        .item(&item(app, "help.feedback", &tr("Send Feedback…"), None)?);
     if !mac {
         help = help
             .separator()
-            .item(&item(app, "app.updates", "Check for Updates…", None)?)
-            .item(&item(app, "app.about", "About PiLight", None)?);
+            .item(&item(app, "app.updates", &tr("Check for Updates…"), None)?)
+            .item(&item(app, "app.about", &tr("About PiLight"), None)?);
     }
     let help = help.build()?;
 
     let mut menus: Vec<Submenu<R>> = Vec::new();
     if mac {
         menus.push(
-            SubmenuBuilder::new(app, "PiLight")
-                .item(&item(app, "app.about", "About PiLight", None)?)
-                .item(&item(app, "app.updates", "Check for Updates…", None)?)
+            SubmenuBuilder::new(app, tr("PiLight"))
+                .item(&item(app, "app.about", &tr("About PiLight"), None)?)
+                .item(&item(app, "app.updates", &tr("Check for Updates…"), None)?)
                 .separator()
-                .item(&item(app, "app.prefs", "Preferences…", Some("Cmd+,"))?)
-                .item(&item(app, "app.settings", "Laser Settings…", Some("Cmd+Shift+,"))?)
-            .item(&item(app, "laser.add", "Add Laser…", None)?)
+                .item(&item(app, "app.prefs", &tr("Preferences…"), Some("Cmd+,"))?)
+                .item(&item(app, "app.settings", &tr("Laser Settings…"), Some("Cmd+Shift+,"))?)
+            .item(&item(app, "laser.add", &tr("Add Laser…"), None)?)
                 .separator()
-                .services()
+                .services_with_text(tr("Services"))
                 .separator()
-                .hide()
-                .hide_others()
-                .show_all()
+                .hide_with_text(tr("Hide PiLight"))
+                .hide_others_with_text(tr("Hide Others"))
+                .show_all_with_text(tr("Show All"))
                 .separator()
-                .item(&item(app, "app.quit", "Quit PiLight", Some("Cmd+Q"))?)
+                .item(&item(app, "app.quit", &tr("Quit PiLight"), Some("Cmd+Q"))?)
                 .build()?,
         );
     }
     menus.extend([file, edit, arrange, tools, view]);
     if mac {
         // with LightBurn shortcuts ⌘W is Weld, so Close Window (⌘W too) is left out; the red button closes it
-        let w = SubmenuBuilder::new(app, "Window").minimize().maximize();
-        let w = if lightburn() { w } else { w.separator().close_window() };
+        let w = SubmenuBuilder::new(app, tr("Window")).minimize_with_text(tr("Minimize")).maximize_with_text(tr("Zoom"));
+        let w = if lightburn() { w } else { w.separator().close_window_with_text(tr("Close Window")) };
         menus.push(w.build()?);
     }
     menus.push(help);
+    menus.extend(language);
 
     let refs: Vec<&dyn tauri::menu::IsMenuItem<R>> = menus.iter().map(|m| m as &dyn tauri::menu::IsMenuItem<R>).collect();
     Menu::with_items(app, &refs)

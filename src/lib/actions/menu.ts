@@ -8,7 +8,7 @@ import { openLaserTest, openSetupChecklist, reportIssue } from "./help";
 import { importDialog } from "./importing";
 import { connectLaser, disconnectLaser, exportMachineFile, frameJob, home, materialTest, pauseResume, startJob, stopLaser } from "./laser";
 import { exportArtworkSvg } from "./printAndCut";
-import { newProject, openProject, requestClose, saveProject } from "./project";
+import { chooseLanguage, newProject, openProject, requestClose, saveProject } from "./project";
 import { breakApart, cleanUp, combineSelection, convertToPath, maskImage, nestSelection } from "./shapes";
 
 // ---------------------------------------------------------------- units
@@ -34,6 +34,7 @@ function inTextField() {
 }
 
 export function handleMenu(id: string) {
+  if (id.startsWith("lang.")) return void chooseLanguage(id.slice(5));
   const map: Record<string, () => unknown> = {
     "file.new": newProject,
     "file.open": openProject,

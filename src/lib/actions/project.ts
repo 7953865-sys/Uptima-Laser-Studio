@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save, ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
+import { syncLanguageMenu, t } from "../i18n";
+import { getPrefs, setPrefs } from "../prefs";
 import { defaultDoc, getState, makeLayer, resetHistory, setState, toast, allPages, newPageId, setPages } from "../store";
 import type { Doc, ImageItem } from "../types";
 import { cacheImage, imageCache } from "./importing";
@@ -118,6 +120,35 @@ export async function requestClose() {
   }
   await invoke("appdata_save", { name: AUTOSAVE, json: "" }).catch(() => {});
   await getCurrentWindow().destroy();
+}
+
+/** Restart PiLight (a new language shows from the start), asking first if there's unsaved work. */
+export async function requestRestart() {
+  if (getState().dirty && getState().doc.items.length) {
+    const go = await ask(t("You have unsaved changes. Restart without saving them?"), {
+      title: t("Unsaved changes"),
+      kind: "warning",
+      okLabel: t("Restart without saving"),
+      cancelLabel: t("Keep editing"),
+    });
+    if (!go) return;
+  }
+  await invoke("appdata_save", { name: AUTOSAVE, json: "" }).catch(() => {});
+  await invoke("restart_app");
+}
+
+/** Use another interface language: remembered, ticked in the 🌐 menu, and shown after a restart. */
+export async function chooseLanguage(code: string) {
+  const old = getPrefs().language;
+  if (code === old) return;
+  setPrefs({ ...getPrefs(), language: code });
+  syncLanguageMenu(code);
+  const now = await ask(t("PiLight shows the new language when it starts again."), {
+    title: t("Language"),
+    okLabel: t("Restart now"),
+    cancelLabel: t("Later"),
+  });
+  if (now) requestRestart();
 }
 
 /** On launch: offer back anything that wasn't saved last time. */

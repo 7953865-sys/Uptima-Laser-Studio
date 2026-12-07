@@ -24,6 +24,7 @@ import { PageThumb } from "./PageThumb";
 import { upY } from "../lib/coords";
 import { fmtLen } from "../lib/units";
 import { OffsetForm } from "./OffsetDialog";
+import { t } from "../lib/i18n";
 
 // ---------------------------------------------------------------- icons
 
@@ -37,46 +38,46 @@ const I = ({ d, fill }: { d: string; fill?: string }) => (
 type Cmd = { id: string; title: string; more?: string; needs?: "sel" | "two" | "three" | "vec2" };
 const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   file: [
-    { id: "file.new", title: "New" },
-    { id: "file.open", title: "Open…" },
-    { id: "file.save", title: "Save" },
-    { id: "file.import", title: "Import artwork…" },
-    { id: "file.export", title: "Save machine code…" },
+    { id: "file.new", title: t("New") },
+    { id: "file.open", title: t("Open…") },
+    { id: "file.save", title: t("Save") },
+    { id: "file.import", title: t("Import artwork…") },
+    { id: "file.export", title: t("Save machine code…") },
   ],
   edit: [
-    { id: "edit.undo", title: "Undo" },
-    { id: "edit.redo", title: "Redo" },
-    { id: "edit.cut", title: "Cut", needs: "sel" },
-    { id: "edit.copy", title: "Copy", needs: "sel" },
-    { id: "edit.paste", title: "Paste" },
-    { id: "edit.delete", title: "Delete", needs: "sel" },
+    { id: "edit.undo", title: t("Undo") },
+    { id: "edit.redo", title: t("Redo") },
+    { id: "edit.cut", title: t("Cut"), needs: "sel" },
+    { id: "edit.copy", title: t("Copy"), needs: "sel" },
+    { id: "edit.paste", title: t("Paste") },
+    { id: "edit.delete", title: t("Delete"), needs: "sel" },
   ],
   settings: [
-    { id: "app.prefs", title: "Preferences…" },
-    { id: "app.settings", title: "Laser Settings…", more: ": work area, origin, power and speed limits" },
-    { id: "tools.materialTest", title: "Material Test…: a grid of squares at different speeds and powers, to find the right settings" },
+    { id: "app.prefs", title: t("Preferences…") },
+    { id: "app.settings", title: t("Laser Settings…"), more: t(": work area, origin, power and speed limits") },
+    { id: "tools.materialTest", title: t("Material Test…: a grid of squares at different speeds and powers, to find the right settings") },
   ],
   view: [
-    { id: "view.zoomIn", title: "Zoom in" },
-    { id: "view.zoomOut", title: "Zoom out" },
-    { id: "view.zoomFit", title: "Zoom to the work area" },
-    { id: "view.zoomSel", title: "Zoom to the selection", more: "; nothing selected: to the whole design" },
+    { id: "view.zoomIn", title: t("Zoom in") },
+    { id: "view.zoomOut", title: t("Zoom out") },
+    { id: "view.zoomFit", title: t("Zoom to the work area") },
+    { id: "view.zoomSel", title: t("Zoom to the selection"), more: t("; nothing selected: to the whole design") },
   ],
   arrange: [
-    { id: "arrange.group", title: "Group", needs: "two" },
-    { id: "arrange.ungroup", title: "Ungroup", needs: "sel" },
-    { id: "arrange.flipH", title: "Flip horizontal", needs: "sel" },
-    { id: "arrange.flipV", title: "Flip vertical", needs: "sel" },
-    { id: "arrange.rotate90", title: "Rotate 90° clockwise", needs: "sel" },
-    { id: "arrange.alignCenter", title: "Center on each other: line up the centers both ways", needs: "two" },
-    { id: "arrange.alignLeft", title: "Align left edges", needs: "two" },
-    { id: "arrange.alignHCenter", title: "Align centers horizontally", needs: "two" },
-    { id: "arrange.alignRight", title: "Align right edges", needs: "two" },
-    { id: "arrange.alignTop", title: "Align top edges", needs: "two" },
-    { id: "arrange.alignVCenter", title: "Align centers vertically", needs: "two" },
-    { id: "arrange.alignBottom", title: "Align bottom edges", needs: "two" },
-    { id: "arrange.distH", title: "Space evenly across", needs: "three" },
-    { id: "arrange.distV", title: "Space evenly down", needs: "three" },
+    { id: "arrange.group", title: t("Group"), needs: "two" },
+    { id: "arrange.ungroup", title: t("Ungroup"), needs: "sel" },
+    { id: "arrange.flipH", title: t("Flip horizontal"), needs: "sel" },
+    { id: "arrange.flipV", title: t("Flip vertical"), needs: "sel" },
+    { id: "arrange.rotate90", title: t("Rotate 90° clockwise"), needs: "sel" },
+    { id: "arrange.alignCenter", title: t("Center on each other: line up the centers both ways"), needs: "two" },
+    { id: "arrange.alignLeft", title: t("Align left edges"), needs: "two" },
+    { id: "arrange.alignHCenter", title: t("Align centers horizontally"), needs: "two" },
+    { id: "arrange.alignRight", title: t("Align right edges"), needs: "two" },
+    { id: "arrange.alignTop", title: t("Align top edges"), needs: "two" },
+    { id: "arrange.alignVCenter", title: t("Align centers vertically"), needs: "two" },
+    { id: "arrange.alignBottom", title: t("Align bottom edges"), needs: "two" },
+    { id: "arrange.distH", title: t("Space evenly across"), needs: "three" },
+    { id: "arrange.distV", title: t("Space evenly down"), needs: "three" },
   ],
 };
 
@@ -120,12 +121,12 @@ function PosGlyph({ fx, fy, laser }: { fx: number; fy: number; laser?: boolean }
 }
 
 const MOVES: [string, number | null, number | null][] = [
-  ["Center", 0.5, 0.5], ["Upper Left", 0, 0], ["Upper Right", 1, 0], ["Lower Left", 0, 1], ["Lower Right", 1, 1],
-  ["Left Edge", 0, null], ["Right Edge", 1, null], ["Top Edge", null, 0], ["Bottom Edge", null, 1],
+  [t("Center"), 0.5, 0.5], [t("Upper Left"), 0, 0], [t("Upper Right"), 1, 0], [t("Lower Left"), 0, 1], [t("Lower Right"), 1, 1],
+  [t("Left Edge"), 0, null], [t("Right Edge"), 1, null], [t("Top Edge"), null, 0], [t("Bottom Edge"), null, 1],
 ];
 const LASER_TO: [string, number, number][] = [
-  ["Center", 0.5, 0.5], ["Upper Left", 0, 0], ["Upper Right", 1, 0], ["Lower Left", 0, 1], ["Lower Right", 1, 1],
-  ["Top", 0.5, 0], ["Bottom", 0.5, 1], ["Left", 0, 0.5], ["Right", 1, 0.5],
+  [t("Center"), 0.5, 0.5], [t("Upper Left"), 0, 0], [t("Upper Right"), 1, 0], [t("Lower Left"), 0, 1], [t("Lower Right"), 1, 1],
+  [t("Top"), 0.5, 0], [t("Bottom"), 0.5, 1], [t("Left"), 0, 0.5], [t("Right"), 1, 0.5],
 ];
 
 /** Arrange toolbar ▾: move the selection to a spot on the work area or to the laser head, or move the head (beam
@@ -144,18 +145,18 @@ function MoveMenu() {
     <button key={key} className="move-row" disabled={!enabled} onClick={() => { run(); close(); }}>{glyph}<span>{label}</span></button>
   );
   return (
-    <PopButton title={headMoves ? "Move the selection to a spot on the work area, or move the laser to a spot on the selection" : "Move the selection to a spot on the work area"} disabled={!sel.length} icon={<PosGlyph fx={0.5} fy={0.5} />}>
+    <PopButton title={headMoves ? t("Move the selection to a spot on the work area, or move the laser to a spot on the selection") : t("Move the selection to a spot on the work area")} disabled={!sel.length} icon={<PosGlyph fx={0.5} fy={0.5} />}>
       {(close) => (
         <div className="move-menu">
-          <div className="move-head">Move selection to the work area's…</div>
+          <div className="move-head">{t("Move selection to the work area's…")}</div>
           {MOVES.map(([label, fx, fy]) => row(`m${label}`, <PosGlyph fx={fx ?? 0.5} fy={fy ?? 0.5} />, label, () => moveSelectionTo(fx, fy), close))}
-          {!galvo && row("laser", <PosGlyph fx={0.5} fy={0.5} laser />, "Laser Position", moveSelectionToLaser, close, headKnown)}
+          {!galvo && row("laser", <PosGlyph fx={0.5} fy={0.5} laser />, t("Laser Position"), moveSelectionToLaser, close, headKnown)}
           {headMoves && (
             <>
               <div className="move-sep" />
-              <div className="move-head">Move laser to the selection's…</div>
+              <div className="move-head">{t("Move laser to the selection's…")}</div>
               {LASER_TO.map(([label, fx, fy]) => row(`l${label}`, <PosGlyph fx={fx} fy={fy} laser />, label, () => moveLaserToSelection(fx, fy), close, canMoveLaser))}
-              {!canMoveLaser && <div className="move-note muted-text">Connect to the laser to use these.</div>}
+              {!canMoveLaser && <div className="move-note muted-text">{t("Connect to the laser to use these.")}</div>}
             </>
           )}
         </div>
@@ -168,8 +169,8 @@ function MoveMenu() {
 // (the Virtual Laser has a window of its own: ⌘2, or connecting the virtual laser)
 
 const MODES: [View, string, string][] = [
-  ["design", "Design", ": draw and arrange the job"],
-  ["gcode", "Preview & machine code", ": the planned moves, times and the code sent to the laser"],
+  ["design", t("Design"), t(": draw and arrange the job")],
+  ["gcode", t("Preview & machine code"), t(": the planned moves, times and the code sent to the laser")],
 ];
 function ModesBar() {
   const view = useStore((s) => s.view);
@@ -229,7 +230,7 @@ export function PagesBar() {
   const remove = async () => {
     if (pages.length < 2) return;
     const empty = !getState().doc.items.length;
-    if (!empty && !(await ask(`Remove “${current.name}” and everything on it?`, { title: "Remove page", kind: "warning" }))) return;
+    if (!empty && !(await ask(t("Remove “{name}” and everything on it?", { name: current.name }), { title: t("Remove page"), kind: "warning" }))) return;
     removePage(pageId);
   };
   return (
@@ -237,7 +238,7 @@ export function PagesBar() {
       <div className="page-pick" ref={pickRef}>
         <button
           className={`page-current ${listOpen ? "on" : ""}`}
-          title="Pages: click to pick a page · double-click to rename this one"
+          title={t("Pages: click to pick a page · double-click to rename this one")}
           onClick={() => setListOpen(!listOpen)}
           onDoubleClick={() => { setListOpen(false); setNaming({ mode: "rename", id: current.id, name: current.name }); }}
         >
@@ -253,18 +254,18 @@ export function PagesBar() {
                 key={p.id}
                 role="button"
                 className={`page-row ${p.id === pageId ? "on" : ""}`}
-                title="Click to edit this page · double-click to rename"
+                title={t("Click to edit this page · double-click to rename")}
                 onClick={() => { switchPage(p.id); setListOpen(false); }}
                 onDoubleClick={() => { setListOpen(false); setNaming({ mode: "rename", id: p.id, name: p.name }); }}
               >
                 <PageThumb doc={docOf(p)} bedW={bedW} bedH={bedH} size={44} />
                 <span className="page-row-text">
                   <b>{p.name}</b>
-                  <em>Page {i + 1} · {docOf(p).items.length} object{docOf(p).items.length === 1 ? "" : "s"}</em>
+                  <em>{docOf(p).items.length === 1 ? t("Page {n} · {count} object", { n: i + 1, count: 1 }) : t("Page {n} · {count} objects", { n: i + 1, count: docOf(p).items.length })}</em>
                 </span>
                 <button
                   className="page-rename"
-                  title="Rename"
+                  title={t("Rename")}
                   onClick={(e) => { e.stopPropagation(); setListOpen(false); setNaming({ mode: "rename", id: p.id, name: p.name }); }}
                 >
                   ✎
@@ -275,30 +276,30 @@ export function PagesBar() {
         )}
       </div>
       <span className="tb-sep" />
-      <button className="tb-btn" title="Rename this page" onClick={() => setNaming({ mode: "rename", id: current.id, name: current.name })}>
+      <button className="tb-btn" title={t("Rename this page")} onClick={() => setNaming({ mode: "rename", id: current.id, name: current.name })}>
         <I d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />
       </button>
-      <button className="tb-btn" title="Add a page (named; it starts with this page's layer settings)" onClick={() => setNaming({ mode: "add", id: "", name: nextName() })}>
+      <button className="tb-btn" title={t("Add a page (named; it starts with this page's layer settings)")} onClick={() => setNaming({ mode: "add", id: "", name: nextName() })}>
         <I d="M6 3h8l4 4v14H6zM14 3v4h4M12 10v7M8.5 13.5h7" />
       </button>
-      <button className="tb-btn" title="Duplicate this page" onClick={() => setNaming({ mode: "duplicate", id: "", name: unique(`${current.name} copy`) })}>
+      <button className="tb-btn" title={t("Duplicate this page")} onClick={() => setNaming({ mode: "duplicate", id: "", name: unique(`${current.name} copy`) })}>
         <I d="M9 7h7l3 3v11H9zM16 7v3h3M5 17V3h8" />
       </button>
-      <button className="tb-btn" title={pages.length < 2 ? "The last page can't be removed" : "Remove this page"} disabled={pages.length < 2} onClick={remove}>
+      <button className="tb-btn" title={pages.length < 2 ? t("The last page can't be removed") : t("Remove this page")} disabled={pages.length < 2} onClick={remove}>
         <I d="M6 3h8l4 4v14H6zM14 3v4h4M8.5 13.5h7" />
       </button>
       {naming && (
         <div className="tb-pop tb-name" onKeyDown={(e) => { if (e.key === "Escape") setNaming(null); }}>
           <label className="field">
-            <span className="field-label">{naming.mode === "rename" ? "Rename page" : naming.mode === "duplicate" ? "Name for the copy" : "Name for the new page"}</span>
+            <span className="field-label">{naming.mode === "rename" ? t("Rename page") : naming.mode === "duplicate" ? t("Name for the copy") : t("Name for the new page")}</span>
             <span className="field-input">
               <input autoFocus value={naming.name} onFocus={(e) => e.target.select()} onChange={(e) => setNaming({ ...naming, name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && finish()} />
             </span>
           </label>
           <div className="row">
             <span className="spacer" />
-            <button className="btn small" onClick={() => setNaming(null)}>Cancel</button>
-            <button className="btn small primary" disabled={!naming.name.trim()} onClick={finish}>OK</button>
+            <button className="btn small" onClick={() => setNaming(null)}>{t("Cancel")}</button>
+            <button className="btn small primary" disabled={!naming.name.trim()} onClick={finish}>{t("OK")}</button>
           </div>
         </div>
       )}
@@ -346,31 +347,31 @@ function ShapeBar() {
   );
   return (
     <>
-      {btn("tools.union", "Weld", ": merge into one outline", () => booleanSelection("union"), vecs > 1)}
-      {btn("tools.subtract", "Subtract", ": cut later picks out of the first one you selected", () => booleanSelection("subtract"), vecs > 1)}
-      {btn("tools.intersect", "Intersect", ": keep only the overlap", () => booleanSelection("intersect"), vecs > 1)}
-      {btn("tools.exclude", "Exclude", ": keep everything except the overlap", () => booleanSelection("exclude"), vecs > 1)}
+      {btn("tools.union", t("Weld"), t(": merge into one outline"), () => booleanSelection("union"), vecs > 1)}
+      {btn("tools.subtract", t("Subtract"), t(": cut later picks out of the first one you selected"), () => booleanSelection("subtract"), vecs > 1)}
+      {btn("tools.intersect", t("Intersect"), t(": keep only the overlap"), () => booleanSelection("intersect"), vecs > 1)}
+      {btn("tools.exclude", t("Exclude"), t(": keep everything except the overlap"), () => booleanSelection("exclude"), vecs > 1)}
       <span className="tb-sep" />
-      {btn("arrange.breakApart", "Break apart", ": one object per outline, holes stay with their shape", breakApart, vecs > 0)}
-      {btn("arrange.combine", "Combine", ": one object, so inner shapes act as holes", combineSelection, vecs > 1)}
+      {btn("arrange.breakApart", t("Break apart"), t(": one object per outline, holes stay with their shape"), breakApart, vecs > 0)}
+      {btn("arrange.combine", t("Combine"), t(": one object, so inner shapes act as holes"), combineSelection, vecs > 1)}
       <span className="tb-sep" />
-      {btn("tools.join", `Auto-join`, `: weld open lines whose ends touch (within ${fmtLen(0.1, getState().units)}) into continuous outlines — fixes broken DXF / SVG imports`, () => cleanUp("join"), vecs > 0)}
-      {btn("tools.dedupe", "Delete duplicates", ": remove shapes and lines lying on top of each other, so nothing is cut twice", () => cleanUp("dedupe"), vecs > 0)}
+      {btn("tools.join", t("Auto-join"), t(": weld open lines whose ends touch (within {dist}) into continuous outlines — fixes broken DXF / SVG imports", { dist: fmtLen(0.1, getState().units) }), () => cleanUp("join"), vecs > 0)}
+      {btn("tools.dedupe", t("Delete duplicates"), t(": remove shapes and lines lying on top of each other, so nothing is cut twice"), () => cleanUp("dedupe"), vecs > 0)}
       <span className="tb-sep" />
-      <PopButton title={tip("tools.offset", "Offset", ": draw a copy of the outline further out or in")} disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>
+      <PopButton title={tip("tools.offset", t("Offset"), t(": draw a copy of the outline further out or in"))} disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>
         {(close) => <OffsetForm done={close} />}
       </PopButton>
-      <PopButton title="Smooth to curves: turn jagged outlines (traced images, offsets, polylines) into smooth curves; sharp corners stay sharp" disabled={vecs < 1} icon={<MenuIcon id="tools.smooth" />}>
+      <PopButton title={t("Smooth to curves: turn jagged outlines (traced images, offsets, polylines) into smooth curves; sharp corners stay sharp")} disabled={vecs < 1} icon={<MenuIcon id="tools.smooth" />}>
         {(close) => (
           <>
-            <Num label="Tolerance" unit="mm" value={tol} min={0.005} step={0.01} onChange={setTol} hint="How far the curve may stray from the current outline. Bigger = fewer nodes, smoother." />
-            <button className="btn small primary" onClick={() => { smoothSelection(tol); close(); }}>Smooth</button>
+            <Num label={t("Tolerance")} unit="mm" value={tol} min={0.005} step={0.01} onChange={setTol} hint={t("How far the curve may stray from the current outline. Bigger = fewer nodes, smoother.")} />
+            <button className="btn small primary" onClick={() => { smoothSelection(tol); close(); }}>{t("Smooth")}</button>
           </>
         )}
       </PopButton>
       <span className="tb-sep" />
-      {btn("tools.mask", "Mask image to shape", ": engrave the selected image only inside the selected shape", maskImage, canMask)}
-      {btn("tools.textOnPath", "Put text on path", ": lay the text along the other selected shape", putTextOnPath, canOnPath)}
+      {btn("tools.mask", t("Mask image to shape"), t(": engrave the selected image only inside the selected shape"), maskImage, canMask)}
+      {btn("tools.textOnPath", t("Put text on path"), t(": lay the text along the other selected shape"), putTextOnPath, canOnPath)}
     </>
   );
 }
@@ -408,29 +409,29 @@ function PropsBar() {
   return (
     <div className={`tb-fields ${none ? "off" : ""}`}>
       <div className="tb-col">
-        <Num spin={false} label="X" unit="mm" value={ax} step={1} onChange={(x) => updateItems(ids, (it) => translate(it, x - ax, 0))} hint="Distance of the anchor point from the left edge (see the 3 × 3 grid)" />
-        <Num spin={false} label="Y" unit="mm" value={upY(ay)} step={1} onChange={(y) => updateItems(ids, (it) => translate(it, 0, upY(y) - ay))} hint="Height of the anchor point above the lower-left corner (see the 3 × 3 grid)" />
+        <Num spin={false} label="X" unit="mm" value={ax} step={1} onChange={(x) => updateItems(ids, (it) => translate(it, x - ax, 0))} hint={t("Distance of the anchor point from the left edge (see the 3 × 3 grid)")} />
+        <Num spin={false} label="Y" unit="mm" value={upY(ay)} step={1} onChange={(y) => updateItems(ids, (it) => translate(it, 0, upY(y) - ay))} hint={t("Height of the anchor point above the lower-left corner (see the 3 × 3 grid)")} />
       </div>
-      <button className={`tb-lock ${lock ? "on" : ""}`} title={lock ? "Proportions locked — width and height change together" : "Proportions unlocked"} onClick={() => setLock(!lock)}>
+      <button className={`tb-lock ${lock ? "on" : ""}`} title={lock ? t("Proportions locked — width and height change together") : t("Proportions unlocked")} onClick={() => setLock(!lock)}>
         <I d={lock ? "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" : "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2"} />
       </button>
       <div className="tb-col">
-        <Num spin={false} label="Width" unit="mm" value={w} min={0.01} step={1} onChange={setW} />
-        <Num spin={false} label="Height" unit="mm" value={h} min={0.01} step={1} onChange={setH} />
+        <Num spin={false} label={t("Width")} unit="mm" value={w} min={0.01} step={1} onChange={setW} />
+        <Num spin={false} label={t("Height")} unit="mm" value={h} min={0.01} step={1} onChange={setH} />
       </div>
       <div className="tb-col tb-pct">
-        <Num spin={false} key={`pw${w}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctW} hint="Scale the width by a percentage" />
-        <Num spin={false} key={`ph${h}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctH} hint="Scale the height by a percentage" />
+        <Num spin={false} key={`pw${w}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctW} hint={t("Scale the width by a percentage")} />
+        <Num spin={false} key={`ph${h}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctH} hint={t("Scale the height by a percentage")} />
       </div>
-      <div className="tb-anchor" title="Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ">
+      <div className="tb-anchor" title={t("Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ")}>
         {[0, 0.5, 1].map((yy) =>
           [0, 0.5, 1].map((xx) => (
             <button key={`${xx}-${yy}`} className={shared && shared[0] === xx && shared[1] === yy ? "on" : ""} onClick={() => setAnchor([xx, yy])} />
           )),
         )}
       </div>
-      <label className="field tb-rotate" title="Rotate the selection about its center — positive turns counterclockwise. Press Enter">
-        <span className="field-label">Rotate</span>
+      <label className="field tb-rotate" title={t("Rotate the selection about its center — positive turns counterclockwise. Press Enter")}>
+        <span className="field-label">{t("Rotate")}</span>
         <span className="field-input">
           <input
             type="text"
@@ -483,12 +484,12 @@ function targetAt(area: HTMLElement, x: number, y: number): Target | null {
 }
 
 async function areaMenu() {
-  const t = getToolbars();
+  const shown = getToolbars();
   const menu = await Menu.new({
     items: [
-      ...TOOLBAR_IDS.map((id) => ({ text: `${isShown(t, id) ? "✓ " : "    "}${TOOLBARS[id]}`, action: () => toggleToolbar(id) })),
+      ...TOOLBAR_IDS.map((id) => ({ text: `${isShown(shown, id) ? "✓ " : "    "}${TOOLBARS[id]}`, action: () => toggleToolbar(id) })),
       { item: "Separator" as const },
-      { text: "Reset Toolbars", action: resetToolbars },
+      { text: t("Reset Toolbars"), action: resetToolbars },
     ],
   });
   await menu.popup();
@@ -583,8 +584,8 @@ function Overflow({ id, from, onClose }: { id: ToolbarId; from: number; onClose:
   });
   useEffect(() => {
     const close = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (!ref.current?.contains(t) && !t.closest?.(".tb-overbtn")) onClose();
+      const el = e.target as HTMLElement;
+      if (!ref.current?.contains(el) && !el.closest?.(".tb-overbtn")) onClose();
     };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("mousedown", close);
@@ -599,7 +600,7 @@ function Overflow({ id, from, onClose }: { id: ToolbarId; from: number; onClose:
 }
 
 export function Toolbars({ lead, trail }: { lead?: ReactNode; trail?: ReactNode }) {
-  const t = useToolbars();
+  const layout = useToolbars();
   const area = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: ToolbarId; x: number; y: number; target: Target | null } | null>(null);
   useEffect(() => () => document.body.classList.remove("dock-dragging"), []);
@@ -647,19 +648,19 @@ export function Toolbars({ lead, trail }: { lead?: ReactNode; trail?: ReactNode 
 
   return (
     <div className="toolbars" ref={area} onContextMenu={(e) => { e.preventDefault(); areaMenu(); }}>
-      {t.rows.map((row, r) => (
+      {layout.rows.map((row, r) => (
         <div key={r} className="tb-row">
           {r === 0 && lead && <div className="tb-lead">{lead}</div>}
           {row.map((id, i) => (
             <Fragment key={id}>
               {tg && tg.row === r && tg.index === i && <span className="tb-caret" />}
               <div className={`tb ${drag?.id === id ? "dragging" : ""}`} data-id={id}>
-                <span className="tb-grip" title={`${TOOLBARS[id]} — drag to move · right-click to show or hide toolbars`} onMouseDown={(e) => gripDown(e, id)} />
+                <span className="tb-grip" title={t("{name} — drag to move · right-click to show or hide toolbars", { name: TOOLBARS[id] })} onMouseDown={(e) => gripDown(e, id)} />
                 <div className="tb-body">{BODY[id]()}</div>
                 {fit[id] != null && (
                   <button
                     className={`tb-overbtn ${over === id ? "on" : ""}`}
-                    title={`More ${TOOLBARS[id]} tools`}
+                    title={t("More {name} tools", { name: TOOLBARS[id] })}
                     onClick={() => setOver(over === id ? null : id)}
                   >
                     »
@@ -673,11 +674,11 @@ export function Toolbars({ lead, trail }: { lead?: ReactNode; trail?: ReactNode 
           {r === 0 && trail && <div className="tb-trail">{trail}</div>}
         </div>
       ))}
-      {tg && tg.row === t.rows.length && <div className="tb-newrow">New row</div>}
-      {!t.rows.length && (
+      {tg && tg.row === layout.rows.length && <div className="tb-newrow">{t("New row")}</div>}
+      {!layout.rows.length && (
         <div className="tb-row tb-empty">
           {lead && <div className="tb-lead">{lead}</div>}
-          Right-click to show toolbars
+          {t("Right-click to show toolbars")}
           {trail && <div className="tb-trail">{trail}</div>}
         </div>
       )}

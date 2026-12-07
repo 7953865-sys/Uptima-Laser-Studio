@@ -4,6 +4,7 @@
 // inward instead of scanning) is an Engrave layer option, not a type: it's how the area is filled, not a material
 // setting, so the library neither stores nor applies it. The same names are used on layers and in the library.
 import type { Layer } from "./types";
+import { t } from "./i18n";
 
 export type ModeChoice = "score" | "cut" | "fill" | "image" | "tool";
 
@@ -23,8 +24,23 @@ export const modeChoice = (l: ModeFields): ModeChoice => (l.mode === "line" ? (l
 export const modePatch = (c: ModeChoice): Pick<Layer, "mode" | "score"> =>
   c === "score" || c === "cut" ? { mode: "line", score: c === "score" } : { mode: c, score: false };
 
-/** "Cut", "Engrave"… for a layer or a library entry's settings. */
+/** "Cut", "Engrave"… for a layer or a library entry's settings, in English: it's also written into shared laser
+ *  files and read back by `fromOperation`. Show `modeName` instead. */
 export const modeLabel = (l: ModeFields) => MODE_CHOICES.find(([c]) => c === modeChoice(l))![1];
+
+/** A type's name and what it does, in the interface language (for showing only). */
+export const modeText = (c: ModeChoice): string =>
+  ({ score: t("Score"), cut: t("Cut||layer type"), fill: t("Engrave"), image: t("Image"), tool: t("Tool") })[c];
+export const modeHint = (c: ModeChoice): string =>
+  ({
+    score: t("Mark along the lines without cutting through: fold lines, outlines, detail"),
+    cut: t("Cut through the material along the lines"),
+    fill: t("Engrave the inside of closed shapes"),
+    image: t("Engrave a picture"),
+    tool: t("Shown on the design (guides, jigs, notes) but never burned"),
+  })[c];
+/** `modeLabel` in the interface language. */
+export const modeName = (l: ModeFields) => modeText(modeChoice(l));
 
 /** Words that only name the type, taken out of an old free-text operation. */
 const TYPE_WORDS = /\b(cut|cutting|score|scoring|engrave|engraving|fill|line|image|photo|picture|offset|setting|default)\b/gi;

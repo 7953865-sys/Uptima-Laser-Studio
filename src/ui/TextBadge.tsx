@@ -11,6 +11,7 @@ import type { TextSpec, VectorItem } from "../lib/types";
 import { Num } from "./fields";
 import { FontPicker } from "./FontPicker";
 import { VariableTextBox } from "./VariableText";
+import { t } from "../lib/i18n";
 
 type View = { scale: number; ox: number; oy: number };
 
@@ -34,7 +35,7 @@ export function TextBadge({ view }: { view: View }) {
         ref={badge}
         className={`text-badge ${open ? "on" : ""}`}
         style={{ left, top }}
-        title="Text settings: font, size, style, spacing, variable text"
+        title={t("Text settings: font, size, style, spacing, variable text")}
         onPointerDown={(e) => e.stopPropagation()}
         // keep the cursor in the text being typed
         onMouseDown={(e) => e.preventDefault()}
@@ -104,26 +105,26 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
     // buttons here keep the cursor in a text being typed (fields take it, which finishes the typing)
     <div ref={pop} className="text-options" style={pos} onKeyDown={(e) => e.stopPropagation()} onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) e.preventDefault(); }}>
       <div className="field">
-        <span className="field-label">Font</span>
+        <span className="field-label">{t("Font")}</span>
         <FontPicker value={s.font} onChange={(font) => apply({ font })} />
       </div>
       <div className="grid2">
-        <Num label="Size" unit="mm" value={s.size} min={1} step={1} onChange={(size) => apply({ size })} hint="Height of the text" />
+        <Num label={t("Size")} unit="mm" value={s.size} min={1} step={1} onChange={(size) => apply({ size })} hint={t("Height of the text")} />
         <div className="field">
-          <span className="field-label">Style</span>
+          <span className="field-label">{t("Style")}</span>
           <div className="row text-options-btns">
-            <button className={`tb-btn tb-txt ${s.bold ? "on" : ""}`} title="Bold" onClick={() => apply({ bold: !s.bold })}><b>B</b></button>
-            <button className={`tb-btn tb-txt ${s.italic ? "on" : ""}`} title="Italic" onClick={() => apply({ italic: !s.italic })}><i>I</i></button>
+            <button className={`tb-btn tb-txt ${s.bold ? "on" : ""}`} title={t("Bold")} onClick={() => apply({ bold: !s.bold })}><b>B</b></button>
+            <button className={`tb-btn tb-txt ${s.italic ? "on" : ""}`} title={t("Italic")} onClick={() => apply({ italic: !s.italic })}><i>I</i></button>
             {!s.onPath &&
               (["left", "center", "right"] as const).map((a) => (
-                <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={`Align lines ${a === "center" ? "centered" : a}`} onClick={() => apply({ align: a })}>
+                <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={a === "center" ? t("Align lines centered") : a === "left" ? t("Align lines left") : t("Align lines right")} onClick={() => apply({ align: a })}>
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d={ALIGN_ICON[a]} /></svg>
                 </button>
               ))}
           </div>
         </div>
-        <Num label="Letter spacing" unit="mm" value={s.letterSpacing ?? 0} step={0.1} onChange={(letterSpacing) => apply({ letterSpacing })} hint="Extra space between letters (negative tightens)" />
-        <Num label="Line spacing" value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint="Distance between lines, as a multiple of the text size" />
+        <Num label={t("Letter spacing")} unit="mm" value={s.letterSpacing ?? 0} step={0.1} onChange={(letterSpacing) => apply({ letterSpacing })} hint={t("Extra space between letters (negative tightens)")} />
+        <Num label={t("Line spacing")} value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint={t("Distance between lines, as a multiple of the text size")} />
       </div>
       <VariableTextBox showHelp onInsert={insert} />
     </div>,

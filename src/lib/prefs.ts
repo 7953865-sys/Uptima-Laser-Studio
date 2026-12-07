@@ -5,6 +5,8 @@ import { useSyncExternalStore } from "react";
 export interface Prefs {
   /** UI theme id (built-in or "custom:<file>") */
   theme: string;
+  /** interface language: "auto" (match the system), a code from LANGUAGES in i18n.ts, or "pseudo"; read at start */
+  language: string;
   /** switch between the theme's light and dark versions (Moss / Moss Dark) with the system */
   themeSystem: boolean;
   // editor
@@ -31,6 +33,8 @@ export interface Prefs {
   /** …and may home, jog, frame and turn the rotary (laser off) */
   mcpAllowMotion: boolean;
   // units & grid
+  /** speeds per second or per minute ("auto": mm/s with millimeters, in/min with inches); see units.ts */
+  speedTime: "auto" | "s" | "min";
   showGrid: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
   snapGridDefault: boolean;
@@ -57,6 +61,8 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   theme: "pilight",
   themeSystem: false,
+  language: "auto",
+  speedTime: "auto",
   autosaveMinutes: 0.5,
   selectAfterDraw: false,
   wheelZooms: false,
@@ -98,6 +104,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
   const was = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : "");
   if (p.theme === "light") p.theme = was("themeLight") || "pilight";
   if (p.theme === "dark") p.theme = was("themeDark") || "pilight-dark";
+  if (!["auto", "s", "min"].includes(p.speedTime)) p.speedTime = "auto";
   p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
   p.snapStep = Math.max(0, Math.min(100, p.snapStep));
   p.textSize = Math.max(0.5, Math.min(500, p.textSize));

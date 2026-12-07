@@ -143,7 +143,7 @@ pub fn tidy_edit_menu() {
         for i in 0..n {
             let top: *mut AnyObject = msg_send![bar, itemAtIndex: i];
             let menu: *mut AnyObject = msg_send![top, submenu];
-            if menu.is_null() || text(msg_send![menu, title]) != "Edit" {
+            if menu.is_null() || text(msg_send![menu, title]) != crate::menu::tr("Edit") {
                 continue;
             }
             let mut j: isize = msg_send![menu, numberOfItems];

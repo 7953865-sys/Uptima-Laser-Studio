@@ -10,6 +10,7 @@ import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
 import { TextInPlace } from "./TextInPlace";
 import { TextBadge } from "./TextBadge";
+import { t } from "../lib/i18n";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are counterclockwise from →, as on paper. */
 export function measureText(a: Pt, b: Pt, u: Units) {
@@ -529,26 +530,26 @@ export function DesignCanvas() {
 
     // material-height target (lasers that measure with a red dot): follows the mouse after Measure
     if (ownFocus && picking) {
-      const t = toPx(targetPt());
+      const tp = toPx(targetPt());
       const c = "#d81b60";
       ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(t.x, t.y, 9, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(t.x, t.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath();
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(t.x + dx * 6, t.y + dy * 6); ctx.lineTo(t.x + dx * 14, t.y + dy * 14); }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(tp.x + dx * 6, tp.y + dy * 6); ctx.lineTo(tp.x + dx * 14, tp.y + dy * 14); }
       ctx.stroke();
       ctx.font = "11px -apple-system, system-ui, sans-serif";
-      ctx.fillText("Click to measure here", t.x + 13, t.y - 11);
+      ctx.fillText(t("Click to measure here"), tp.x + 13, tp.y - 11);
     }
 
     // head-camera spot (follows the mouse after "Look at a spot")
     if (looking && cursor) {
-      const t = toPx(cursor);
+      const tp = toPx(cursor);
       ctx.strokeStyle = "#00a0c8"; ctx.fillStyle = "#00a0c8"; ctx.lineWidth = 1.5;
-      ctx.strokeRect(t.x - 10, t.y - 10, 20, 20);
-      ctx.beginPath(); ctx.arc(t.x, t.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeRect(tp.x - 10, tp.y - 10, 20, 20);
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.font = "11px -apple-system, system-ui, sans-serif";
-      ctx.fillText("Click to look here", t.x + 14, t.y - 12);
+      ctx.fillText(t("Click to look here"), tp.x + 14, tp.y - 12);
     }
 
     // laser head
@@ -1072,16 +1073,16 @@ export function DesignCanvas() {
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 
-        {tool === "pen" && <span> · click = corner · click-drag = smooth curve · click the first node to close · Enter or double-click to finish · Esc cancels</span>}
-        {tool === "line" && <span> · click to add points, double-click or Enter to finish, click the first point to close</span>}
-        {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : "drag between two points"} · snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears</span>}
-        {tool === "node" && <span> · drag nodes or orange handles (Alt = break the smooth pair) · Shift-click / box to select several · double-click a segment to add a node · Delete removes · Esc to finish</span>}
+        {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Enter or double-click to finish · Esc cancels")}</span>}
+        {tool === "line" && <span> · {t("click to add points, double-click or Enter to finish, click the first point to close")}</span>}
+        {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}
+        {tool === "node" && <span> · {t("drag nodes or orange handles (Alt = break the smooth pair) · Shift-click / box to select several · double-click a segment to add a node · Delete removes · Esc to finish")}</span>}
       </div>
       </div>
       {!doc.items.length && (
         <div className="empty-hint">
-          <b>Start a design</b>
-          <span>Draw with the tools on the left, or File → Import Artwork (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.</span>
+          <b>{t("Start a design")}</b>
+          <span>{t("Draw with the tools on the left, or File → Import Artwork (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.")}</span>
         </div>
       )}
     </div>

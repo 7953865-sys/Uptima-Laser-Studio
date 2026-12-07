@@ -15,14 +15,14 @@ import { userChanges, withMakerValue } from "../lib/pidev/deviceUpdates";
 import { editDeviceOf, saveToDevice } from "./LaserDeviceEditor";
 import { machineFromDollars } from "../lib/grblSettings";
 import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
-import { Num, Segmented, Select, Toggle } from "./fields";
+import { Num, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { GalvoCalibrate } from "./GalvoCalibrate";
 import { RedDotAlign } from "./RedDotAlign";
 import { DelayTest } from "./DelayTest";
 import { ChecklistDialog, type CheckId } from "./SetupChecklist";
 import { calStale } from "../lib/galvoCal";
-import { defaultSpeedUnit, fmtLen } from "../lib/units";
+import { fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
 
 
@@ -160,7 +160,7 @@ export function openNewMachine() {
 }
 
 function MachinePage({ m, up }: DeviceTabProps) {
-  const su = defaultSpeedUnit(useStore((s) => s.units));
+  const su = useSpeedUnit();
   const prefs = usePrefs();
   return (
     <>
@@ -525,7 +525,7 @@ function FieldCalibration({ m, up, open, setOpen }: DeviceTabProps & { open: boo
 }
 
 function GalvoTab({ m, up }: DeviceTabProps) {
-  const su = defaultSpeedUnit(useStore((s) => s.units));
+  const su = useSpeedUnit();
   const g: GalvoSettings = { ...DEFAULT_GALVO, ...m.galvo };
   const set = (p: Partial<GalvoSettings>) => up({ galvo: { ...g, ...p } });
   const fiber = m.kind === "fiber" || m.kind === "mopa";

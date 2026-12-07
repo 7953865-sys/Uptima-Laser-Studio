@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "../lib/store";
-import { displayDigits, fromDisplay, niceStep, defaultSpeedUnit, toDisplay, unitLabel, type SpeedUnit } from "../lib/units";
+import { displayDigits, fromDisplay, niceStep, speedUnitFor, toDisplay, unitLabel, type SpeedUnit } from "../lib/units";
+import { usePrefs } from "../lib/prefs";
+import { t } from "../lib/i18n";
 
 interface NumProps {
   label: string;
@@ -25,10 +27,10 @@ interface NumProps {
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
-/** The speed unit for the current mm / inch preference. */
+/** The speed unit for the current mm / inch and per second / per minute preferences. */
 export function useSpeedUnit(): SpeedUnit {
   const u = useStore((s) => s.units);
-  return defaultSpeedUnit(u);
+  return speedUnitFor(u, usePrefs().speedTime);
 }
 
 export function Num(props: NumProps) {
@@ -38,17 +40,17 @@ export function Num(props: NumProps) {
   const converts = props.unit === "mm/s" ? su !== "mm/s" : props.unit === "mm" && u === "in";
   if (!converts) return <NumField {...props} />;
   // the field works in the shown unit (inches, mm/min, in/min …); values go back in mm or mm/s
-  const t = (v: number) => toDisplay(v, props.unit, u, su);
+  const td = (v: number) => toDisplay(v, props.unit, u, su);
   return (
     <NumField
       {...props}
       digits={undefined}
       unit={unitLabel(props.unit, u, su)}
-      value={t(props.value)}
-      blank={props.blank != null ? t(props.blank) : undefined}
-      min={props.min != null ? t(props.min) : undefined}
-      max={props.max != null ? t(props.max) : undefined}
-      step={niceStep(t(props.step ?? 1))}
+      value={td(props.value)}
+      blank={props.blank != null ? td(props.blank) : undefined}
+      min={props.min != null ? td(props.min) : undefined}
+      max={props.max != null ? td(props.max) : undefined}
+      step={niceStep(td(props.step ?? 1))}
       precision={displayDigits(props.unit, u, su)}
       onChange={(v) => props.onChange(fromDisplay(v, props.unit, u, su))}
     />
@@ -106,7 +108,7 @@ function NumField(props: NumProps & { precision?: number }) {
         {props.unit && <em>{props.unit}</em>}
         {props.spin !== false && (
           <span className="num-spin">
-            {([[1, "▲", "Larger"], [-1, "▼", "Smaller"]] as const).map(([dir, glyph, tip]) => (
+            {([[1, "▲", t("Larger")], [-1, "▼", t("Smaller")]] as const).map(([dir, glyph, tip]) => (
               <button
                 key={dir}
                 type="button"
@@ -252,7 +254,7 @@ export function PopSelect(props: {
       }}
     >
       {cur?.icon}
-      <span className={cur ? "" : "pop-placeholder"}>{cur ? cur.label : (props.placeholder ?? "Choose…")}</span>
+      <span className={cur ? "" : "pop-placeholder"}>{cur ? cur.label : (props.placeholder ?? t("Choose…"))}</span>
       {cur?.detail && <span className="pop-detail">{cur.detail}</span>}
       <span className="caret">▾</span>
     </button>

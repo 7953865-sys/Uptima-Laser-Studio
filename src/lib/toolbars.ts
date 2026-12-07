@@ -1,17 +1,18 @@
 // The toolbars along the top of the window: which rows they sit in, their
 // order, and which are hidden. Dragged by their grips; remembered between runs.
 import { useSyncExternalStore } from "react";
+import { t } from "./i18n";
 
 export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props";
 export const TOOLBARS: Record<ToolbarId, string> = {
-  file: "File",
-  edit: "Edit",
-  view: "Zoom",
-  arrange: "Arrange",
-  shape: "Shape Tools",
-  modes: "Design / Preview",
-  settings: "Settings",
-  props: "Position & Size",
+  file: t("File"),
+  edit: t("Edit"),
+  view: t("Zoom||toolbar name: the zoom buttons"),
+  arrange: t("Arrange"),
+  shape: t("Shape Tools"),
+  modes: t("Design / Preview"),
+  settings: t("Settings"),
+  props: t("Position & Size"),
 };
 export const TOOLBAR_IDS = Object.keys(TOOLBARS) as ToolbarId[];
 /** not added by themselves to a saved layout that never had them (right-click the toolbar area to show

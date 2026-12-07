@@ -16,6 +16,12 @@ const SPEED_K: Record<SpeedUnit, number> = { "mm/s": 1, "mm/min": 60, "in/s": 1 
 /** Speeds show in mm/s, or in/min with inches. */
 export const defaultSpeedUnit = (u: Units): SpeedUnit => (u === "in" ? "in/min" : "mm/s");
 
+/** Per second or per minute (Preferences ▸ General ▸ Units ▸ Speed); "auto" = `defaultSpeedUnit`. */
+export type SpeedTime = "auto" | "s" | "min";
+/** The speed unit for these length units and the speed preference: mm/s, mm/min, in/s or in/min. */
+export const speedUnitFor = (u: Units, time: SpeedTime | string): SpeedUnit =>
+  time === "s" || time === "min" ? (`${u}/${time}` as SpeedUnit) : defaultSpeedUnit(u);
+
 /** "120 mm/s", "7200 mm/min", "4.72 in/s", "283 in/min" for read-only text. */
 export function fmtSpeed(mmPerS: number, su: SpeedUnit): string {
   const v = mmPerS * SPEED_K[su];

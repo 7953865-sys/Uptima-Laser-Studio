@@ -23,6 +23,7 @@ import { initMcp } from "./lib/mcp";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
+import { t } from "./lib/i18n";
 import { GcodeView } from "./ui/GcodeView";
 import { BoxMaker } from "./ui/BoxMaker";
 import { BarcodeDialog } from "./ui/BarcodeTool";
@@ -103,13 +104,13 @@ const LINE_ICON = (
 
 // Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES)
 const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
-  { id: "select", icon: POINTER_ICON, label: "Select & move" },
-  { id: "node", icon: NODE_ICON, label: "Edit nodes (or double-click a shape)" },
-  { id: "pen", icon: PEN_ICON, label: "Pen — click for corners, drag for curves" },
-  { id: "line", icon: LINE_ICON, label: "Line / polyline" },
-  { id: "text", icon: "T", label: "Text" },
-  { id: "measure", icon: "⟷", label: "Measure — drag between two points" },
-  { id: "pan", icon: PAN_ICON, label: "Pan" },
+  { id: "select", icon: POINTER_ICON, label: t("Select & move") },
+  { id: "node", icon: NODE_ICON, label: t("Edit nodes (or double-click a shape)") },
+  { id: "pen", icon: PEN_ICON, label: t("Pen — click for corners, drag for curves") },
+  { id: "line", icon: LINE_ICON, label: t("Line / polyline") },
+  { id: "text", icon: "T", label: t("Text") },
+  { id: "measure", icon: "⟷", label: t("Measure — drag between two points") },
+  { id: "pan", icon: PAN_ICON, label: t("Pan") },
 ];
 
 function inField() {
@@ -309,7 +310,7 @@ export default function App() {
   useEffect(() => { if (inTauri) getVersion().then(setAppVersion).catch(() => {}); }, []);
   const laserName = machine?.name;
   useEffect(() => {
-    const file = path ? path.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/i, "") : "Untitled";
+    const file = path ? path.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/i, "") : t("Untitled");
     const title = [`${file}${dirty ? " •" : ""}`, laserName, `PiLight${appVersion ? ` v${appVersion}` : ""}`].filter(Boolean).join(" — ");
     document.title = title;
     if (inTauri) getCurrentWindow().setTitle(title).catch(() => {});
@@ -322,7 +323,7 @@ export default function App() {
   return (
     <div className="app">
       {/* the logo leads the first toolbar row (it doesn't move) */}
-      <Toolbars lead={<div className="brand brand-click" title="About PiLight" onClick={() => setState({ aboutOpen: true })}><img className="logo" src={piSlice} alt="" /><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>} />
+      <Toolbars lead={<div className="brand brand-click" title={t("About PiLight")} onClick={() => setState({ aboutOpen: true })}><img className="logo" src={piSlice} alt="" /><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>} />
 
       <div className="body">
         {view === "design" && (
@@ -341,8 +342,8 @@ export default function App() {
             <RadiusSpinner />
             {(tool === "polygon" || tool === "star") && (
               <RailSpinner
-                label={tool === "star" ? "Pts" : "Sides"}
-                title="Number of sides / star points for new shapes"
+                label={tool === "star" ? t("Pts") : t("Sides")}
+                title={t("Number of sides / star points for new shapes")}
                 value={tool === "star" ? Math.max(3, sides - 1) : sides}
                 step={1}
                 min={3}
@@ -407,12 +408,12 @@ function RadiusSpinner() {
   const value = editingSelection && roundable.length ? radiusOf(roundable[0]) : r;
   const title = editingSelection
     ? roundable.length
-      ? `Corner radius of the ${roundable.length} selected shape(s), mm`
-      : "Circles, open lines, text and bitmaps can't take a corner radius"
-    : "Corner radius for new rectangles, polygons, stars and closed line shapes, mm";
+      ? t("Corner radius of the {n} selected shape(s), mm", { n: roundable.length })
+      : t("Circles, open lines, text and bitmaps can't take a corner radius")
+    : t("Corner radius for new rectangles, polygons, stars and closed line shapes, mm");
   return (
     <RailSpinner
-      label="Radius"
+      label={t("Radius")}
       unit="mm"
       title={title}
       value={value}
@@ -429,14 +430,14 @@ function RadiusSpinner() {
 }
 
 /** "Rectangle (R)", or just the name when the tool has no key */
-const tipKey = (label: string, key: string) => (key ? `${label} (${key})` : label);
+const tipKey = (label: string, key: string) => (key ? t("{label} ({key})", { label, key }) : label);
 
 type ShapeTool = "rect" | "ellipse" | "polygon" | "star";
 const BASIC_SHAPES: { tool: ShapeTool; name: string; d: string }[] = [
-  { tool: "rect", name: "Rectangle", d: "M4 6.5h16v11H4z" },
-  { tool: "ellipse", name: "Ellipse", d: "M3 12a9 7 0 1 0 18 0a9 7 0 1 0 -18 0z" },
-  { tool: "polygon", name: "Polygon", d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" },
-  { tool: "star", name: "Star", d: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
+  { tool: "rect", name: t("Rectangle"), d: "M4 6.5h16v11H4z" },
+  { tool: "ellipse", name: t("Ellipse"), d: "M3 12a9 7 0 1 0 18 0a9 7 0 1 0 -18 0z" },
+  { tool: "polygon", name: t("Polygon"), d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" },
+  { tool: "star", name: t("Star"), d: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
 ];
 const isShapeTool = (t: Tool) => t === "shape" || BASIC_SHAPES.some((b) => b.tool === t);
 const svgIcon = (d: string, size = 20) => (
@@ -470,7 +471,7 @@ function ShapesButton() {
   const libIcon = (t: (typeof LIBRARY)[number]["type"], size = 20) => svgIcon(iconPath(t), size);
   const basic = BASIC_SHAPES.find((b) => b.tool === last);
   const active = isShapeTool(tool);
-  const name = basic ? basic.name : libInfo(lib)?.name ?? "Shape";
+  const name = basic ? basic.name : libInfo(lib)?.name ?? t("Shape");
   const pick = (patch: Partial<{ tool: Tool; libShape: string }>) => {
     setState(patch as never);
     setOpen(false);
@@ -479,14 +480,14 @@ function ShapesButton() {
     <div className="shapes-btn" ref={ref}>
       <button
         className={active ? "on" : ""}
-        title={active ? `${name} — click for more shapes` : `${name} (click again for more shapes)`}
+        title={active ? t("{name} — click for more shapes", { name }) : t("{name} (click again for more shapes)", { name })}
         onClick={() => (active ? setOpen(!open) : setState({ tool: last }))}
       >
         {basic ? svgIcon(basic.d) : libIcon(lib)}
         <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>▸</span>
       </button>
       {open && (
-        <div className="shapes-pop" title="Drag on the canvas to draw · Shift keeps it 1:1">
+        <div className="shapes-pop" title={t("Drag on the canvas to draw · Shift keeps it 1:1")}>
           <div className="shapes-grid">
             {BASIC_SHAPES.map((b) => (
               <button key={b.tool} className={tool === b.tool ? "on" : ""} title={tipKey(b.name, toolKeyLabel(b.tool, lightburnTips))} onClick={() => pick({ tool: b.tool })}>
@@ -500,7 +501,7 @@ function ShapesButton() {
               <button
                 key={l.type}
                 className={tool === "shape" && l.type === lib ? "on" : ""}
-                title={l.name + (l.roundable ? " — corners can be rounded" : "")}
+                title={l.roundable ? t("{name} — corners can be rounded", { name: l.name }) : l.name}
                 onClick={() => pick({ libShape: l.type, tool: "shape" })}
               >
                 {libIcon(l.type, 24)}
@@ -533,20 +534,20 @@ const strokeIcon = (body: ReactNode, size = 24) => (
 );
 const APPS: { name: string; title: string; open: () => void; icon: ReactNode }[] = [
   {
-    name: "QR code / barcode",
-    title: "QR code / barcode — make a scannable code from text or a link",
+    name: "barcode",
+    title: t("QR code / barcode — make a scannable code from text or a link"),
     open: () => setState({ barcodeOpen: true }),
     icon: <MenuIcon id="tools.barcode" size={24} />,
   },
   {
-    name: "Box Maker",
-    title: "Box Maker — boxes with finger joints, tabs & slots",
+    name: "boxMaker",
+    title: t("Box Maker — boxes with finger joints, tabs & slots"),
     open: () => setState({ boxMakerOpen: true }),
     icon: <MenuIcon id="tools.boxMaker" size={24} />,
   },
   {
-    name: "Art library",
-    title: "My art library — saved designs to reuse",
+    name: "artLibrary",
+    title: t("My art library — saved designs to reuse"),
     open: () => setState({ artLibraryOpen: true }),
     icon: <MenuIcon id="tools.artLibrary" size={24} />,
   },
@@ -557,7 +558,7 @@ function AppsButton() {
   const { open, setOpen, ref } = useFlyout();
   return (
     <div className="shapes-btn" ref={ref}>
-      <button className={open ? "on" : ""} title="Apps — QR code / barcode, Box Maker, Art library" onClick={() => setOpen(!open)}>
+      <button className={open ? "on" : ""} title={t("Apps — QR code / barcode, Box Maker, Art library")} onClick={() => setOpen(!open)}>
         {strokeIcon(<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />, 20)}
         <span className="corner-tick">▸</span>
       </button>

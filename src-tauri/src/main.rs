@@ -284,6 +284,25 @@ fn set_shortcut_style(app: tauri::AppHandle, lightburn: bool) {
     }
 }
 
+/// The interface language's text (English → translation) for the native menus and the View ▸ Language
+/// choices (id, label, ticked; id "-" is a separator); rebuilds the menus.
+#[tauri::command]
+fn set_language(app: tauri::AppHandle, strings: std::collections::HashMap<String, String>, menu: Vec<(String, String, bool)>) {
+    *menu::STRINGS.lock().unwrap() = Some(strings);
+    *menu::LANG_MENU.lock().unwrap() = menu;
+    if let Ok(m) = menu::build(&app) {
+        let _ = app.set_menu(m);
+        let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+        let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
+    }
+}
+
+/// Start PiLight again (after choosing another language).
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    app.restart();
+}
+
 /// The menus' keyboard shortcuts, for the Keyboard Shortcuts window.
 #[tauri::command]
 fn menu_shortcuts() -> Vec<(String, String, String)> {
@@ -1178,6 +1197,8 @@ fn main() {
             clean_paths,
             menu_shortcuts,
             set_shortcut_style,
+            set_language,
+            restart_app,
             print_window,
             trace_centerline,
             system_fonts,

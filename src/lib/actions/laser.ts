@@ -1,6 +1,6 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
 import { pageSendsFor } from "../deviceTabs";
-import { defaultSpeedUnit, fmtLen } from "../units";
+import { fmtLen, speedUnitFor } from "../units";
 import { capsFor, linkCaps, measureHow } from "../caps";
 import { hideSimWindow, openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
@@ -101,7 +101,7 @@ export function materialTest() {
 export async function materialTestGrid(spec: TestSpec) {
   const m = getState().machine;
   const galvo = m?.motion === "galvo";
-  const plan = planTest(spec, defaultSpeedUnit(getState().units));
+  const plan = planTest(spec, speedUnitFor(getState().units, getPrefs().speedTime));
   const doc = getState().doc;
   const layers = [...doc.layers];
   const gid = newId("g");
