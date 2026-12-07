@@ -46,6 +46,23 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.12.0
+
+- **Laser tabs: several lasers at once, in one window.** Each tab holds its own design, laser, connection, job,
+  console and camera photo. Open one with File ▸ New Tab (⌘T) or the + beside the tabs; close it with its × or
+  Close Tab (⌘W); ⌃Tab and ⌃⇧Tab move between them. The toolbars and menus work on the tab in front.
+- **Each tab says how it's doing:** its file, its laser, a dot (grey: not connected, green: ready, blue: running,
+  red: alarm), how far a job has got, and a • when there are unsaved changes. The window title is now just PiLight.
+- **Jobs keep running in the back:** a job carries on when you switch tabs, and a message says when it's done,
+  stopped or ended with errors. A tab with a job running won't close, and quitting warns about every tab.
+- **One laser, one tab:** a laser connected in one tab can't be connected in another.
+- **Your tabs come back:** after quitting, PiLight reopens your tabs with their lasers and files. After a crash it
+  offers back the unsaved work of every tab.
+- **AI assistants** work on the tab in front, and are told about the other tabs.
+- **A connection log per laser:** each connection writes its own log, named after the laser. Console lines in the
+  log were blank since the tabs work began; fixed.
+- **Shortcuts moved:** ⌘W closes a tab (Close Window is now ⇧⌘W), and Trace Image Simple is now ⌥T.
+
 ### 0.11.4
 
 - **Frame with a faint beam (GRBL lasers):** a new "Frame with the laser" option in Laser Settings, with its power
