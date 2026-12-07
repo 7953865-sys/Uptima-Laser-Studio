@@ -349,10 +349,11 @@ function ControllerSection({ m, up }: DeviceTabProps) {
           )}
           {/* GRBL lasers and the virtual laser (a GRBL simulation) */}
           {(grbl || m.virtualLaser) && (
-            <>
-              <Toggle label="Frame with the laser on low" value={!!m.frameLowPower} onChange={(frameLowPower) => up({ frameLowPower })} hint="Frame traces the outline with a faint beam you can see on the material, rather than with the laser off. It can mark some materials: keep the power as low as still shows" />
-              {m.frameLowPower && <div className="grid2"><Num label="Frame power" unit="%" value={framePowerPct(m)} min={0.1} max={FRAME_POWER_MAX} step={0.1} onChange={(framePower) => up({ framePower })} hint={`Power while framing, ${FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see`} /></div>}
-            </>
+            // the checkbox with its power (% of full) right beside it, no label, greyed while off: it's never more than 5 (the user)
+            <div className="frame-low">
+              <Toggle label="Frame with the laser" value={!!m.frameLowPower} onChange={(frameLowPower) => up({ frameLowPower })} hint="Frame traces the outline with a faint beam you can see on the material, rather than with the laser off. It can mark some materials: keep the power as low as still shows" />
+              <Num label="" unit="%" disabled={!m.frameLowPower} value={framePowerPct(m)} min={0.1} max={FRAME_POWER_MAX} step={0.1} onChange={(framePower) => up({ framePower })} hint={`Power while framing, ${FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see`} />
+            </div>
           )}
           {notes.map((n, i) => (
             <div key={i} className={i === 0 ? "muted-text" : "warning"}>{n}</div>

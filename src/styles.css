@@ -495,6 +495,11 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
    tab scrolls past that (the user, 2026-12-07) */
 .machine-dialog { width: min(1080px, calc(100vw - 40px)); max-height: min(780px, calc(100vh - 40px)); }
 .machine-dialog .prefs-body .grid2 { grid-template-columns: 1fr 1fr; }
+/* Laser Settings ▸ Controller: "Frame with the laser" and its small power box on one line, with room above */
+.frame-low { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-height: 26px; }
+.frame-low .field { flex: none; width: 82px; }
+.frame-low .field-label:empty { display: none; }
+.field.disabled { opacity: 0.45; }
 .prefs-stack { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
 .prefs-stack > .prefs-body { grid-area: 1 / 1; }
 .prefs-stack > .prefs-body.hidden { visibility: hidden; pointer-events: none; }

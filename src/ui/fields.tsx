@@ -20,6 +20,8 @@ interface NumProps {
   digits?: number;
   /** ▲ / ▼ buttons to step the value (typing still works); on unless false (a toolbar's tight row) */
   spin?: boolean;
+  /** greyed out and can't be changed (e.g. while the setting it belongs to is off) */
+  disabled?: boolean;
   /** a value that means "not filled in yet": shown as an empty field with `placeholder`, and clearing the field sets it
    *  (a reading the user still has to take, so a 0 isn't left in by mistake) */
   blank?: number;
@@ -87,12 +89,13 @@ function NumField(props: NumProps & { precision?: number }) {
     props.onChange(v);
   };
   return (
-    <label className="field" title={props.hint}>
+    <label className={`field${props.disabled ? " disabled" : ""}`} title={props.hint}>
       <span className="field-label">{props.label}</span>
       <span className="field-input">
         <input
           type="text"
           inputMode="decimal"
+          disabled={props.disabled}
           value={text}
           placeholder={props.placeholder}
           onChange={(e) => setText(e.target.value)}
@@ -114,6 +117,7 @@ function NumField(props: NumProps & { precision?: number }) {
                 type="button"
                 tabIndex={-1}
                 title={tip}
+                disabled={props.disabled}
                 // keep the caret where it is, and don't let the label focus the field
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => { e.preventDefault(); nudge(dir, e.shiftKey); }}
