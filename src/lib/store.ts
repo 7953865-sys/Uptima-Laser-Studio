@@ -548,6 +548,9 @@ export function inTab<T>(id: string, f: () => T): T | undefined {
   }
 }
 
+/** A background tab's state is in place (`inTab`): what's said now is about a tab that isn't in front. */
+export const inBackground = () => quiet > 0;
+
 /** Jobs and frames being got ready hold their tab in front (they read the design, then send it to the tab's laser). */
 let held = 0;
 /** Run `f` with the tab held in front: switching tabs waits until it's done. */

@@ -1,25 +1,27 @@
 // Laser tabs: what the tab bar does (CLAUDE.md "Connection numbers and several lasers at once"). The tabs' state is
 // kept in store.ts (`addTab`, `switchTab`, `removeTab`, `inTab`); this adds what goes with it: a new tab's laser, a
 // series' run that came due, and closing a tab's connection.
+import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
+import { t } from "./i18n";
 import { addTab, freshTab, getState, removeTab, switchTab, tabHeld, tabState, toast } from "./store";
 import { resumeSeriesIfDue } from "./actions/production";
 
-const BUSY = "Wait until the job has gone to the laser, then switch tabs.";
+const busy = () => t("Wait until the job has gone to the laser, then switch tabs.");
 
 /** File ▸ New Tab: an empty design for the same laser as the tab in front, not connected (pick another laser in the
  *  Laser pane). */
 export function newLaserTab(): string | null {
   const s = getState();
   const id = addTab(freshTab(s.machine, s.connKind, s.address));
-  if (!id) toast(BUSY, "info");
+  if (!id) toast(busy(), "info");
   return id;
 }
 
 /** Bring a tab to the front. */
 export function goToTab(id: string): boolean {
   if (!switchTab(id)) {
-    if (tabHeld()) toast(BUSY, "info");
+    if (tabHeld()) toast(busy(), "info");
     return false;
   }
   resumeSeriesIfDue();
@@ -28,9 +30,9 @@ export function goToTab(id: string): boolean {
 
 /** Why tab `id` can't close now (a job running or on its way), or null. */
 export function cantClose(id: string): string | null {
-  const t = tabState(id);
-  if (!t) return null;
-  if (t.progress?.running || t.upload || t.framing) return "A job is running in this tab. Stop it first, then close the tab.";
+  const ts = tabState(id);
+  if (!ts) return null;
+  if (ts.progress?.running || ts.upload || ts.framing) return t("A job is running in this tab. Stop it first, then close the tab.");
   return null;
 }
 
@@ -57,22 +59,61 @@ export interface TabLabel {
   running: boolean;
   /** 0–100 while running */
   pct: number;
+  /** the laser reports an alarm */
+  alarm: boolean;
   dirty: boolean;
 }
 
 export function tabLabels(): TabLabel[] {
   return getState().tabs.map((id) => {
-    const t = tabState(id)!;
-    const p = t.progress;
+    const ts = tabState(id)!;
+    const p = ts.progress;
     return {
       id,
-      file: t.projectPath ? t.projectPath.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "") : "Untitled",
-      laser: t.machine?.name ?? "",
-      connected: t.connected,
+      file: ts.projectPath ? ts.projectPath.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "") : t("Untitled"),
+      laser: ts.machine?.name ?? "",
+      connected: ts.connected,
       running: !!p?.running,
-      pct: p?.running && p.total ? Math.round((100 * p.acked) / p.total) : 0,
-      dirty: t.dirty,
+      pct: p?.running && p.total ? Math.min(100, Math.round((100 * p.acked) / p.total)) : 0,
+      alarm: ts.connected && /^alarm/i.test(ts.status?.state ?? ""),
+      dirty: ts.dirty && (ts.doc.items.length > 0 || ts.pages.length > 1 || !!ts.projectPath),
     };
   });
 }
 
+
+/** Close Tab (its × or File ▸ Close Tab): unsaved changes are asked about first; the last tab doesn't close. */
+export async function closeTabAsking(id: string): Promise<boolean> {
+  const s = getState();
+  if (s.tabs.length < 2) return false;
+  const why = cantClose(id);
+  if (why) {
+    toast(why, "error");
+    return false;
+  }
+  const l = tabLabels().find((x) => x.id === id);
+  if (l?.dirty) {
+    const go = await ask(t("{file} has unsaved changes. Close the tab without saving them?", { file: l.file }), {
+      title: t("Unsaved changes"),
+      kind: "warning",
+      okLabel: t("Close without saving"),
+      cancelLabel: t("Keep editing"),
+    });
+    if (!go) return false;
+  }
+  return closeLaserTab(id);
+}
+
+/** ⌃Tab / ⌃⇧Tab: the next or previous tab, round the end. */
+export function nextTab(step: 1 | -1) {
+  const { tabs, tabId } = getState();
+  if (tabs.length < 2) return;
+  goToTab(tabs[(tabs.indexOf(tabId) + step + tabs.length) % tabs.length]);
+}
+
+/** Opening a project: into the tab in front if it's empty, else into a new tab. False if no tab could be had. */
+export function tabForOpening(): boolean {
+  const s = getState();
+  const empty = !s.projectPath && !s.dirty && s.pages.every((p) => (p.id === s.pageId ? s.doc : p.doc).items.length === 0);
+  return empty || newLaserTab() !== null;
+}

@@ -98,9 +98,11 @@ export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: st
         { group: "App", keys: "⌥⌘H", what: "Hide Others" },
         { group: "View", keys: "⌃⌘F", what: "Toggle Full Screen" },
         { group: "Window", keys: "⌘M", what: "Minimize" },
-        ...(lightburn ? [] : [{ group: "Window", keys: "⌘W", what: "Close Window" }]),
       ]
     : []),
+  // laser tabs (App.tsx listens for them)
+  { group: "Window", keys: isMac ? "⌃⇥" : "Ctrl+Tab", what: "Next tab" },
+  { group: "Window", keys: isMac ? "⌃⇧⇥" : "Ctrl+Shift+Tab", what: "Previous tab" },
   ...LASER_KEYS.map((x) => ({ group: "Laser", keys: prettyKey(x.accel, isMac), what: x.what })),
   ...(lightburn
     ? Object.entries(LB_TOOL_KEYS).map(([k, t]) => ({ group: "Tools", keys: prettyKey(`CmdOrCtrl+${k.toUpperCase()}`, isMac), what: TOOL_NAMES[t] ?? t }))

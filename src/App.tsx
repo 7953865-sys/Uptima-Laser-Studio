@@ -2,15 +2,16 @@ import { dropTaker } from "./lib/dropTarget";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
 import { laserKey, toolKeyLabel } from "./lib/shortcuts";
-import { burnBus, getState, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
+import { burnBus, getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, importFile, pasteClipboard,
 } from "./lib/actions";
 import { DesignCanvas } from "./ui/DesignCanvas";
+import { LaserTabs } from "./ui/LaserTabs";
+import { nextTab } from "./lib/tabs";
 import { DockSidebar, FloatingPanes } from "./ui/Dock";
 import { Toolbars } from "./ui/Toolbars";
 import { MenuIcon } from "./ui/MenuIcon";
@@ -26,7 +27,7 @@ import { t } from "./lib/i18n";
 import { GcodeView } from "./ui/GcodeView";
 import { BoxMaker } from "./ui/BoxMaker";
 import { BarcodeDialog } from "./ui/BarcodeTool";
-import { jobProgress, loadJobs } from "./lib/jobLog";
+import { jobProgress, loadJobs, onJobEnd } from "./lib/jobLog";
 import { systemFonts } from "./ui/FontPicker";
 import { MachineDialog } from "./ui/MachineDialog";
 import { SetupChecklist } from "./ui/SetupChecklist";
@@ -130,8 +131,6 @@ export default function App() {
   const machine = useStore((s) => s.machine);
   const outFor = useStore((s) => s.outputFor);
   const doc = useStore((s) => s.doc);
-  const dirty = useStore((s) => s.dirty);
-  const path = useStore((s) => s.projectPath);
   const sides = useStore((s) => s.polygonSides);
 
   // an unverified laser's first finished job asks whether it works (verifyLaser.ts)
@@ -180,10 +179,22 @@ export default function App() {
       if (tab === getState().tabId) f();
       else if (!frontOnly) inTab(tab, f);
     };
+    // the laser (or file) of the background tab whose state is in place, for its toasts
+    const backgroundName = () => getState().machine?.name || t("Another tab");
+    // a background tab's job ends: say how, with which laser
+    const unEnd = onJobEnd((r) => {
+      if (!inBackground()) return;
+      const name = backgroundName();
+      if (r === "finished") showToast(t("{laser}: the job is done.", { laser: name }));
+      else if (r === "stopped") showToast(t("{laser}: the job stopped.", { laser: name }), "error");
+      else if (r === "errors") showToast(t("{laser}: the job ended with errors.", { laser: name }), "error");
+    });
     const subs = [
       events.console((m, sid) =>
         route(sid, () => {
           log(m);
+          // a background tab's laser reports a problem: say so, with which laser
+          if (m.dir === "error" && inBackground()) showToast(`${backgroundName()}: ${m.text}`, "error");
           // a job that never got as far as uploading (laser busy, pairing refused…): the error says why
           if (m.dir === "error" && getState().upload) setState({ upload: null });
           // the laser has the job and waits for its button: say so where people look
@@ -246,6 +257,12 @@ export default function App() {
     });
     // laser shortcuts (no menu for them; see LASER_KEYS)
     const laserKeys = (e: KeyboardEvent) => {
+      // ⌃Tab / ⌃⇧Tab: the next or previous laser tab
+      if (e.key === "Tab" && e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        nextTab(e.shiftKey ? -1 : 1);
+        return;
+      }
       const id = laserKey(e);
       if (!id) return;
       e.preventDefault();
@@ -270,6 +287,7 @@ export default function App() {
       subs.forEach((p) => p.then((u) => u()));
       dd.then((u) => u());
       unSeries();
+      unEnd();
       unSim();
       unMcp();
       unClose.then((u) => u());
@@ -323,16 +341,11 @@ export default function App() {
     return () => clearTimeout(t);
   }, [doc, machine, cutSelected, selKey]);
 
-  // window title: file — laser — PiLight version
-  const [appVersion, setAppVersion] = useState("");
-  useEffect(() => { if (inTauri) getVersion().then(setAppVersion).catch(() => {}); }, []);
-  const laserName = machine?.name;
+  // window title: just PiLight; each tab says its file and laser (laser tabs, 2026-12-07)
   useEffect(() => {
-    const file = path ? path.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/i, "") : t("Untitled");
-    const title = [`${file}${dirty ? " •" : ""}`, laserName, `PiLight${appVersion ? ` v${appVersion}` : ""}`].filter(Boolean).join(" — ");
-    document.title = title;
-    if (inTauri) getCurrentWindow().setTitle(title).catch(() => {});
-  }, [path, dirty, laserName, appVersion]);
+    document.title = "PiLight";
+    if (inTauri) getCurrentWindow().setTitle("PiLight").catch(() => {});
+  }, []);
 
   if (!inTauri) {
     return <div className="no-tauri">PiLight runs as a desktop app. Start it with <code>npm run app</code>.</div>;
@@ -372,11 +385,18 @@ export default function App() {
             )}
           </aside>
         )}
-        <main className="main">
-          {view === "design" && <DesignCanvas />}
-          {view === "gcode" && <GcodeView />}
-        </main>
-        <DockSidebar />
+        {/* a tab per laser: the work area and the right-hand panels are the tab's; the toolbars and the tool rail
+            act on the tab in front */}
+        <div className="tabbed">
+          <LaserTabs />
+          <div className="tab-body">
+            <main className="main">
+              {view === "design" && <DesignCanvas />}
+              {view === "gcode" && <GcodeView />}
+            </main>
+            <DockSidebar />
+          </div>
+        </div>
       </div>
       <FloatingPanes />
       <BoxMaker />

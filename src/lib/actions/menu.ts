@@ -3,6 +3,8 @@ import { clearSim, openSimWindow } from "../simLink";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
 import { pickable, getState, redo, setState, toast, undo } from "../store";
+import { closeTabAsking, newLaserTab } from "../tabs";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, flip, groupSelection, pasteClipboard, rotateSelection, traceSelection, ungroupSelection } from "./arrange";
 import { openLaserTest, openSetupChecklist, reportIssue } from "./help";
 import { importDialog } from "./importing";
@@ -36,6 +38,10 @@ function inTextField() {
 export function handleMenu(id: string) {
   if (id.startsWith("lang.")) return void chooseLanguage(id.slice(5));
   const map: Record<string, () => unknown> = {
+    "file.newTab": () => void newLaserTab(),
+    "file.closeTab": () => void closeTabAsking(getState().tabId),
+    // asks about unsaved work, as the red button does (App's onCloseRequested)
+    "app.closeWindow": () => void getCurrentWindow().close(),
     "file.new": newProject,
     "file.open": openProject,
     "file.save": () => saveProject(false),

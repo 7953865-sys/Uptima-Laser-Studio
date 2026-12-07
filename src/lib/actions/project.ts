@@ -5,7 +5,8 @@ import { open, save, ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { syncLanguageMenu, t } from "../i18n";
 import { getPrefs, setPrefs } from "../prefs";
-import { defaultDoc, getState, makeLayer, resetHistory, setState, toast, allPages, newPageId, setPages } from "../store";
+import { defaultDoc, getState, holdTab, makeLayer, resetHistory, setState, toast, allPages, newPageId, setPages } from "../store";
+import { tabForOpening, tabLabels } from "../tabs";
 import type { Doc, ImageItem } from "../types";
 import { cacheImage, imageCache } from "./importing";
 import { isLightBurnFile, openLightBurn } from "./lightburn";
@@ -109,13 +110,31 @@ export function clearAutosave() {
  * saving forgets the autosave too, so there's no recovery prompt next time.
  */
 export async function requestClose() {
-  if (getState().dirty && getState().doc.items.length) {
-    const leave = await ask("You have unsaved changes. Close without saving them?", {
-      title: "Unsaved changes",
-      kind: "warning",
-      okLabel: "Close without saving",
-      cancelLabel: "Keep editing",
-    });
+  // every laser tab counts: a job running in any, unsaved work in any
+  const labels = tabLabels();
+  const running = labels.filter((l) => l.running);
+  if (running.length) {
+    const go = await ask(
+      running.length === 1
+        ? t("A job is running on {laser}. Closing PiLight stops watching it. Close anyway?", { laser: running[0].laser || running[0].file })
+        : t("{n} jobs are running. Closing PiLight stops watching them. Close anyway?", { n: running.length }),
+      { title: t("Jobs running"), kind: "warning", okLabel: t("Close anyway"), cancelLabel: t("Keep PiLight open") },
+    );
+    if (!go) return;
+  }
+  const unsaved = labels.filter((l) => l.dirty);
+  if (unsaved.length) {
+    const leave = await ask(
+      unsaved.length === 1 && labels.length === 1
+        ? t("You have unsaved changes. Close without saving them?")
+        : t("Unsaved changes in: {tabs}. Close without saving them?", { tabs: unsaved.map((l) => l.file).join(", ") }),
+      {
+        title: t("Unsaved changes"),
+        kind: "warning",
+        okLabel: t("Close without saving"),
+        cancelLabel: t("Keep editing"),
+      },
+    );
     if (!leave) return;
   }
   await invoke("appdata_save", { name: AUTOSAVE, json: "" }).catch(() => {});
@@ -192,11 +211,15 @@ export async function openProject() {
     ],
   });
   if (!path || Array.isArray(path)) return;
-  if (isLightBurnFile(path)) return openLightBurn(path);
-  try {
-    await loadProjectFile(JSON.parse(await api.readText(path)) as ProjectFile, path, false);
-    clearAutosave();
-  } catch (e) {
-    toast(`Could not open project: ${e}`, "error");
-  }
+  // into the tab in front if it's empty, else a new tab (laser tabs); held in front while it loads
+  if (!tabForOpening()) return toast(t("Wait until the job has gone to the laser, then open the project."), "info");
+  await holdTab(async () => {
+    if (isLightBurnFile(path)) return openLightBurn(path);
+    try {
+      await loadProjectFile(JSON.parse(await api.readText(path)) as ProjectFile, path, false);
+      clearAutosave();
+    } catch (e) {
+      toast(`Could not open project: ${e}`, "error");
+    }
+  });
 }

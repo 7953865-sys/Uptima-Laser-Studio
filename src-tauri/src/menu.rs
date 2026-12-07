@@ -17,7 +17,8 @@ pub static SHORTCUTS: std::sync::Mutex<Vec<(String, String, String)>> = std::syn
 pub static LIGHTBURN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The menu keys that differ with LightBurn shortcuts (from LightBurn's hotkey list, 1.x docs); `None` = no key.
-/// PiLight's own keys they'd clash with move off: Trace (⌘T is the Text tool there), Export (⌘E is Ellipse).
+/// PiLight's own keys they'd clash with move off: Export (⌘E is Ellipse); Close Tab takes ⇧⌘W (⌘W is Weld) and Close
+/// Window has no key (the red button closes it).
 const LIGHTBURN_KEYS: &[(&str, Option<&str>)] = &[
     ("arrange.ungroup", Some("CmdOrCtrl+U")),
     ("arrange.breakApart", Some("Alt+B")),
@@ -28,11 +29,12 @@ const LIGHTBURN_KEYS: &[(&str, Option<&str>)] = &[
     ("tools.offset", Some("Alt+O")),
     ("tools.join", Some("Alt+J")),
     ("tools.dedupe", Some("Alt+D")),
-    ("tools.trace", Some("Alt+T")),
     ("file.export", Some("Alt+X")),
     // LightBurn's Frame Selection; the Art Library's ⇧⌘A gives way
     ("view.zoomSel", Some("CmdOrCtrl+Shift+A")),
     ("tools.artLibrary", None),
+    ("file.closeTab", Some("CmdOrCtrl+Shift+W")),
+    ("app.closeWindow", None),
 ];
 
 /// The interface language's text, English → translation (`set_language`, sent by the UI from its language file).
@@ -124,6 +126,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     // About opens PiLight's own About box (the same one the toolbar logo opens)
 
     let mut file = SubmenuBuilder::new(app, tr("File"))
+        // laser tabs: a tab per laser and its design (⌘T was Trace Image Simple's, which moved to ⌥T as with LightBurn keys)
+        .item(&item(app, "file.newTab", &tr("New Tab"), Some("CmdOrCtrl+T"))?)
+        .item(&item(app, "file.closeTab", &tr("Close Tab"), Some("CmdOrCtrl+W"))?)
+        .separator()
         .item(&item(app, "file.new", &tr("New Project"), Some("CmdOrCtrl+N"))?)
         .item(&item(app, "file.open", &tr("Open Project…"), Some("CmdOrCtrl+O"))?)
         .separator()
@@ -197,7 +203,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.dedupe", &tr("Delete Duplicates"), None)?)
         .item(&item(app, "tools.array", &tr("Grid / Circular Array…"), None)?)
         .separator()
-        .item(&item(app, "tools.trace", &tr("Trace Image Simple"), Some("CmdOrCtrl+T"))?)
+        .item(&item(app, "tools.trace", &tr("Trace Image Simple"), Some("Alt+T"))?)
         .item(&item(app, "tools.mask", &tr("Mask Image to Shape"), None)?)
         .separator()
         .item(&item(app, "tools.boxMaker", &tr("Box Maker (finger joints)…"), Some("CmdOrCtrl+Shift+B"))?)
@@ -286,9 +292,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     }
     menus.extend([file, edit, arrange, tools, view]);
     if mac {
-        // with LightBurn shortcuts ⌘W is Weld, so Close Window (⌘W too) is left out; the red button closes it
-        let w = SubmenuBuilder::new(app, tr("Window")).minimize_with_text(tr("Minimize")).maximize_with_text(tr("Zoom"));
-        let w = if lightburn() { w } else { w.separator().close_window_with_text(tr("Close Window")) };
+        // ⌘W is Close Tab (laser tabs), so Close Window is ⇧⌘W (no key with LightBurn shortcuts: ⌘W is Weld there and
+        // ⇧⌘W Close Tab); it asks about unsaved work like the red button
+        let w = SubmenuBuilder::new(app, tr("Window"))
+            .minimize_with_text(tr("Minimize"))
+            .maximize_with_text(tr("Zoom"))
+            .separator()
+            .item(&item(app, "app.closeWindow", &tr("Close Window"), Some("CmdOrCtrl+Shift+W"))?);
         menus.push(w.build()?);
     }
     menus.push(help);

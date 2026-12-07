@@ -92,6 +92,43 @@ textarea { width: 100%; resize: vertical; }
 .toolrail button.on { background: var(--sel); color: var(--sel-text); border-color: var(--sel-line); }
 .toolrail .sides { width: 40px; text-align: center; padding: 4px 2px; margin-top: 4px; }
 .main { flex: 1; min-width: 0; position: relative; }
+
+/* ---------- laser tabs: the work area and the right-hand panels are a tab's */
+.tabbed { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tab-body { flex: 1; min-height: 0; display: flex; }
+.laser-tabs {
+  flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 4px 6px 0; overflow-x: auto;
+  background: var(--panel); border-bottom: 1px solid var(--line); scrollbar-width: none;
+}
+.laser-tabs::-webkit-scrollbar { display: none; }
+.laser-tab {
+  display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 300px; height: 26px; padding: 0 8px 0 10px;
+  border: 1px solid transparent; border-bottom: none; border-radius: 7px 7px 0 0; background: none;
+  color: var(--muted); font-size: 12px; cursor: default; user-select: none; white-space: nowrap; position: relative; top: 1px;
+}
+.laser-tab:hover { color: var(--text); background: var(--inset); }
+.laser-tab.on { background: var(--panel-2); color: var(--text); border-color: var(--line); font-weight: 600; }
+.laser-tab .tab-file { overflow: hidden; text-overflow: ellipsis; }
+.laser-tab .tab-laser { overflow: hidden; text-overflow: ellipsis; font-weight: 400; opacity: 0.8; }
+.laser-tab .tab-laser::before { content: "· "; }
+.laser-tab .tab-pct { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+.laser-tab .tab-dirty { color: var(--accent); font-size: 16px; line-height: 1; }
+.tab-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 0.5; }
+.tab-dot.ready { background: var(--go); opacity: 1; }
+.tab-dot.running { background: var(--accent); opacity: 1; animation: tab-pulse 1.2s ease-in-out infinite; }
+.tab-dot.alarm { background: var(--danger); opacity: 1; }
+@keyframes tab-pulse { 50% { opacity: 0.35; } }
+.laser-tab .tab-close {
+  flex: none; width: 16px; height: 16px; margin-left: 2px; padding: 0; border: none; border-radius: 4px; background: none;
+  color: var(--muted); font-size: 14px; line-height: 14px; cursor: pointer; visibility: hidden;
+}
+.laser-tab:hover .tab-close, .laser-tab.on .tab-close { visibility: visible; }
+.laser-tab .tab-close:hover { background: var(--line); color: var(--text); }
+.laser-tab-new {
+  flex: none; width: 24px; height: 22px; margin: 0 0 2px 4px; padding: 0; border: none; border-radius: 6px; background: none;
+  color: var(--muted); font-size: 17px; line-height: 20px; cursor: pointer;
+}
+.laser-tab-new:hover { background: var(--line); color: var(--text); }
 .sidebar {
   width: 330px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line);
 }
