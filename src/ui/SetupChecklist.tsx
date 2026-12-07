@@ -16,7 +16,9 @@ import { setState, useStore } from "../lib/store";
 import { focusLaser, materialTest, openLaserTest } from "../lib/actions";
 
 export type CheckId = "field" | "redDot" | "timing" | "test" | "focus" | "material" | "camera";
-interface Check { done: boolean; note: string; date?: string }
+/** `set`: the user clicked the box, so `done` is theirs; otherwise a tick from 0.10.1 (`done` true) or PiLight's own
+ *  reading (`seenDone`) decides */
+interface Check { done?: boolean; set?: boolean; note: string; date?: string }
 type Saved = Record<string, Partial<Record<CheckId, Check>>>;
 
 const FILE = "setup-checks.json";
@@ -88,19 +90,39 @@ export function checklistSteps(m: Machine): Step[] {
   return s;
 }
 
+/** What PiLight can tell is already done for a laser, and how it knows. The user can still untick it. */
+export function seenDone(m: Machine, s: { library: { entries: { machineId: string; tested: boolean; source: string }[] }; cameraCalibs: Record<string, unknown> }): Partial<Record<CheckId, string>> {
+  const out: Partial<Record<CheckId, string>> = {};
+  const g = m.galvo;
+  if (g?.correction) out.field = `calibrated ${g.correction.date}`;
+  if (g && (g.redDotOffsetX || g.redDotOffsetY || (g.redDotScaleX && g.redDotScaleX !== 1) || (g.redDotScaleY && g.redDotScaleY !== 1))) out.redDot = "offset or scale set";
+  if (m.worksSent) out.test = "you said it works";
+  else if (m.jobDone) out.test = "a job has run on it";
+  const mats = s.library.entries.filter((e) => e.machineId === m.id && (e.tested || e.source === "user")).length;
+  if (mats) out.material = `${mats} material${mats === 1 ? "" : "s"} saved for it`;
+  if (s.cameraCalibs[m.id]) out.camera = "aligned";
+  return out;
+}
+
 /** The list itself. `portal`: over everything (inside Laser Settings); otherwise drawn where it's placed. */
 export function ChecklistDialog({ m, open, onClose, portal = true }: { m: Machine; open: (id: CheckId) => void; onClose: () => void; portal?: boolean }) {
   const [mine, setMine] = useState<Partial<Record<CheckId, Check>>>({});
   useEffect(() => { load().then((s) => setMine(s[m.id] ?? {})); }, [m.id]);
   const steps = checklistSteps(m);
+  const library = useStore((s) => s.library);
+  const cameraCalibs = useStore((s) => s.cameraCalibs);
+  const seen = seenDone(m, { library, cameraCalibs });
+  const isDone = (id: CheckId) => (mine[id]?.set ? !!mine[id]!.done : !!mine[id]?.done || !!seen[id]);
+  /** done by PiLight's reading alone (shows how it knows) */
+  const bySeen = (id: CheckId) => !mine[id]?.set && !mine[id]?.done && seen[id];
   const put = (id: CheckId, p: Partial<Check>) => {
-    const next = { ...mine, [id]: { done: false, note: "", ...mine[id], ...p } };
+    const next = { ...mine, [id]: { note: "", ...mine[id], ...p } };
     if (p.done) next[id]!.date = new Date().toISOString().slice(0, 10);
     setMine(next);
     saved = { ...(saved ?? {}), [m.id]: next };
     persist();
   };
-  const left = steps.filter((s) => !mine[s.id]?.done).length;
+  const left = steps.filter((s) => !isDone(s.id)).length;
   const galvo = galvoCard(m);
 
   const body = (
@@ -121,12 +143,12 @@ export function ChecklistDialog({ m, open, onClose, portal = true }: { m: Machin
             {steps.map((s, i) => {
               const c = mine[s.id];
               return (
-                <li key={s.id} className={c?.done ? "done" : ""}>
+                <li key={s.id} className={isDone(s.id) ? "done" : ""}>
                   <div className="row">
                     <label className="toggle" style={{ flex: 1 }}>
-                      <input type="checkbox" checked={!!c?.done} onChange={(e) => put(s.id, { done: e.target.checked })} />
+                      <input type="checkbox" checked={isDone(s.id)} onChange={(e) => put(s.id, { done: e.target.checked, set: true })} />
                       <b>{i + 1}. {s.title}</b>
-                      {c?.done && c.date && <span className="muted-text"> · {c.date}</span>}
+                      {c?.done && c.date ? <span className="muted-text"> · {c.date}</span> : bySeen(s.id) && <span className="muted-text"> · {seen[s.id]}</span>}
                     </label>
                     {s.button && <button className="btn small" onClick={() => open(s.id)}>{s.button}</button>}
                   </div>
