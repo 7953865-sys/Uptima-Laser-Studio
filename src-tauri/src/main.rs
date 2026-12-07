@@ -814,7 +814,7 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
             None => usb_galvo_status(c),
         };
     }
-    connlog::start(&app, "Test link", &machine, &kind, &address);
+    connlog::start(&app, 0, "Test link", &machine, &kind, &address);
     let r = tauri::async_runtime::spawn_blocking(move || linktest::test(&kind, &address, &machine)).await.map_err(|e| e.to_string())?;
     match &r {
         Ok(t) => connlog::line("·", &format!("Test link OK: {t}")),
@@ -956,10 +956,11 @@ fn connect(app: AppHandle, state: State<AppState>, session: u64, replace: Option
     if session == 0 {
         return Err("No connection number".into());
     }
-    connlog::start(&app, "Connect", &machine, &kind, &address);
+    connlog::start(&app, session, "Connect", &machine, &kind, &address);
     let r = connect_inner(app, state, session, replace, kind, address, machine);
     if let Err(e) = &r {
-        connlog::line("·", &format!("Connect failed: {e}"));
+        connlog::line_for(session, "·", &format!("Connect failed: {e}"));
+        connlog::finish(session);
     }
     r.map(|_| session)
 }
@@ -1127,13 +1128,19 @@ fn main() {
             migrate_old_data(app.handle());
             // the connection log sees the xTool clients' traffic and everything shown in the Console
             xtool::trace::set(|dir, text| connlog::line(dir, text));
+            // laser events are {session, data}: each goes to its connection's log
             app.listen_any("laser-console", |e| {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(e.payload()) {
-                    let dir = v["dir"].as_str().unwrap_or("");
-                    connlog::line(&format!("console {dir}:"), v["text"].as_str().unwrap_or(""));
+                    let id = v["session"].as_u64().unwrap_or(0);
+                    let dir = v["data"]["dir"].as_str().unwrap_or("");
+                    connlog::line_for(id, &format!("console {dir}:"), v["data"]["text"].as_str().unwrap_or(""));
                 }
             });
-            app.listen_any("laser-closed", |_| connlog::line("·", "connection closed"));
+            app.listen_any("laser-closed", |e| {
+                let id = serde_json::from_str::<serde_json::Value>(e.payload()).ok().and_then(|v| v["session"].as_u64()).unwrap_or(0);
+                connlog::line_for(id, "·", "connection closed");
+                connlog::finish(id);
+            });
             // first start (no size saved yet): the default size, but never bigger than the screen
             let saved = app.path().app_config_dir().ok().and_then(|d| std::fs::read_to_string(d.join(".window-state.json")).ok());
             if !saved.is_some_and(|s| s.contains("\"main\"")) {

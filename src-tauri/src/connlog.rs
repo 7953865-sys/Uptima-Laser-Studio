@@ -1,12 +1,14 @@
 //! Connection log: everything PiLight says to a laser and hears back, written to a file in the app data
 //! folder (`logs/`), so someone testing a laser can send it in (Help → Test My Laser…, `LaserTestWizard.tsx`).
 //! Pairing tokens, serial numbers and Wi-Fi details are blanked out before anything is written.
-//! A new log starts with each Connect or Test link (a laser test keeps one log throughout); the last `KEEP` are kept.
+//! A new log starts with each Connect or Test link, one per laser connection, named with the laser (two lasers at once
+//! keep separate logs); a laser test keeps one log throughout; the last `KEEP` are kept.
 
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
 use pilight_core::Machine;
@@ -20,7 +22,7 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 struct Log {
     file: File,
     path: PathBuf,
-    /// a laser test session: Connect and Test link add to this log instead of starting new ones
+    /// a laser test session: Connect and Test link add to this log instead of starting new ones (until it ends)
     session: bool,
     started: Instant,
     bytes: u64,
@@ -29,45 +31,82 @@ struct Log {
     full: bool,
 }
 
-static LOG: Mutex<Option<Log>> = Mutex::new(None);
+/// One log per laser connection (laser tabs: two lasers at once each get their own), by connection number;
+/// 0 is what isn't a connection (Test link). A laser test's log gets everything while it runs.
+struct Logs {
+    test: Option<Log>,
+    by: HashMap<u64, Log>,
+    /// the connection whose log began last (where lines from no connection go)
+    latest: u64,
+}
+
+static LOGS: LazyLock<Mutex<Logs>> = LazyLock::new(|| Mutex::new(Logs { test: None, by: HashMap::new(), latest: 0 }));
 
 pub fn logs_dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("logs"))
 }
 
-/// Begin a new log (for a Connect or a Test link), headed with PiLight's version, the computer and the laser.
-/// During a laser test session it's a heading in the session's log instead.
-pub fn start(app: &AppHandle, what: &str, machine: &Machine, kind: &str, address: &str) {
-    if LOG.lock().unwrap().as_ref().is_some_and(|l| l.session) {
-        line("·", &format!("--- {what}: {kind} {address} ---"));
+/// Begin a new log for connection `id` (a Connect, or a Test link as 0), headed with PiLight's version, the
+/// computer and the laser. During a laser test session it's a heading in the session's log instead.
+pub fn start(app: &AppHandle, id: u64, what: &str, machine: &Machine, kind: &str, address: &str) {
+    if LOGS.lock().unwrap().test.as_ref().is_some_and(|l| l.session) {
+        line_for(id, "·", &format!("--- {what}: {kind} {address} ---"));
         return;
     }
-    open(app, what, machine, kind, address, false);
+    if let Some(log) = open(app, what, machine, kind, address, false) {
+        let mut g = LOGS.lock().unwrap();
+        g.by.insert(id, log);
+        g.latest = id;
+    }
+}
+
+/// Connection `id` has ended: its log is complete.
+pub fn finish(id: u64) {
+    if id != 0 {
+        LOGS.lock().unwrap().by.remove(&id);
+    }
 }
 
 /// Laser test: one log for the whole session, until `end_session`.
 pub fn begin_session(app: &AppHandle, machine: &Machine, kind: &str, address: &str) {
-    open(app, "Laser test", machine, kind, address, true);
+    let log = open(app, "Laser test", machine, kind, address, true);
+    LOGS.lock().unwrap().test = log;
 }
 
+/// The laser test is over: connections log on their own again (lines of one that has no log yet still go here).
 pub fn end_session() {
-    if let Some(l) = LOG.lock().unwrap().as_mut() {
+    if let Some(l) = LOGS.lock().unwrap().test.as_mut() {
         l.session = false;
     }
 }
 
-/// The current log file (the test session's, when one is running).
+/// The laser test's log (or, with no test, the newest connection's).
 pub fn current_path() -> Option<PathBuf> {
-    LOG.lock().unwrap().as_ref().map(|l| l.path.clone())
+    let g = LOGS.lock().unwrap();
+    g.test.as_ref().or_else(|| g.by.get(&g.latest)).map(|l| l.path.clone())
 }
 
-fn open(app: &AppHandle, what: &str, machine: &Machine, kind: &str, address: &str, session: bool) {
-    let Some(dir) = logs_dir(app) else { return };
+/// A laser's name as part of a file name
+fn file_part(name: &str) -> String {
+    let s: String = name.chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    let s = s.split('-').filter(|w| !w.is_empty()).collect::<Vec<_>>().join("-");
+    s.chars().take(40).collect()
+}
+
+fn open(app: &AppHandle, what: &str, machine: &Machine, kind: &str, address: &str, session: bool) -> Option<Log> {
+    let dir = logs_dir(app)?;
     let _ = std::fs::create_dir_all(&dir);
     prune(&dir);
     let stamp = chrono_stamp();
-    let path = dir.join(format!("connection-{stamp}.log"));
-    let Ok(mut file) = File::create(&path) else { return };
+    let laser = file_part(&machine.name);
+    // two lasers connecting in the same second each get their own file
+    let mut path = dir.join(format!("connection-{stamp}-{laser}.log"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("connection-{stamp}-{laser}-{n}.log"));
+        n += 1;
+    }
+    let mut file = File::create(&path).ok()?;
     let mut m = serde_json::to_value(machine).unwrap_or(Value::Null);
     redact_json(&mut m);
     let head = format!(
@@ -79,13 +118,36 @@ fn open(app: &AppHandle, what: &str, machine: &Machine, kind: &str, address: &st
         serde_json::to_string(&m).unwrap_or_default(),
     );
     let _ = file.write_all(head.as_bytes());
-    *LOG.lock().unwrap() = Some(Log { file, path, session, started: Instant::now(), bytes: head.len() as u64, last: String::new(), repeats: 0, full: false });
+    Some(Log { file, path, session, started: Instant::now(), bytes: head.len() as u64, last: String::new(), repeats: 0, full: false })
 }
 
-/// Add one line: `dir` is "→" (to the laser), "←" (from it), "·" (PiLight's own note) or a console level.
+/// Add one line to the log of the connection this thread works for (`session::THIS_SESSION`): `dir` is "→" (to
+/// the laser), "←" (from it), "·" (PiLight's own note) or a console level.
 pub fn line(dir: &str, text: &str) {
-    let mut g = LOG.lock().unwrap();
-    let Some(log) = g.as_mut() else { return };
+    line_for(crate::session::THIS_SESSION.with(|g| g.get()), dir, text);
+}
+
+/// Add one line to connection `id`'s log.
+pub fn line_for(id: u64, dir: &str, text: &str) {
+    let mut g = LOGS.lock().unwrap();
+    let g = &mut *g;
+    // a running laser test takes everything; else the connection's own log; what isn't a connection's goes to the
+    // newest one; a connection without a log (connected during a test that has ended) to the test's
+    let log = match &mut g.test {
+        Some(t) if t.session => Some(t),
+        test => {
+            let k = if id == 0 { g.latest } else { id };
+            match g.by.get_mut(&k) {
+                Some(l) => Some(l),
+                None => test.as_mut(),
+            }
+        }
+    };
+    let Some(log) = log else { return };
+    write_line(log, dir, text);
+}
+
+fn write_line(log: &mut Log, dir: &str, text: &str) {
     if log.full {
         return;
     }
@@ -370,6 +432,13 @@ fn hide_long_tokens(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn log_names_carry_the_laser() {
+        assert_eq!(file_part("Ortur Aufero 2 S2 10 W"), "Ortur-Aufero-2-S2-10-W");
+        assert_eq!(file_part("ComMarker B4 (110 mm lens) 20 W"), "ComMarker-B4-110-mm-lens-20-W");
+        assert_eq!(file_part("../x/y"), "x-y");
+    }
 
     #[test]
     fn tokens_and_serials_are_hidden() {
