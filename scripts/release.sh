@@ -57,7 +57,9 @@ cat >> "$notes" <<EOF
 
 1. Download **PiLight_${version}_universal.dmg** below (works on Apple silicon and Intel Macs).
 2. Open it and drag **PiLight** to **Applications**.
-3. PiLight isn't signed by Apple yet, so the first time, **right-click PiLight → Open**, then choose **Open**.
+3. PiLight isn't signed by Apple yet, so the first time you open it macOS warns that it can't check it. Click
+   **Done**, then open **System Settings → Privacy & Security**, scroll to the bottom and click **Open Anyway** beside
+   the message about PiLight. On macOS 14 and earlier, **right-click PiLight → Open**, then choose **Open**.
    (Or run \`xattr -dr com.apple.quarantine /Applications/PiLight.app\` in Terminal.)
 
 ## Installing on Windows (preview)
