@@ -52,6 +52,11 @@ export interface Theme {
   source?: string;
 }
 
+/** The "Pi" of the PiLight word mark: the app icon's blue (its tile, app-icon.svg), the same in every built-in
+ *  theme so the toolbar's name matches the icon and the About box; a lighter blue where the background is dark. */
+const ICON_BLUE = "#1f4f99";
+const ICON_BLUE_ON_DARK = "#6a9fe8";
+
 const PILIGHT: Theme = {
   id: "pilight",
   name: "PiLight",
@@ -63,7 +68,7 @@ const PILIGHT: Theme = {
     sel: "#637c87", "sel-line": "#4f6873", "sel-text": "#ffffff",
     "canvas-bg": "#e3e8ea", bed: "#ffffff", grid: "#edf0f2", "grid-major": "#d5dce0", "canvas-ink": "#1c2226",
     overlay: "rgba(255, 255, 255, 0.92)", shadow: "rgba(28, 40, 48, 0.2)", scrim: "rgba(28, 40, 48, 0.35)",
-    "console-text": "#33414a", "brand-pi": "#637c87", "brand-light": "#ffd97d", "brand-outline": "0.7px #1c2226",
+    "console-text": "#33414a", "brand-pi": ICON_BLUE, "brand-light": "#ffd97d", "brand-outline": "0.7px #1c2226",
   },
 };
 
@@ -80,7 +85,7 @@ export const BUILTIN_THEMES: Theme[] = [
       sel: "#637c87", "sel-line": "#7d97a2", "sel-text": "#ffffff",
       "canvas-bg": "#080808", bed: "#141516", grid: "#1c1e1f", "grid-major": "#2e3335", "canvas-ink": "#ffffff",
       overlay: "rgba(13, 13, 13, 0.88)", shadow: "rgba(0, 0, 0, 0.55)", scrim: "rgba(0, 0, 0, 0.6)",
-      "console-text": "#c9cfd2", "brand-pi": "#8fa6b0", "brand-light": "#ffd97d", "brand-outline": "0 transparent",
+      "console-text": "#c9cfd2", "brand-pi": ICON_BLUE_ON_DARK, "brand-light": "#ffd97d", "brand-outline": "0 transparent",
     },
   },
   {
@@ -94,7 +99,7 @@ export const BUILTIN_THEMES: Theme[] = [
       sel: "#184f95", "sel-line": "#2a67b5", "sel-text": "#ffffff",
       "canvas-bg": "#08121f", bed: "#101f33", grid: "#172b45", "grid-major": "#24446b", "canvas-ink": "#ffffff",
       overlay: "rgba(8, 18, 31, 0.85)", shadow: "rgba(0, 0, 0, 0.5)", scrim: "rgba(3, 8, 16, 0.6)",
-      "console-text": "#b9c6d8", "brand-pi": "#8fa6b0", "brand-light": "#ffd97d", "brand-outline": "0 transparent",
+      "console-text": "#b9c6d8", "brand-pi": ICON_BLUE_ON_DARK, "brand-light": "#ffd97d", "brand-outline": "0 transparent",
     },
   },
   {
@@ -108,7 +113,7 @@ export const BUILTIN_THEMES: Theme[] = [
       sel: "#000000", "sel-line": "#000000", "sel-text": "#ffffff",
       "canvas-bg": "#d9d9d9", bed: "#ffffff", grid: "#e6e6e6", "grid-major": "#9a9a9a", "canvas-ink": "#000000",
       overlay: "rgba(255, 255, 255, 0.96)", shadow: "rgba(0, 0, 0, 0.35)", scrim: "rgba(0, 0, 0, 0.45)",
-      "console-text": "#000000", "brand-pi": "#3e5560", "brand-light": "#ffd97d", "brand-outline": "0.8px #000000",
+      "console-text": "#000000", "brand-pi": "#173f80", "brand-light": "#ffd97d", "brand-outline": "0.8px #000000",
     },
   },
 ];
@@ -138,7 +143,7 @@ function familyThemes(p: Palette): Theme[] {
     sel: hsl(ah, Math.min(as, 60), 36), "sel-line": hsl(ah, Math.min(as, 60), 48), "sel-text": "#ffffff",
     "canvas-bg": hsl(h, s, 6), bed: p.bedDark ?? hsl(h, s, 11), grid: hsl(h, s, 15), "grid-major": hsl(h, s, 24), "canvas-ink": "#ffffff",
     overlay: hsla(h, s, 9, 0.88), shadow: "rgba(0, 0, 0, 0.55)", scrim: "rgba(0, 0, 0, 0.6)",
-    "console-text": hsl(h, 10, 80), "brand-pi": hsl(ah, as, Math.max(al, 62)), "brand-light": "#ffd97d", "brand-outline": "0 transparent",
+    "console-text": hsl(h, 10, 80), "brand-pi": ICON_BLUE_ON_DARK, "brand-light": "#ffd97d", "brand-outline": "0 transparent",
   };
   // a light bed under a dark theme gets grid lines that show on it
   if (p.bedDark) Object.assign(dark, { grid: hsl(h, s * 0.6, 88), "grid-major": hsl(h, s * 0.6, 76), "canvas-ink": hsl(h, 15, 12) });
@@ -149,7 +154,7 @@ function familyThemes(p: Palette): Theme[] {
     sel: hsl(ah, Math.min(as, 60), 40), "sel-line": hsl(ah, Math.min(as, 60), 32), "sel-text": "#ffffff",
     "canvas-bg": hsl(h, s, 88), bed: p.bed ?? hsl(h, s * 0.3, 99.5), grid: hsl(h, s, 93), "grid-major": hsl(h, s, 83), "canvas-ink": hsl(h, 15, 12),
     overlay: hsla(h, s, 99, 0.92), shadow: hsla(h, 30, 15, 0.2), scrim: hsla(h, 30, 12, 0.35),
-    "console-text": hsl(h, 15, 25), "brand-pi": hsl(ah, as, 40), "brand-light": "#ffd97d", "brand-outline": `0.7px ${hsl(h, 15, 12)}`,
+    "console-text": hsl(h, 15, 25), "brand-pi": ICON_BLUE, "brand-light": "#ffd97d", "brand-outline": `0.7px ${hsl(h, 15, 12)}`,
   };
   return [
     { id: p.id, name: p.name, dark: false, colors: { ...light, ...p.over?.light } },

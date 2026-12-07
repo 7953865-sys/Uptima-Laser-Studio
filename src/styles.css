@@ -7,7 +7,7 @@
   --sel: #637c87; --sel-line: #4f6873; --sel-text: #ffffff;
   --canvas-bg: #e3e8ea; --bed: #ffffff; --grid: #edf0f2; --grid-major: #d5dce0; --canvas-ink: #1c2226;
   --overlay: rgba(255, 255, 255, 0.92); --shadow: rgba(28, 40, 48, 0.2); --scrim: rgba(28, 40, 48, 0.35);
-  --console-text: #33414a; --brand-pi: #637c87; --brand-light: #ffd97d; --brand-outline: 0.7px #1c2226;
+  --console-text: #33414a; --brand-pi: #1f4f99; --brand-light: #ffd97d; --brand-outline: 0.7px #1c2226;
   color-scheme: light;
 }
 
@@ -47,7 +47,6 @@ textarea { width: 100%; resize: vertical; }
 }
 .brand { font-weight: 800; font-size: 16px; letter-spacing: 0.3px; white-space: nowrap; }
 .brand span { color: var(--laser); }
-.brand .logo { color: var(--accent-2); margin-right: 4px; }
 .tabs { display: flex; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
 .tabs button { background: none; border: 0; padding: 5px 14px; border-radius: 6px; cursor: pointer; color: var(--muted); }
 .tabs button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
@@ -882,8 +881,8 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .page-rename:hover { color: var(--text); background: var(--bg); }
 
 /* the logo leads the first toolbar row; the job time ends it */
-.tb-lead { display: flex; align-items: center; padding: 0 22px 0 8px; margin-right: 6px; border-right: 1px solid var(--line); }
-.tb-lead .brand { font-size: 15px; cursor: default; user-select: none; }
+.tb-lead { display: flex; align-items: center; padding: 0 10px 0 8px; margin-right: 6px; border-right: 1px solid var(--line); }
+.tb-lead .brand { font-size: 21px; line-height: 1; letter-spacing: 0; cursor: default; user-select: none; }
 .tb-trail { margin-left: auto; display: flex; align-items: center; padding: 0 8px; font-size: 12px; }
 .job-estimate { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--muted); }
 .job-estimate b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -892,7 +891,6 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .layer-row.no-fit { opacity: 0.45; cursor: not-allowed; }
 .layer-row.no-fit:hover { background: none; }
 .brand { display: flex; align-items: center; }
-.brand img.logo { height: 24px; width: auto; margin-right: 6px; }
 /* word mark in the logo artwork colors */
 .brand .brand-pi { color: var(--brand-pi); }
 .brand .brand-light { color: var(--brand-light); -webkit-text-stroke: var(--brand-outline); paint-order: stroke fill; }
@@ -928,7 +926,7 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .tb-lead .brand.brand-click { cursor: pointer; }
 .tb-lead .brand.brand-click:hover { opacity: 0.8; }
 /* About box */
-.about-dialog { width: 340px; padding: 26px 24px 22px; align-items: center; text-align: center; gap: 6px; position: relative; }
+.about-dialog { width: 500px; padding: 28px 32px 28px 24px; flex-direction: row; align-items: center; gap: 24px; position: relative; }
 .update-dialog { width: min(560px, calc(100vw - 40px)); }
 .update-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .update-body p { margin: 0; }
@@ -949,9 +947,10 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .update-token .row { display: flex; gap: 6px; margin-top: 6px; }
 .update-token input { flex: 1; }
 .about-x { position: absolute; top: 8px; right: 8px; }
-.about-logo { width: 96px; height: auto; margin-bottom: 6px; }
-.about-name { font-size: 24px; }
-.about-version { color: var(--muted); font-size: 12px; }
+.about-logo { width: 180px; height: 180px; flex: none; }
+.about-text { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.about-name { font-size: 30px; }
+.about-version { color: var(--muted); font-size: 13px; }
 .about-legal { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--text); }
 
 .lt-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }

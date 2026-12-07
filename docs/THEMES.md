@@ -141,7 +141,7 @@ The value column is the default PiLight theme.
 | `shadow` | Drop shadows under pop-ups and dialogs; use rgba() | `rgba(28, 40, 48, 0.2)` |
 | `scrim` | Dimming behind a dialog; use rgba() | `rgba(28, 40, 48, 0.35)` |
 | `console-text` | Replies from the machine in the console | `#33414a` |
-| `brand-pi` | The “Pi” of the PiLight word mark | `#637c87` |
+| `brand-pi` | The “Pi” of the PiLight word mark (the app icon's blue in every built-in theme; `#6a9fe8` in dark ones) | `#1f4f99` |
 | `brand-light` | The “Light” of the PiLight word mark | `#ffd97d` |
 | `brand-outline` | Outline round “Light”: a width and color such as 0.7px #000, or 0 transparent | `0.7px #1c2226` |
 

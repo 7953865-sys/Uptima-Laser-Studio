@@ -13,7 +13,6 @@ import {
 import { DesignCanvas } from "./ui/DesignCanvas";
 import { DockSidebar, FloatingPanes } from "./ui/Dock";
 import { Toolbars } from "./ui/Toolbars";
-import piSlice from "./assets/pi-slice.svg";
 import { MenuIcon } from "./ui/MenuIcon";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
@@ -323,7 +322,7 @@ export default function App() {
   return (
     <div className="app">
       {/* the logo leads the first toolbar row (it doesn't move) */}
-      <Toolbars lead={<div className="brand brand-click" title={t("About PiLight")} onClick={() => setState({ aboutOpen: true })}><img className="logo" src={piSlice} alt="" /><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>} />
+      <Toolbars lead={<div className="brand brand-click" title={t("About PiLight")} onClick={() => setState({ aboutOpen: true })}><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>} />
 
       <div className="body">
         {view === "design" && (

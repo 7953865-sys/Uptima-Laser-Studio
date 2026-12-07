@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { setState, useStore } from "../lib/store";
-import piSlice from "../assets/pi-slice.svg";
+// the app icon, drawn from its source (app-icon.svg), so it stays sharp at any size
+import appIcon from "../assets/app-icon.svg";
 
 export function AboutDialog() {
   const open = useStore((s) => s.aboutOpen);
@@ -14,13 +15,15 @@ export function AboutDialog() {
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
       <div className="modal about-dialog" role="dialog" aria-label="About PiLight">
         <button className="icon-btn about-x" onClick={close} autoFocus>✕</button>
-        <img className="about-logo" src={piSlice} alt="" />
-        <div className="brand about-name"><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>
-        {version && <div className="about-version">Version {version}</div>}
-        <div className="about-legal">
-          Copyright © 2026 PiLight Developers
-          <br />
-          Licensed under MIT or Apache-2.0.
+        <img className="about-logo" src={appIcon} alt="" />
+        <div className="about-text">
+          <div className="brand about-name"><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>
+          {version && <div className="about-version">Version {version}</div>}
+          <div className="about-legal">
+            Copyright © 2026 PiLight Developers
+            <br />
+            Licensed under MIT or Apache-2.0.
+          </div>
         </div>
       </div>
     </div>

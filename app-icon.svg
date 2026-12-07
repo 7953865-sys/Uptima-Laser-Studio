@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a1a36"/>
+      <stop offset="1" stop-color="#1c4a92"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8fa0b8"/>
+      <stop offset="0.45" stop-color="#d7dfea"/>
+      <stop offset="1" stop-color="#6c7d96"/>
+    </linearGradient>
+    <linearGradient id="nozzle" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2f6fd0"/>
+      <stop offset="0.45" stop-color="#8cc4ff"/>
+      <stop offset="1" stop-color="#2459b0"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a6f8f"/>
+      <stop offset="1" stop-color="#2e3d57"/>
+    </linearGradient>
+    <linearGradient id="rail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f7fd8"/>
+      <stop offset="1" stop-color="#1f4f99"/>
+    </linearGradient>
+    <radialGradient id="hit" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.25" stop-color="#bfe6ff"/>
+      <stop offset="0.6" stop-color="#4fb3ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#4fb3ff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+    <clipPath id="tileClip"><rect x="40" y="40" width="944" height="944" rx="210"/></clipPath>
+    <clipPath id="plateClip"><path d="M512 610 L872 760 L512 910 L152 760 Z"/></clipPath>
+  </defs>
+
+  <!-- tile -->
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="url(#tile)"/>
+
+  <g clip-path="url(#tileClip)">
+    <!-- gantry rail behind the head -->
+    <rect x="0" y="168" width="1024" height="64" fill="url(#rail)"/>
+    <rect x="0" y="168" width="1024" height="8" fill="#8cc4ff" opacity="0.6"/>
+
+    <!-- plate: edge, then top -->
+    <path d="M152 760 L512 910 L872 760 L872 792 L512 942 L152 792 Z" fill="#16213a"/>
+    <path d="M512 610 L872 760 L512 910 L152 760 Z" fill="url(#plate)"/>
+    <path d="M512 610 L872 760" stroke="#8aa0c2" stroke-width="5" opacity="0.7"/>
+    <path d="M152 760 L512 610" stroke="#8aa0c2" stroke-width="5" opacity="0.7"/>
+
+    <!-- engraved traces, from the beam out along the plate's axes -->
+    <g clip-path="url(#plateClip)" fill="none" stroke="#0e1930" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M512 760 L620 715 L740 715"/>
+      <path d="M512 760 L640 760 L736 800"/>
+      <path d="M512 760 L404 715 L300 715"/>
+      <path d="M512 760 L384 760 L288 800"/>
+      <path d="M512 760 L512 840 L580 868"/>
+      <path d="M512 760 L560 680"/>
+      <path d="M512 760 L450 862"/>
+      <g fill="#5a6f8f">
+        <circle cx="740" cy="715" r="15"/>
+        <circle cx="736" cy="800" r="15"/>
+        <circle cx="300" cy="715" r="15"/>
+        <circle cx="288" cy="800" r="15"/>
+        <circle cx="580" cy="868" r="15"/>
+        <circle cx="560" cy="680" r="15"/>
+        <circle cx="450" cy="862" r="15"/>
+      </g>
+    </g>
+
+    <!-- laser head -->
+    <rect x="392" y="110" width="240" height="210" rx="30" fill="url(#head)"/>
+    <rect x="392" y="110" width="240" height="210" rx="30" fill="none" stroke="#0a1a36" stroke-opacity="0.35" stroke-width="6"/>
+    <rect x="430" y="318" width="164" height="46" rx="10" fill="#5d6e88"/>
+    <rect x="430" y="318" width="164" height="12" rx="6" fill="#aebbd0"/>
+    <path d="M448 364 L576 364 L548 452 L476 452 Z" fill="url(#nozzle)"/>
+    <rect x="470" y="388" width="84" height="10" rx="5" fill="#cfe7ff" opacity="0.7"/>
+
+    <!-- beam -->
+    <line x1="512" y1="452" x2="512" y2="760" stroke="#4fb3ff" stroke-width="56" opacity="0.45" filter="url(#blur)"/>
+    <line x1="512" y1="452" x2="512" y2="760" stroke="#9fd6ff" stroke-width="22" stroke-linecap="round"/>
+    <line x1="512" y1="452" x2="512" y2="760" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
+
+    <!-- where it burns: glow and sparks -->
+    <ellipse cx="512" cy="760" rx="190" ry="120" fill="url(#hit)"/>
+    <g stroke="#8fd0ff" stroke-width="12" stroke-linecap="round">
+      <line x1="430" y1="720" x2="350" y2="680"/>
+      <line x1="594" y1="720" x2="674" y2="680"/>
+      <line x1="452" y1="690" x2="404" y2="620"/>
+      <line x1="572" y1="690" x2="620" y2="620"/>
+      <line x1="420" y1="770" x2="330" y2="780"/>
+      <line x1="604" y1="770" x2="694" y2="780"/>
+    </g>
+    <g stroke="#cfeaff" stroke-width="8" stroke-linecap="round">
+      <line x1="478" y1="700" x2="462" y2="640"/>
+      <line x1="546" y1="700" x2="562" y2="640"/>
+    </g>
+  </g>
+</svg>
