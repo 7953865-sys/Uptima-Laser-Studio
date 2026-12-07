@@ -46,6 +46,14 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.11.2
+
+- **A new app icon:** a laser head burning a plate, on blue.
+- **A new About box:** the big icon on the left, with the name, version, copyright and license beside it.
+- **The name in the icon's colors:** "Pi" is the icon's blue in the About box and the toolbar, in every theme.
+- **More room on the toolbar:** the π logo is gone and the name is a little larger, so the toolbar has more space
+  for useful information.
+
 ### 0.11.1
 
 - **xTool lasers reconnect by themselves:** if the link to an xTool (X1, F2 Ultra, P2 / P2S, P3) drops, over USB or
