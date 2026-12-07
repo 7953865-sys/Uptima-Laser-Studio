@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { rulerSteps, snapPitch, type Units } from "../lib/units";
-import { ACTION_KEYS, TOOL_KEYS } from "../lib/shortcuts";
+import { LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { anchorOf, fixedAlong, loadAnchor } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
+
+const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
 import { TextInPlace } from "./TextInPlace";
@@ -939,10 +941,19 @@ export function DesignCanvas() {
       // nothing acts on the design behind a dialog (a key meant for one of its fields that missed it)
       if (document.querySelector(".modal-back")) return;
       if (e.key === " ") { spaceDown.current = true; e.preventDefault(); return; }
-      if (e.metaKey || e.ctrlKey) return;
-      const action = !e.altKey && !e.shiftKey ? ACTION_KEYS[e.key.toLowerCase()] : undefined;
+      const lb = getPrefs().lightburnKeys;
+      if (e.metaKey || e.ctrlKey) {
+        // ⌘ / Ctrl + = − 0 zoom; LightBurn: ⌘ / Ctrl + L R E T ` pick a tool
+        const cmd = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+        if (!cmd || e.altKey || e.shiftKey) return;
+        const k = e.key.toLowerCase();
+        if (ZOOM_KEYS[k]) { e.preventDefault(); handleMenu(ZOOM_KEYS[k].id); }
+        else if (lb && LB_TOOL_KEYS[k]) { e.preventDefault(); setState({ tool: LB_TOOL_KEYS[k] }); }
+        return;
+      }
+      const action = !e.altKey && !e.shiftKey ? actionKeys(lb)[e.key.toLowerCase()] : undefined;
       if (action) { e.preventDefault(); handleMenu(action.id); return; }
-      const toolKey = TOOL_KEYS[e.key.toLowerCase()];
+      const toolKey = toolKeys(lb)[e.key.toLowerCase()];
       if (toolKey) { setState({ tool: toolKey }); return; }
       const nodeMode = getState().tool === "node";
       if (e.key === "Delete" || e.key === "Backspace") {

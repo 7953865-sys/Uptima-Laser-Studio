@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getState, setState, useStore } from "../lib/store";
-import { CANVAS_KEYS, prettyKey } from "../lib/shortcuts";
+import { canvasKeys, prettyKey } from "../lib/shortcuts";
 import { connectLaser, importDialog, setUnits } from "../lib/actions";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
-import { getPrefs } from "../lib/prefs";
+import { getPrefs, usePrefs } from "../lib/prefs";
 import { addVirtualLaser } from "../lib/machineSettings";
 import { fmtSizeU } from "../lib/units";
 
@@ -16,17 +16,18 @@ export function ShortcutsDialog() {
   const open = useStore((s) => s.helpOpen === "shortcuts");
   const [menu, setMenu] = useState<[string, string, string][]>([]);
   const [q, setQ] = useState("");
+  const lightburn = usePrefs().lightburnKeys;
   useEffect(() => {
     if (open) invoke<[string, string, string][]>("menu_shortcuts").then(setMenu).catch(() => setMenu([]));
   }, [open]);
   const rows = useMemo(() => {
     const all = [
       ...menu.map(([id, label, accel]) => ({ group: MENU_GROUP[id.split(".")[0]] ?? "Menu", keys: prettyKey(accel, mac), what: label })),
-      ...CANVAS_KEYS,
+      ...canvasKeys(lightburn),
     ];
     const n = q.trim().toLowerCase();
     return n ? all.filter((r) => `${r.group} ${r.keys} ${r.what}`.toLowerCase().includes(n)) : all;
-  }, [menu, q]);
+  }, [menu, q, lightburn]);
   if (!open) return null;
   const close = () => setState({ helpOpen: null });
   const groups = [...new Set(rows.map((r) => r.group))];
@@ -34,7 +35,7 @@ export function ShortcutsDialog() {
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal keys-dialog">
         <header>
-          <h2>Keyboard Shortcuts</h2>
+          <h2>Keyboard Shortcuts{lightburn ? " (LightBurn)" : ""}</h2>
           <input autoFocus placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="icon-btn" onClick={close}>✕</button>
         </header>

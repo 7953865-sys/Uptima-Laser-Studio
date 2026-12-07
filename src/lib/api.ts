@@ -138,6 +138,7 @@ export const api = {
   frameXtoolV2: (path: [number, number][], machine: Machine, thickness: number) => invoke<void>("frame_xtool_v2", { path, machine, thickness }),
   setSimSpeed: (speed: number) => invoke<void>("set_sim_speed", { speed }),
   setOpenPanels: (panes: string[]) => invoke<void>("set_open_panels", { panes }),
+  setShortcutStyle: (lightburn: boolean) => invoke<void>("set_shortcut_style", { lightburn }),
 };
 
 export const events = {

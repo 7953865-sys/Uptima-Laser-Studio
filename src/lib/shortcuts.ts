@@ -1,5 +1,7 @@
 // Keys used on the design canvas (the menus' shortcuts come from the Rust
-// menu builder). The canvas reads TOOL_KEYS, so this list is what it does.
+// menu builder). The canvas reads toolKeys / actionKeys, so these lists are what it does.
+// Preferences ▸ Editor ▸ Keyboard shortcuts: LightBurn swaps in LightBurn's keys (from its hotkey list, 1.x docs):
+// single keys align (L R T B C E), P centers, , and . rotate; ⌘/Ctrl + L R E T ` pick the drawing tools. The menu's own LightBurn keys are in menu.rs (LIGHTBURN_KEYS). The laser keys stay as they are.
 import type { Tool } from "./store";
 
 export const TOOL_KEYS: Record<string, Tool> = {
@@ -12,6 +14,38 @@ export const ACTION_KEYS: Record<string, { id: string; what: string }> = {
   p: { id: "arrange.centerBed", what: "Center the selection on the work area" },
   c: { id: "arrange.centerBed", what: "Center the selection on the work area" },
 };
+
+/** LightBurn: these single keys run commands (and the tools on L R T B E lose their keys) */
+export const LB_ACTION_KEYS: Record<string, { id: string; what: string }> = {
+  l: { id: "arrange.alignLeft", what: "Align left" },
+  r: { id: "arrange.alignRight", what: "Align right" },
+  t: { id: "arrange.alignTop", what: "Align top" },
+  b: { id: "arrange.alignBottom", what: "Align bottom" },
+  c: { id: "arrange.alignHCenter", what: "Align centers horizontally" },
+  e: { id: "arrange.alignVCenter", what: "Align centers vertically" },
+  p: { id: "arrange.centerBed", what: "Center the selection on the work area" },
+  ".": { id: "arrange.rotateCW", what: "Rotate 90° clockwise" },
+  ",": { id: "arrange.rotateCCW", what: "Rotate 90° counter-clockwise" },
+};
+/** LightBurn: ⌘ / Ctrl + key picks a tool */
+export const LB_TOOL_KEYS: Record<string, Tool> = { l: "line", r: "rect", e: "ellipse", t: "text", "`": "node" };
+/** ⌘ / Ctrl + key zooms (both styles; LightBurn's keys too) */
+export const ZOOM_KEYS: Record<string, { id: string; what: string }> = {
+  "=": { id: "view.zoomIn", what: "Zoom in" },
+  "-": { id: "view.zoomOut", what: "Zoom out" },
+  "0": { id: "view.zoomFit", what: "Zoom to the work area" },
+};
+
+export const toolKeys = (lightburn: boolean): Record<string, Tool> =>
+  lightburn ? Object.fromEntries(Object.entries(TOOL_KEYS).filter(([k]) => !LB_ACTION_KEYS[k])) : TOOL_KEYS;
+export const actionKeys = (lightburn: boolean) => (lightburn ? LB_ACTION_KEYS : ACTION_KEYS);
+
+/** A tool's key for its button's tooltip ("R", "⌘R"), or "" when it has none. */
+export function toolKeyLabel(tool: Tool, lightburn: boolean): string {
+  const cmd = lightburn && Object.entries(LB_TOOL_KEYS).find(([, t]) => t === tool)?.[0];
+  if (cmd) return prettyKey(`CmdOrCtrl+${cmd.toUpperCase()}`, isMac);
+  return Object.entries(toolKeys(lightburn)).find(([, t]) => t === tool)?.[0].toUpperCase() ?? "";
+}
 
 const TOOL_NAMES: Record<string, string> = {
   select: "Select & move", node: "Edit nodes", pen: "Pen (curves)", rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon",
@@ -36,10 +70,15 @@ export function laserKey(e: KeyboardEvent): string | null {
   return LASER_KEYS.find((x) => x.key === k)?.id ?? null;
 }
 
-export const CANVAS_KEYS: { group: string; keys: string; what: string }[] = [
+/** The keys the canvas and the app listen for themselves (the menus' come from Rust), for Help ▸ Keyboard Shortcuts. */
+export const canvasKeys = (lightburn: boolean): { group: string; keys: string; what: string }[] => [
   ...LASER_KEYS.map((x) => ({ group: "Laser", keys: prettyKey(x.accel, isMac), what: x.what })),
-  ...Object.entries(TOOL_KEYS).map(([k, t]) => ({ group: "Tools", keys: k.toUpperCase(), what: TOOL_NAMES[t] ?? t })),
-  ...Object.entries(ACTION_KEYS).map(([k, a]) => ({ group: "Canvas", keys: k.toUpperCase(), what: a.what })),
+  ...(lightburn
+    ? Object.entries(LB_TOOL_KEYS).map(([k, t]) => ({ group: "Tools", keys: prettyKey(`CmdOrCtrl+${k.toUpperCase()}`, isMac), what: TOOL_NAMES[t] ?? t }))
+    : []),
+  ...Object.entries(toolKeys(lightburn)).map(([k, t]) => ({ group: "Tools", keys: k.toUpperCase(), what: TOOL_NAMES[t] ?? t })),
+  ...Object.entries(actionKeys(lightburn)).map(([k, a]) => ({ group: "Canvas", keys: k.toUpperCase(), what: a.what })),
+  ...Object.entries(ZOOM_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what: a.what })),
   { group: "Canvas", keys: "Space + drag", what: "Pan" },
   { group: "Canvas", keys: "Scroll / pinch", what: "Zoom" },
   { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },

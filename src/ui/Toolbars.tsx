@@ -18,6 +18,7 @@ import {
 } from "../lib/toolbars";
 import { Num, Toggle } from "./fields";
 import { MenuIcon } from "./MenuIcon";
+import { usePrefs } from "../lib/prefs";
 import { PageThumb } from "./PageThumb";
 import { upY } from "../lib/coords";
 import { fmtLen } from "../lib/units";
@@ -85,7 +86,11 @@ function enabledFor(needs: Cmd["needs"], n: number, vecs: number) {
   return vecs > 1;
 }
 
+/** the toolbar tooltips' keys that LightBurn shortcuts change (menu.rs LIGHTBURN_KEYS) */
+const LB_TIPS: Record<string, string> = { "file.export": "⌥X", "arrange.ungroup": "⌘U" };
+
 function CommandBar({ id }: { id: ToolbarId }) {
+  const lightburn = usePrefs().lightburnKeys;
   const sel = useStore((s) => s.selection);
   const items = useStore((s) => s.doc.items);
   const picked = items.filter((i) => sel.includes(i.id));
@@ -93,7 +98,7 @@ function CommandBar({ id }: { id: ToolbarId }) {
   return (
     <>
       {CMDS[id]!.map((c) => (
-        <button key={c.id} className="tb-btn" title={c.title} disabled={!enabledFor(c.needs, picked.length, vecs)} onClick={() => handleMenu(c.id)}>
+        <button key={c.id} className="tb-btn" title={lightburn && LB_TIPS[c.id] ? c.title.replace(/\(.*?\)/, `(${LB_TIPS[c.id]})`) : c.title} disabled={!enabledFor(c.needs, picked.length, vecs)} onClick={() => handleMenu(c.id)}>
           <MenuIcon id={c.id} />
         </button>
       ))}

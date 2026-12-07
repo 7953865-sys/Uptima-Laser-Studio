@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { api, events, inTauri } from "./lib/api";
-import { laserKey } from "./lib/shortcuts";
+import { laserKey, toolKeyLabel } from "./lib/shortcuts";
 import { burnBus, getState, log, setState, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, importFile, pasteClipboard,
@@ -101,14 +101,14 @@ const LINE_ICON = (
 );
 
 // Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES)
-const TOOLS: { id: Tool; icon: ReactNode; label: string; key: string }[] = [
-  { id: "select", icon: POINTER_ICON, label: "Select & move", key: "V" },
-  { id: "node", icon: NODE_ICON, label: "Edit nodes (or double-click a shape)", key: "N" },
-  { id: "pen", icon: PEN_ICON, label: "Pen — click for corners, drag for curves", key: "B" },
-  { id: "line", icon: LINE_ICON, label: "Line / polyline", key: "L" },
-  { id: "text", icon: "T", label: "Text", key: "T" },
-  { id: "measure", icon: "⟷", label: "Measure — drag between two points", key: "M" },
-  { id: "pan", icon: PAN_ICON, label: "Pan", key: "H" },
+const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
+  { id: "select", icon: POINTER_ICON, label: "Select & move" },
+  { id: "node", icon: NODE_ICON, label: "Edit nodes (or double-click a shape)" },
+  { id: "pen", icon: PEN_ICON, label: "Pen — click for corners, drag for curves" },
+  { id: "line", icon: LINE_ICON, label: "Line / polyline" },
+  { id: "text", icon: "T", label: "Text" },
+  { id: "measure", icon: "⟷", label: "Measure — drag between two points" },
+  { id: "pan", icon: PAN_ICON, label: "Pan" },
 ];
 
 function inField() {
@@ -261,6 +261,12 @@ export default function App() {
     };
   }, []);
 
+  // PiLight's or LightBurn's keyboard shortcuts: the menu's keys follow (the canvas reads the preference itself)
+  const lightburnKeys = usePrefs().lightburnKeys;
+  useEffect(() => {
+    if (inTauri) api.setShortcutStyle(lightburnKeys).catch(() => {});
+  }, [lightburnKeys]);
+
   // autosave unsaved work, as often as Preferences says (0 = off)
   const autosaveMin = usePrefs().autosaveMinutes;
   useEffect(() => {
@@ -317,7 +323,7 @@ export default function App() {
           <aside className="toolrail">
             {TOOLS.map((t) => (
               <Fragment key={t.id}>
-                <button className={tool === t.id ? "on" : ""} title={`${t.label} (${t.key})`} onClick={() => setState({ tool: t.id })}>
+                <button className={tool === t.id ? "on" : ""} title={tipKey(t.label, toolKeyLabel(t.id, lightburnKeys))} onClick={() => setState({ tool: t.id })}>
                   {t.icon}
                 </button>
                 {t.id === "node" && <ShapesButton />}
@@ -416,12 +422,15 @@ function RadiusSpinner() {
   );
 }
 
+/** "Rectangle (R)", or just the name when the tool has no key */
+const tipKey = (label: string, key: string) => (key ? `${label} (${key})` : label);
+
 type ShapeTool = "rect" | "ellipse" | "polygon" | "star";
-const BASIC_SHAPES: { tool: ShapeTool; name: string; key: string; d: string }[] = [
-  { tool: "rect", name: "Rectangle", key: "R", d: "M4 6.5h16v11H4z" },
-  { tool: "ellipse", name: "Ellipse", key: "E", d: "M3 12a9 7 0 1 0 18 0a9 7 0 1 0 -18 0z" },
-  { tool: "polygon", name: "Polygon", key: "O", d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" },
-  { tool: "star", name: "Star", key: "S", d: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
+const BASIC_SHAPES: { tool: ShapeTool; name: string; d: string }[] = [
+  { tool: "rect", name: "Rectangle", d: "M4 6.5h16v11H4z" },
+  { tool: "ellipse", name: "Ellipse", d: "M3 12a9 7 0 1 0 18 0a9 7 0 1 0 -18 0z" },
+  { tool: "polygon", name: "Polygon", d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" },
+  { tool: "star", name: "Star", d: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" },
 ];
 const isShapeTool = (t: Tool) => t === "shape" || BASIC_SHAPES.some((b) => b.tool === t);
 const svgIcon = (d: string, size = 20) => (
@@ -435,6 +444,7 @@ const svgIcon = (d: string, size = 20) => (
  */
 function ShapesButton() {
   const tool = useStore((s) => s.tool);
+  const lightburnTips = usePrefs().lightburnKeys;
   const lib = useStore((s) => s.libShape);
   const [last, setLast] = useState<ShapeTool | "shape">("rect");
   const [open, setOpen] = useState(false);
@@ -473,7 +483,7 @@ function ShapesButton() {
         <div className="shapes-pop" title="Drag on the canvas to draw · Shift keeps it 1:1">
           <div className="shapes-grid">
             {BASIC_SHAPES.map((b) => (
-              <button key={b.tool} className={tool === b.tool ? "on" : ""} title={`${b.name} (${b.key})`} onClick={() => pick({ tool: b.tool })}>
+              <button key={b.tool} className={tool === b.tool ? "on" : ""} title={tipKey(b.name, toolKeyLabel(b.tool, lightburnTips))} onClick={() => pick({ tool: b.tool })}>
                 {svgIcon(b.d, 24)}
               </button>
             ))}

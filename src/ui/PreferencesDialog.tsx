@@ -137,6 +137,18 @@ export function PreferencesDialog() {
                     />
                     <Toggle label="Invert the zoom direction" value={p.invertWheelZoom} onChange={(invertWheelZoom) => up({ invertWheelZoom })} hint="Trackpad pinch-to-zoom isn't affected" />
                   </section>
+                  <section>
+                    <h3>Keyboard shortcuts</h3>
+                    <Segmented<"pilight" | "lightburn">
+                      value={p.lightburnKeys ? "lightburn" : "pilight"}
+                      onChange={(v) => up({ lightburnKeys: v === "lightburn" })}
+                      options={[["pilight", "PiLight", "V N B R E… pick the tools"], ["lightburn", "LightBurn", "L R T B C E align; ⌘ / Ctrl + L R E T draw"]]}
+                    />
+                    <div className="muted-text">
+                      LightBurn's keys for the commands PiLight has; the laser keys stay the same. Help ▸ Keyboard Shortcuts lists
+                      the keys in use.
+                    </div>
+                  </section>
                 </div>
                 <div className="prefs-col">
                   <section>

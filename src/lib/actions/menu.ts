@@ -71,6 +71,9 @@ export function handleMenu(id: string) {
     "arrange.flipH": () => flip(true),
     "arrange.flipV": () => flip(false),
     "arrange.rotate90": () => rotateSelection(90),
+    // LightBurn's . and , (no menu items)
+    "arrange.rotateCW": () => rotateSelection(90),
+    "arrange.rotateCCW": () => rotateSelection(-90),
     "tools.trace": traceSelection,
     "tools.union": () => booleanSelection("union"),
     "tools.subtract": () => booleanSelection("subtract"),

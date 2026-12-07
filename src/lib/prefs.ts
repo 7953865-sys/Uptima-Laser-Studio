@@ -13,6 +13,8 @@ export interface Prefs {
   /** scroll wheel zooms (⌘ / Ctrl + scroll pans); off = scroll pans, ⌘ zooms */
   wheelZooms: boolean;
   invertWheelZoom: boolean;
+  /** LightBurn's keyboard shortcuts instead of PiLight's (lib/shortcuts.ts, LIGHTBURN_KEYS in menu.rs) */
+  lightburnKeys: boolean;
   /** "Cut selected graphics" switched on at launch */
   cutSelectedDefault: boolean;
   /** open Help ▸ Getting Started every time PiLight starts */
@@ -56,6 +58,7 @@ export const DEFAULT_PREFS: Prefs = {
   selectAfterDraw: false,
   wheelZooms: false,
   invertWheelZoom: false,
+  lightburnKeys: false,
   cutSelectedDefault: false,
   welcomeEveryLaunch: false,
   autoConnect: false,

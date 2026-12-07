@@ -12,6 +12,30 @@ use tauri::{AppHandle, Runtime};
 /// always matches the real menus.
 pub static SHORTCUTS: std::sync::Mutex<Vec<(String, String, String)>> = std::sync::Mutex::new(Vec::new());
 
+/// LightBurn shortcuts (Preferences ▸ Editor ▸ Keyboard shortcuts): some menu items take LightBurn's keys instead
+/// (`LIGHTBURN_KEYS`). The UI sets it with `set_shortcut_style`, which rebuilds the menu.
+pub static LIGHTBURN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The menu keys that differ with LightBurn shortcuts (from LightBurn's hotkey list, 1.x docs); `None` = no key.
+/// PiLight's own keys they'd clash with move off: Trace (⌘T is the Text tool there), Export (⌘E is Ellipse).
+const LIGHTBURN_KEYS: &[(&str, Option<&str>)] = &[
+    ("arrange.ungroup", Some("CmdOrCtrl+U")),
+    ("arrange.breakApart", Some("Alt+B")),
+    ("arrange.toPath", Some("CmdOrCtrl+Shift+C")),
+    ("arrange.flipH", Some("CmdOrCtrl+Shift+H")),
+    ("arrange.flipV", Some("CmdOrCtrl+Shift+V")),
+    ("tools.union", Some("CmdOrCtrl+W")),
+    ("tools.offset", Some("Alt+O")),
+    ("tools.join", Some("Alt+J")),
+    ("tools.dedupe", Some("Alt+D")),
+    ("tools.trace", Some("Alt+T")),
+    ("file.export", Some("Alt+X")),
+];
+
+pub fn lightburn() -> bool {
+    LIGHTBURN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Dock panes currently open, by id (the UI pushes this via `set_open_panels`).
 /// Used to check/uncheck the View ▸ panel items, and to seed their state when
 /// the menu is rebuilt (e.g. on a light/dark change).
@@ -54,6 +78,10 @@ fn apply_panel_checks<R: Runtime>(items: &[MenuItemKind<R>], panes: &[String]) {
 
 /// A menu item; commands that have a toolbar icon show it in the menu too.
 fn item<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str, accel: Option<&str>) -> tauri::Result<MenuItemKind<R>> {
+    let accel = match LIGHTBURN_KEYS.iter().find(|(i, _)| *i == id) {
+        Some((_, a)) if lightburn() => *a,
+        _ => accel,
+    };
     if let Some(a) = accel {
         let mut list = SHORTCUTS.lock().unwrap();
         if !list.iter().any(|(i, _, _)| i == id) {
@@ -76,6 +104,8 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str, accel: Option<&str
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let mac = cfg!(target_os = "macos");
+    // the list is made again with the menu (the shortcut style may have changed)
+    SHORTCUTS.lock().unwrap().clear();
     // About opens PiLight's own About box (the same one the toolbar logo opens)
 
     let mut file = SubmenuBuilder::new(app, "File")
@@ -227,7 +257,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     }
     menus.extend([file, edit, arrange, tools, view]);
     if mac {
-        menus.push(SubmenuBuilder::new(app, "Window").minimize().maximize().separator().close_window().build()?);
+        // with LightBurn shortcuts ⌘W is Weld, so Close Window (⌘W too) is left out; the red button closes it
+        let w = SubmenuBuilder::new(app, "Window").minimize().maximize();
+        let w = if lightburn() { w } else { w.separator().close_window() };
+        menus.push(w.build()?);
     }
     menus.push(help);
 

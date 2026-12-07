@@ -265,6 +265,19 @@ fn set_menu_theme<R: tauri::Runtime>(app: &tauri::AppHandle<R>, dark: bool) {
     }
 }
 
+/// PiLight's or LightBurn's keyboard shortcuts (Preferences): rebuild the menu if it changed.
+#[tauri::command]
+fn set_shortcut_style(app: tauri::AppHandle, lightburn: bool) {
+    if menu::LIGHTBURN.swap(lightburn, std::sync::atomic::Ordering::Relaxed) == lightburn {
+        return;
+    }
+    if let Ok(m) = menu::build(&app) {
+        let _ = app.set_menu(m);
+        let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+        let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
+    }
+}
+
 /// The menus' keyboard shortcuts, for the Keyboard Shortcuts window.
 #[tauri::command]
 fn menu_shortcuts() -> Vec<(String, String, String)> {
@@ -1158,6 +1171,7 @@ fn main() {
             barcode_paths,
             clean_paths,
             menu_shortcuts,
+            set_shortcut_style,
             trace_centerline,
             system_fonts,
             themes_list,
