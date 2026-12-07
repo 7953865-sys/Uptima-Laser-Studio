@@ -427,8 +427,9 @@ export function DesignCanvas() {
     if (drag.current?.kind === "nodeMarquee") {
       const dm = drag.current;
       const a = toPx(dm.start), z = toPx(dm.cur);
-      ctx.strokeStyle = col("--accent"); ctx.fillStyle = col("--accent") + "22";
-      ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y);
+      // a faint fill: globalAlpha, as the themes' colors can be hsl(), where a hex alpha can't be appended
+      ctx.strokeStyle = ctx.fillStyle = col("--accent");
+      ctx.globalAlpha = 0.13; ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y); ctx.globalAlpha = 1;
       ctx.strokeRect(a.x + 0.5, a.y + 0.5, z.x - a.x, z.y - a.y);
     }
 
@@ -454,8 +455,9 @@ export function DesignCanvas() {
     const d = drag.current;
     if (d?.kind === "marquee") {
       const a = toPx(d.start), z = toPx(d.cur);
-      ctx.strokeStyle = col("--accent"); ctx.fillStyle = col("--accent") + "22";
-      ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y);
+      // a faint fill: globalAlpha, as the themes' colors can be hsl(), where a hex alpha can't be appended
+      ctx.strokeStyle = ctx.fillStyle = col("--accent");
+      ctx.globalAlpha = 0.13; ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y); ctx.globalAlpha = 1;
       ctx.strokeRect(a.x + 0.5, a.y + 0.5, z.x - a.x, z.y - a.y);
     }
     if (d?.kind === "create") {
