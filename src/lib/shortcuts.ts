@@ -27,12 +27,16 @@ export const LB_ACTION_KEYS: Record<string, { id: string; what: string }> = {
   ".": { id: "arrange.rotateCW", what: "Rotate 90° clockwise" },
   ",": { id: "arrange.rotateCCW", what: "Rotate 90° counter-clockwise" },
 };
-/** LightBurn: Alt + arrow aligns the selected shapes (PiLight's Alt + arrow nudge 0.1 mm gives way; nodes still nudge) */
+/** LightBurn: Alt + arrow (and PgUp / PgDn for the centers) aligns the selected shapes (PiLight's Alt + arrow nudge 0.1 mm gives way; nodes still nudge) */
 export const LB_ALT_ARROWS: Record<string, { id: string; what: string }> = {
   ArrowLeft: { id: "arrange.alignLeft", what: "Align left" },
   ArrowRight: { id: "arrange.alignRight", what: "Align right" },
   ArrowUp: { id: "arrange.alignTop", what: "Align top" },
   ArrowDown: { id: "arrange.alignBottom", what: "Align bottom" },
+  // LightBurn's "vertical center" is the vertical line through a shape's middle: Align Vertical Centers (Alt + PgUp,
+  // ⌥ + fn + ↑ on a Mac keyboard) stacks them in a column, which is PiLight's Align Centers Horizontally
+  PageUp: { id: "arrange.alignHCenter", what: "Align centers horizontally (in a column)" },
+  PageDown: { id: "arrange.alignVCenter", what: "Align centers vertically (in a row)" },
 };
 /** LightBurn: Shift + > / < rotate 45° (its ⌘ / Ctrl + . 10° step is left out: ⌘. is Stop) */
 export const LB_SHIFT_KEYS: Record<string, { id: string; what: string }> = {
@@ -94,7 +98,7 @@ export const canvasKeys = (lightburn: boolean): { group: string; keys: string; w
   ...(lightburn
     ? [
         ...Object.entries(LB_SHIFT_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Shift+${k}`, isMac), what: a.what })),
-        ...Object.entries(LB_ALT_ARROWS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Alt+${{ ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" }[k]}`, isMac), what: a.what })),
+        ...Object.entries(LB_ALT_ARROWS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Alt+${{ ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", PageUp: "PgUp", PageDown: "PgDn" }[k]}`, isMac), what: a.what })),
       ]
     : []),
   ...Object.entries(ZOOM_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what: a.what })),
