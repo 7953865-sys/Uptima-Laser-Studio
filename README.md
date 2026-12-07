@@ -48,9 +48,10 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ### 0.11.4
 
-- **Frame with a faint beam (GRBL lasers):** a new "Frame with the laser on low" option in Laser Settings lets the
-  frame trace the outline with the laser on at a very low power (1 % unless you change it, 5 % at most), so you can
-  see it on the material. It's off unless you turn it on. AI assistants still always frame with the laser off.
+- **Frame with a faint beam (GRBL lasers):** a new "Frame with the laser" option in Laser Settings, with its power
+  beside it, lets the frame trace the outline with the laser on at a very low power (1 % unless you change it, 5 % at
+  most), so you can see it on the material. It's off unless you turn it on. AI assistants still always frame with the
+  laser off.
 - **Laser Settings in three columns:** the Machine & Work Area tab is laid out in three columns, and the window keeps
   the same size when you switch tabs.
 - **Material Library counts back in sight:** the number of settings beside each material was hidden under the
