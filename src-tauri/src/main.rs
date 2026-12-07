@@ -37,11 +37,23 @@ use session::Cmd;
 
 struct AppState {
     images: Arc<Mutex<ImageStore>>,
-    session: Mutex<Option<Sender<Cmd>>>,
-    /// says when the running session's thread has finished (see `stop_session`)
-    session_done: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
-    sim_speed: Arc<AtomicU64>,
+    /// the connected lasers, by connection number (one per laser tab that's connected)
+    sessions: Mutex<std::collections::HashMap<u64, Live>>,
+    /// the virtual laser's playback speed for the next connection (each connection then has its own, `Live::speed`)
+    sim_speed: AtomicU64,
     next_id: AtomicUsize,
+}
+
+/// A connected laser: its command queue, word when its thread has finished (see `stop_session`), and which laser it
+/// is and what it's connected over (one laser can't be connected in two tabs).
+struct Live {
+    tx: Sender<Cmd>,
+    done: std::sync::mpsc::Receiver<()>,
+    machine_id: String,
+    kind: String,
+    address: String,
+    /// the virtual laser's playback speed (× real time), its own in each tab
+    speed: Arc<AtomicU64>,
 }
 
 type R<T> = Result<T, String>;
@@ -347,7 +359,7 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
 /// Build the xTool V2 job file (`PROCESSING.zip`) and queue it to the connected
 /// X1/M2/… session, which pairs (button press) and uploads it.
 #[tauri::command]
-async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
+async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, session: u64, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
     let images = state.images.clone();
     // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
     // lasers on P-series rules (P3) have their own raster rules, applied by the planner (`xtool_p3`)
@@ -356,8 +368,9 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, do
         l.burns() && pilight_core::xtool_v2::x1_layer_for_job(l).speed < l.speed
     });
     if capped {
-        use tauri::Emitter;
-        let _ = app.emit(
+        session::emit_for(
+            &app,
+            session,
             "laser-console",
             session::ConsoleMsg {
                 dir: "info",
@@ -376,44 +389,44 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, do
     .map_err(|e| e.to_string())??;
     // the machine files engraving jobs (fill, image) as GRAVE and cuts as CUTTING
     let task_id = xtool::v2::task_id(machine.watts).replace("VECTOR_CUTTING", pilight_core::xtool_v2::job_kind(&job));
-    send(&state, Cmd::JobV2(Box::new(job), Box::new(machine), thickness, task_id))
+    send(&state, session, Cmd::JobV2(Box::new(job), Box::new(machine), thickness, task_id))
 }
 
 /// xTool V2: measure the material height with the red dot at a design point
 /// (the target on the canvas).
 #[tauri::command]
-fn measure_xtool_height(state: State<'_, AppState>, x: f64, y: f64, machine: Machine, how: session::MeasureHow) -> R<()> {
+fn measure_xtool_height(state: State<'_, AppState>, session: u64, x: f64, y: f64, machine: Machine, how: session::MeasureHow) -> R<()> {
     let (mx, my) = machine.to_machine(x, y);
-    send(&state, Cmd::Measure { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h, how })
+    send(&state, session, Cmd::Measure { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h, how })
 }
 
 /// xTool V2: take a photo with a machine camera; the result arrives as an
 /// `xtool-photo` event.
 #[tauri::command]
-fn xtool_camera_snap(state: State<'_, AppState>, camera: String, thickness: Option<f64>) -> R<()> {
-    send(&state, Cmd::CameraSnap(camera, thickness.unwrap_or(0.0)))
+fn xtool_camera_snap(state: State<'_, AppState>, session: u64, camera: String, thickness: Option<f64>) -> R<()> {
+    send(&state, session, Cmd::CameraSnap(camera, thickness.unwrap_or(0.0)))
 }
 
 /// The user answered a prompt about the laser (e.g. "the lid is open").
 #[tauri::command]
-fn laser_prompt_ok(state: State<'_, AppState>) -> R<()> {
-    send(&state, Cmd::PromptOk)
+fn laser_prompt_ok(state: State<'_, AppState>, session: u64) -> R<()> {
+    send(&state, session, Cmd::PromptOk)
 }
 
 /// xTool V2: move the head over a design point (laser off) and take a close-up with the
 /// head camera; the result arrives as an `xtool-photo` event with camera "near".
 #[tauri::command]
-fn xtool_look_at(state: State<'_, AppState>, x: f64, y: f64, machine: Machine) -> R<()> {
+fn xtool_look_at(state: State<'_, AppState>, session: u64, x: f64, y: f64, machine: Machine) -> R<()> {
     let (mx, my) = machine.to_machine(x, y);
-    send(&state, Cmd::LookAt { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h })
+    send(&state, session, Cmd::LookAt { x: mx, y: my, bed_w: machine.bed_w, bed_h: machine.bed_h })
 }
 
 /// xTool V2: red-dot survey at design points (x, y mm) with the image position
 /// the camera model expects for each (px); the result arrives as an
 /// `xtool-learn` event.
 #[tauri::command]
-fn xtool_camera_learn(state: State<'_, AppState>, machine: Machine, points: Vec<(f64, f64, f64, f64)>) -> R<()> {
-    send(&state, Cmd::LearnCamera(Box::new(machine), points))
+fn xtool_camera_learn(state: State<'_, AppState>, session: u64, machine: Machine, points: Vec<(f64, f64, f64, f64)>) -> R<()> {
+    send(&state, session, Cmd::LearnCamera(Box::new(machine), points))
 }
 
 #[tauri::command]
@@ -780,7 +793,7 @@ fn usb_galvo_status(controller: &str) -> R<String> {
 /// Find my Laser: which USB ports have a laser controller on them (and its settings).
 #[tauri::command]
 async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
-    if state.session.lock().unwrap().is_some() {
+    if !state.sessions.lock().unwrap().is_empty() {
         return Err("Disconnect from the laser first, so its port is free to look at.".into());
     }
     tauri::async_runtime::spawn_blocking(probe::find).await.map_err(|e| e.to_string())
@@ -790,7 +803,7 @@ async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
 #[tauri::command]
 async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, address: String, machine: Machine) -> R<String> {
     // a network test of another laser is harmless while one is connected; a USB port (or USB xTool) is in use
-    if state.session.lock().unwrap().is_some() && (kind == "serial" || linktest::is_usb(&address)) {
+    if !state.sessions.lock().unwrap().is_empty() && (kind == "serial" || linktest::is_usb(&address)) {
         return Err("PiLight is connected to a laser over USB: disconnect it first, then test.".into());
     }
     if kind == "usb-galvo" {
@@ -813,7 +826,7 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
 /// The USB speed a GRBL laser answers at on this port (its setting first, then the usual ones), if any.
 #[tauri::command]
 async fn serial_baud(state: State<'_, AppState>, port: String, baud: u32) -> R<Option<u32>> {
-    if state.session.lock().unwrap().is_some() {
+    if !state.sessions.lock().unwrap().is_empty() {
         return Ok(None);
     }
     Ok(tauri::async_runtime::spawn_blocking(move || probe::find_baud(&port, baud).map(|(b, _)| b)).await.map_err(|e| e.to_string())?)
@@ -936,93 +949,118 @@ fn save_laser_share(path: String, report: serde_json::Value) -> R<()> {
     std::fs::write(&path, text).map_err(|e| format!("Couldn't save it: {e}"))
 }
 
+/// Connect a laser as connection `session` (a new number the app chose), first ending connection `replace` (the
+/// tab's last one), if any. Another tab's connection to the same laser is refused.
 #[tauri::command]
-fn connect(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<u64> {
+fn connect(app: AppHandle, state: State<AppState>, session: u64, replace: Option<u64>, kind: String, address: String, machine: Machine) -> R<u64> {
+    if session == 0 {
+        return Err("No connection number".into());
+    }
     connlog::start(&app, "Connect", &machine, &kind, &address);
-    let r = connect_inner(app, state, kind, address, machine);
+    let r = connect_inner(app, state, session, replace, kind, address, machine);
     if let Err(e) = &r {
         connlog::line("·", &format!("Connect failed: {e}"));
     }
-    // the new connection's number: "laser-closed" from any older one is ignored by the UI
-    r.map(|_| session::SESSION_GEN.load(std::sync::atomic::Ordering::SeqCst))
+    r.map(|_| session)
 }
 
-/// End the running laser session and wait (briefly) until it has: its "laser-closed" must
-/// arrive before a new connection says it's connected, or the new one would look disconnected.
-fn stop_session(state: &State<AppState>) {
-    if let Some(tx) = state.session.lock().unwrap().take() {
-        let _ = tx.send(Cmd::Disconnect);
-    }
-    if let Some(done) = state.session_done.lock().unwrap().take() {
-        let _ = done.recv_timeout(Duration::from_millis(1500));
+/// End laser connection `id` and wait (briefly) until it has: its "laser-closed" must arrive before a new
+/// connection says it's connected, or the new one would look disconnected.
+fn stop_session(state: &State<AppState>, id: u64) {
+    let live = state.sessions.lock().unwrap().remove(&id);
+    if let Some(live) = live {
+        let _ = live.tx.send(Cmd::Disconnect);
+        let _ = live.done.recv_timeout(Duration::from_millis(1500));
     }
 }
 
-/// Run a laser session on its own thread, as the current one.
-fn start_session(state: &State<AppState>, tx: Sender<Cmd>, run: impl FnOnce() + Send + 'static) {
+/// Run connection `id`'s session on its own thread.
+fn start_session(state: &State<AppState>, id: u64, machine_id: &str, kind: &str, address: &str, speed: Arc<AtomicU64>, tx: Sender<Cmd>, run: impl FnOnce() + Send + 'static) {
     let (done_tx, done_rx) = channel();
-    let gen = session::SESSION_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
-        session::THIS_SESSION.with(|g| g.set(gen));
+        session::THIS_SESSION.with(|g| g.set(id));
         run();
         let _ = done_tx.send(());
     });
-    *state.session.lock().unwrap() = Some(tx);
-    *state.session_done.lock().unwrap() = Some(done_rx);
+    state.sessions.lock().unwrap().insert(id, Live { tx, done: done_rx, machine_id: machine_id.into(), kind: kind.into(), address: address.into(), speed });
 }
 
-fn connect_inner(app: AppHandle, state: State<AppState>, kind: String, address: String, machine: Machine) -> R<()> {
-    stop_session(&state);
-    connect::connect(app, &state, &kind, &address, machine)
+/// Whether a connection is already to this laser: the same laser from the list (over any connection, the virtual
+/// laser too), or anything at the same port or address (a real laser only: each virtual laser is its own). The user:
+/// "You shouldn't be able to connect the same laser in multiple laser tabs" (2026-12-07).
+fn in_use(live: &std::collections::HashMap<u64, Live>, machine_id: &str, kind: &str, address: &str) -> bool {
+    live.values().any(|l| {
+        (!machine_id.is_empty() && l.machine_id == machine_id)
+            || (kind != "virtual" && l.kind == kind && l.address.eq_ignore_ascii_case(address))
+    })
 }
 
-fn send(state: &State<AppState>, cmd: Cmd) -> R<()> {
+fn connect_inner(app: AppHandle, state: State<AppState>, session: u64, replace: Option<u64>, kind: String, address: String, machine: Machine) -> R<()> {
+    if let Some(old) = replace {
+        stop_session(&state, old);
+    }
+    // the app never reuses a number; if it does (the window was reloaded), the old connection goes
+    stop_session(&state, session);
+    if in_use(&state.sessions.lock().unwrap(), &machine.id, &kind, &address) {
+        return Err(format!("{} is already connected in another tab. Disconnect it there first.", if machine.name.is_empty() { "This laser" } else { &machine.name }));
+    }
+    // what's said while connecting is this connection's
+    let _as = session::AsSession::new(session);
+    connect::connect(app, &state, session, &kind, &address, machine)
+}
+
+fn send(state: &State<AppState>, session: u64, cmd: Cmd) -> R<()> {
     // an AI assistant at work can never fire the laser (and moves it only if allowed)
     mcp::guard(&cmd)?;
-    let g = state.session.lock().unwrap();
-    let tx = g.as_ref().ok_or("Not connected to a laser")?;
-    tx.send(cmd).map_err(|_| "Connection closed".to_string())
+    let g = state.sessions.lock().unwrap();
+    let live = g.get(&session).ok_or("Not connected to a laser")?;
+    live.tx.send(cmd).map_err(|_| "Connection closed".to_string())
 }
 
 #[tauri::command]
-fn disconnect(state: State<AppState>) {
-    stop_session(&state);
+fn disconnect(state: State<AppState>, session: u64) {
+    stop_session(&state, session);
 }
 
 #[tauri::command]
-fn send_line(state: State<AppState>, line: String) -> R<()> {
-    send(&state, Cmd::Line(line))
+fn send_line(state: State<AppState>, session: u64, line: String) -> R<()> {
+    send(&state, session, Cmd::Line(line))
 }
 
 #[tauri::command]
-fn realtime(state: State<AppState>, byte: u8) -> R<()> {
-    send(&state, Cmd::Realtime(byte))
+fn realtime(state: State<AppState>, session: u64, byte: u8) -> R<()> {
+    send(&state, session, Cmd::Realtime(byte))
 }
 
 #[tauri::command]
-fn start_job(state: State<AppState>, gcode: String) -> R<()> {
-    send(&state, Cmd::Job(gcode.lines().map(String::from).collect()))
+fn start_job(state: State<AppState>, session: u64, gcode: String) -> R<()> {
+    send(&state, session, Cmd::Job(gcode.lines().map(String::from).collect()))
 }
 
 /// xTool V2: trace a closed path (design mm) with the red dot, as xTool Studio frames.
 #[tauri::command]
-fn frame_xtool_v2(state: State<AppState>, path: Vec<(f64, f64)>, machine: Machine, thickness: f64) -> R<()> {
-    send(&state, Cmd::FrameV2(path, Box::new(machine), thickness))
+fn frame_xtool_v2(state: State<AppState>, session: u64, path: Vec<(f64, f64)>, machine: Machine, thickness: f64) -> R<()> {
+    send(&state, session, Cmd::FrameV2(path, Box::new(machine), thickness))
 }
 
 #[tauri::command]
-fn frame_job(state: State<AppState>, gcode: String) -> R<()> {
-    send(&state, Cmd::Frame(gcode.lines().map(String::from).collect()))
+fn frame_job(state: State<AppState>, session: u64, gcode: String) -> R<()> {
+    send(&state, session, Cmd::Frame(gcode.lines().map(String::from).collect()))
 }
 
 #[tauri::command]
-fn stop_job(state: State<AppState>) -> R<()> {
-    send(&state, Cmd::Stop)
+fn stop_job(state: State<AppState>, session: u64) -> R<()> {
+    send(&state, session, Cmd::Stop)
 }
 
+/// The virtual laser's playback speed: for connection `session` (if given) and for the next connection.
 #[tauri::command]
-fn set_sim_speed(state: State<AppState>, speed: f64) {
-    state.sim_speed.store(speed.clamp(0.1, 1000.0).to_bits(), Ordering::Relaxed);
+fn set_sim_speed(state: State<AppState>, session: Option<u64>, speed: f64) {
+    let v = speed.clamp(0.1, 1000.0).to_bits();
+    state.sim_speed.store(v, Ordering::Relaxed);
+    if let Some(live) = session.and_then(|id| state.sessions.lock().unwrap().get(&id).map(|l| l.speed.clone())) {
+        live.store(v, Ordering::Relaxed);
+    }
 }
 
 /// The UI tells us which dock panes are open so the View menu can tick them.
@@ -1127,9 +1165,8 @@ fn main() {
         })
         .manage(AppState {
             images: Arc::new(Mutex::new(ImageStore::new())),
-            session: Mutex::new(None),
-            session_done: Mutex::new(None),
-            sim_speed: Arc::new(AtomicU64::new(1.0f64.to_bits())),
+            sessions: Mutex::new(std::collections::HashMap::new()),
+            sim_speed: AtomicU64::new(1.0f64.to_bits()),
             next_id: AtomicUsize::new(1),
         })
         .menu(menu::build)
@@ -1258,4 +1295,33 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running PiLight");
+}
+
+#[cfg(test)]
+mod tab_tests {
+    use super::*;
+
+    fn live(machine_id: &str, kind: &str, address: &str) -> Live {
+        let (tx, _) = channel();
+        let (_, done) = channel();
+        Live { tx, done, machine_id: machine_id.into(), kind: kind.into(), address: address.into(), speed: Arc::new(AtomicU64::new(0)) }
+    }
+
+    #[test]
+    fn one_laser_connects_in_one_tab_only() {
+        let mut m = std::collections::HashMap::new();
+        m.insert(1, live("acmer", "serial", "/dev/cu.usbserial-10"));
+        m.insert(2, live("sim-p2", "virtual", ""));
+        // the same laser, over the same port or another way, or as a virtual laser
+        assert!(in_use(&m, "acmer", "serial", "/dev/cu.usbserial-10"));
+        assert!(in_use(&m, "acmer", "tcp", "192.168.1.20:23"));
+        assert!(in_use(&m, "acmer", "virtual", ""));
+        assert!(in_use(&m, "sim-p2", "virtual", ""));
+        // another laser on the same port (the list has it twice)
+        assert!(in_use(&m, "acmer-copy", "serial", "/DEV/cu.usbserial-10"));
+        // another laser elsewhere, and another virtual laser, connect
+        assert!(!in_use(&m, "x1", "xtool-v2", "192.168.1.30"));
+        assert!(!in_use(&m, "f2", "virtual", ""));
+        assert!(!in_use(&std::collections::HashMap::new(), "acmer", "serial", "/dev/cu.usbserial-10"));
+    }
 }

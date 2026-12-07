@@ -37,8 +37,7 @@ impl XtoolV2 {
             let mut res = res.clone();
             if res.is_ok() && (self.cam_lid == Some(false) || (tries > 1 && self.cam_lid != Some(true))) {
                 let prompt = |state: &str| {
-                    let _ = h.app.emit(
-                        "laser-prompt",
+                    crate::session::emit(&h.app, "laser-prompt",
                         serde_json::json!({ "id": "lid", "state": state,
                             "title": "Open the laser's lid",
                             "text": "The camera is in the lid: it only sees the bed with the lid open. PiLight takes the photo as soon as it's open." }),
@@ -101,7 +100,7 @@ impl XtoolV2 {
             }
         };
         let msg = field_msg(h, res, "Photo taken ✓ You can close the lid.");
-        let _ = h.app.emit("xtool-photo", msg);
+        crate::session::emit(&h.app, "xtool-photo", msg);
         self.heard();
         Next::Go
     }
@@ -127,7 +126,7 @@ impl XtoolV2 {
             });
             field_msg(h, res, "Photo taken ✓")
         };
-        let _ = h.app.emit("xtool-photo", msg);
+        crate::session::emit(&h.app, "xtool-photo", msg);
         self.heard();
     }
 
@@ -151,7 +150,7 @@ impl XtoolV2 {
             });
             field_msg(h, res, "Photo taken ✓")
         };
-        let _ = h.app.emit("xtool-photo", msg);
+        crate::session::emit(&h.app, "xtool-photo", msg);
         self.heard();
     }
 
@@ -172,7 +171,7 @@ impl XtoolV2 {
             }
             m
         };
-        let _ = h.app.emit("xtool-photo", msg);
+        crate::session::emit(&h.app, "xtool-photo", msg);
         self.heard();
     }
 
@@ -192,7 +191,7 @@ impl XtoolV2 {
         if let Some(e) = &msg.error {
             h.console("error", e.clone());
         }
-        let _ = h.app.emit("xtool-photo", msg);
+        crate::session::emit(&h.app, "xtool-photo", msg);
         self.heard();
     }
 }

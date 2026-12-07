@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use pilight_core::jcz;
 use pilight_core::machine::Machine;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::jcz_link::JczLink;
 
@@ -59,19 +59,19 @@ struct Run {
 pub fn run_jcz(app: AppHandle, link: JczLink, rx: Receiver<Cmd>) {
     for c in jcz::hello() {
         if let Err(e) = link.command(&c) {
-            let _ = app.emit("laser-console", ConsoleMsg { dir: "error", text: format!("The laser's USB card didn't answer: {e}") });
+            crate::session::emit(&app, "laser-console", ConsoleMsg { dir: "error", text: format!("The laser's USB card didn't answer: {e}") });
             crate::session::closed(&app);
             return;
         }
     }
-    let _ = app.emit("laser-console", ConsoleMsg { dir: "info", text: "Connected ✓ (JCZ galvo card)".into() });
+    crate::session::emit(&app, "laser-console", ConsoleMsg { dir: "info", text: "Connected ✓ (JCZ galvo card)".into() });
     status_ev(&app, "Idle");
     let mut s = Jcz { link, run: None, last_prog: Instant::now(), failures: 0, mo_used: false };
     crate::session::run(&app, &rx, &mut s);
 }
 
 fn status_ev(app: &AppHandle, state: &str) {
-    let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+    crate::session::emit(&app, "laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
 }
 
 /// Start a set of lists: red pointer on (frame) or off, new list, position as the card reports it.
@@ -294,8 +294,7 @@ impl Session for Jcz {
                             self.run = None;
                             status_ev(h.app, "Idle");
                             if total > 0 {
-                                let _ = h.app.emit(
-                                    "laser-progress",
+                                crate::session::emit(&h.app, "laser-progress",
                                     Progress { running: false, by_time: true, estimate_s: total as f64 / 1e6, sent: 1000, acked: 1000, total: 1000, errors: 0, elapsed_s: took },
                                 );
                             }
@@ -319,7 +318,7 @@ impl Session for Jcz {
                 let el = r.started.elapsed().as_secs_f64();
                 let share = (el / (r.total_us as f64 / 1e6).max(0.1)).min(0.99);
                 let acked = (share * 1000.0) as usize;
-                let _ = h.app.emit("laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
+                crate::session::emit(&h.app, "laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
             }
         }
         std::thread::sleep(Duration::from_millis(if self.run.is_some() { 3 } else { 30 }));

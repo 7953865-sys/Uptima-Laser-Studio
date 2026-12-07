@@ -89,7 +89,7 @@ export async function snapXtool(): Promise<HTMLImageElement> {
   closeCamera();
   // only the lid camera's photo (the head camera's close-ups arrive on the same event)
   const result = once<XtoolPhoto>((f) => events.photo((m) => { if (m.camera !== "near") f(m); }), 120_000, { camera: "far", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
-  await api.xtoolCameraSnap("far");
+  await api.xtoolCameraSnap(getState().session, "far");
   const m = await result;
   if (!m.path) throw new Error(m.error ?? "No photo.");
   lastBlobs = m.blobs;
@@ -106,7 +106,7 @@ export async function refreshXtoolField(): Promise<string> {
   // up to 2 minutes for the lid to be opened (P3), then the photo itself
   const result = once<XtoolPhoto>((f) => events.photo((p) => { if (p.camera === "field") f(p); }), 200_000, { camera: "field", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
   // the P3 straightens its photo for the material's thickness
-  await api.xtoolCameraSnap("main", getState().materialHeight || 0);
+  await api.xtoolCameraSnap(getState().session, "main", getState().materialHeight || 0);
   const r = await result;
   if (!r.path) throw new Error(r.error ?? "No photo.");
   const img = await loadPhoto(r.path);
@@ -134,7 +134,7 @@ export async function headCamSnap() {
   needXtool();
   setHeadCam({ open: true, busy: true, at: "where the head is" });
   try {
-    await api.xtoolCameraSnap("near");
+    await api.xtoolCameraSnap(getState().session, "near");
   } catch (e) {
     setHeadCam({ busy: false });
     throw e;
@@ -147,7 +147,7 @@ export async function headCamLookAt(at: { x: number; y: number }) {
   const m = getState().machine!;
   setHeadCam({ open: true, busy: true, picking: false, at: getState().units === "in" ? `at X ${(at.x / 25.4).toFixed(2)}, Y ${(at.y / 25.4).toFixed(2)} in` : `at X ${at.x.toFixed(0)}, Y ${at.y.toFixed(0)} mm` });
   try {
-    await api.xtoolLookAt(at, m);
+    await api.xtoolLookAt(getState().session, at, m);
   } catch (e) {
     setHeadCam({ busy: false });
     throw e;
@@ -168,7 +168,7 @@ export async function surveyXtool(points: { laser: Pt; img: Pt }[]): Promise<{ d
   needXtool();
   const m = getState().machine!;
   const result = once(events.learn, 300_000, { dots: [], error: "The calibration timed out.", bedV: 0 });
-  await api.xtoolCameraLearn(m, points.map((p) => [p.laser.x, p.laser.y, p.img.x, p.img.y]));
+  await api.xtoolCameraLearn(getState().session, m, points.map((p) => [p.laser.x, p.laser.y, p.img.x, p.img.y]));
   const r = await result;
   if (r.error) throw new Error(r.error);
   return { dots: r.dots, bedV: r.bedV };

@@ -10,7 +10,7 @@ impl XtoolV2 {
         use pilight_core::xtool_p3 as p3;
         if self.busy() {
             h.console("error", "The laser is busy with a job; measure when it's idle.".into());
-            let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+            crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
         h.console("info", "Measuring the material (the head and the bed move, the laser stays off)…".into());
@@ -44,11 +44,11 @@ impl XtoolV2 {
             Ok(v) => {
                 let h_mm = (p3::height_for_lift(v) * 10.0).round() / 10.0;
                 h.console("info", format!("Measured ✓ — material height {h_mm:.1} mm (focus at lift {v:.1})."));
-                let _ = h.app.emit("xtool-height", HeightMsg { height: Some(h_mm), ok: true });
+                crate::session::emit(&h.app, "xtool-height", HeightMsg { height: Some(h_mm), ok: true });
             }
             Err(e) => {
                 h.console("error", format!("Measuring failed: {e}"));
-                let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             }
         }
         self.heard();
@@ -59,7 +59,7 @@ impl XtoolV2 {
     pub(super) fn measure_center(&mut self, h: &Host, bed_z: f64) {
         if self.busy() {
             h.console("error", "The laser is busy with a job; measure when it's idle.".into());
-            let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+            crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
         h.console("info", "Measuring and focusing (the head moves, the laser stays off)…".into());
@@ -67,11 +67,11 @@ impl XtoolV2 {
             Ok(z) => {
                 let h_mm = ((z - bed_z).max(0.0) * 10.0).round() / 10.0;
                 h.console("info", format!("Focused ✓ — material height {h_mm:.1} mm (lift at {z:.2})."));
-                let _ = h.app.emit("xtool-height", HeightMsg { height: Some(h_mm), ok: true });
+                crate::session::emit(&h.app, "xtool-height", HeightMsg { height: Some(h_mm), ok: true });
             }
             Err(e) => {
                 h.console("error", format!("Measuring failed: {e}"));
-                let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             }
         }
         self.heard();
@@ -81,7 +81,7 @@ impl XtoolV2 {
     pub(super) fn measure_at_point(&mut self, h: &Host, x: f64, y: f64, bed_w: f64, bed_h: f64, bed_below_focus: f64) {
         let fail = |e: String| {
             h.console("error", e);
-            let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+            crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
         };
         if self.busy() {
             fail("The laser is busy with a job; measure when it's idle.".into());
@@ -104,7 +104,7 @@ impl XtoolV2 {
                 } else {
                     let mm = (mm.max(0.0) * 10.0).round() / 10.0;
                     h.console("info", format!("Material height: {mm:.1} mm ✓"));
-                    let _ = h.app.emit("xtool-height", HeightMsg { height: Some(mm), ok: true });
+                    crate::session::emit(&h.app, "xtool-height", HeightMsg { height: Some(mm), ok: true });
                 }
             }
             Err(e) => fail(format!("Measuring failed: {e}")),

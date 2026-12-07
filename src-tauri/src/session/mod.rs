@@ -14,17 +14,50 @@ use crate::link::Link;
 
 mod grbl;
 
-/// Each connection gets a number; its session thread knows it. "laser-closed" carries it, so the UI can
-/// ignore an old connection closing after a new one is already up (the ComMarker Omni connects in ~10 ms,
-/// and the old one's "closed" then arrived after the new "connected": the UI showed disconnected, 2026-12-04).
-pub static SESSION_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 thread_local! {
+    /// Each connection has a number, chosen by the app (one per laser tab's connection; never reused while the app
+    /// runs). Every thread that speaks for a connection knows it, and every laser event carries it (`emit`), so the app
+    /// can tell which laser an event is from: several lasers can be connected at once (laser tabs, 2026-12-07). An old
+    /// connection closing after a new one is up is told apart the same way (the ComMarker Omni connects in ~10 ms, and
+    /// the old one's "closed" then arrived after the new "connected": the UI showed disconnected, 2026-12-04).
+    /// 0 = no connection (events from the Add Laser wizard and the laser test, which aren't a session).
     pub static THIS_SESSION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// This thread speaks for connection `id` until the guard goes (a command thread opening a connection: what it
+/// says while connecting is that connection's).
+pub struct AsSession(u64);
+impl AsSession {
+    pub fn new(id: u64) -> Self {
+        AsSession(THIS_SESSION.with(|g| g.replace(id)))
+    }
+}
+impl Drop for AsSession {
+    fn drop(&mut self) {
+        THIS_SESSION.with(|g| g.set(self.0));
+    }
+}
+
+/// A laser event as the app gets it: the connection it's from, and what it says.
+#[derive(Clone, Serialize)]
+pub struct Tagged<T> {
+    pub session: u64,
+    pub data: T,
+}
+
+/// Send a laser event ("laser-…", "xtool-…") from this thread's connection.
+pub fn emit<R: Runtime, T: Serialize + Clone>(app: &AppHandle<R>, name: &str, data: T) {
+    emit_for(app, THIS_SESSION.with(|g| g.get()), name, data);
+}
+
+/// Send a laser event for connection `session` (a command that isn't on the session's thread).
+pub fn emit_for<R: Runtime, T: Serialize + Clone>(app: &AppHandle<R>, session: u64, name: &str, data: T) {
+    let _ = app.emit(name, Tagged { session, data });
 }
 
 /// Tell the UI this thread's connection has closed.
 pub fn closed<R: Runtime>(app: &AppHandle<R>) {
-    let _ = app.emit("laser-closed", THIS_SESSION.with(|g| g.get()));
+    emit(app, "laser-closed", ());
 }
 mod xtool_d;
 mod xtool_v2;
@@ -79,7 +112,7 @@ pub struct Host<'a, R: Runtime = Wry> {
 impl<R: Runtime> Host<'_, R> {
     /// A line in the Console ("info", "error", "tx", "rx").
     pub fn console(&self, dir: &'static str, text: String) {
-        let _ = self.app.emit("laser-console", ConsoleMsg { dir, text });
+        emit(self.app, "laser-console", ConsoleMsg { dir, text });
     }
 }
 
@@ -257,7 +290,7 @@ pub struct HeightMsg {
 /// ("done" / "failed"): it shows "Sending the job to the laser…" and holds Start meanwhile, so
 /// nobody presses Start again thinking nothing happened (the user, 2026-12-02).
 fn upload_event(app: &AppHandle, state: &str, bytes: usize) {
-    let _ = app.emit("laser-upload", serde_json::json!({ "state": state, "kb": (bytes as f64 / 1024.0 * 10.0).round() / 10.0 }));
+    emit(app, "laser-upload", serde_json::json!({ "state": state, "kb": (bytes as f64 / 1024.0 * 10.0).round() / 10.0 }));
 }
 
 fn strip(l: &str) -> String {

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
-import { makeLayer, useStore } from "../lib/store";
+import { getState, makeLayer, useStore } from "../lib/store";
 import type { Doc, GalvoSettings, Item, Layer, Machine, Path } from "../lib/types";
 import { Num } from "./fields";
 
@@ -76,7 +76,7 @@ export function DelayTest({ m, set, onClose }: { m: Machine; set: (p: Partial<Ga
         }),
       );
       const doc: Doc = { layers, items };
-      await api.sendXtoolV2Job(doc, m, 0);
+      await api.sendXtoolV2Job(getState().session, doc, m, 0);
     } catch (e) {
       setErr(String(e));
     } finally {

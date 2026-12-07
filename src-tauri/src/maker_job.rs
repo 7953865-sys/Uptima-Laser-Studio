@@ -8,7 +8,7 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 static LAST: Mutex<Option<(String, Vec<u8>)>> = Mutex::new(None);
 
@@ -23,7 +23,7 @@ pub fn fetch(app: &AppHandle, address: &str, key: &str) -> Result<String, String
     let mut c = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the laser at {host}: {e}"))?;
     let saved = crate::session::load_pairing(app, key, &host);
     let pairing = |state: &str, text: String| {
-        let _ = app.emit("laser-pairing", serde_json::json!({ "state": state, "text": text, "seconds": 120 }));
+        crate::session::emit(&app, "laser-pairing", serde_json::json!({ "state": state, "text": text, "seconds": 120 }));
     };
     let token = c
         .pair(&saved, Duration::from_secs(120), |m| pairing("waiting", m.to_string()), || false)

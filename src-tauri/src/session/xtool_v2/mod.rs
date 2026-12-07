@@ -76,7 +76,7 @@ pub(crate) fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'
 /// jobs, photos and measurements; the session never goes by the model's name.
 pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String, usb: bool, pair_key: String, options: std::collections::BTreeMap<String, String>, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
-        let _ = app.emit("laser-console", ConsoleMsg { dir, text });
+        crate::session::emit(&app, "laser-console", ConsoleMsg { dir, text });
     };
     match client.ping() {
         Ok(()) => console("info", format!("Connected to the xTool at {host}. Pairing…")),
@@ -86,7 +86,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
             return;
         }
     }
-    let _ = app.emit("laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
+    crate::session::emit(&app, "laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
     if let Paired::Quit = v2_pair(&app, &mut client, &host, &pair_key, &rx) {
         crate::session::closed(&app);
         console("info", "Disconnected.".into());
@@ -101,7 +101,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     // the model, as the laser names it (shown, and Add Laser can offer its device)
     let model_type = if gs { client.gs_machine_type().unwrap_or_default() } else { String::new() };
     if !model_type.is_empty() {
-        let _ = app.emit("laser-model", model_type.clone());
+        crate::session::emit(&app, "laser-model", model_type.clone());
     }
     // what the F2 Ultra is already doing (a frame left looping, a job armed or running)
     let gs_busy_at_connect = if gs { client.gs_cur_mode() } else { None };
@@ -233,7 +233,7 @@ impl Session for XtoolV2 {
             how => {
                 // a way of measuring this laser doesn't answer to (its device and the laser disagree)
                 h.console("error", format!("This laser doesn't measure that way ({how:?}). Type the material height instead."));
-                let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+                crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             }
         }
     }
@@ -285,7 +285,7 @@ impl Session for XtoolV2 {
         if let Some(e) = &msg.error {
             h.console("error", e.clone());
         }
-        let _ = h.app.emit("xtool-learn", msg);
+        crate::session::emit(&h.app, "xtool-learn", msg);
         self.heard();
     }
 

@@ -9,7 +9,7 @@ import { getPrefs } from "../prefs";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { rectPath, translate, unionBox } from "../geom";
-import { commit, getState, makeLayer, newId, setState, toast, log } from "../store";
+import { commit, getState, makeLayer, newId, newSessionId, setState, toast, log, type ConnKind } from "../store";
 import { jobStarted, jobStopping } from "../jobLog";
 import { onStart } from "../series";
 import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
@@ -151,7 +151,7 @@ async function findSerialPort(saved: string): Promise<string> {
 /** Ask the connected GRBL controller for `$$` and collect the replies for a moment. */
 export async function readDollars(): Promise<Record<number, number>> {
   const before = getState().console.length;
-  await api.sendLine("$$");
+  await api.sendLine(getState().session, "$$");
   await new Promise((r) => setTimeout(r, 1200));
   const lines = getState().console.slice(before).filter((m) => m.dir === "rx").map((m) => m.text);
   return parseDollars(lines);
@@ -184,6 +184,23 @@ async function syncFromController(session: number) {
   if (m0.homeOnConnect && fresh()) home();
 }
 
+/** Connect as a new connection with its own number, ending this laser's last one. The number is set first, so
+ *  what the laser says while connecting counts. */
+async function openConnection(kind: ConnKind, address: string, m: Machine): Promise<number> {
+  const old = getState().session;
+  const session = newSessionId();
+  setState({ session });
+  try {
+    await api.setSimSpeed(getState().simSpeed);
+    await api.connect(session, old || null, kind, address, m);
+  } catch (e) {
+    // the last connection has gone too
+    setState({ connected: false, status: null });
+    throw e;
+  }
+  return session;
+}
+
 export async function connectLaser() {
   const s = getState();
   if (!s.machine) return;
@@ -197,9 +214,8 @@ export async function connectLaser() {
         patchMachine({ connKind: "serial", address });
       }
     }
-    await api.setSimSpeed(s.simSpeed);
-    const session = await api.connect(s.connKind, address, s.machine);
-    setState({ connected: true, status: null, progress: null, session });
+    const session = await openConnection(s.connKind, address, s.machine);
+    setState({ connected: true, status: null, progress: null });
     void syncFromController(session);
     // the virtual laser is watched in the Virtual Laser window
     if (s.connKind === "virtual") openSimWindow().catch(() => {});
@@ -224,9 +240,8 @@ export async function autoConnect() {
   try {
     const address = k === "serial" ? await findSerialPort(m.address ?? "") : m.address ?? "";
     if (address !== (m.address ?? "")) { setState({ address }); patchMachine({ address }); }
-    await api.setSimSpeed(s.simSpeed);
-    const session = await api.connect(k, address, m);
-    setState({ connected: true, status: null, progress: null, session });
+    const session = await openConnection(k, address, m);
+    setState({ connected: true, status: null, progress: null });
     void syncFromController(session);
     if (k === "virtual") openSimWindow().catch(() => {});
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
@@ -237,7 +252,7 @@ export async function autoConnect() {
 }
 
 export async function disconnectLaser() {
-  await api.disconnect();
+  await api.disconnect(getState().session);
   // the Virtual Laser window goes with the virtual laser (it comes back, burns and all, on Connect)
   if (getState().connKind === "virtual") hideSimWindow();
   setState({ connected: false, status: null });
@@ -280,9 +295,9 @@ export async function startJob() {
     // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
     const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
     const jobDoc = withinRanges(only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc, s.machine);
-    await api.sendXtoolV2Job(jobDoc, placedMachine(s.machine), s.materialHeight);
+    await api.sendXtoolV2Job(getState().session, jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
-    await api.startJob(out.gcode);
+    await api.startJob(getState().session, out.gcode);
   }
   } catch (e) {
     if (uploads) setState({ upload: null });
@@ -347,7 +362,7 @@ export async function frameJob(opts: { laserOff?: boolean } = {}) {
     // galvo lasers (USB cards, xTool galvos) keep tracing until stopped: the Frame button then reads "Framing…"
     const loops = s.connKind === "usb-galvo" || m.motion === "galvo";
     return api
-      .frameXtoolV2([...loop, loop[0]], placedMachine(m), s.materialHeight)
+      .frameXtoolV2(s.session, [...loop, loop[0]], placedMachine(m), s.materialHeight)
       .then(() => { if (loops) setState({ framing: true }); })
       .catch((e) => toast(String(e), "error"));
   }
@@ -411,13 +426,13 @@ export async function frameJob(opts: { laserOff?: boolean } = {}) {
     capsFor(m).headOrigin
       ? [...(m.homeFirst ? ["M28"] : []), "G92 X0 Y0", "G90", "M5", ...moves, `G0 X0 Y0 F${f}`]
       : ["G90", ...frameMoves(moves, m, laserOn)];
-  await api.frameJob(lines.join("\n"));
+  await api.frameJob(getState().session, lines.join("\n"));
 }
 
 let paused = false;
 export async function pauseResume() {
   paused = !paused;
-  await api.realtime(paused ? 0x21 : 0x7e);
+  await api.realtime(getState().session, paused ? 0x21 : 0x7e);
 }
 
 /** Lasers with auto focus on a link that has it (ComMarker COX on USB): the head finds the best height with its sensor. */
@@ -428,7 +443,7 @@ export async function focusLaser() {
   if (!s.connected || !s.machine) return toast("Connect to the laser first.", "error");
   setState({ measuring: true });
   try {
-    await api.measureHeight({ x: 0, y: 0 }, placedMachine(s.machine), { kind: "sensor" });
+    await api.measureHeight(getState().session, { x: 0, y: 0 }, placedMachine(s.machine), { kind: "sensor" });
   } catch (e) {
     setState({ measuring: false });
     toast(String(e), "error");
@@ -440,16 +455,16 @@ export async function stopLaser() {
   setState({ framing: false });
   jobStopping();
   setState({ series: { kind: "idle" } });
-  await api.stopJob().catch(() => {});
+  await api.stopJob(getState().session).catch(() => {});
 }
 
-export const home = () => api.sendLine("$H").catch((e) => toast(String(e), "error"));
+export const home = () => api.sendLine(getState().session, "$H").catch((e) => toast(String(e), "error"));
 
 export function jog(dx: number, dy: number, step: number, feed: number) {
   // design Y is down; machine Y direction depends on origin
   const m = getState().machine;
   const ySign = m?.origin === "rearLeft" ? 1 : -1;
-  api.sendLine(`$J=G91 G21 X${(dx * step).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
+  api.sendLine(getState().session, `$J=G91 G21 X${(dx * step).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
 }
 
 /** Move the laser head (beam off) over a point of the selection: (fx, fy) = 0 / 0.5 / 1 across and down its box.
@@ -485,7 +500,7 @@ export function rotaryLine(surface: number, feed: number) {
 export function rotaryJog(dir: 1 | -1, step: number, feed: number) {
   const s = getState();
   if (!s.machine || !s.connected) return toast("Connect to the laser first.", "error");
-  api.sendLine(rotaryLine(dir * step, feed)).catch((e) => toast(String(e), "error"));
+  api.sendLine(getState().session, rotaryLine(dir * step, feed)).catch((e) => toast(String(e), "error"));
 }
 
 /** Rotary test: turn the object once round (its circumference on the surface), then back to where it was.
@@ -497,8 +512,8 @@ export function rotaryTest() {
   // about 3 s each way
   const feed = (circ / 3) * 60;
   (async () => {
-    await api.sendLine(rotaryLine(circ, feed));
-    await api.sendLine(rotaryLine(-circ, feed));
+    await api.sendLine(getState().session, rotaryLine(circ, feed));
+    await api.sendLine(getState().session, rotaryLine(-circ, feed));
   })().catch((e) => toast(String(e), "error"));
 }
 
@@ -582,7 +597,7 @@ export async function measureMaterial() {
     // the F2 Ultra measures at the field's center (its own auto-focus); the X1 with its red dot and the P-series
     // with its distance sensor at the target
     const center = { x: m.bedW / 2, y: m.bedH / 2 };
-    await api.measureHeight(how.kind === "center" ? center : (s.heightTarget ?? center), placedMachine(m), how);
+    await api.measureHeight(getState().session, how.kind === "center" ? center : (s.heightTarget ?? center), placedMachine(m), how);
   } catch (e) {
     setState({ measuring: false, heightPicking: false });
     toast(String(e), "error");

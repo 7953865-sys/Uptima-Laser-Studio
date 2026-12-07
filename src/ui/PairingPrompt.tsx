@@ -25,7 +25,7 @@ function LaserAsk() {
         <div className="row">
           <span className="spacer" />
           <button className="btn" onClick={() => { setA(null); stopLaser(); }}>Cancel</button>
-          {a.id === "lid" && <button className="btn primary" onClick={() => { setA(null); api.laserPromptOk(); }}>It's already open</button>}
+          {a.id === "lid" && <button className="btn primary" onClick={() => { setA(null); api.laserPromptOk(getState().session); }}>It's already open</button>}
         </div>
       </div>
     </div>

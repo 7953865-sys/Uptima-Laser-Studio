@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { MacroButton } from "./Macros";
 import { isGrbl } from "../lib/macros";
-import { clearConsole, setState, toast, useStore, type ConnKind } from "../lib/store";
+import { clearConsole, getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
@@ -365,7 +365,7 @@ export function LaserPane() {
               onChange={(e) => {
                 const v = Math.round(10 ** parseFloat(e.target.value));
                 setState({ simSpeed: v });
-                api.setSimSpeed(v).catch(() => {});
+                api.setSimSpeed(v, getState().session).catch(() => {});
               }}
             />
             <b>{simSpeed}×</b>
@@ -425,7 +425,7 @@ export function MovePane() {
             className="btn small"
             disabled={!connected}
             title={t("Ask the laser where the head is now")}
-            onClick={() => api.realtime(0x3f).catch(() => {})}
+            onClick={() => api.realtime(getState().session, 0x3f).catch(() => {})}
           >
             {t("Load from laser")}
           </button>
@@ -549,7 +549,7 @@ export function JobPane() {
           </span>
           <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : t("Start")}</button>
           {buttonResumes ? (
-            <button className="btn" disabled={!running || held} onClick={() => void api.realtime(0x21)} title={held ? t("Press the button on the laser to carry on (lid closed)") : t("Pause the job; carry on with the laser's button")}>{held ? t("Paused") : t("Pause")}</button>
+            <button className="btn" disabled={!running || held} onClick={() => void api.realtime(getState().session, 0x21)} title={held ? t("Press the button on the laser to carry on (lid closed)") : t("Pause the job; carry on with the laser's button")}>{held ? t("Paused") : t("Pause")}</button>
           ) : (
             <button className="btn" disabled={!running} onClick={() => { setPaused(!paused); pauseResume(); }}>{paused ? t("Resume") : t("Pause")}</button>
           )}
@@ -675,7 +675,7 @@ function ConsoleBox() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!cmd.trim()) return;
-          api.sendLine(cmd.trim()).catch(() => {});
+          api.sendLine(getState().session, cmd.trim()).catch(() => {});
           const h = history.current;
           if (h[h.length - 1] !== cmd.trim()) h.push(cmd.trim());
           if (h.length > 100) h.shift();

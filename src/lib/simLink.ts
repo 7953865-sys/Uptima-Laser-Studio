@@ -13,6 +13,8 @@ import type { Layer, Machine, Output } from "./types";
 interface SimSync {
   machine: Machine | null;
   connected: boolean;
+  /** the laser's connection number: this window follows only its events */
+  session: number;
   /** the generated job: just the outline the virtual laser draws */
   output: Pick<Output, "preview" | "layerIds"> | null;
   layers: Layer[];
@@ -37,6 +39,7 @@ function snapshot(): SimSync {
   return {
     machine: s.machine,
     connected: s.connected,
+    session: s.session,
     output: s.output ? { preview: s.output.preview, layerIds: s.output.layerIds } : null,
     layers: s.doc.layers,
   };
@@ -61,12 +64,12 @@ export function initSimLink(generate: () => Promise<Output | null>): () => void 
       emitTo("sim", "sim-preview-done", !!out).catch(() => {});
     }),
   ];
-  // only what the virtual laser uses: the laser, connection, job and layers
-  let last = { machine: getState().machine, connected: getState().connected, output: getState().output, layers: getState().doc.layers };
+  // only what the virtual laser uses: the laser, connection (and its number), job and layers
+  let last = { machine: getState().machine, connected: getState().connected, session: getState().session, output: getState().output, layers: getState().doc.layers };
   const stop = subscribeStore(() => {
     const s = getState();
-    if (s.machine === last.machine && s.connected === last.connected && s.output === last.output && s.doc.layers === last.layers) return;
-    last = { machine: s.machine, connected: s.connected, output: s.output, layers: s.doc.layers };
+    if (s.machine === last.machine && s.connected === last.connected && s.session === last.session && s.output === last.output && s.doc.layers === last.layers) return;
+    last = { machine: s.machine, connected: s.connected, session: s.session, output: s.output, layers: s.doc.layers };
     push();
   });
   return () => {
@@ -99,8 +102,8 @@ export const clearSim = () => { emitTo("sim", "sim-clear").catch(() => {}); };
 export function joinSimLink(onClear: () => void): () => void {
   const unsubs: Promise<() => void>[] = [
     listen<SimSync>("sim-sync", (e) => {
-      const { machine, connected, output, layers } = e.payload;
-      setState({ machine, connected, output: output as Output | null, doc: { ...getState().doc, layers } });
+      const { machine, connected, session, output, layers } = e.payload;
+      setState({ machine, connected, session, output: output as Output | null, doc: { ...getState().doc, layers } });
     }),
     listen("sim-clear", () => onClear()),
   ];

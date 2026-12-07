@@ -62,12 +62,12 @@ export function RedDotAlign({ m, set, onClose }: { m: Machine; set: (p: Partial<
     act("burn", async () => {
       const layer = makeLayer(0, { name: "Red dot target", powerMax: v.power, speed: v.speed, airAssist: false });
       const doc: Doc = { layers: [layer], items: [{ kind: "vector", id: "red-dot-target", layerId: layer.id, name: "Red dot target", paths: t.burn }] };
-      await api.sendXtoolV2Job(doc, m, 0);
+      await api.sendXtoolV2Job(getState().session, doc, m, 0);
     });
   const frame = () =>
     framing
       ? act("stop", async () => { await stopLaser(); setFraming(false); })
-      : act("frame", async () => { await api.frameXtoolV2(t.frame, m, 0); setFraming(true); });
+      : act("frame", async () => { await api.frameXtoolV2(getState().session, t.frame, m, 0); setFraming(true); });
 
   // a nudge while framing: frame again with the new values (after a pause, so a run of clicks restarts it once)
   const latest = useRef(m);
@@ -79,7 +79,7 @@ export function RedDotAlign({ m, set, onClose }: { m: Machine; set: (p: Partial<
     const timer = setTimeout(() => act("frame", async () => {
       await stopLaser();
       await waitIdle();
-      await api.frameXtoolV2(target(latest.current).frame, latest.current, 0);
+      await api.frameXtoolV2(getState().session, target(latest.current).frame, latest.current, 0);
     }), 400);
     return () => clearTimeout(timer);
   }, [g.redDotOffsetX, g.redDotOffsetY, g.redDotScaleX, g.redDotScaleY]);

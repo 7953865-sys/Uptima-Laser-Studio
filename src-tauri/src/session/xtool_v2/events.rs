@@ -13,7 +13,7 @@ impl XtoolV2 {
         let elapsed = self.run_start.map(|t| t.elapsed().saturating_sub(self.paused_for + self.paused_at.map(|p| p.elapsed()).unwrap_or_default())).unwrap_or_default();
         let share = if done { 1.0 } else { (elapsed.as_secs_f64() / self.est_s.max(1.0)).min(0.99) };
         let acked = (share * 1000.0).round() as usize;
-        let _ = app.emit("laser-progress", Progress { running, by_time: true, estimate_s: self.est_s, sent: acked, acked, total: 1000, errors: 0, elapsed_s: elapsed.as_secs_f64() });
+        crate::session::emit(&app, "laser-progress", Progress { running, by_time: true, estimate_s: self.est_s, sent: acked, acked, total: 1000, errors: 0, elapsed_s: elapsed.as_secs_f64() });
     }
 
     /// Between commands: progress, keep-alive, the laser's reports, and the time limits.
@@ -111,7 +111,7 @@ impl XtoolV2 {
                     "WorkPause" => "Hold",
                     _ => "Idle",
                 };
-                let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+                crate::session::emit(&app, "laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
             }
         }
         if let Some(open) = v.pointer("/data/~1v1~1project~1peripheral~1lid/state").and_then(|s| s.as_bool()) {

@@ -156,3 +156,66 @@ fn a_method_or_poll_can_end_the_connection() {
     assert_eq!(s.polls, 3);
     assert_eq!(*calls.lock().unwrap(), ["close"]);
 }
+
+/// The connection number an event carries (`Tagged`), from its JSON.
+fn session_of(payload: &str) -> u64 {
+    serde_json::from_str::<serde_json::Value>(payload).unwrap()["session"].as_u64().unwrap()
+}
+
+#[test]
+fn two_virtual_lasers_run_at_once_and_their_events_say_which_is_which() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-progress", "laser-closed"]);
+    // two connections, as two laser tabs make them: numbers 7 and 9, each on its own thread
+    let start = |id: u64, side: u32| {
+        let machine: Machine = serde_json::from_str(r#"{"bedW":100,"bedH":100,"maxRate":6000}"#).unwrap();
+        let speed = Arc::new(AtomicU64::new(50.0f64.to_bits()));
+        let link: Box<dyn Link> = Box::new(crate::link::VirtualLink::new(100.0, 100.0, 6000.0, speed, Box::new(|_| {})));
+        let (tx, rx) = channel();
+        let h2 = h.clone();
+        let t = std::thread::spawn(move || {
+            THIS_SESSION.with(|g| g.set(id));
+            run_grbl(h2, link, machine, rx, Flow::grbl())
+        });
+        let s = side;
+        let job: Vec<String> =
+            ["G90".into(), "M4 S0".into(), "G0 X10 Y10".into(), format!("G1 X{s} Y10 S100 F3000"), format!("G1 X{s} Y{s}"), "G1 X10 Y10".into(), "M5".into()].into();
+        tx.send(Cmd::Job(job)).unwrap();
+        (tx, t)
+    };
+    let (tx7, t7) = start(7, 30);
+    let (tx9, t9) = start(9, 60);
+    let done = |id: u64| move |ev: &[(String, String)]| ev.iter().any(|(n, p)| n == "laser-console" && p.contains("Job complete") && session_of(p) == id);
+    assert!(wait_for(&log, done(7)), "laser 7 finishes: {:?}", log.lock().unwrap());
+    assert!(wait_for(&log, done(9)), "laser 9 finishes: {:?}", log.lock().unwrap());
+    // both ran at once: each one's progress started before the other's job was complete
+    let ev = log.lock().unwrap().clone();
+    let first = |id: u64, f: &dyn Fn(&str) -> bool| ev.iter().position(|(_, p)| session_of(p) == id && f(p)).unwrap();
+    let running = |p: &str| p.contains("\"running\":true");
+    let complete = |p: &str| p.contains("Job complete");
+    assert!(first(7, &running) < first(9, &complete) && first(9, &running) < first(7, &complete), "the two jobs overlap");
+    // every event is one of the two connections', and each says its own job's size
+    assert!(ev.iter().all(|(_, p)| [7, 9].contains(&session_of(p))));
+    assert!(ev.iter().any(|(_, p)| session_of(p) == 7 && p.contains("Job started: 7 lines")));
+    assert!(ev.iter().any(|(_, p)| session_of(p) == 9 && p.contains("Job started: 7 lines")));
+    // one disconnecting leaves the other connected
+    tx7.send(Cmd::Disconnect).unwrap();
+    t7.join().unwrap();
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-closed" && session_of(p) == 7)));
+    assert!(!log.lock().unwrap().iter().any(|(n, p)| n == "laser-closed" && session_of(p) == 9), "laser 9 is still connected");
+    tx9.send(Cmd::Line("G0 X5 Y5".into())).unwrap();
+    tx9.send(Cmd::Disconnect).unwrap();
+    t9.join().unwrap();
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-closed" && session_of(p) == 9)));
+}
+
+#[test]
+fn a_command_thread_speaks_for_a_connection_only_while_it_opens_it() {
+    assert_eq!(THIS_SESSION.with(|g| g.get()), 0);
+    {
+        let _a = AsSession::new(42);
+        assert_eq!(THIS_SESSION.with(|g| g.get()), 42);
+    }
+    assert_eq!(THIS_SESSION.with(|g| g.get()), 0, "back to no connection after connecting");
+}

@@ -11,7 +11,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use pilight_core::bsl;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::bsl_link::BslLink;
 
@@ -54,7 +54,7 @@ struct Run {
 
 pub fn run_bsl(app: AppHandle, link: BslLink, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
-        let _ = app.emit("laser-console", ConsoleMsg { dir, text });
+        crate::session::emit(&app, "laser-console", ConsoleMsg { dir, text });
     };
     // Studio's first messages, then a jump to the center
     let mut seq: u8 = 0;
@@ -79,7 +79,7 @@ pub fn run_bsl(app: AppHandle, link: BslLink, rx: Receiver<Cmd>) {
 }
 
 fn status_ev(app: &AppHandle, state: &str) {
-    let _ = app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+    crate::session::emit(&app, "laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
 }
 
 /// Queue a set of records as packets, each with the µs of moves it carries.
@@ -195,7 +195,7 @@ impl Session for Bsl {
     fn measure(&mut self, h: &Host, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64, _how: MeasureHow) {
         if self.run.is_some() {
             h.console("error", "The laser is busy; focus when it's idle.".into());
-            let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: false });
+            crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
         h.console("info", "Focusing… (the head moves; the laser stays off)".into());
@@ -204,7 +204,7 @@ impl Session for Bsl {
             Ok(d) => h.console("info", format!("Focused ✓ (the sensor reads {d:.1} mm)")),
             Err(e) => h.console("error", e.clone()),
         }
-        let _ = h.app.emit("xtool-height", HeightMsg { height: None, ok: r.is_ok() });
+        crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: r.is_ok() });
         self.last_poll = Instant::now();
     }
 
@@ -259,8 +259,7 @@ impl Session for Bsl {
                             self.run = None;
                             status_ev(h.app, "Idle");
                             if total > 0 {
-                                let _ = h.app.emit(
-                                    "laser-progress",
+                                crate::session::emit(&h.app, "laser-progress",
                                     Progress { running: false, by_time: true, estimate_s: total as f64 / 1e6, sent: 1000, acked: 1000, total: 1000, errors: 0, elapsed_s: took },
                                 );
                             }
@@ -285,7 +284,7 @@ impl Session for Bsl {
                 let el = r.started.elapsed().as_secs_f64();
                 let share = (el / (r.total_us as f64 / 1e6).max(0.1)).min(0.99);
                 let acked = (share * 1000.0) as usize;
-                let _ = h.app.emit("laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
+                crate::session::emit(&h.app, "laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
             }
         }
         std::thread::sleep(Duration::from_millis(if self.run.is_some() { 2 } else { 20 }));

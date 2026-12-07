@@ -20,7 +20,7 @@ impl crate::connect::Connect for GrblConnect {
 }
 
 pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Machine, rx: Receiver<Cmd>, flow: Flow) {
-    let _ = app.emit("laser-console", ConsoleMsg { dir: "info", text: format!("Connected via {}", link.describe()) });
+    crate::session::emit(&app, "laser-console", ConsoleMsg { dir: "info", text: format!("Connected via {}", link.describe()) });
     let mut s = Grbl {
         link,
         machine,
@@ -95,7 +95,7 @@ impl<R: Runtime> Session<R> for Grbl {
         self.inflight.clear();
         if self.prog.running {
             self.prog.running = false;
-            let _ = h.app.emit("laser-progress", self.prog.clone());
+            crate::session::emit(&h.app, "laser-progress", self.prog.clone());
         }
         self.unlock_after_reset = true;
         h.console("info", "Stopped (soft reset).".into());
@@ -170,7 +170,7 @@ impl<R: Runtime> Session<R> for Grbl {
                     if prog.running && prog.acked >= prog.total && st.state == "Idle" {
                         self.idle_seen_after_job += 1;
                     }
-                    let _ = app.emit("laser-status", st);
+                    crate::session::emit(&app, "laser-status", st);
                 }
             } else if line.starts_with("ALARM") {
                 h.console("error", format!("{line} — {}", grbl_alarm(&line)));
@@ -178,7 +178,7 @@ impl<R: Runtime> Session<R> for Grbl {
                     self.job.clear();
                     self.inflight.clear();
                     prog.running = false;
-                    let _ = app.emit("laser-progress", prog.clone());
+                    crate::session::emit(&app, "laser-progress", prog.clone());
                 }
             } else {
                 if line.starts_with("Grbl") && self.unlock_after_reset {
@@ -197,7 +197,7 @@ impl<R: Runtime> Session<R> for Grbl {
                 if in_job && self.prog.running {
                     self.job.clear();
                     self.prog.running = false;
-                    let _ = app.emit("laser-progress", self.prog.clone());
+                    crate::session::emit(&app, "laser-progress", self.prog.clone());
                     h.console(
                         "error",
                         format!(
@@ -220,11 +220,11 @@ impl<R: Runtime> Session<R> for Grbl {
             self.prog.running = false;
             self.prog.elapsed_s = self.job_started.elapsed().as_secs_f64();
             h.console("info", format!("Job complete in {:.1} s ({} errors)", self.prog.elapsed_s, self.prog.errors));
-            let _ = app.emit("laser-progress", self.prog.clone());
+            crate::session::emit(&app, "laser-progress", self.prog.clone());
         }
         if self.prog.running && self.last_prog.elapsed() > Duration::from_millis(120) {
             self.prog.elapsed_s = self.job_started.elapsed().as_secs_f64();
-            let _ = app.emit("laser-progress", self.prog.clone());
+            crate::session::emit(&app, "laser-progress", self.prog.clone());
             self.last_prog = Instant::now();
         }
         Next::Go

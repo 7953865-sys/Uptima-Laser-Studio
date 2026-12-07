@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Menu } from "@tauri-apps/api/menu";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
-import { toast, useStore } from "../lib/store";
+import { getState, toast, useStore } from "../lib/store";
 import { catalog, patchMachine } from "../lib/machineSettings";
 import { makerMacros } from "../lib/pidev/deviceUpdates";
 import { MACRO_COLORS, STARTERS, checkMacro, loadMacros, macroLines, newMacroId, isGrbl, type Macro } from "../lib/macros";
@@ -86,7 +86,7 @@ export function MacroButton() {
     }
     for (const line of lines) {
       try {
-        await api.sendLine(line);
+        await api.sendLine(getState().session, line);
       } catch (e) {
         toast(`Macro “${m.name}” stopped at ${line}: ${e}`, "error");
         return;

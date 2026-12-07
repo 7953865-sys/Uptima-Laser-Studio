@@ -4,11 +4,13 @@
 //! the laser's plug-in id (`pilight_core::plugin::plugin_for`); nothing here goes by controller, family or model.
 //! The virtual laser plays any laser as a GRBL machine.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pilight_core::Machine;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 use crate::link::{self, Link, SerialLink, TcpLink, VirtualLink};
 use crate::session::{Cmd, Flow};
@@ -17,6 +19,14 @@ use crate::{bsl_session, jcz_session, session, start_session, AppState, R};
 /// What a plug-in needs to start its session.
 pub struct Cx<'a> {
     pub app: AppHandle,
+    /// the connection's number (the app's, for this tab)
+    pub id: u64,
+    /// the laser's id in the list (one laser connects in one tab only)
+    pub machine_id: String,
+    pub kind: &'a str,
+    pub address: &'a str,
+    /// the virtual laser's playback speed, this connection's own
+    pub speed: Arc<AtomicU64>,
     pub state: &'a State<'a, AppState>,
 }
 
@@ -25,7 +35,7 @@ impl Cx<'_> {
     pub fn start(&self, run: impl FnOnce(AppHandle, Receiver<Cmd>) + Send + 'static) {
         let (tx, rx) = channel();
         let app = self.app.clone();
-        start_session(self.state, tx, move || run(app, rx));
+        start_session(self.state, self.id, &self.machine_id, self.kind, self.address, self.speed.clone(), tx, move || run(app, rx));
     }
 }
 
@@ -70,8 +80,9 @@ fn refused(kind: &str, name: &str) -> String {
     }
 }
 
-pub fn connect(app: AppHandle, state: &State<AppState>, kind: &str, address: &str, machine: Machine) -> R<()> {
-    let cx = Cx { app, state };
+pub fn connect(app: AppHandle, state: &State<AppState>, id: u64, kind: &str, address: &str, machine: Machine) -> R<()> {
+    let speed = Arc::new(AtomicU64::new(state.sim_speed.load(Ordering::Relaxed)));
+    let cx = Cx { app, id, machine_id: machine.id.clone(), kind, address, speed, state };
     // the virtual laser plays any laser as a GRBL machine
     if kind == "virtual" {
         return stream(&cx, kind, address, machine, Flow::grbl());
@@ -93,7 +104,7 @@ pub fn stream(cx: &Cx, kind: &str, address: &str, machine: Machine, flow: Flow) 
                 machine.bed_w,
                 machine.bed_h,
                 machine.max_rate,
-                cx.state.sim_speed.clone(),
+                cx.speed.clone(),
                 Box::new(move |burns| {
                     for b in burns {
                         let (x0, y0) = m.to_design(b.x0 as f64, b.y0 as f64);
@@ -101,7 +112,7 @@ pub fn stream(cx: &Cx, kind: &str, address: &str, machine: Machine, flow: Flow) 
                         batch.push([x0 as f32, y0 as f32, x1 as f32, y1 as f32, b.power, b.feed, b.z0, b.z1]);
                     }
                     if last.elapsed() > Duration::from_millis(30) || batch.len() > 20000 {
-                        let _ = app2.emit("laser-burns", std::mem::take(&mut batch));
+                        crate::session::emit(&app2, "laser-burns", std::mem::take(&mut batch));
                         last = Instant::now();
                     }
                 }),

@@ -9,7 +9,7 @@ import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
 import { takeDrops } from "../lib/dropTarget";
 import { calBasis, calDoc, defaultPaper, PAPERS, uncalibrated, type CalCard, type CalFit, type CalPhoto, type Paper, type RulerLengths } from "../lib/galvoCal";
-import { makeLayer, useStore } from "../lib/store";
+import { getState, makeLayer, useStore } from "../lib/store";
 import type { FieldCorrection, Machine } from "../lib/types";
 import { fmtLen } from "../lib/units";
 import { Num, Segmented } from "./fields";
@@ -156,13 +156,13 @@ function BurnStep({ m, card, paper, setPaper, next }: { m: Machine; card: CalCar
     act("burn", async () => {
       if (!card) return;
       const layer = makeLayer(0, { name: "Calibration", powerMax: v.power, speed: v.speed, airAssist: false });
-      await api.sendXtoolV2Job(calDoc(card, layer), raw, 0);
+      await api.sendXtoolV2Job(getState().session, calDoc(card, layer), raw, 0);
     });
   // galvo frames loop until stopped: one button for both
   const frame = () =>
     framing
       ? act("stop", async () => { await stopLaser(); setFraming(false); })
-      : act("frame", async () => { if (card) { await api.frameXtoolV2(card.outline, raw, 0); setFraming(true); } });
+      : act("frame", async () => { if (card) { await api.frameXtoolV2(getState().session, card.outline, raw, 0); setFraming(true); } });
   const print = () => act("print", async () => { await api.galvoCalSheet(paper); });
   const covered = card ? fmtLen(2 * Math.max(card.layout.hx, card.layout.hy), units) : "";
   return (

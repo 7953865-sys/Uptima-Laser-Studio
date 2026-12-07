@@ -171,8 +171,11 @@ export default function App() {
     const unSim = initSimLink(generateNow);
     systemFonts(); // read the installed fonts in the background, ready for the text tool
     loadCalibs();
+    // only this laser's connection counts (0: not a connection, e.g. the laser test's pairing)
+    const mine = (sid: number) => sid === 0 || sid === getState().session;
     const subs = [
-      events.console((m) => {
+      events.console((m, sid) => {
+        if (!mine(sid)) return;
         log(m);
         // a job that never got as far as uploading (laser busy, pairing refused…): the error says why
         if (m.dir === "error" && getState().upload) setState({ upload: null });
@@ -180,21 +183,23 @@ export default function App() {
         if (m.dir === "info" && m.text.startsWith("Ready ✓")) showToast(m.text, "info");
       }),
       // a looping frame ends when the laser goes idle again (stopped, or it ended by itself)
-      events.status((status) => setState(status?.state === "Idle" ? { status, framing: false } : { status })),
-      events.progress((progress) => {
+      events.status((status, sid) => mine(sid) && setState(status?.state === "Idle" ? { status, framing: false } : { status })),
+      events.progress((progress, sid) => {
+        if (!mine(sid)) return;
         setState({ progress });
         jobProgress(progress);
       }),
-      events.burns((b) => burnBus.forEach((f) => f(b))),
-      // an older connection closing (after a new one is up) mustn't disconnect the UI
-      events.closed((session) => {
-        if (session && session < getState().session) return;
+      events.burns((b, sid) => mine(sid) && burnBus.forEach((f) => f(b))),
+      // another connection closing (an older one, after a new one is up) mustn't disconnect the UI
+      events.closed((sid) => {
+        if (sid !== getState().session) return;
         setState({ connected: false, status: null, framing: false, measuring: false, heightPicking: false, laserModel: "", upload: null });
       }),
-      events.upload((u) =>
-        setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null }),
+      events.upload((u, sid) =>
+        mine(sid) && setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null }),
       ),
-      events.model((laserModel) => {
+      events.model((laserModel, sid) => {
+        if (!mine(sid)) return;
         setState({ laserModel });
         // an xTool added by hand: take the driver profile and options of the model it says it is
         const m = getState().machine;
@@ -205,8 +210,9 @@ export default function App() {
           if (changed) log({ dir: "info", text: `This laser says it's a ${laserModel}: PiLight now uses that model's settings. Reconnect for its camera and Measure.` });
         }
       }),
-      events.photo((m) => void headCamPhoto(m)),
-      events.height(({ height }) => {
+      events.photo((m, sid) => mine(sid) && void headCamPhoto(m)),
+      events.height(({ height }, sid) => {
+        if (!mine(sid)) return;
         // the target is only shown while measuring
         setState({ measuring: false, heightPicking: false });
         if (height != null) setMaterialHeight(height, "measured");

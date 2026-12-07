@@ -57,7 +57,7 @@ impl Connect for XtoolS1Connect {
 /// machine; we poll its status and progress.
 pub fn run_xtool_http(app: AppHandle, client: xtool::XtoolD, rx: Receiver<Cmd>) {
     let console = |dir: &'static str, text: String| {
-        let _ = app.emit("laser-console", ConsoleMsg { dir, text });
+        crate::session::emit(&app, "laser-console", ConsoleMsg { dir, text });
     };
     match client.machine_type() {
         Ok(t) => console("info", format!("Connected to {t} at {}", client.addr)),
@@ -147,7 +147,7 @@ impl Session for XtoolD {
         let _ = self.client.control("stop");
         if self.prog.running {
             self.prog.running = false;
-            let _ = h.app.emit("laser-progress", self.prog.clone());
+            crate::session::emit(&h.app, "laser-progress", self.prog.clone());
         }
         h.console("info", "Stopped.".into());
     }
@@ -160,7 +160,7 @@ impl Session for XtoolD {
                     self.failures = 0;
                     let working = st.working != 0;
                     let state = if !working { "Idle" } else if self.paused { "Hold" } else { "Run" };
-                    let _ = h.app.emit("laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+                    crate::session::emit(&h.app, "laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
                     let prog = &mut self.prog;
                     if prog.running {
                         self.was_working |= working;
@@ -174,7 +174,7 @@ impl Session for XtoolD {
                             prog.running = false;
                             h.console("error", "The machine never started the job (no button press within 2 minutes?).".into());
                         }
-                        let _ = h.app.emit("laser-progress", prog.clone());
+                        crate::session::emit(&h.app, "laser-progress", prog.clone());
                     }
                 }
                 Err(e) => {

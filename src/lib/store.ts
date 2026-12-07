@@ -61,7 +61,8 @@ export interface AppState {
   frameMode: "box" | "outline";
   /** a frame that loops until stopped is running (galvo lasers): the Frame button reads "Framing…" and stops it */
   framing: boolean;
-  /** the current connection's number (from connect); an older one closing doesn't disconnect the UI */
+  /** this laser's connection number (`newSessionId`): laser commands go to it, and only its events count here
+   *  (an older connection closing doesn't disconnect the UI); 0 = never connected */
   session: number;
   /** material height (mm) for lasers that set their own focus (xTool X1 …) */
   materialHeight: number;
@@ -153,6 +154,11 @@ export interface AppState {
   units: import("./units").Units;
   snapObjects: boolean;
 }
+
+/** A new laser connection's number: never reused while the app runs (nor after the window reloads), so every laser
+ *  event can be told apart by the connection it's from (several lasers can be connected at once). */
+let sessionSeq = Date.now();
+export const newSessionId = () => ++sessionSeq;
 
 let uid = Date.now() % 100000;
 export const newId = (p = "i") => `${p}${(uid++).toString(36)}`;

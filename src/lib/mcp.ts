@@ -553,7 +553,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   home: async () => {
     const m = canMove();
     if (m.motion === "galvo") throw new Error("Galvo lasers have no head to home.");
-    await api.sendLine("$H");
+    await api.sendLine(getState().session, "$H");
     return "Homing.";
   },
 
@@ -563,7 +563,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const dx = a.dx ?? 0, dy = a.dy ?? 0;
     if (Math.abs(dx) > m.bedW || Math.abs(dy) > m.bedH) throw new Error("That's further than the work area.");
     const ySign = m.origin === "rearLeft" ? 1 : -1;
-    await api.sendLine(`$J=G91 G21 X${num(dx, "dx").toFixed(3)} Y${(num(dy, "dy") * ySign).toFixed(3)} F${Math.min(m.maxRate, 3000)}`);
+    await api.sendLine(getState().session, `$J=G91 G21 X${num(dx, "dx").toFixed(3)} Y${(num(dy, "dy") * ySign).toFixed(3)} F${Math.min(m.maxRate, 3000)}`);
     return "Moving.";
   },
 
@@ -582,7 +582,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (!m.rotary?.enabled) throw new Error("The rotary is switched off in PiLight.");
     const mm = num(a.mm, "mm");
     if (Math.abs(mm) > 2000) throw new Error("That's a very long way round; turn it in smaller steps.");
-    await api.sendLine(rotaryLine(mm, Math.min(m.maxRate, 3000)));
+    await api.sendLine(getState().session, rotaryLine(mm, Math.min(m.maxRate, 3000)));
     return "Turning.";
   },
 

@@ -1,7 +1,7 @@
 // The Virtual Laser's own window (opened with ⌘2 or the toolbar's virtual laser button).
 import { useEffect } from "react";
 import { events } from "../lib/api";
-import { burnBus, clearBus, setState, useStore } from "../lib/store";
+import { burnBus, clearBus, getState, setState, useStore } from "../lib/store";
 import { joinSimLink } from "../lib/simLink";
 import { reloadPrefs, getPrefs } from "../lib/prefs";
 import { applyTheme, prefTheme, loadCustomThemes } from "../lib/themes";
@@ -11,11 +11,12 @@ export function SimWindow() {
   const machine = useStore((s) => s.machine);
   useEffect(() => {
     const leave = joinSimLink(() => clearBus.forEach((f) => f()));
-    // the laser's own events reach this window directly
+    // the laser's own events reach this window directly: only those of the laser the main window says (laser tabs)
+    const mine = (sid: number) => sid === getState().session;
     const subs = [
-      events.status((status) => setState({ status })),
-      events.burns((b) => burnBus.forEach((f) => f(b))),
-      events.closed(() => setState({ connected: false, status: null })),
+      events.status((status, sid) => mine(sid) && setState({ status })),
+      events.burns((b, sid) => mine(sid) && burnBus.forEach((f) => f(b))),
+      events.closed((sid) => mine(sid) && setState({ connected: false, status: null })),
     ];
     // a theme picked in the main window's Preferences
     const onStorage = () => {

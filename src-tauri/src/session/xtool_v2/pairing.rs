@@ -42,11 +42,11 @@ pub(crate) enum Paired {
 /// Pair with the machine: instant with a saved token, otherwise one button press.
 pub(crate) fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, key: &str, rx: &Receiver<Cmd>) -> Paired {
     let console = |dir: &'static str, text: String| {
-        let _ = app.emit("laser-console", ConsoleMsg { dir, text });
+        crate::session::emit(&app, "laser-console", ConsoleMsg { dir, text });
     };
     // the UI shows a prompt while the laser waits for the user (people don't watch the Console)
     let pairing = |state: &'static str, text: String| {
-        let _ = app.emit("laser-pairing", serde_json::json!({ "state": state, "text": text, "seconds": 120 }));
+        crate::session::emit(&app, "laser-pairing", serde_json::json!({ "state": state, "text": text, "seconds": 120 }));
     };
     let saved = load_pairing(app, key, host);
     let quit = std::cell::Cell::new(false);

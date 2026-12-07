@@ -113,57 +113,68 @@ export const api = {
   imageAutoLevels: (imageId: string) => invoke<[number, number]>("image_auto_levels", { imageId }),
   findLasers: () => invoke<{ port: string; desc: string; baud: number; firmware: string; lines: string[] }[]>("find_lasers"),
   /** returns the new connection's number ("laser-closed" from older ones is ignored) */
-  connect: (kind: string, address: string, machine: Machine) => invoke<number>("connect", { kind, address, machine }),
-  disconnect: () => invoke<void>("disconnect"),
-  sendLine: (line: string) => invoke<void>("send_line", { line }),
-  realtime: (byte: number) => invoke<void>("realtime", { byte }),
-  startJob: (gcode: string) => invoke<void>("start_job", { gcode }),
-  sendXtoolV2Job: (doc: Doc, machine: Machine, thickness: number) => invoke<void>("send_xtool_v2_job", { doc, machine, thickness }),
-  xtoolCameraSnap: (camera: string, thickness?: number) => invoke<void>("xtool_camera_snap", { camera, thickness }),
+  // Laser commands go to one connection: `session` is its number (`newSessionId`, one per laser tab's connection).
+  /** connect as connection `session`, first ending connection `replace` (the tab's last one); returns `session` */
+  connect: (session: number, replace: number | null, kind: string, address: string, machine: Machine) =>
+    invoke<number>("connect", { session, replace, kind, address, machine }),
+  disconnect: (session: number) => invoke<void>("disconnect", { session }),
+  sendLine: (session: number, line: string) => invoke<void>("send_line", { session, line }),
+  realtime: (session: number, byte: number) => invoke<void>("realtime", { session, byte }),
+  startJob: (session: number, gcode: string) => invoke<void>("start_job", { session, gcode }),
+  sendXtoolV2Job: (session: number, doc: Doc, machine: Machine, thickness: number) => invoke<void>("send_xtool_v2_job", { session, doc, machine, thickness }),
+  xtoolCameraSnap: (session: number, camera: string, thickness?: number) => invoke<void>("xtool_camera_snap", { session, camera, thickness }),
   /** the user answered PiLight's prompt about the laser (e.g. "the lid is open") */
-  laserPromptOk: () => invoke<void>("laser_prompt_ok"),
-  xtoolLookAt: (at: { x: number; y: number }, machine: Machine) => invoke<void>("xtool_look_at", { x: at.x, y: at.y, machine }),
-  xtoolCameraLearn: (machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { machine, points }),
+  laserPromptOk: (session: number) => invoke<void>("laser_prompt_ok", { session }),
+  xtoolLookAt: (session: number, at: { x: number; y: number }, machine: Machine) => invoke<void>("xtool_look_at", { session, x: at.x, y: at.y, machine }),
+  xtoolCameraLearn: (session: number, machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { session, machine, points }),
   /** Measure the material (or focus) at a design point, the way the laser's capabilities say (`measureHow`); the
    *  result arrives as an `xtool-height` event. */
-  measureHeight: (at: { x: number; y: number }, machine: Machine, how: MeasureHow) => invoke<void>("measure_xtool_height", { x: at.x, y: at.y, machine, how }),
-  stopJob: () => invoke<void>("stop_job"),
+  measureHeight: (session: number, at: { x: number; y: number }, machine: Machine, how: MeasureHow) =>
+    invoke<void>("measure_xtool_height", { session, x: at.x, y: at.y, machine, how }),
+  stopJob: (session: number) => invoke<void>("stop_job", { session }),
   /** galvo field calibration (galvo_cal_cmd.rs) */
   galvoCalCard: (machine: Machine, paper: Paper) => invoke<CalCard>("galvo_cal_card", { machine, paper }),
   galvoCalSheet: (paper: Paper) => invoke<string>("galvo_cal_sheet", { paper }),
   galvoCalPhoto: (path: string, machine: Machine, paper: Paper, scan = false, dpi: number | null = null) => invoke<CalPhoto>("galvo_cal_photo", { path, machine, paper, scan, dpi }),
   galvoCalFit: (machine: Machine, paper: Paper, read: PhotoRead, top: number, left: number | null) => invoke<CalFit>("galvo_cal_fit", { machine, paper, read, top, left }),
   galvoCalRuler: (machine: Machine, paper: Paper, lengths: RulerLengths) => invoke<CalFit>("galvo_cal_ruler", { machine, paper, lengths }),
-  frameJob: (gcode: string) => invoke<void>("frame_job", { gcode }),
-  frameXtoolV2: (path: [number, number][], machine: Machine, thickness: number) => invoke<void>("frame_xtool_v2", { path, machine, thickness }),
-  setSimSpeed: (speed: number) => invoke<void>("set_sim_speed", { speed }),
+  frameJob: (session: number, gcode: string) => invoke<void>("frame_job", { session, gcode }),
+  frameXtoolV2: (session: number, path: [number, number][], machine: Machine, thickness: number) => invoke<void>("frame_xtool_v2", { session, path, machine, thickness }),
+  /** the virtual laser's playback speed: for connection `session` (if given) and the next one */
+  setSimSpeed: (speed: number, session?: number) => invoke<void>("set_sim_speed", { speed, session: session || null }),
   setOpenPanels: (panes: string[]) => invoke<void>("set_open_panels", { panes }),
   setShortcutStyle: (lightburn: boolean) => invoke<void>("set_shortcut_style", { lightburn }),
   /** the OS's print dialog for this window (Help ▸ Keyboard Shortcuts' Print) */
   printWindow: () => invoke<void>("print_window"),
 };
 
+/** A laser event: the connection it's from (0 = none: the Add Laser wizard, the laser test) and what it says. */
+function listenLaser<T>(name: string, f: (data: T, session: number) => void) {
+  return listen<{ session: number; data: T }>(name, (e) => f(e.payload.data, Number(e.payload.session) || 0));
+}
+
+/** Laser events: each handler also gets the connection the event is from (`session`). */
 export const events = {
-  console: (f: (m: ConsoleMsg) => void) => listen<ConsoleMsg>("laser-console", (e) => f(e.payload)),
-  status: (f: (s: LaserStatus) => void) => listen<LaserStatus>("laser-status", (e) => f(e.payload)),
-  progress: (f: (p: Progress) => void) => listen<Progress>("laser-progress", (e) => f(e.payload)),
-  burns: (f: (b: number[][]) => void) => listen<number[][]>("laser-burns", (e) => f(e.payload)),
-  /** a connection closed: its number (0 = not known) */
-  closed: (f: (session: number) => void) => listen<number>("laser-closed", (e) => f(typeof e.payload === "number" ? e.payload : 0)),
+  console: (f: (m: ConsoleMsg, session: number) => void) => listenLaser<ConsoleMsg>("laser-console", f),
+  status: (f: (s: LaserStatus, session: number) => void) => listenLaser<LaserStatus>("laser-status", f),
+  progress: (f: (p: Progress, session: number) => void) => listenLaser<Progress>("laser-progress", f),
+  burns: (f: (b: number[][], session: number) => void) => listenLaser<number[][]>("laser-burns", f),
+  /** a connection closed: its number */
+  closed: (f: (session: number) => void) => listenLaser<null>("laser-closed", (_, session) => f(session)),
   /** a job file going to the laser: "sending" (with its size), then "done" or "failed" */
-  upload: (f: (u: { state: "sending" | "done" | "failed"; kb: number }) => void) =>
-    listen<{ state: "sending" | "done" | "failed"; kb: number }>("laser-upload", (e) => f(e.payload)),
+  upload: (f: (u: { state: "sending" | "done" | "failed"; kb: number }, session: number) => void) =>
+    listenLaser<{ state: "sending" | "done" | "failed"; kb: number }>("laser-upload", f),
   /** the connected laser says what model it is (newer xTools, after pairing) */
-  model: (f: (model: string) => void) => listen<string>("laser-model", (e) => f(e.payload)),
+  model: (f: (model: string, session: number) => void) => listenLaser<string>("laser-model", f),
   /** the laser needs the user to do something (e.g. open the P3's lid for a photo) */
-  prompt: (f: (p: { id: string; state: "waiting" | "done"; title?: string; text?: string }) => void) =>
-    listen<{ id: string; state: "waiting" | "done"; title?: string; text?: string }>("laser-prompt", (e) => f(e.payload)),
+  prompt: (f: (p: { id: string; state: "waiting" | "done"; title?: string; text?: string }, session: number) => void) =>
+    listenLaser<{ id: string; state: "waiting" | "done"; title?: string; text?: string }>("laser-prompt", f),
   /** an xTool asks the user to allow PiLight (button or on-screen prompt) */
-  pairing: (f: (p: { state: "waiting" | "done" | "failed"; text: string; seconds: number }) => void) =>
-    listen<{ state: "waiting" | "done" | "failed"; text: string; seconds: number }>("laser-pairing", (e) => f(e.payload)),
-  photo: (f: (m: XtoolPhoto) => void) => listen<XtoolPhoto>("xtool-photo", (e) => f(e.payload)),
-  learn: (f: (m: { dots: DotSeen[]; error: string | null; bedV: number }) => void) => listen<{ dots: DotSeen[]; error: string | null; bedV: number }>("xtool-learn", (e) => f(e.payload)),
-  height: (f: (h: { height: number | null; ok: boolean }) => void) => listen<{ height: number | null; ok: boolean }>("xtool-height", (e) => f(e.payload)),
+  pairing: (f: (p: { state: "waiting" | "done" | "failed"; text: string; seconds: number }, session: number) => void) =>
+    listenLaser<{ state: "waiting" | "done" | "failed"; text: string; seconds: number }>("laser-pairing", f),
+  photo: (f: (m: XtoolPhoto, session: number) => void) => listenLaser<XtoolPhoto>("xtool-photo", f),
+  learn: (f: (m: { dots: DotSeen[]; error: string | null; bedV: number }, session: number) => void) => listenLaser<{ dots: DotSeen[]; error: string | null; bedV: number }>("xtool-learn", f),
+  height: (f: (h: { height: number | null; ok: boolean }, session: number) => void) => listenLaser<{ height: number | null; ok: boolean }>("xtool-height", f),
   menu: (f: (id: string) => void) => listen<string>("menu", (e) => f(e.payload)),
 };
 
