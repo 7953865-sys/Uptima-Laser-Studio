@@ -46,6 +46,14 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.11.1
+
+- **xTool lasers reconnect by themselves:** if the link to an xTool (X1, F2 Ultra, P2 / P2S, P3) drops, over USB or
+  Wi-Fi, PiLight says "Reconnecting…" and connects again for up to a minute, without pressing the laser's button.
+  A job running on the laser carries on meanwhile.
+- **Fewer dropped xTool connections:** PiLight now answers the laser's keep-alive checks, as xTool Studio does.
+  This is for a P2S on Windows that disconnected with "error 10053".
+
 ### 0.11.0
 
 - **PiLight speaks German, Spanish, French and Chinese:** pick a language in the new 🌐 menu at the end of the
