@@ -11,6 +11,7 @@ import { fitsLayer } from "../lib/actions";
 import { api } from "../lib/api";
 import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
+import { useKeyTip } from "./keyTip";
 
 /** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100): of the speed the laser runs the
  * layer at (an X1 fill set faster than it scans runs at 600 mm/s). Some lasers' drivers set a shortest run-up for a
@@ -517,6 +518,7 @@ const LABELS: Record<string, string> = {
 
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */
 function MaterialPicker({ layerId }: { layerId: string }) {
+  const tip = useKeyTip();
   const units = useStore((s) => s.units);
   const su = useSpeedUnit();
   const layer = useStore((s) => s.doc.layers.find((l) => l.id === layerId))!;
@@ -548,7 +550,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           onChange={pick}
           options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
         />
-        <button className="icon-btn" title="Open the material library (⇧⌘L)" onClick={() => setState({ libraryOpen: true })}>📚</button>
+        <button className="icon-btn" title={tip("tools.library", "Open the material library")} onClick={() => setState({ libraryOpen: true })}>📚</button>
       </div>
       {layer.material && (
         <div className={`mat-link ${diff.length ? "changed" : ""}`}>

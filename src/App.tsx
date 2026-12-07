@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
 import { laserKey, toolKeyLabel } from "./lib/shortcuts";
 import { burnBus, getState, log, setState, toast as showToast, useStore, type Tool } from "./lib/store";
@@ -264,7 +265,12 @@ export default function App() {
   // PiLight's or LightBurn's keyboard shortcuts: the menu's keys follow (the canvas reads the preference itself)
   const lightburnKeys = usePrefs().lightburnKeys;
   useEffect(() => {
-    if (inTauri) api.setShortcutStyle(lightburnKeys).catch(() => {});
+    // the tooltips read the menu's keys once it's built in this style
+    if (inTauri)
+      api.setShortcutStyle(lightburnKeys)
+        .then(() => invoke<[string, string, string][]>("menu_shortcuts"))
+        .then((l) => setState({ menuKeys: Object.fromEntries(l.map(([id, , a]) => [id, a])) }))
+        .catch(() => {});
   }, [lightburnKeys]);
 
   // autosave unsaved work, as often as Preferences says (0 = off)

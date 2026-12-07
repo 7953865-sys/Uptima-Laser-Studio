@@ -88,6 +88,8 @@ export interface AppState {
   cornerRadius: number;
   boxMakerOpen: boolean;
   barcodeOpen: boolean;
+  /** the main menu's keys by command id, for the current shortcut style (App sets it after set_shortcut_style) */
+  menuKeys: Record<string, string>;
   /** which help window is open */
   helpOpen: "shortcuts" | "start" | "assistant" | "feedback" | null;
   /** Preferences dialog */
@@ -283,6 +285,7 @@ let state: AppState = {
   cornerRadius: 0,
   boxMakerOpen: false,
   barcodeOpen: false,
+  menuKeys: {},
   helpOpen: null,
   seriesCfg: { count: 1, waitForUser: true, delayS: 5 },
   series: { kind: "idle" },

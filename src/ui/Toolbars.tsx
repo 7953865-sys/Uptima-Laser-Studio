@@ -18,6 +18,7 @@ import {
 } from "../lib/toolbars";
 import { Num, Toggle } from "./fields";
 import { MenuIcon } from "./MenuIcon";
+import { useKeyTip } from "./keyTip";
 import { usePrefs } from "../lib/prefs";
 import { PageThumb } from "./PageThumb";
 import { upY } from "../lib/coords";
@@ -33,37 +34,37 @@ const I = ({ d, fill }: { d: string; fill?: string }) => (
     {fill && <path d={fill} fill="currentColor" stroke="none" />}
   </svg>
 );
-type Cmd = { id: string; title: string; needs?: "sel" | "two" | "three" | "vec2" };
+type Cmd = { id: string; title: string; more?: string; needs?: "sel" | "two" | "three" | "vec2" };
 const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   file: [
-    { id: "file.new", title: "New (⌘N)" },
-    { id: "file.open", title: "Open… (⌘O)" },
-    { id: "file.save", title: "Save (⌘S)" },
-    { id: "file.import", title: "Import artwork… (⌘I)" },
-    { id: "file.export", title: "Save machine code… (⌘E)" },
+    { id: "file.new", title: "New" },
+    { id: "file.open", title: "Open…" },
+    { id: "file.save", title: "Save" },
+    { id: "file.import", title: "Import artwork…" },
+    { id: "file.export", title: "Save machine code…" },
   ],
   edit: [
-    { id: "edit.undo", title: "Undo (⌘Z)" },
-    { id: "edit.redo", title: "Redo (⇧⌘Z)" },
-    { id: "edit.cut", title: "Cut (⌘X)", needs: "sel" },
-    { id: "edit.copy", title: "Copy (⌘C)", needs: "sel" },
-    { id: "edit.paste", title: "Paste (⌘V)" },
-    { id: "edit.delete", title: "Delete (⌫)", needs: "sel" },
+    { id: "edit.undo", title: "Undo" },
+    { id: "edit.redo", title: "Redo" },
+    { id: "edit.cut", title: "Cut", needs: "sel" },
+    { id: "edit.copy", title: "Copy", needs: "sel" },
+    { id: "edit.paste", title: "Paste" },
+    { id: "edit.delete", title: "Delete", needs: "sel" },
   ],
   settings: [
-    { id: "app.prefs", title: "Preferences… (⌘,)" },
-    { id: "app.settings", title: "Laser Settings… (⇧⌘,): work area, origin, power and speed limits" },
+    { id: "app.prefs", title: "Preferences…" },
+    { id: "app.settings", title: "Laser Settings…", more: ": work area, origin, power and speed limits" },
     { id: "tools.materialTest", title: "Material Test…: a grid of squares at different speeds and powers, to find the right settings" },
   ],
   view: [
-    { id: "view.zoomIn", title: "Zoom in (⌘=)" },
-    { id: "view.zoomOut", title: "Zoom out (⌘-)" },
-    { id: "view.zoomFit", title: "Zoom to the work area (⌘0)" },
-    { id: "view.zoomSel", title: "Zoom to the selection (⇧⌘0); nothing selected: to the whole design" },
+    { id: "view.zoomIn", title: "Zoom in" },
+    { id: "view.zoomOut", title: "Zoom out" },
+    { id: "view.zoomFit", title: "Zoom to the work area" },
+    { id: "view.zoomSel", title: "Zoom to the selection", more: "; nothing selected: to the whole design" },
   ],
   arrange: [
-    { id: "arrange.group", title: "Group (⌘G)", needs: "two" },
-    { id: "arrange.ungroup", title: "Ungroup (⇧⌘G)", needs: "sel" },
+    { id: "arrange.group", title: "Group", needs: "two" },
+    { id: "arrange.ungroup", title: "Ungroup", needs: "sel" },
     { id: "arrange.flipH", title: "Flip horizontal", needs: "sel" },
     { id: "arrange.flipV", title: "Flip vertical", needs: "sel" },
     { id: "arrange.rotate90", title: "Rotate 90° clockwise", needs: "sel" },
@@ -87,11 +88,9 @@ function enabledFor(needs: Cmd["needs"], n: number, vecs: number) {
   return vecs > 1;
 }
 
-/** the toolbar tooltips' keys that LightBurn shortcuts change (menu.rs LIGHTBURN_KEYS) */
-const LB_TIPS: Record<string, string> = { "file.export": "⌥X", "arrange.ungroup": "⌘U", "view.zoomSel": "⇧⌘A" };
 
 function CommandBar({ id }: { id: ToolbarId }) {
-  const lightburn = usePrefs().lightburnKeys;
+  const tip = useKeyTip();
   const sel = useStore((s) => s.selection);
   const items = useStore((s) => s.doc.items);
   const picked = items.filter((i) => sel.includes(i.id));
@@ -99,7 +98,7 @@ function CommandBar({ id }: { id: ToolbarId }) {
   return (
     <>
       {CMDS[id]!.map((c) => (
-        <button key={c.id} className="tb-btn" title={lightburn && LB_TIPS[c.id] ? c.title.replace(/\(.*?\)/, `(${LB_TIPS[c.id]})`) : c.title} disabled={!enabledFor(c.needs, picked.length, vecs)} onClick={() => handleMenu(c.id)}>
+        <button key={c.id} className="tb-btn" title={tip(c.id, c.title, c.more)} disabled={!enabledFor(c.needs, picked.length, vecs)} onClick={() => handleMenu(c.id)}>
           <MenuIcon id={c.id} />
         </button>
       ))}
@@ -168,16 +167,17 @@ function MoveMenu() {
 // ---------------------------------------------------------------- design / preview
 // (the Virtual Laser has a window of its own: ⌘2, or connecting the virtual laser)
 
-const MODES: [View, string][] = [
-  ["design", "Design: draw and arrange the job (⌘1)"],
-  ["gcode", "Preview & machine code: the planned moves, times and the code sent to the laser (⌘3)"],
+const MODES: [View, string, string][] = [
+  ["design", "Design", ": draw and arrange the job"],
+  ["gcode", "Preview & machine code", ": the planned moves, times and the code sent to the laser"],
 ];
 function ModesBar() {
   const view = useStore((s) => s.view);
+  const tip = useKeyTip();
   return (
     <>
-      {MODES.map(([v, title]) => (
-        <button key={v} className={`tb-btn ${view === v ? "on" : ""}`} title={title} onClick={() => setState({ view: v })}>
+      {MODES.map(([v, label, more]) => (
+        <button key={v} className={`tb-btn ${view === v ? "on" : ""}`} title={tip(`view.${v}`, label, more)} onClick={() => setState({ view: v })}>
           <MenuIcon id={`view.${v}`} />
         </button>
       ))}
@@ -339,23 +339,25 @@ function ShapeBar() {
   const canMask = !!maskPair(picked);
   const canOnPath = !!textAndGuide(picked);
   const [tol, setTol] = useState(0.05);
-  const btn = (title: string, icon: ReactNode, onClick: () => void, enabled: boolean) => (
-    <button className="tb-btn" title={title} disabled={!enabled} onClick={onClick}>{icon}</button>
+  const tip = useKeyTip();
+  /** a command's button: its icon, and its key (if it has one) in the tooltip after `label` */
+  const btn = (id: string, label: string, more: string, onClick: () => void, enabled: boolean) => (
+    <button className="tb-btn" title={tip(id, label, more)} disabled={!enabled} onClick={onClick}><MenuIcon id={id} /></button>
   );
   return (
     <>
-      {btn("Weld: merge into one outline", <MenuIcon id="tools.union" />, () => booleanSelection("union"), vecs > 1)}
-      {btn("Subtract: cut later picks out of the first one you selected", <MenuIcon id="tools.subtract" />, () => booleanSelection("subtract"), vecs > 1)}
-      {btn("Intersect: keep only the overlap", <MenuIcon id="tools.intersect" />, () => booleanSelection("intersect"), vecs > 1)}
-      {btn("Exclude: keep everything except the overlap", <MenuIcon id="tools.exclude" />, () => booleanSelection("exclude"), vecs > 1)}
+      {btn("tools.union", "Weld", ": merge into one outline", () => booleanSelection("union"), vecs > 1)}
+      {btn("tools.subtract", "Subtract", ": cut later picks out of the first one you selected", () => booleanSelection("subtract"), vecs > 1)}
+      {btn("tools.intersect", "Intersect", ": keep only the overlap", () => booleanSelection("intersect"), vecs > 1)}
+      {btn("tools.exclude", "Exclude", ": keep everything except the overlap", () => booleanSelection("exclude"), vecs > 1)}
       <span className="tb-sep" />
-      {btn("Break apart: one object per outline, holes stay with their shape (⌥⌘B)", <MenuIcon id="arrange.breakApart" />, breakApart, vecs > 0)}
-      {btn("Combine: one object, so inner shapes act as holes (⌥⌘C)", <MenuIcon id="arrange.combine" />, combineSelection, vecs > 1)}
+      {btn("arrange.breakApart", "Break apart", ": one object per outline, holes stay with their shape", breakApart, vecs > 0)}
+      {btn("arrange.combine", "Combine", ": one object, so inner shapes act as holes", combineSelection, vecs > 1)}
       <span className="tb-sep" />
-      {btn(`Auto-join: weld open lines whose ends touch (within ${fmtLen(0.1, getState().units)}) into continuous outlines — fixes broken DXF / SVG imports`, <MenuIcon id="tools.join" />, () => cleanUp("join"), vecs > 0)}
-      {btn("Delete duplicates: remove shapes and lines lying on top of each other, so nothing is cut twice", <MenuIcon id="tools.dedupe" />, () => cleanUp("dedupe"), vecs > 0)}
+      {btn("tools.join", `Auto-join`, `: weld open lines whose ends touch (within ${fmtLen(0.1, getState().units)}) into continuous outlines — fixes broken DXF / SVG imports`, () => cleanUp("join"), vecs > 0)}
+      {btn("tools.dedupe", "Delete duplicates", ": remove shapes and lines lying on top of each other, so nothing is cut twice", () => cleanUp("dedupe"), vecs > 0)}
       <span className="tb-sep" />
-      <PopButton title="Offset: draw a copy of the outline further out or in" disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>
+      <PopButton title={tip("tools.offset", "Offset", ": draw a copy of the outline further out or in")} disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>
         {(close) => <OffsetForm done={close} />}
       </PopButton>
       <PopButton title="Smooth to curves: turn jagged outlines (traced images, offsets, polylines) into smooth curves; sharp corners stay sharp" disabled={vecs < 1} icon={<MenuIcon id="tools.smooth" />}>
@@ -367,8 +369,8 @@ function ShapeBar() {
         )}
       </PopButton>
       <span className="tb-sep" />
-      {btn("Mask image to shape: engrave the selected image only inside the selected shape", <MenuIcon id="tools.mask" />, maskImage, canMask)}
-      {btn("Put text on path: lay the text along the other selected shape", <MenuIcon id="tools.textOnPath" />, putTextOnPath, canOnPath)}
+      {btn("tools.mask", "Mask image to shape", ": engrave the selected image only inside the selected shape", maskImage, canMask)}
+      {btn("tools.textOnPath", "Put text on path", ": lay the text along the other selected shape", putTextOnPath, canOnPath)}
     </>
   );
 }

@@ -124,8 +124,9 @@ export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: st
 export function prettyKey(accel: string, mac: boolean): string {
   if (!mac) return accel.replace("CmdOrCtrl", "Ctrl").replace("Cmd", "Ctrl");
   const map: Record<string, string> = { CmdOrCtrl: "⌘", Cmd: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Enter: "↩" };
-  return accel
-    .split("+")
-    .map((p) => map[p] ?? p)
-    .join("");
+  // modifiers in the Mac menus' order (⌃⌥⇧⌘), then the key: "CmdOrCtrl+Shift+Z" → "⇧⌘Z"
+  const order = "⌃⌥⇧⌘";
+  const parts = accel.split("+").map((p) => map[p] ?? p);
+  const mods = parts.slice(0, -1).sort((x, y) => order.indexOf(x) - order.indexOf(y));
+  return [...mods, parts[parts.length - 1]].join("");
 }
