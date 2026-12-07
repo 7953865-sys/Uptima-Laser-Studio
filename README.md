@@ -46,6 +46,12 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.11.3
+
+- **Drag-select box fixed:** dragging to select now shows a faint box in every theme; in most themes it was filled
+  solid.
+- **Tidier right-click menu:** Group, Arrange and Move to Layer now come right after Delete.
+
 ### 0.11.2
 
 - **A new app icon:** a laser head burning a plate, on blue.
