@@ -46,6 +46,12 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.10.5
+
+- **LightBurn's center-align keys** (with LightBurn keyboard shortcuts on): Alt + PgUp lines the selected shapes'
+  centers up in a column, Alt + PgDn in a row (⌥ + fn + ↑ / ↓ on a Mac keyboard).
+- **The node right-click menu shows its keys:** ⌫ for Delete Node, Esc for Done Editing Nodes.
+
 ### 0.10.4
 
 - **More LightBurn keys** (with LightBurn keyboard shortcuts on): Alt + arrows align the selected shapes (left, right,
