@@ -8,8 +8,9 @@ import { listen } from "@tauri-apps/api/event";
 import { api, inTauri } from "./api";
 import TOOLS from "./mcpTools.json";
 import { getPrefs } from "./prefs";
+import { tabLabels } from "./tabs";
 import { speedUnitFor } from "./units";
-import { addItems, commit, getState, layerFor, makeLayer, newId, redo, setState, toast, undo, updateItems, updateLayer } from "./store";
+import { addItems, commit, getState, holdTab, layerFor, makeLayer, newId, redo, setState, toast, undo, updateItems, updateLayer } from "./store";
 import { itemBox, rotateAbout, scaleAbout, shapePaths, translate, unionBox } from "./geom";
 import { parseSvg } from "./svg";
 import { freeLayerColor } from "./layerColors";
@@ -52,7 +53,8 @@ export function initMcp() {
     const { id, params } = e.payload;
     try {
       if (!getPrefs().mcpEnabled) throw new Error("Assistants are switched off in PiLight ▸ Preferences ▸ Assistant.");
-      const r = await runTool(params.name ?? "", params.arguments ?? {});
+      // the tool works on the laser tab in front, which stays in front until it's done (laser tabs)
+      const r = await holdTab(() => runTool(params.name ?? "", params.arguments ?? {}));
       await api.mcpReply(id, wrap(r), null);
     } catch (err) {
       await api.mcpReply(id, null, err instanceof Error ? err.message : String(err)).catch(() => {});
@@ -285,6 +287,13 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       objects: s.doc.items.length,
       selection: s.selection,
       assistant_may_move_laser: getPrefs().mcpAllowMotion,
+      ...(s.tabs.length > 1 ? {
+        laser_tabs: {
+          this_tab: s.tabs.indexOf(s.tabId) + 1, of: s.tabs.length,
+          note: "PiLight has a tab per laser and design; these tools work on the tab in front. To work on another, ask the user to bring it to the front.",
+          others: tabLabels().filter((l) => l.id !== s.tabId).map((l) => ({ project: l.file, laser: l.laser, connected: l.connected, running: l.running })),
+        },
+      } : {}),
     };
   },
 

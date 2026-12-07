@@ -5,7 +5,7 @@ import { open, save, ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { syncLanguageMenu, t } from "../i18n";
 import { getPrefs, setPrefs } from "../prefs";
-import { defaultDoc, getState, holdTab, makeLayer, resetHistory, setState, toast, allPages, newPageId, setPages } from "../store";
+import { addTab, defaultDoc, freshTab, getState, holdTab, inTab, makeLayer, resetHistory, setState, switchTab, toast, allPages, newPageId, setPages, type ConnKind } from "../store";
 import { tabForOpening, tabLabels } from "../tabs";
 import type { Doc, ImageItem } from "../types";
 import { cacheImage, imageCache } from "./importing";
@@ -80,29 +80,79 @@ async function loadProjectFile(f: ProjectFile, path: string | null, dirty: boole
   setState({ projectPath: path, dirty, ...(m ? { machine: m } : {}) });
 }
 
-// ---------------------------------------------------------------- autosave / recovery
+// ---------------------------------------------------------------- autosave / recovery, per laser tab
 
+// One file holds every laser tab: its laser and file, and its unsaved work (kept every 30 s). After a crash the
+// unsaved work is offered back; after a normal quit the tabs come back with their lasers and files.
 const AUTOSAVE = "autosave.pilight";
 let lastAutosave = "";
 
-/** Called every 30 s: keep a copy of unsaved work in the app's data folder. */
-export async function autosaveTick() {
+/** One laser tab as remembered */
+interface TabSave {
+  machineId?: string;
+  connKind: ConnKind;
+  address: string;
+  projectPath: string | null;
+  /** the unsaved work, when there is some */
+  project?: ProjectFile;
+}
+interface Session {
+  app: "PiLight";
+  kind: "tabs";
+  savedAt: number;
+  /** the tab that was in front */
+  front: number;
+  tabs: TabSave[];
+}
+
+/** What to remember of every tab; `unsaved` false: leave the unsaved work out (the user chose not to keep it). */
+function session(unsaved: boolean): Session {
   const s = getState();
-  if (!s.dirty || !allPages().some((p) => p.doc.items.length)) return;
-  const json = JSON.stringify({ ...projectFile(), savedAt: Date.now(), projectPath: s.projectPath });
-  if (json === lastAutosave) return;
+  const tabs = s.tabs.map(
+    (id) =>
+      inTab(id, (): TabSave => {
+        const ts = getState();
+        const work = unsaved && ts.dirty && allPages().some((p) => p.doc.items.length);
+        return {
+          machineId: ts.machine?.id,
+          connKind: ts.connKind,
+          address: ts.address,
+          projectPath: ts.projectPath,
+          ...(work ? { project: projectFile() } : {}),
+        };
+      })!,
+  );
+  return { app: "PiLight", kind: "tabs", savedAt: Date.now(), front: Math.max(0, s.tabs.indexOf(s.tabId)), tabs };
+}
+
+async function writeSession(unsaved = true) {
+  // savedAt changes every time: compare without it
+  const ses = session(unsaved);
+  const same = JSON.stringify({ ...ses, savedAt: 0 });
+  if (same === lastAutosave) return;
   try {
-    await invoke("appdata_save", { name: AUTOSAVE, json });
-    lastAutosave = json;
+    await invoke("appdata_save", { name: AUTOSAVE, json: JSON.stringify(ses) });
+    lastAutosave = same;
   } catch {
     /* try again next time */
   }
 }
 
-/** The work is safe in a real file (or deliberately thrown away): forget the autosave. */
+/** Called every 30 s: keep every tab's unsaved work, and which tabs are open, in the app's data folder. */
+export async function autosaveTick() {
+  await writeSession();
+}
+
+/** The work is safe in a real file (or deliberately thrown away): the autosave no longer needs it. (Called just
+ *  before the state says so, hence a moment later.) */
 export function clearAutosave() {
+  setTimeout(() => void writeSession(), 0);
+}
+
+/** Leaving PiLight: remember the tabs, not the unsaved work the user chose to leave. */
+async function sessionOnQuit() {
   lastAutosave = "";
-  invoke("appdata_save", { name: AUTOSAVE, json: "" }).catch(() => {});
+  await writeSession(false);
 }
 
 /**
@@ -137,13 +187,13 @@ export async function requestClose() {
     );
     if (!leave) return;
   }
-  await invoke("appdata_save", { name: AUTOSAVE, json: "" }).catch(() => {});
+  await sessionOnQuit();
   await getCurrentWindow().destroy();
 }
 
 /** Restart PiLight (a new language shows from the start), asking first if there's unsaved work. */
 export async function requestRestart() {
-  if (getState().dirty && getState().doc.items.length) {
+  if (tabLabels().some((l) => l.dirty)) {
     const go = await ask(t("You have unsaved changes. Restart without saving them?"), {
       title: t("Unsaved changes"),
       kind: "warning",
@@ -152,7 +202,7 @@ export async function requestRestart() {
     });
     if (!go) return;
   }
-  await invoke("appdata_save", { name: AUTOSAVE, json: "" }).catch(() => {});
+  await sessionOnQuit();
   await invoke("restart_app");
 }
 
@@ -170,7 +220,7 @@ export async function chooseLanguage(code: string) {
   if (now) requestRestart();
 }
 
-/** On launch: offer back anything that wasn't saved last time. */
+/** On launch: bring back last time's laser tabs (their lasers and files), and offer back what wasn't saved. */
 export async function offerRecovery() {
   let raw = "";
   try {
@@ -179,26 +229,61 @@ export async function offerRecovery() {
     return;
   }
   if (!raw.trim()) return;
+  let ses: Session;
   try {
-    const f = JSON.parse(raw) as ProjectFile & { savedAt?: number; projectPath?: string | null };
-    const when = f.savedAt ? new Date(f.savedAt).toLocaleString() : "earlier";
-    const name = f.projectPath ? f.projectPath.split(/[\\/]/).pop() : "an untitled design";
-    const yes = await ask(`PiLight closed with unsaved changes to ${name} (autosaved ${when}). Recover them?`, {
-      title: "Recover unsaved work",
-      kind: "warning",
-      okLabel: "Recover",
-      cancelLabel: "Discard",
-    });
-    if (yes) {
-      await loadProjectFile(f, f.projectPath ?? null, true);
-      toast("Recovered — save it to keep it.");
-    } else {
-      clearAutosave();
-    }
+    const f = JSON.parse(raw) as Session | (ProjectFile & { savedAt?: number; projectPath?: string | null });
+    // before laser tabs the file was one design's unsaved work
+    ses = "kind" in f && f.kind === "tabs"
+      ? f
+      : { app: "PiLight", kind: "tabs", savedAt: f.savedAt ?? 0, front: 0, tabs: [{ machineId: (f as ProjectFile).machineId, connKind: getState().connKind, address: getState().address, projectPath: (f as { projectPath?: string | null }).projectPath ?? null, project: f as ProjectFile }] };
   } catch (e) {
-    toast(`The autosave couldn't be read (${e}) — it has been set aside.`, "error");
-    clearAutosave();
+    toast(t("The autosave couldn't be read ({error}). It has been set aside.", { error: String(e) }), "error");
+    lastAutosave = "";
+    return;
   }
+  const fileName = (p: string | null) => (p ? p.split(/[\\/]/).pop()! : t("Untitled"));
+  const unsaved = ses.tabs.filter((x) => x.project);
+  if (unsaved.length) {
+    const when = ses.savedAt ? new Date(ses.savedAt).toLocaleString() : "";
+    const yes = await ask(
+      t("PiLight closed with unsaved changes to {files} (autosaved {when}). Recover them?", { files: unsaved.map((x) => fileName(x.projectPath)).join(", "), when }),
+      { title: t("Recover unsaved work"), kind: "warning", okLabel: t("Recover"), cancelLabel: t("Discard") },
+    );
+    if (!yes) for (const x of unsaved) delete x.project;
+  }
+  // a tab with nothing to open comes back only for its laser, and not if it would be the only one
+  const tabs = ses.tabs.filter((x) => x.project || x.projectPath || ses.tabs.length > 1);
+  if (!tabs.length) return void writeSession();
+  const front = Math.min(ses.front, tabs.length - 1);
+  const ids: string[] = [];
+  let recovered = false;
+  for (const [i, x] of tabs.entries()) {
+    const m = getState().machines.find((y) => y.id === x.machineId) ?? null;
+    if (i === 0) {
+      if (m) setState({ machine: m, connKind: x.connKind, address: x.address, output: null });
+      ids.push(getState().tabId);
+    } else {
+      const id = addTab(freshTab(m ?? getState().machine, m ? x.connKind : getState().connKind, m ? x.address : getState().address));
+      if (!id) break;
+      ids.push(id);
+    }
+    await holdTab(async () => {
+      try {
+        if (x.project) {
+          await loadProjectFile(x.project, x.projectPath, true);
+          recovered = true;
+        } else if (x.projectPath) {
+          await loadProjectFile(JSON.parse(await api.readText(x.projectPath)) as ProjectFile, x.projectPath, false);
+        }
+      } catch {
+        toast(t("{file} couldn't be opened again (moved or deleted?).", { file: fileName(x.projectPath) }), "error");
+      }
+    });
+  }
+  if (ids[front]) switchTab(ids[front]);
+  if (recovered) toast(t("Recovered. Save it to keep it."));
+  lastAutosave = "";
+  void writeSession();
 }
 
 export async function openProject() {

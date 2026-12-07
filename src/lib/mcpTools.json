@@ -2,7 +2,7 @@
   {
     "name": "get_overview",
     "title": "Overview",
-    "description": "What's open in PiLight: the project, the work area (bed) size, the layers with their settings, how many objects each holds, the selection, the laser and whether it's connected. Start here.",
+    "description": "What's open in PiLight: the project, the work area (bed) size, the layers with their settings, how many objects each holds, the selection, the laser and whether it's connected, and the other laser tabs if there are several (tools work on the tab in front). Start here.",
     "inputSchema": {
       "type": "object",
       "properties": {}
