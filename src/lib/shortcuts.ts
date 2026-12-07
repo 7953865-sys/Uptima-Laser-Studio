@@ -34,6 +34,7 @@ export const ZOOM_KEYS: Record<string, { id: string; what: string }> = {
   "=": { id: "view.zoomIn", what: "Zoom in" },
   "-": { id: "view.zoomOut", what: "Zoom out" },
   "0": { id: "view.zoomFit", what: "Zoom to the work area" },
+  // ⇧⌘0 / LightBurn's ⇧⌘A (Zoom to Selection) are menu keys (menu.rs)
 };
 
 export const toolKeys = (lightburn: boolean): Record<string, Tool> =>

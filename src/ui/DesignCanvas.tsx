@@ -160,9 +160,26 @@ export function DesignCanvas() {
     else setView((v) => v);
   }, [bedW, bedH, size.w, size.h]);
 
+  /** Zoom to the selection (nothing selected: every shown design; none: the work area), with the margin. */
+  const zoomToSel = () => {
+    const st = getState();
+    const ids = new Set(st.selection);
+    const its = st.doc.items.filter((i) => (ids.size ? ids.has(i.id) : shown(i, st.doc)));
+    const b = its.length ? unionBox(its) : null;
+    if (!b) return fit();
+    userZoomed.current = true;
+    const g = geo.current;
+    // a line or a dot still gets a sensible size: at least 2 mm across
+    const bw = Math.max(b.maxX - b.minX, 2), bh = Math.max(b.maxY - b.minY, 2);
+    const s = clampScale(Math.min((g.w - PAD * 2) / bw, (g.h - PAD * 2) / bh));
+    const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+    setView(() => ({ scale: s, ox: g.w / 2 - cx * s, oy: g.h / 2 - cy * s }));
+  };
+
   useEffect(() => {
-    const f = (c: "in" | "out" | "fit") => {
+    const f = (c: "in" | "out" | "fit" | "sel") => {
       if (c === "fit") return fit();
+      if (c === "sel") return zoomToSel();
       userZoomed.current = true;
       const k = c === "in" ? 1.25 : 0.8;
       zoomAbout(k, size.w / 2, size.h / 2);

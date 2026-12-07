@@ -26,7 +26,7 @@ export function setUnits(units: "mm" | "in") {
 
 // ---------------------------------------------------------------- menu
 
-export const zoomBus = new Set<(cmd: "in" | "out" | "fit") => void>();
+export const zoomBus = new Set<(cmd: "in" | "out" | "fit" | "sel") => void>();
 
 function inTextField() {
   const a = document.activeElement as HTMLElement | null;
@@ -115,6 +115,7 @@ export function handleMenu(id: string) {
     "view.zoomIn": () => zoomBus.forEach((f) => f("in")),
     "view.zoomOut": () => zoomBus.forEach((f) => f("out")),
     "view.zoomFit": () => zoomBus.forEach((f) => f("fit")),
+    "view.zoomSel": () => zoomBus.forEach((f) => f("sel")),
     "app.prefs": () => setState({ prefsOpen: true }),
     "app.about": () => setState({ aboutOpen: true }),
     "app.updates": () => setState({ updateOpen: true }),

@@ -47,6 +47,9 @@
  "view.zoomFit": {
   "d": "M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M8 8h8v8H8z"
  },
+ "view.zoomSel": {
+  "d": "M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M11 11m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M14 14l3.5 3.5"
+ },
  "arrange.group": {
   "d": "M3 3h4v4H3zM17 3h4v4h-4zM3 17h4v4H3zM17 17h4v4h-4zM7 5h10M7 19h10M5 7v10M19 7v10"
  },

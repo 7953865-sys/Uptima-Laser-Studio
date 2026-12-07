@@ -59,6 +59,7 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "view.zoomIn", title: "Zoom in (⌘=)" },
     { id: "view.zoomOut", title: "Zoom out (⌘-)" },
     { id: "view.zoomFit", title: "Zoom to the work area (⌘0)" },
+    { id: "view.zoomSel", title: "Zoom to the selection (⇧⌘0); nothing selected: to the whole design" },
   ],
   arrange: [
     { id: "arrange.group", title: "Group (⌘G)", needs: "two" },
@@ -87,7 +88,7 @@ function enabledFor(needs: Cmd["needs"], n: number, vecs: number) {
 }
 
 /** the toolbar tooltips' keys that LightBurn shortcuts change (menu.rs LIGHTBURN_KEYS) */
-const LB_TIPS: Record<string, string> = { "file.export": "⌥X", "arrange.ungroup": "⌘U" };
+const LB_TIPS: Record<string, string> = { "file.export": "⌥X", "arrange.ungroup": "⌘U", "view.zoomSel": "⇧⌘A" };
 
 function CommandBar({ id }: { id: ToolbarId }) {
   const lightburn = usePrefs().lightburnKeys;

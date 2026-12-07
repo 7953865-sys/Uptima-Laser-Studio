@@ -30,6 +30,9 @@ const LIGHTBURN_KEYS: &[(&str, Option<&str>)] = &[
     ("tools.dedupe", Some("Alt+D")),
     ("tools.trace", Some("Alt+T")),
     ("file.export", Some("Alt+X")),
+    // LightBurn's Frame Selection; the Art Library's ⇧⌘A gives way
+    ("view.zoomSel", Some("CmdOrCtrl+Shift+A")),
+    ("tools.artLibrary", None),
 ];
 
 pub fn lightburn() -> bool {
@@ -201,6 +204,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "view.design", "Design", Some("CmdOrCtrl+1"))?)
         .item(&item(app, "view.sim", "Virtual Laser", Some("CmdOrCtrl+2"))?)
         .item(&item(app, "view.gcode", "Preview & Machine Code", Some("CmdOrCtrl+3"))?)
+        .separator()
+        .item(&item(app, "view.zoomSel", "Zoom to Selection", Some("CmdOrCtrl+Shift+0"))?)
         .separator()
         .item(&panel_item(app, "view.panel.layers", "Layers")?)
         .item(&panel_item(app, "view.panel.laser", "Laser")?)

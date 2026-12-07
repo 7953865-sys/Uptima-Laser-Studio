@@ -66,6 +66,7 @@ export async function showCanvasMenu(hit: Item | null) {
       { text: "QR Code / Barcode…", action: run("tools.barcode"), ...ic("tools.barcode") },
       SEP,
       { text: "Zoom to Work Area", accelerator: "CmdOrCtrl+0", action: run("view.zoomFit"), ...ic("view.zoomFit") },
+      { text: "Zoom to Design", action: run("view.zoomSel"), ...ic("view.zoomSel"), enabled: st.doc.items.length > 0 },
     );
   } else {
     items.push(
@@ -161,6 +162,8 @@ export async function showCanvasMenu(hit: Item | null) {
     });
     // the Art Library window does both: saves the selection, or adds a saved design
     items.push(
+      SEP,
+      { text: "Zoom to Selection", action: run("view.zoomSel"), ...ic("view.zoomSel") },
       SEP,
       { text: "Save to Art Library…", action: () => setState({ artLibraryOpen: true }) },
       { text: "Insert from Art Library…", action: run("tools.artLibrary"), ...ic("tools.artLibrary") },
