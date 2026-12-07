@@ -125,7 +125,7 @@ export interface AppState {
   machineDraft: Machine | null;
   /** the Laser Device Editor on its own (Laser Settings ▸ Edit Device…): what it starts from */
   deviceEditor: { start: { json: any; files: Record<string, unknown> } | null } | null; // eslint-disable-line @typescript-eslint/no-explicit-any
-  /** File ▸ Laser Devices… is open */
+  /** the Laser Devices window is open (nothing opens it since File ▸ Laser Devices… was removed, 2026-12-07) */
   deviceList: boolean;
   /** Look Online… (PiLight's online list of laser devices) is open */
   deviceOnline: boolean;

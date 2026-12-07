@@ -131,8 +131,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "file.saveAs", &tr("Save Project As…"), Some("CmdOrCtrl+Shift+S"))?)
         .separator()
         .item(&item(app, "file.import", &tr("Import Artwork…"), Some("CmdOrCtrl+I"))?)
-        .item(&item(app, "file.devices", &tr("Laser Devices…"), None)?)
-        .item(&item(app, "file.export", &tr("Export Machine File…"), Some("CmdOrCtrl+E"))?)
+        .item(&item(app, "file.export", &tr("Export G-Code File…"), Some("CmdOrCtrl+E"))?)
         .item(&item(app, "file.exportSvg", &tr("Export Artwork as SVG…"), None)?);
     if !mac {
         file = file
@@ -200,12 +199,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item(app, "tools.trace", &tr("Trace Image Simple"), Some("CmdOrCtrl+T"))?)
         .item(&item(app, "tools.mask", &tr("Mask Image to Shape"), None)?)
-        .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
-        .item(&item(app, "tools.library", &tr("Material Library…"), Some("CmdOrCtrl+Shift+L"))?)
         .separator()
         .item(&item(app, "tools.boxMaker", &tr("Box Maker (finger joints)…"), Some("CmdOrCtrl+Shift+B"))?)
         .item(&item(app, "tools.barcode", &tr("QR Code / Barcode…"), None)?)
+        .separator()
         .item(&item(app, "tools.artLibrary", &tr("Art Library…"), Some("CmdOrCtrl+Shift+A"))?)
+        .item(&item(app, "tools.library", &tr("Material Library…"), Some("CmdOrCtrl+Shift+L"))?)
+        .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
         .build()?;
 
     // One toggle per dock pane (show if hidden, close if shown).

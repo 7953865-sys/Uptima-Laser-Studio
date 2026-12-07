@@ -1,7 +1,8 @@
-// The layer types people pick from, named like xTool Studio's (the user, 2026-12-05): Score, Cut, Engrave, Image,
+// The layer types people pick from, named like xTool Studio's (the user, 2026-12-05): Score, Cut, Fill (was Engrave
+// until 2026-12-07, the user), Image,
 // plus Tool. Underneath, Score and Cut are both line mode (they differ only in power, speed and passes; `score` just
-// says which one the setting is for) and Engrave is fill mode. The offset pattern (offsetFill: tracing the outline
-// inward instead of scanning) is an Engrave layer option, not a type: it's how the area is filled, not a material
+// says which one the setting is for) and Fill is fill mode. The offset pattern (offsetFill: tracing the outline
+// inward instead of scanning) is a Fill layer option, not a type: it's how the area is filled, not a material
 // setting, so the library neither stores nor applies it. The same names are used on layers and in the library.
 import type { Layer } from "./types";
 import { t } from "./i18n";
@@ -11,7 +12,7 @@ export type ModeChoice = "score" | "cut" | "fill" | "image" | "tool";
 export const MODE_CHOICES: [ModeChoice, string, string][] = [
   ["score", "Score", "Mark along the lines without cutting through: fold lines, outlines, detail"],
   ["cut", "Cut", "Cut through the material along the lines"],
-  ["fill", "Engrave", "Engrave the inside of closed shapes"],
+  ["fill", "Fill", "Engrave the inside of closed shapes"],
   ["image", "Image", "Engrave a picture"],
   ["tool", "Tool", "Shown on the design (guides, jigs, notes) but never burned"],
 ];
@@ -24,13 +25,13 @@ export const modeChoice = (l: ModeFields): ModeChoice => (l.mode === "line" ? (l
 export const modePatch = (c: ModeChoice): Pick<Layer, "mode" | "score"> =>
   c === "score" || c === "cut" ? { mode: "line", score: c === "score" } : { mode: c, score: false };
 
-/** "Cut", "Engrave"… for a layer or a library entry's settings, in English: it's also written into shared laser
+/** "Cut", "Fill"… for a layer or a library entry's settings, in English: it's also written into shared laser
  *  files and read back by `fromOperation`. Show `modeName` instead. */
 export const modeLabel = (l: ModeFields) => MODE_CHOICES.find(([c]) => c === modeChoice(l))![1];
 
 /** A type's name and what it does, in the interface language (for showing only). */
 export const modeText = (c: ModeChoice): string =>
-  ({ score: t("Score"), cut: t("Cut||layer type"), fill: t("Engrave"), image: t("Image"), tool: t("Tool") })[c];
+  ({ score: t("Score"), cut: t("Cut||layer type"), fill: t("Fill||layer type"), image: t("Image"), tool: t("Tool") })[c];
 export const modeHint = (c: ModeChoice): string =>
   ({
     score: t("Mark along the lines without cutting through: fold lines, outlines, detail"),

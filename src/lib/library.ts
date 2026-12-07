@@ -21,7 +21,7 @@ export interface MaterialEntry {
   /** mm; null when thickness doesn't matter (e.g. engraving) */
   thickness: number | null;
   /** optional short name telling apart settings of the same material and type ("Blue", "Deep"); the type itself
-   *  (Score, Cut, Engrave, Offset Engrave, Image) comes from the settings */
+   *  (Score, Cut, Fill, Image) comes from the settings */
   name: string;
   /** older libraries and shares: a free-text operation ("Cut", "Score", "color blue"). Read once by normalizeEntry
    *  and written alongside the name so older PiLight versions can still read the file. */
@@ -92,7 +92,7 @@ export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
   });
 }
 
-/** "Score", "Engrave · Blue": the type and, when there is one, the short name. */
+/** "Score", "Fill · Blue": the type and, when there is one, the short name. */
 export const typeAndName = (e: Pick<MaterialEntry, "name" | "settings">) => `${modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`;
 
 export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings">, u: Units = "mm") =>
@@ -118,7 +118,7 @@ export const thicknessLabel = (mm: number, u: Units = "mm") => (u === "in" ? `${
 
 export function summary(s: Partial<CutSettings>, u: Units = "mm", su: SpeedUnit = defaultSpeedUnit(u)): string {
   const sp = s.speed == null ? "?" : fmtSpeed(s.speed, su);
-  // the type (Cut, Engrave…) is shown beside it, so it isn't repeated here
+  // the type (Cut, Fill…) is shown beside it, so it isn't repeated here
   const parts = [sp, `${s.powerMax ?? "?"}%`];
   if (s.passes && s.passes > 1) parts.push(`×${s.passes}`);
   if (s.mode && s.mode !== "line" && s.interval) parts.push(u === "in" ? `${(s.interval / 25.4).toFixed(4)} in` : `${s.interval} mm`);

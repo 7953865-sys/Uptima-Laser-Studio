@@ -1,4 +1,5 @@
 import { commit, getState, layerName, makeLayer, setState, toast, updateLayer, useStore } from "../lib/store";
+import { MenuIcon } from "./MenuIcon";
 import type { Layer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
@@ -456,7 +457,7 @@ export function LayersPanel() {
           )}
           {/* two columns, so Outline after fill lines up under Ramp */}
           <div className={layer.mode === "fill" ? "grid2 toggle-pair" : "toggles"}>
-            {layer.mode === "fill" && <Toggle label={t("Engrave shapes individually")} value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint={t("Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out")} />}
+            {layer.mode === "fill" && <Toggle label={t("Fill shapes individually")} value={layer.fillIndividually} onChange={(fillIndividually) => up({ fillIndividually })} hint={t("Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out")} />}
             {layer.mode === "fill" && <Toggle label={t("Outline after engraving")} value={layer.outline} onChange={(outline) => up({ outline })} hint={t("Trace the shapes' edges after engraving them, for a crisp border")} />}
             {layer.mode === "fill" && <Toggle label={t("Use offset pattern")} value={layer.offsetFill} onChange={(offsetFill) => up({ offsetFill })} hint={t("Trace each shape's outline inward ring by ring instead of scanning back and forth: crisp edges, and fast on galvos")} />}
             {layer.mode === "fill" && !layer.offsetFill && <Toggle label={t("Crosshatch")} value={layer.crosshatch} onChange={(crosshatch) => up({ crosshatch })} />}
@@ -546,15 +547,15 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           value=""
           disabled={!favs.length}
           placeholder={t("Favorite Materials")}
-          hint={favs.length ? t("Apply one of this laser's favorite settings to the layer") : t("No favorites for this laser yet: star materials in the material library (📚) to list them here")}
+          hint={favs.length ? t("Apply one of this laser's favorite settings to the layer") : t("No favorites for this laser yet: star materials in the material library to list them here")}
           onChange={pick}
           options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
         />
-        <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} onClick={() => setState({ libraryOpen: true })}>📚</button>
+        <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} onClick={() => setState({ libraryOpen: true })}><MenuIcon id="tools.library" size={16} /></button>
       </div>
       {layer.material && (
         <div className={`mat-link ${diff.length ? "changed" : ""}`}>
-          <span title={t("Settings came from this library entry")}>📚 {layer.material.label}</span>
+          <span className="mat-link-label" title={t("Settings came from this library entry")}><MenuIcon id="tools.library" size={14} /> {layer.material.label}</span>
           {!linked ? (
             <em>{t("(entry deleted)")}</em>
           ) : diff.length ? (

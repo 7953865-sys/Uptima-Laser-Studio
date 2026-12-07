@@ -41,7 +41,6 @@ export function handleMenu(id: string) {
     "file.save": () => saveProject(false),
     "file.saveAs": () => saveProject(true),
     "file.import": importDialog,
-    "file.devices": () => setState({ deviceList: true }),
     "file.export": exportMachineFile,
     "app.quit": () => requestClose(),
     "file.exportSvg": exportArtworkSvg,

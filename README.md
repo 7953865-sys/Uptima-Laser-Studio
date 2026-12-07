@@ -103,7 +103,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 - **Laser device files.** Every built-in laser is now a laser device file (.pidev). Set one up yourself with the
   Laser Device Editor (Add Laser ▸ Set it up myself, or File ▸ New Laser Device…), share yours as a file (Laser
-  Settings ▸ Share This Laser…), drop a .pidev onto PiLight to add it, and manage them in File ▸ Laser Devices….
+  Settings ▸ Share This Laser…), drop a .pidev onto PiLight to add it; Laser Settings ▸ Edit Device… edits one.
   Look Online… gets lasers from PiLight's signed online list.
 - **Your changes stay yours.** When a laser's device file gets a newer version, PiLight brings in the new values only
   where you haven't changed them. Laser Settings ▸ Machine lists your changes, each with "Use manufacturer's".

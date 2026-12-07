@@ -82,7 +82,7 @@ export async function exportMachineFile() {
   const out = await generateNow();
   if (!out) return;
   const ext = getState().drivers.find((d) => d.controller === getState().machine?.controller && d.ready)?.ext ?? "gcode";
-  const path = await save({ filters: [{ name: "Machine file", extensions: [ext, "nc", "gc"] }], defaultPath: `job.${ext}` });
+  const path = await save({ filters: [{ name: "G-code file", extensions: [ext, "nc", "gc"] }], defaultPath: `job.${ext}` });
   if (!path) return;
   await api.writeText(path, out.gcode);
   toast(`Exported ${path.split(/[\\/]/).pop()}`);

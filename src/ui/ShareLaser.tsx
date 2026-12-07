@@ -46,7 +46,7 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
       const p = pkg();
       const { saveDeviceFile } = await import("../lib/pidev/installed");
       if (await saveDeviceFile(p.json, p.files)) {
-        toast("Saved. Anyone with PiLight can import it (File ▸ Laser Devices… ▸ Import…, or drop it on the window).");
+        toast("Saved. Anyone with PiLight can import it (drop it on the PiLight window).");
         close();
       }
     } catch (e) {

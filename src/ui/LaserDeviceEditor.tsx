@@ -1015,7 +1015,7 @@ export async function saveToDevice(m: Machine): Promise<Machine | undefined> {
   return next;
 }
 
-/** File ▸ Laser Devices…: the devices the user installed or made, to edit, save as a file or remove. */
+/** The Laser Devices window (no longer on the File menu since 2026-12-07; not opened from anywhere: Add Laser covers it): the devices the user installed or made, to edit, save as a file or remove. */
 export function LaserDevicesWindow() {
   const open = useStore((s) => s.deviceList);
   const machines = useStore((s) => s.machines);

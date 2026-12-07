@@ -4,7 +4,8 @@
 //   LightBurn defs     import a .lbdev / .lbvendor / .lbzip                        → connection → name
 //   Custom             driver, size, focus, camera, homing    → connection → name
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { open as openFile } from "@tauri-apps/plugin-dialog";
+import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
+import type { Installed } from "../lib/pidev/installed";
 import { api, type NetLaser, type UsbLaser, type XtoolIdentified } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
@@ -643,6 +644,22 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
     setVendors([...removeVendorModel(maker, model.model)]);
     setMi(0);
   };
+  /** the device files the user installed (a dropped .pidev, Look Online…, Set it up myself): the picked model's, if any */
+  const [mine, setMine] = useState<Installed[]>([]);
+  const [minesTick, setMinesTick] = useState(0);
+  const lookOnline = useStore((s) => s.deviceOnline);
+  useEffect(() => { let live = true; import("../lib/pidev/installed").then((x) => x.installedDevices()).then((l) => live && setMine(l)); return () => { live = false; }; }, [minesTick, lookOnline]);
+  const own = model.device ? mine.find((d) => d.id === model.device!.id) : undefined;
+  /** take an installed device file off the list (the old File ▸ Laser Devices… window's Remove…; the user, 2026-12-07) */
+  const removeOwn = async (d: Installed) => {
+    const keeps = d.lasers.length ? `\n\n${d.lasers.join(", ")} keep${d.lasers.length === 1 ? "s" : ""} its settings.` : "";
+    const back = d.shipped ? "\n\nPiLight's own version of it comes back in this list." : "";
+    if (!(await ask(`Remove your device file for the ${d.manufacturer} ${d.model} (version ${d.version}) from this list?${back}${keeps}`, { title: "Remove laser device", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" }))) return;
+    await (await import("../lib/pidev/installed")).removeInstalledDevice(d.file);
+    toast(`Removed the ${d.manufacturer} ${d.model} device file.`);
+    setMi(0);
+    setMinesTick((t) => t + 1);
+  };
 
   return (
     <div className="wiz-form wiz-fill">
@@ -665,6 +682,13 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
               <button className="btn small" onClick={forget} title="Take this model off the list (you can import the file again)">Remove from list</button>
             </div>
           </div>
+        </div>
+      )}
+      {own && !imp && (
+        <div className="row">
+          <span className="muted-text">From your device file (version {own.version}{own.from ? ", from PiLight's online list" : ""}){own.shipped ? ", in place of PiLight's own" : ""}.</span>
+          <span className="spacer" />
+          <button className="btn small" onClick={() => removeOwn(own)} title="Take this device file off the list (your lasers keep their settings)">Remove from list</button>
         </div>
       )}
       {model.image && !imp && <img className="wiz-device-picture" src={model.image} alt="" />}
