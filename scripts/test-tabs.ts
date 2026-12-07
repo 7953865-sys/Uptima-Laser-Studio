@@ -103,6 +103,14 @@ check(getState().machine === null && getState().pages.length === 1 && getState()
 switchTab(t1);
 void t3;
 
+// the camera: each tab its own choice; a new tab starts with its laser's camera
+setState({ cameraDevice: "photo", cameraCalibs: { acmer: { source: "usb-cam-1" } as never } });
+const t4 = addTab(freshTab(getState().machine, "virtual", ""))!;
+check(getState().cameraDevice === "usb-cam-1", "a new tab takes its laser's camera");
+setState({ cameraDevice: "xtool-far" });
+switchTab(t1);
+check(getState().cameraDevice === "photo" && tabState(t4)!.cameraDevice === "xtool-far", "each tab keeps its camera");
+
 if (failed) {
   console.error(`${failed} tab check(s) failed.`);
   process.exit(1);

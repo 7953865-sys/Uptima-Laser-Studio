@@ -479,7 +479,7 @@ export const TAB_KEYS = [
   "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "console", "simSpeed", "cutSelected",
   "frameMode", "framing", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "headCam",
   "heightTarget", "laserModel", "upload", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",
-  "editItemId", "pdfPicker",
+  "editItemId", "pdfPicker", "cameraDevice",
 ] as const satisfies readonly (keyof AppState)[];
 export type TabKey = (typeof TAB_KEYS)[number];
 export type TabState = Pick<AppState, TabKey>;
@@ -617,6 +617,8 @@ export function freshTab(machine: Machine | null, connKind: ConnKind, address: s
     machine,
     connKind,
     address,
+    // the camera set up for this laser, if any
+    cameraDevice: (machine && state.cameraCalibs[machine.id]?.source) || "",
     cutSelected: getPrefs().cutSelectedDefault,
     headCam: { open: false, src: null, busy: false, picking: false, at: "" },
     console: [],

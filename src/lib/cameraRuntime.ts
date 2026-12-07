@@ -5,7 +5,7 @@ import { api, events, type XtoolPhoto } from "./api";
 import { invert3, warpToBed, type CameraCalib } from "./camera";
 import { X1_TARGET_COUNT, x1CalibAt, x1ModelFromBlobs, type Blob, type DotSeen } from "./xcamAlign";
 import type { Pt } from "./types";
-import { getState, setState, toast } from "./store";
+import { getState, inTab, setState, tabLocal, toast } from "./store";
 import { fmtLen } from "./units";
 import { linkCaps } from "./caps";
 
@@ -52,16 +52,32 @@ export function closeCamera() {
   video = null;
 }
 
-export async function loadPhoto(path: string): Promise<HTMLImageElement> {
+async function decodePhoto(path: string): Promise<HTMLImageElement> {
   const b64 = await api.readB64(path);
   const ext = path.split(".").pop()?.toLowerCase();
   const mime = ext === "png" ? "image/png" : ext === "heic" ? "image/heic" : "image/jpeg";
   const img = new Image();
   img.src = `data:${mime};base64,${b64}`;
   await img.decode();
-  photo = img;
   return img;
 }
+
+export async function loadPhoto(path: string): Promise<HTMLImageElement> {
+  photo = await decodePhoto(path);
+  return photo;
+}
+
+// The photo and the overlay made from it are the laser tab's (each tab its own laser and bed); the live camera is
+// the computer's, one for all tabs. A photo the laser sends after its tab went to the back is put in that tab
+// (`inTab`: the warp is done at once).
+tabLocal({
+  save: () => ({ photo, overlay, lastBlobs }),
+  load: (v) => {
+    photo = v?.photo ?? null;
+    overlay = v?.overlay ?? null;
+    lastBlobs = v?.lastBlobs ?? [];
+  },
+});
 
 export const sourceElement = (): HTMLVideoElement | HTMLImageElement | null => (isStill(getState().cameraDevice) ? photo : video);
 
@@ -86,14 +102,20 @@ function needXtool() {
  * few seconds: the head homes and the lights come on (lid closed). */
 export async function snapXtool(): Promise<HTMLImageElement> {
   needXtool();
+  const tab = getState().tabId;
   closeCamera();
   // only the lid camera's photo (the head camera's close-ups arrive on the same event)
   const result = once<XtoolPhoto>((f) => events.photo((m) => { if (m.camera !== "near") f(m); }), 120_000, { camera: "far", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
   await api.xtoolCameraSnap(getState().session, "far");
   const m = await result;
   if (!m.path) throw new Error(m.error ?? "No photo.");
-  lastBlobs = m.blobs;
-  return loadPhoto(m.path);
+  const img = await decodePhoto(m.path);
+  // the tab that asked, wherever it is now
+  inTab(tab, () => {
+    lastBlobs = m.blobs;
+    photo = img;
+  });
+  return img;
 }
 
 // ---------------------------------------------------------------- xTool F2 Ultra camera
@@ -103,13 +125,14 @@ export async function snapXtool(): Promise<HTMLImageElement> {
 export async function refreshXtoolField(): Promise<string> {
   needXtool();
   const m = getState().machine!;
+  const tab = getState().tabId;
   // up to 2 minutes for the lid to be opened (P3), then the photo itself
   const result = once<XtoolPhoto>((f) => events.photo((p) => { if (p.camera === "field") f(p); }), 200_000, { camera: "field", path: null, error: "The laser didn't send a photo (timed out).", blobs: [] });
   // the P3 straightens its photo for the material's thickness
   await api.xtoolCameraSnap(getState().session, "main", getState().materialHeight || 0);
   const r = await result;
   if (!r.path) throw new Error(r.error ?? "No photo.");
-  const img = await loadPhoto(r.path);
+  const img = await decodePhoto(r.path);
   const ppm = img.naturalWidth / m.bedW; // the photo covers the field exactly
   const old = getState().cameraCalibs[m.id];
   const calib: CameraCalib = {
@@ -119,9 +142,13 @@ export async function refreshXtoolField(): Promise<string> {
     rmsMm: 0, maxMm: 0, created: new Date().toISOString(),
     nudgeX: old?.source === XTOOL_FIELD ? old.nudgeX : 0, nudgeY: old?.source === XTOOL_FIELD ? old.nudgeY : 0,
   };
-  setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [m.id]: calib }, cameraOverlay: true, cameraDevice: XTOOL_FIELD }));
-  saveCalibs();
-  updateOverlay();
+  // into the tab that asked (in the back now, maybe)
+  inTab(tab, () => {
+    photo = img;
+    setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [m.id]: calib }, cameraOverlay: true, cameraDevice: XTOOL_FIELD }));
+    saveCalibs();
+    updateOverlay();
+  });
   return "Photo updated.";
 }
 
@@ -180,7 +207,13 @@ export async function surveyXtool(points: { laser: Pt; img: Pt }[]): Promise<{ d
  * bends a re-fit by 1–2 mm (corner test 2026-12-01), while the saved fit stays
  * right, so with any target covered the saved alignment is kept as it is. */
 export async function refreshXtool(): Promise<string> {
+  const tab = getState().tabId;
   const img = await snapXtool();
+  return inTab(tab, () => alignAndDraw(img)) ?? "Photo updated.";
+}
+
+/** The new X1 photo: re-aligned from the bed targets when they're all in view, then drawn (in its tab's state). */
+function alignAndDraw(img: HTMLImageElement): string {
   const calib = currentCalib();
   let note = "Photo updated.";
   if (calib?.x1) {
