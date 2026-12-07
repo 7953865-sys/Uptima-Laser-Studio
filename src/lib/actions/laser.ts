@@ -15,6 +15,8 @@ import { onStart } from "../series";
 import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
 import type { Item, Machine, TextSpec } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
+import { frameMoves } from "../frame";
+import { isGrbl } from "../macros";
 import { withGroups } from "./arrange";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { textToPaths } from "./text";
@@ -320,7 +322,9 @@ async function frameOutput() {
   }
 }
 
-export async function frameJob() {
+/** Frame: trace the job's box or outline. `laserOff` (the AI assistant's frame) never turns the beam on, whatever
+ * the laser's settings. */
+export async function frameJob(opts: { laserOff?: boolean } = {}) {
   const s = getState();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
   const out = await frameOutput();
@@ -401,10 +405,12 @@ export async function frameJob() {
   }
   // xTool jobs start with G92 X0 Y0 at the head's position, so a frame must
   // use the same origin and return there, or the next job would shift.
+  // GRBL lasers (and the virtual laser, a GRBL simulation) may frame with a faint beam (Laser Settings ▸ "Frame with the laser on low")
+  const laserOn = opts?.laserOff !== true && !!m.frameLowPower && isGrbl(m);
   const lines =
     capsFor(m).headOrigin
       ? [...(m.homeFirst ? ["M28"] : []), "G92 X0 Y0", "G90", "M5", ...moves, `G0 X0 Y0 F${f}`]
-      : ["G90", "M5", ...moves];
+      : ["G90", ...frameMoves(moves, m, laserOn)];
   await api.frameJob(lines.join("\n"));
 }
 

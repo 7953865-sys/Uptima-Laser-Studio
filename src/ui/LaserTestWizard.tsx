@@ -360,7 +360,7 @@ function Wizard({ start }: { start: Machine }) {
             {button && <p className="muted-text">This laser waits for you to press its button to start the frame.</p>}
             {galvo && <p className="muted-text">Galvo lasers keep tracing until you press Stop.</p>}
             <div className="row">
-              <button className="btn primary" disabled={!connected || !!busy} onClick={() => { framed.current = true; act("Frame", frameJob); }}>Frame</button>
+              <button className="btn primary" disabled={!connected || !!busy} onClick={() => { framed.current = true; act("Frame", () => frameJob()); }}>Frame</button>
               <button className="btn" disabled={!connected} onClick={() => act("Stop", stopLaser)}>Stop</button>
             </div>
           </>

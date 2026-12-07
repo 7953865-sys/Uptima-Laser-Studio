@@ -367,7 +367,8 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .library header .segmented { flex-shrink: 0; }
 .library header .segmented button { white-space: nowrap; padding: 5px 10px; }
 .lib-body { flex: 1; display: flex; min-height: 0; }
-.lib-list { width: 400px; overflow-y: auto; border-right: 1px solid var(--line); padding: 8px; }
+/* room on the right for the scroll bar, which the Mac draws over the list, so the counts stay in sight */
+.lib-list { width: 400px; overflow-y: auto; border-right: 1px solid var(--line); padding: 8px 20px 8px 8px; }
 .lib-empty { padding: 16px; line-height: 1.5; }
 .lib-laser-group { margin-bottom: 12px; }
 .lib-laser { display: flex; align-items: center; gap: 4px; width: 100%; background: none; border: 0; text-align: left; cursor: pointer; font: inherit; font-weight: 700; font-size: 12.5px; padding: 4px 6px; color: var(--text); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
@@ -379,7 +380,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .lib-type { font-weight: 600; font-size: 11.5px; padding: 3px 6px 3px 18px; color: var(--muted); }
 .lib-mat:hover, .lib-type:hover { color: var(--text); }
 .lib-chev { width: 10px; font-size: 10px; flex: none; }
-.lib-count { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--muted); }
+.lib-count { margin-left: auto; padding-left: 8px; flex: none; font-weight: 400; font-size: 11px; color: var(--muted); }
 .lib-branch { margin-bottom: 4px; }
 .lib-branch .lib-row { margin-left: 18px; width: calc(100% - 18px); }
 .lib-row { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 7px; padding: 6px 8px 6px 30px; cursor: pointer; gap: 2px; }
@@ -490,8 +491,17 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .pc-step em { color: var(--muted); font-style: normal; }
 
 /* ---- Machine settings */
-.machine-dialog { width: min(880px, calc(100vw - 40px)); height: min(780px, calc(100vh - 40px)); }
+/* as tall as its tallest tab (all are stacked in .prefs-stack, so switching tabs keeps the size), up to 780; the
+   tab scrolls past that (the user, 2026-12-07) */
+.machine-dialog { width: min(1080px, calc(100vw - 40px)); max-height: min(780px, calc(100vh - 40px)); }
 .machine-dialog .prefs-body .grid2 { grid-template-columns: 1fr 1fr; }
+.prefs-stack { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+.prefs-stack > .prefs-body { grid-area: 1 / 1; }
+.prefs-stack > .prefs-body.hidden { visibility: hidden; pointer-events: none; }
+/* Machine & Work Area in three columns (the user, 2026-12-07), like Preferences; two, then one, on narrow windows */
+.machine-dialog .prefs-body.tab-machine { grid-template-columns: 1fr 1fr 1fr; }
+@media (max-width: 1120px) { .machine-dialog .prefs-body.tab-machine { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .machine-dialog .prefs-body.tab-machine { grid-template-columns: 1fr; } }
 .machine-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; }
 .machine-body .mini-title { margin-top: 4px; }
 .machine-actions { margin-top: 2px; gap: 6px; }

@@ -541,7 +541,7 @@ export function JobPane() {
             <button
               className={`btn${framing ? " on" : ""}`}
               disabled={!connected || (running && !framing)}
-              onClick={framing ? stopLaser : frameJob}
+              onClick={framing ? stopLaser : () => frameJob()}
               title={framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outline round everything that burns") : t("Trace the job's bounding box")}
             >
               {framing ? t("Framing…") : t("Frame")}

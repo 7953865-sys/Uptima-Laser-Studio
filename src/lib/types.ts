@@ -316,6 +316,10 @@ export interface Machine {
   spot: number;
   watts: number;
   dynamicPower: boolean;
+  /** GRBL: Frame traces with the laser on at `framePower` % (off unless the user turns it on) */
+  frameLowPower?: boolean;
+  /** % of full power for a low-power frame (FRAME_POWER_MAX at most) */
+  framePower?: number;
   baud: number;
   arcFitting: boolean;
   /** protocol family: "xtool-d", "xtool-s1", "xtool-v2" or "" */

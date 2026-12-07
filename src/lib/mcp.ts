@@ -570,7 +570,8 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   frame: async () => {
     canMove();
     const t0 = getState().toast;
-    await frameJob();
+    // an assistant's frame is always laser-off, even where the user frames with a low beam
+    await frameJob({ laserOff: true });
     const t = getState().toast;
     if (t && t !== t0 && t.kind === "error") throw new Error(t.text);
     return "Framing. (On some lasers it's started with the laser's button, or keeps going until the user presses Stop.)";

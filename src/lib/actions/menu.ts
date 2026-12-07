@@ -104,7 +104,7 @@ export function handleMenu(id: string) {
     "laser.connect": () => (getState().connected ? null : connectLaser()),
     "laser.disconnect": disconnectLaser,
     "laser.home": home,
-    "laser.frame": frameJob,
+    "laser.frame": () => frameJob(),
     "laser.start": startJob,
     "laser.pause": pauseResume,
     "laser.stop": stopLaser,

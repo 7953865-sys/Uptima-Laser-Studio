@@ -7,6 +7,7 @@ import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
 import { openLaserTest, readDollars } from "../lib/actions";
+import { FRAME_POWER_MAX, framePowerPct } from "../lib/frame";
 import { capsFor, galvoCard } from "../lib/caps";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
@@ -58,8 +59,14 @@ export function MachineDialog() {
               <button key={t.id} className={cur.id === t.id ? "on" : ""} onClick={() => setTab(t.id)}>{t.label}</button>
             ))}
           </nav>
-          <div className="prefs-body" key={`${draft.id}-${cur.id}`}>
-            <cur.Page m={m} up={up} />
+          {/* every tab is drawn in the same spot, only the chosen one visible, so the dialog is as tall as its tallest tab
+              and keeps its size when switching (the user, 2026-12-07) */}
+          <div className="prefs-stack" key={draft.id}>
+            {tabs.map((t) => (
+              <div key={t.id} className={`prefs-body tab-${t.id}${t.id === cur.id ? "" : " hidden"}`} aria-hidden={t.id !== cur.id}>
+                <t.Page m={m} up={up} />
+              </div>
+            ))}
           </div>
         </div>
         <footer>
@@ -187,7 +194,6 @@ function MachinePage({ m, up }: DeviceTabProps) {
             <Num label="Beam spot" unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint="Burned line width, for the virtual laser and default line intervals" />
           </div>
         </section>
-        <ControllerSection m={m} up={up} />
       </div>
       <div className="prefs-col">
         <section>
@@ -209,6 +215,9 @@ function MachinePage({ m, up }: DeviceTabProps) {
           </div>
           <Num label="Max height (optional)" unit="mm" value={m.maxHeight ?? 0} min={0} step={5} onChange={(maxHeight) => up({ maxHeight })} hint="Tallest object that fits under the head; 0 if it doesn't matter" />
         </section>
+        <ControllerSection m={m} up={up} />
+      </div>
+      <div className="prefs-col">
         <section>
           <h3>Features</h3>
           {/* only switches that change something on this laser */}
@@ -336,6 +345,13 @@ function ControllerSection({ m, up }: DeviceTabProps) {
                 </button>
                 {!connected && <span className="muted-text">Connect first (a virtual laser works too).</span>}
               </div>
+            </>
+          )}
+          {/* GRBL lasers and the virtual laser (a GRBL simulation) */}
+          {(grbl || m.virtualLaser) && (
+            <>
+              <Toggle label="Frame with the laser on low" value={!!m.frameLowPower} onChange={(frameLowPower) => up({ frameLowPower })} hint="Frame traces the outline with a faint beam you can see on the material, rather than with the laser off. It can mark some materials: keep the power as low as still shows" />
+              {m.frameLowPower && <div className="grid2"><Num label="Frame power" unit="%" value={framePowerPct(m)} min={0.1} max={FRAME_POWER_MAX} step={0.1} onChange={(framePower) => up({ framePower })} hint={`Power while framing, ${FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see`} /></div>}
             </>
           )}
           {notes.map((n, i) => (
