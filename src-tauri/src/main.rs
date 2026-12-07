@@ -265,6 +265,12 @@ fn set_menu_theme<R: tauri::Runtime>(app: &tauri::AppHandle<R>, dark: bool) {
     }
 }
 
+/// Help ▸ Keyboard Shortcuts' Print: the OS's print dialog for the window (the page's print styles show only the list).
+#[tauri::command]
+fn print_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| e.to_string())
+}
+
 /// PiLight's or LightBurn's keyboard shortcuts (Preferences): rebuild the menu if it changed.
 #[tauri::command]
 fn set_shortcut_style(app: tauri::AppHandle, lightburn: bool) {
@@ -1172,6 +1178,7 @@ fn main() {
             clean_paths,
             menu_shortcuts,
             set_shortcut_style,
+            print_window,
             trace_centerline,
             system_fonts,
             themes_list,

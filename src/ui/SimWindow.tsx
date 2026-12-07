@@ -4,7 +4,7 @@ import { events } from "../lib/api";
 import { burnBus, clearBus, setState, useStore } from "../lib/store";
 import { joinSimLink } from "../lib/simLink";
 import { reloadPrefs, getPrefs } from "../lib/prefs";
-import { applyTheme, loadCustomThemes } from "../lib/themes";
+import { applyTheme, prefTheme, loadCustomThemes } from "../lib/themes";
 import { Sim3D } from "./Sim3D";
 
 export function SimWindow() {
@@ -20,7 +20,7 @@ export function SimWindow() {
     // a theme picked in the main window's Preferences
     const onStorage = () => {
       reloadPrefs();
-      loadCustomThemes().then(() => applyTheme(getPrefs().theme));
+      loadCustomThemes().then(() => applyTheme(prefTheme(getPrefs())));
     };
     window.addEventListener("storage", onStorage);
     return () => {

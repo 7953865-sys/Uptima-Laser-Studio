@@ -167,7 +167,8 @@ export function Segmented<T extends string>(props: { value: T; options: ([T, str
 /** A drop-down drawn by PiLight (not the system's pop-up menu): a button showing the choice, and a list over the
  *  window (portal, so a scrolling dialog doesn't clip it) below the button, or above when it doesn't fit.
  *  Each option may carry gray detail text on the right. Arrow keys, Enter and Esc work; a click elsewhere closes it. */
-export interface PopOption { value: string; label: string; detail?: string; group?: string; disabled?: boolean }
+/** `icon`: a small picture before the label (in the list and on the button), e.g. a theme's colors */
+export interface PopOption { value: string; label: string; detail?: string; group?: string; disabled?: boolean; icon?: ReactNode }
 
 export function PopSelect(props: {
   label?: string;
@@ -250,6 +251,7 @@ export function PopSelect(props: {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
       }}
     >
+      {cur?.icon}
       <span className={cur ? "" : "pop-placeholder"}>{cur ? cur.label : (props.placeholder ?? "Choose…")}</span>
       {cur?.detail && <span className="pop-detail">{cur.detail}</span>}
       <span className="caret">▾</span>
@@ -275,6 +277,7 @@ export function PopSelect(props: {
                 onMouseDown={(e) => { e.preventDefault(); if (!o.disabled) pick(o.value); }}
               >
                 <span className="pop-check">{o.value === props.value ? "✓" : ""}</span>
+                {o.icon}
                 <span className="pop-label">{o.label}</span>
                 {o.detail && <span className="pop-detail">{o.detail}</span>}
               </div>

@@ -7,7 +7,7 @@ import type { Units } from "../lib/units";
 import { Num, Segmented, Toggle, PopSelect } from "./fields";
 import { FontPicker } from "./FontPicker";
 import { invoke } from "@tauri-apps/api/core";
-import { BUILTIN_THEMES, SYSTEM_THEME, allThemes, applyTheme, loadCustomThemes, resolveTheme, themeFileJson, themeProblems, useThemeSeq } from "../lib/themes";
+import { allThemes, applyTheme, loadCustomThemes, prefTheme, resolveTheme, themeFileJson, themePair, themeProblems, useThemeSeq, type Theme } from "../lib/themes";
 import { toast } from "../lib/store";
 import { resetToolbars } from "../lib/toolbars";
 import { resetLayout } from "../lib/dock";
@@ -44,13 +44,13 @@ export function PreferencesDialog() {
   if (!open) return null;
   const up = (patch: Partial<Prefs>) => setP({ ...p, ...patch });
   // themes preview live while the dialog is open; Cancel puts the saved one back
-  const close = () => { applyTheme(getPrefs().theme); setState({ prefsOpen: false }); };
-  const pickTheme = (theme: string) => { up({ theme }); applyTheme(theme); };
+  const close = () => { applyTheme(prefTheme(getPrefs())); setState({ prefsOpen: false }); };
+  const pickTheme = (patch: Partial<Prefs>) => { const next = { ...p, ...patch }; setP(next); applyTheme(prefTheme(next)); };
   /** Save and use these preferences. */
   const apply = (next: Prefs, nextUnits: Units, closeAfter: boolean) => {
     const old = getPrefs();
     setPrefs(next);
-    applyTheme(next.theme);
+    applyTheme(prefTheme(next));
     if (nextUnits !== getState().units) setUnits(nextUnits);
     // defaults that also make sense to apply straight away
     const now: Partial<ReturnType<typeof getState>> = { snapGrid: next.snapGridDefault, snapObjects: next.snapObjectsDefault };
@@ -92,10 +92,15 @@ export function PreferencesDialog() {
             {tab === "general" && (
               <>
                 <div className="prefs-col">
-                  <ThemeSection value={p.theme} onChange={pickTheme} onEdit={() => { ok(); setState({ themeEditor: p.theme }); }} />
+                  <ThemeSection p={p} onChange={pickTheme} onEdit={() => { ok(); setState({ themeEditor: resolveTheme(prefTheme(p)).id }); }} />
                   <section>
-                    <h3>Saving</h3>
-                    <Num label="Autosave every" unit="min" value={p.autosaveMinutes} min={0} max={60} step={0.5} onChange={(autosaveMinutes) => up({ autosaveMinutes })} hint="Unsaved work is kept safe this often, and offered back if PiLight closes unexpectedly. 0 turns it off." />
+                    <h3>Mouse wheel</h3>
+                    <Segmented<"pan" | "zoom">
+                      value={p.wheelZooms ? "zoom" : "pan"}
+                      onChange={(v) => up({ wheelZooms: v === "zoom" })}
+                      options={[["pan", "Scroll pans · ⌘ + scroll zooms", "Best for trackpads"], ["zoom", "Scroll zooms · ⌘ + scroll pans", "Best for a mouse wheel"]]}
+                    />
+                    <Toggle label="Invert the zoom direction" value={p.invertWheelZoom} onChange={(invertWheelZoom) => up({ invertWheelZoom })} hint="Trackpad pinch-to-zoom isn't affected" />
                   </section>
                 </div>
                 <div className="prefs-col">
@@ -104,12 +109,33 @@ export function PreferencesDialog() {
                     <Segmented<Units> value={units} onChange={setU} options={[["mm", "Millimeters"], ["in", "Inches"]]} />
                   </section>
                   <section>
+                    <h3>Saving</h3>
+                    <Num label="Autosave every" unit="min" value={p.autosaveMinutes} min={0} max={60} step={0.5} onChange={(autosaveMinutes) => up({ autosaveMinutes })} hint="Unsaved work is kept safe this often, and offered back if PiLight closes unexpectedly. 0 turns it off." />
+                  </section>
+                  <section>
                     <h3>When PiLight opens</h3>
                     <Toggle label="Cut Selected Graphics on" value={p.cutSelectedDefault} onChange={(cutSelectedDefault) => up({ cutSelectedDefault })} hint="Only send the selected objects to the laser, until you turn it off in the Job tab" />
                     <Toggle label="Check for updates" value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint="If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time." />
                     <Toggle label="Show Getting Started" value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint="It's always in Help ▸ Getting Started" />
                   </section>
+                </div>
+                <div className="prefs-col">
                   <AssistantSection p={p} up={up} />
+                  <section>
+                    <h3>Keyboard shortcuts</h3>
+                    <Segmented<"pilight" | "lightburn">
+                      value={p.lightburnKeys ? "lightburn" : "pilight"}
+                      onChange={(v) => up({ lightburnKeys: v === "lightburn" })}
+                      options={[["pilight", "PiLight", "V N B R E… pick the tools"], ["lightburn", "LightBurn", "L R T B C E align; ⌘ / Ctrl + L R E T draw"]]}
+                    />
+                    <div className="muted-text">
+                      LightBurn's keys for the commands PiLight has; the laser keys stay the same.
+                    </div>
+                    {/* saves like OK, so the list shows the style just picked */}
+                    <button className="link-btn" onClick={() => { apply(p, units, true); setState({ helpOpen: "shortcuts" }); }}>
+                      Save and show the keys (Help ▸ Keyboard Shortcuts)…
+                    </button>
+                  </section>
                 </div>
               </>
             )}
@@ -124,33 +150,12 @@ export function PreferencesDialog() {
                     <Toggle label="Snap to objects (edges and centers)" value={p.snapObjectsDefault} onChange={(snapObjectsDefault) => up({ snapObjectsDefault })} />
                     <div className="muted-text">Hold Alt while dragging to skip snapping for that move.</div>
                   </section>
+                </div>
+                <div className="prefs-col">
                   <section>
                     <h3>Drawing</h3>
                     <Toggle label="Switch to the Select tool after drawing a shape" value={p.selectAfterDraw} onChange={(selectAfterDraw) => up({ selectAfterDraw })} hint="Off: the drawing tool stays on so you can draw several in a row" />
                   </section>
-                  <section>
-                    <h3>Mouse wheel</h3>
-                    <Segmented<"pan" | "zoom">
-                      value={p.wheelZooms ? "zoom" : "pan"}
-                      onChange={(v) => up({ wheelZooms: v === "zoom" })}
-                      options={[["pan", "Scroll pans · ⌘ + scroll zooms", "Best for trackpads"], ["zoom", "Scroll zooms · ⌘ + scroll pans", "Best for a mouse wheel"]]}
-                    />
-                    <Toggle label="Invert the zoom direction" value={p.invertWheelZoom} onChange={(invertWheelZoom) => up({ invertWheelZoom })} hint="Trackpad pinch-to-zoom isn't affected" />
-                  </section>
-                  <section>
-                    <h3>Keyboard shortcuts</h3>
-                    <Segmented<"pilight" | "lightburn">
-                      value={p.lightburnKeys ? "lightburn" : "pilight"}
-                      onChange={(v) => up({ lightburnKeys: v === "lightburn" })}
-                      options={[["pilight", "PiLight", "V N B R E… pick the tools"], ["lightburn", "LightBurn", "L R T B C E align; ⌘ / Ctrl + L R E T draw"]]}
-                    />
-                    <div className="muted-text">
-                      LightBurn's keys for the commands PiLight has; the laser keys stay the same. Help ▸ Keyboard Shortcuts lists
-                      the keys in use.
-                    </div>
-                  </section>
-                </div>
-                <div className="prefs-col">
                   <section>
                     <h3>New text</h3>
                     <div className="field">
@@ -160,6 +165,8 @@ export function PreferencesDialog() {
                     <Num label="Default height" unit="mm" value={p.textSize} min={0.5} max={500} step={1} onChange={(textSize) => up({ textSize })} />
                     <Toggle label="Bold" value={p.textBold} onChange={(textBold) => up({ textBold })} />
                   </section>
+                </div>
+                <div className="prefs-col">
                   <section>
                     <h3>Imported images</h3>
                     <Num label="Resolution" unit="dpi" value={p.imageDpi} min={10} max={5000} step={10} onChange={(imageDpi) => up({ imageDpi: Math.round(imageDpi) })} hint="Sets their starting size: 254 dpi makes each pixel 0.1 mm" />
@@ -185,47 +192,59 @@ export function PreferencesDialog() {
 }
 
 /** Preferences ▸ Appearance: pick a theme; make and load your own. */
-function ThemeSection({ value, onChange, onEdit }: { value: string; onChange: (id: string) => void; onEdit: () => void }) {
+/** A theme in a chip: its panel color with the work area and the accent on it. */
+function ThemeChip({ t }: { t: Theme }) {
+  return (
+    <span className="theme-chip" style={{ background: t.colors.panel, borderColor: t.colors.line }}>
+      <i style={{ background: t.colors.bed, borderColor: t.colors["grid-major"] }} />
+      <i style={{ background: t.colors.accent }} />
+    </span>
+  );
+}
+
+function ThemeSection({ p, onChange, onEdit }: { p: Prefs; onChange: (patch: Partial<Prefs>) => void; onEdit: () => void }) {
   useThemeSeq(); // the list changes when theme files are reloaded
   const themes = allThemes();
-  const custom = themes.filter((t) => t.source);
   const problems = themeProblems();
+  const value = prefTheme(p);
   const copy = async () => {
     const t = resolveTheme(value);
     const base = t.name.replace(/\s*\(my copy\)$/i, "");
     try {
       const path = await invoke<string>("themes_save", { file: `${base} (my copy).json`, json: themeFileJson(t, `${base} (my copy)`) });
       await loadCustomThemes();
-      onChange(`custom:${path.split(/[\\/]/).pop()}`);
+      onChange({ theme: `custom:${path.split(/[\\/]/).pop()}` });
       toast(`Saved a copy you can edit: ${path}`);
       invoke("themes_reveal").catch(() => {});
     } catch (e) {
       toast(`Couldn't save the copy: ${e}`, "error");
     }
   };
+  // one list in three branches: your own theme files, then the built-in light and dark ones
+  const branch = (group: string, list: typeof themes) => list.map((t) => ({ value: t.id, label: t.name, group, icon: <ThemeChip t={t} /> }));
+  const options = [
+    ...branch("Custom", themes.filter((t) => t.source)),
+    ...branch("Light", themes.filter((t) => !t.source && !t.dark)),
+    ...branch("Dark", themes.filter((t) => !t.source && t.dark)),
+  ];
+  const [l, d] = themePair(p.theme);
   return (
     <section>
       <h3>Themes</h3>
-      <label className="field">
-        <span className="field-label">Theme</span>
-        <PopSelect
-          value={value}
-          onChange={onChange}
-          options={[
-            { value: SYSTEM_THEME, label: "Match the system (PiLight / PiLight Dark)" },
-            ...BUILTIN_THEMES.map((t) => ({ value: t.id, label: t.name, detail: t.dark ? "dark" : undefined, group: "Built in" })),
-            ...custom.map((t) => ({ value: t.id, label: t.name, detail: t.dark ? "dark" : undefined, group: "Your themes" })),
-          ]}
-        />
-      </label>
+      <PopSelect label="Theme" value={p.theme} onChange={(theme) => onChange({ theme })} options={options} />
+      <Toggle
+        label="Match the system's light or dark mode"
+        value={p.themeSystem}
+        onChange={(themeSystem) => onChange({ themeSystem })}
+        hint={l !== d ? "Uses this theme's light or dark version as your computer does (Moss ↔ Moss Dark)" : "This theme has only one version, so it stays as it is"}
+      />
       <div className="row theme-actions">
-        <button className="btn small" onClick={copy} title="Write this theme to a file in your themes folder, ready to edit">Make editable copy</button>
-        <button className="btn small primary" onClick={onEdit} title="Change this theme's colors with color pickers (built-in themes are saved as your own copy). Saves your preferences first.">Edit colors…</button>
-        <button className="btn small" onClick={() => invoke("themes_reveal").catch((e) => toast(String(e), "error"))} title="Your theme files live here">Themes folder</button>
+        <button className="btn small" onClick={copy} title="Write the theme in use to a file in your themes folder, ready to edit">Make editable copy</button>
+        <button className="btn small primary" onClick={onEdit} title="Change the colors of the theme in use with color pickers (built-in themes are saved as your own copy). Saves your preferences first.">Edit colors…</button>
+        <button className="btn small" onClick={() => invoke("themes_reveal").catch((e) => toast(String(e), "error"))} title="Your theme files live here. They can be shared and edited by hand: see docs/THEMES.md.">Themes folder</button>
         <button className="btn small" onClick={() => loadCustomThemes().then(() => applyTheme(value))} title="Read the theme files again after editing them">Reload</button>
       </div>
       {problems.map((m) => <div key={m} className="warning">{m}</div>)}
-      <div className="muted-text">Edit colors… makes your own theme with color pickers. Theme files can also be shared and edited by hand: see docs/THEMES.md.</div>
     </section>
   );
 }

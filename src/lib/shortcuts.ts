@@ -91,7 +91,16 @@ export function laserKey(e: KeyboardEvent): string | null {
 export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: string; keys: string; what: string }[] => [
   // the OS's own menu items (menu.rs leaves them to it, so they aren't in its list)
   ...[["X", "Cut"], ["C", "Copy"], ["V", "Paste"]].map(([k, what]) => ({ group: "Edit", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what })),
-  ...(isMac && !lightburn ? [{ group: "Window", keys: "⌘W", what: "Close Window" }] : []),
+  // the Mac's own (macOS handles them; Windows / Linux have no such menu items)
+  ...(isMac
+    ? [
+        { group: "App", keys: "⌘H", what: "Hide PiLight" },
+        { group: "App", keys: "⌥⌘H", what: "Hide Others" },
+        { group: "View", keys: "⌃⌘F", what: "Toggle Full Screen" },
+        { group: "Window", keys: "⌘M", what: "Minimize" },
+        ...(lightburn ? [] : [{ group: "Window", keys: "⌘W", what: "Close Window" }]),
+      ]
+    : []),
   ...LASER_KEYS.map((x) => ({ group: "Laser", keys: prettyKey(x.accel, isMac), what: x.what })),
   ...(lightburn
     ? Object.entries(LB_TOOL_KEYS).map(([k, t]) => ({ group: "Tools", keys: prettyKey(`CmdOrCtrl+${k.toUpperCase()}`, isMac), what: TOOL_NAMES[t] ?? t }))
@@ -105,7 +114,7 @@ export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: st
       ]
     : []),
   ...Object.entries(ZOOM_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what: a.what })),
-  // Preferences ▸ Canvas ▸ Mouse wheel
+  // Preferences ▸ General ▸ Mouse wheel
   { group: "Canvas", keys: wheelZooms ? `Space + drag / ${isMac ? "⌘" : "Ctrl"} + scroll` : "Space + drag / scroll", what: "Pan" },
   { group: "Canvas", keys: wheelZooms ? "Scroll / pinch" : `${isMac ? "⌘" : "Ctrl"} + scroll / pinch`, what: "Zoom" },
   { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },
@@ -129,4 +138,66 @@ export function prettyKey(accel: string, mac: boolean): string {
   const parts = accel.split("+").map((p) => map[p] ?? p);
   const mods = parts.slice(0, -1).sort((x, y) => order.indexOf(x) - order.indexOf(y));
   return [...mods, parts[parts.length - 1]].join("");
+}
+
+// ---- searching Help ▸ Keyboard Shortcuts by a typed key ("cmd+u", "ctrl shift s", "alt left", "⌘U", "pgup")
+
+/** a key's other names, all to one: ↩ / return → enter, ← → left, page up → pgup, … */
+const KEY_NAMES: Record<string, string> = {
+  "↩": "enter", return: "enter", "←": "left", "→": "right", "↑": "up", "↓": "down", arrowleft: "left", arrowright: "right",
+  arrowup: "up", arrowdown: "down", pageup: "pgup", pagedown: "pgdn", escape: "esc", "⌫": "backspace", del: "delete",
+  period: ".", dot: ".", comma: ",", slash: "/", backtick: "`", grave: "`", plus: "=", equals: "=", minus: "-",
+};
+const MOD_NAMES: Record<string, string> = {
+  "⌘": "cmd", cmd: "cmd", command: "cmd", meta: "cmd", super: "cmd", win: "cmd",
+  "⌃": "ctrl", ctrl: "ctrl", control: "ctrl", "⌥": "alt", alt: "alt", option: "alt", opt: "alt", "⇧": "shift", shift: "shift",
+};
+type Combo = { mods: Set<string>; key: string };
+/** > and < are Shift + . and , (as the canvas reads them) */
+function combo(mods: string[], key: string): Combo {
+  let k = key.toLowerCase();
+  k = KEY_NAMES[k] ?? k;
+  const m = new Set(mods);
+  if (k === ">" || k === "<") { m.add("shift"); k = k === ">" ? "." : ","; }
+  return { mods: m, key: k };
+}
+/** One key as the list shows it ("⇧⌘U", "⌥PgUp", "Ctrl+Shift+S", "L") → modifiers and key. */
+function shownCombo(s: string, mac: boolean): Combo | null {
+  s = s.trim();
+  if (!s || /\s/.test(s)) return null; // "Space + drag", "Arrow keys": not one key
+  if (mac) {
+    let i = 0;
+    while (i < s.length - 1 && MOD_NAMES[s[i]]) i++;
+    return combo([...s.slice(0, i)].map((c) => MOD_NAMES[c]), s.slice(i));
+  }
+  const parts = s.split("+");
+  const key = parts.pop() || "+";
+  return combo(parts.map((p) => MOD_NAMES[p.toLowerCase()] ?? p.toLowerCase()), key);
+}
+/** What was typed in the search → modifiers and key, or null when it isn't a key ("weld", "zoom in"). */
+export function typedCombo(q: string, mac: boolean): Combo | null {
+  // ⌘U, ⌥←: the symbols are words of their own
+  const words = q.toLowerCase().replace(/[⌘⌃⌥⇧]/g, (c) => ` ${c} `).split(/[\s+]+/).filter(Boolean);
+  if (!words.length) return null;
+  const mods: string[] = [];
+  for (const w of words.slice(0, -1)) {
+    const m = MOD_NAMES[w];
+    if (!m) return null;
+    // Ctrl is the command key off the Mac (and ⌘ on a Mac); "cmd" off the Mac means Ctrl
+    mods.push(m === "cmd" && !mac ? "ctrl" : m);
+  }
+  const last = words[words.length - 1];
+  if (MOD_NAMES[last]) return null; // still typing ("cmd+")
+  // a lone word is a key only if it's one character or a key's name ("pgup", "esc"), so "weld" stays a word search
+  if (!mods.length && last.length > 1 && !KEY_NAMES[last] && !["enter", "esc", "delete", "backspace", "space", "tab", "pgup", "pgdn", "left", "right", "up", "down"].includes(last)) return null;
+  return combo(mods, last);
+}
+/** Does a row's keys ("L / ⌥←", "⇧⌘U") include the typed key? On a Mac a typed Ctrl also finds ⌘ (LightBurn's docs say Ctrl). */
+export function keysMatch(keys: string, typed: Combo, mac: boolean): boolean {
+  return keys.split(" / ").some((one) => {
+    const c = shownCombo(one, mac);
+    if (!c || c.key !== typed.key) return false;
+    const want = new Set([...typed.mods].map((m) => (mac && m === "ctrl" && !c.mods.has("ctrl") && !typed.mods.has("cmd") ? "cmd" : m)));
+    return want.size === c.mods.size && [...want].every((m) => c.mods.has(m));
+  });
 }

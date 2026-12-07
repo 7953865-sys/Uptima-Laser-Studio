@@ -645,7 +645,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   };
 
   return (
-    <div className="wiz-form">
+    <div className="wiz-form wiz-fill">
       <p className="wiz-lead">Which laser is it?</p>
       <LaserTree makers={makers} maker={maker} mi={Math.min(mi, models.length - 1)} onPick={(mk, i) => { setMaker(mk); setMi(i); }} startFolded />
       {model.powers.length > 1 && (

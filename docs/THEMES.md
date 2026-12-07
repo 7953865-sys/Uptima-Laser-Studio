@@ -4,20 +4,35 @@ PiLight's colors come from a **theme**. Four are built in:
 
 | Theme | Look |
 |---|---|
-| **PiLight** (default) | White and light gray, with the logo's slate green for selections and its gold for highlights |
-| **PiLight Dark** | Black and charcoal, with the same green and gold |
-| **Midnight Blue** | The original dark blue look |
-| **High Contrast** | Black on white, strong borders, for bright rooms and tired eyes |
+| **PiLight** (default) | White and light gray, with the logo's slate green for selections and its gold for highlights (dark: black and charcoal, same green and gold) |
+| **Midnight Blue** | The original dark blue look (dark only) |
+| **High Contrast** | Black on white, strong borders, for bright rooms and tired eyes (light only) |
+| **Workshop** | Neutral gray with a green accent, and a white work area in both versions |
+| **Moss** | Gray-green with a sage accent |
+| **Anodized Blue** | Cool blue-gray with a bright blue accent |
+| **Copper** | Warm brown with a copper accent |
+| **Patina** | Blue-green with a teal accent |
+| **Amethyst** | Gray-violet with a lilac accent |
+| **Garnet** | Gray-rose with a red accent |
+| **Ember** | Warm charcoal with a red-orange accent |
+| **Laser Orange** | Warm charcoal with a bright orange accent |
+| **Brass** | Olive-gray with a gold accent |
+| **Denim Apron** | Denim blue and cream: cream panels round a denim surround (light), denim panels round a cream work area (dark) |
+| **Phosphor** | Deep teal with a mint accent; the dark version has a near-white work area |
+| **Drafting Paper** | Cream paper with a blue-ink accent and a pale blue grid |
 
-**Match the system** uses PiLight in light mode and PiLight Dark in dark mode,
-and switches when your computer does.
-
-Pick one in **PiLight ▸ Preferences… ▸ Appearance**. The window changes as you
-choose; **Cancel** puts the old theme back, **OK** keeps the new one.
+Each theme has a light and a dark version (except Midnight Blue and High
+Contrast). Pick one in **PiLight ▸ Preferences… ▸ General ▸ Themes**: the
+Theme list has three branches, **Custom** (your own theme files), **Light** and
+**Dark**, each theme with a chip of its colors. Turn on **Match the system's
+light or dark mode** and PiLight uses the theme's light or dark version as your
+computer does (Moss ↔ Moss Dark); a theme with one version stays as it is. The
+window changes as you choose; **Cancel** puts the old theme back, **OK** keeps
+the new one.
 
 ## The theme editor (no files needed)
 
-In **Preferences ▸ Appearance**, choose a theme and press **Edit colors…**.
+In **Preferences ▸ General ▸ Themes**, choose a theme and press **Edit colors…**.
 The theme editor opens at the side of the window:
 
 - every color is listed by what it paints (Window, Text, Selected, Highlights,
@@ -37,7 +52,7 @@ wants to share them.
 
 ## Editing a theme file in three steps
 
-1. In **Preferences ▸ Appearance**, choose the theme closest to what you want and
+1. In **Preferences ▸ General ▸ Themes**, choose the theme closest to what you want and
    press **Make an editable copy**. PiLight writes it to your themes folder as
    `<name> (my copy).json`, shows the folder, and switches to the copy.
 2. Open the file in any text editor and change the colors (the table below says
@@ -73,8 +88,8 @@ theme by sending someone the file.
 ```
 
 - **name**: what the theme is called in the list. If it's missing, the file name is used.
-- **base**: a built-in theme to start from: `pilight`, `pilight-dark`, `midnight` or
-  `high-contrast`. Any color you leave out comes from it, so a theme can be
+- **base**: a built-in theme to start from: `pilight`, `pilight-dark`, `midnight`,
+  `high-contrast`, or one of the others by its id (`moss`, `moss-dark`, `laser-orange`, `denim-apron-dark`…). Any color you leave out comes from it, so a theme can be
   just a few lines like the one above. If `base` is missing, `pilight` is used
   (or `pilight-dark` when `"dark": true`).
 - **dark**: `true` for a dark theme. It tells text boxes, scroll bars and menus
@@ -88,7 +103,7 @@ see-through color (`rgba(…)`) for `overlay`, `shadow` and `scrim`.
 
 If a file has a mistake (bad JSON, an unknown color name, or a value that isn't
 a color), PiLight leaves it out and says what's wrong in Preferences ▸
-Appearance, so you can fix it and press Reload.
+General ▸ Themes, so you can fix it and press Reload.
 
 ## Every color
 

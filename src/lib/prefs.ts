@@ -3,8 +3,10 @@
 import { useSyncExternalStore } from "react";
 
 export interface Prefs {
-  /** UI theme id (built-in, "custom:<file>", or "system") */
+  /** UI theme id (built-in or "custom:<file>") */
   theme: string;
+  /** switch between the theme's light and dark versions (Moss / Moss Dark) with the system */
+  themeSystem: boolean;
   // editor
   /** minutes between autosaves of unsaved work; 0 = off */
   autosaveMinutes: number;
@@ -54,6 +56,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   theme: "pilight",
+  themeSystem: false,
   autosaveMinutes: 0.5,
   selectAfterDraw: false,
   wheelZooms: false,
@@ -89,6 +92,12 @@ export function sanitizePrefs(raw: unknown): Prefs {
   for (const k of Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]) {
     if (typeof r[k] === typeof DEFAULT_PREFS[k]) (p as Record<string, unknown>)[k] = r[k];
   }
+  // before 0.10.6 "Match the system" was a theme of its own (PiLight / PiLight Dark)
+  if (p.theme === "system") Object.assign(p, { theme: "pilight", themeSystem: true });
+  // a test build kept "light" / "dark" / "system" here and the themes in themeLight / themeDark
+  const was = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : "");
+  if (p.theme === "light") p.theme = was("themeLight") || "pilight";
+  if (p.theme === "dark") p.theme = was("themeDark") || "pilight-dark";
   p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
   p.snapStep = Math.max(0, Math.min(100, p.snapStep));
   p.textSize = Math.max(0.5, Math.min(500, p.textSize));

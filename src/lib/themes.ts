@@ -72,7 +72,7 @@ export const BUILTIN_THEMES: Theme[] = [
   {
     id: "pilight-dark",
     name: "PiLight Dark",
-    dark: true,
+      dark: true,
     colors: {
       bg: "#0d0d0d", panel: "#161717", "panel-2": "#212324", line: "#303436", inset: "#0a0a0a", well: "#0f1011",
       text: "#f1f2f2", muted: "#9aa3a7", accent: "#93aeb8", "accent-2": "#ffd97d", laser: "#ff7a2a",
@@ -113,9 +113,90 @@ export const BUILTIN_THEMES: Theme[] = [
   },
 ];
 
+// ---------------------------------------------------------------- palette families
+// Each palette is a light and a dark theme made from a few numbers: the tint of the panels (hue, saturation) and an
+// accent (hue, saturation, lightness in the dark version; the light version darkens it so links stay readable).
+// `bed` / `bedDark`: a work area that isn't the panel tint (white paper, cream); `over`: colors that don't follow
+// the recipe.
+interface Palette {
+  id: string; name: string;
+  h: number; s: number;
+  a: [number, number, number];
+  bed?: string; bedDark?: string;
+  over?: Partial<Record<"light" | "dark", Record<string, string>>>;
+}
+const hsl = (h: number, s: number, l: number) => `hsl(${h} ${Math.round(s)}% ${l}%)`;
+const hsla = (h: number, s: number, l: number, a: number) => `hsl(${h} ${Math.round(s)}% ${l}% / ${a})`;
+
+function familyThemes(p: Palette): Theme[] {
+  const { h, s } = p;
+  const [ah, as, al] = p.a;
+  const dark: Record<string, string> = {
+    bg: hsl(h, s, 9), panel: hsl(h, s, 12), "panel-2": hsl(h, s, 17), line: hsl(h, s, 24), inset: hsl(h, s, 7), well: hsl(h, s, 8),
+    text: hsl(h, 12, 93), muted: hsl(h, 10, 67), accent: hsl(ah, as, al), "accent-2": "#ffd97d", laser: "#ff7a2a",
+    go: "#3fbf68", "go-bg": "#22783f", danger: "#ef5a5a", "danger-bg": "#6a1f24", "on-strong": "#ffffff", star: "#ffd97d", air: "#5bb4f0",
+    sel: hsl(ah, Math.min(as, 60), 36), "sel-line": hsl(ah, Math.min(as, 60), 48), "sel-text": "#ffffff",
+    "canvas-bg": hsl(h, s, 6), bed: p.bedDark ?? hsl(h, s, 11), grid: hsl(h, s, 15), "grid-major": hsl(h, s, 24), "canvas-ink": "#ffffff",
+    overlay: hsla(h, s, 9, 0.88), shadow: "rgba(0, 0, 0, 0.55)", scrim: "rgba(0, 0, 0, 0.6)",
+    "console-text": hsl(h, 10, 80), "brand-pi": hsl(ah, as, Math.max(al, 62)), "brand-light": "#ffd97d", "brand-outline": "0 transparent",
+  };
+  // a light bed under a dark theme gets grid lines that show on it
+  if (p.bedDark) Object.assign(dark, { grid: hsl(h, s * 0.6, 88), "grid-major": hsl(h, s * 0.6, 76), "canvas-ink": hsl(h, 15, 12) });
+  const light: Record<string, string> = {
+    bg: hsl(h, s, 94), panel: hsl(h, s * 0.6, 99), "panel-2": hsl(h, s, 91), line: hsl(h, s, 83), inset: hsl(h, s, 96.5), well: hsl(h, s, 90),
+    text: hsl(h, 15, 12), muted: hsl(h, 10, 38), accent: hsl(ah, as, 36), "accent-2": "#b98a10", laser: "#e0621c",
+    go: "#2e9b4f", "go-bg": "#2e9b4f", danger: "#cf3f3f", "danger-bg": "#cf3f3f", "on-strong": "#ffffff", star: "#e0ad20", air: "#2a86c8",
+    sel: hsl(ah, Math.min(as, 60), 40), "sel-line": hsl(ah, Math.min(as, 60), 32), "sel-text": "#ffffff",
+    "canvas-bg": hsl(h, s, 88), bed: p.bed ?? hsl(h, s * 0.3, 99.5), grid: hsl(h, s, 93), "grid-major": hsl(h, s, 83), "canvas-ink": hsl(h, 15, 12),
+    overlay: hsla(h, s, 99, 0.92), shadow: hsla(h, 30, 15, 0.2), scrim: hsla(h, 30, 12, 0.35),
+    "console-text": hsl(h, 15, 25), "brand-pi": hsl(ah, as, 40), "brand-light": "#ffd97d", "brand-outline": `0.7px ${hsl(h, 15, 12)}`,
+  };
+  return [
+    { id: p.id, name: p.name, dark: false, colors: { ...light, ...p.over?.light } },
+    { id: `${p.id}-dark`, name: `${p.name} Dark`, dark: true, colors: { ...dark, ...p.over?.dark } },
+  ];
+}
+
+const PALETTES: Palette[] = [
+  { id: "workshop", name: "Workshop", h: 200, s: 8, a: [145, 60, 62], bed: "#ffffff", bedDark: "#ffffff" },
+  { id: "moss", name: "Moss", h: 135, s: 10, a: [128, 30, 64] },
+  { id: "anodized-blue", name: "Anodized Blue", h: 212, s: 28, a: [208, 72, 70] },
+  { id: "copper", name: "Copper", h: 28, s: 14, a: [24, 62, 62] },
+  { id: "patina", name: "Patina", h: 180, s: 25, a: [172, 62, 50] },
+  { id: "amethyst", name: "Amethyst", h: 272, s: 12, a: [268, 58, 75] },
+  { id: "garnet", name: "Garnet", h: 340, s: 10, a: [345, 70, 68] },
+  { id: "ember", name: "Ember", h: 15, s: 10, a: [16, 88, 60] },
+  { id: "laser-orange", name: "Laser Orange", h: 30, s: 16, a: [32, 95, 56] },
+  { id: "brass", name: "Brass", h: 48, s: 12, a: [46, 88, 60] },
+  {
+    id: "denim-apron", name: "Denim Apron", h: 214, s: 34, a: [214, 58, 62], bed: "#fffdf7", bedDark: "#f7f3e8",
+    // light: cream panels round a denim-blue surround; dark: denim panels round a cream work area
+    over: { light: { bg: "hsl(40 40% 93%)", panel: "hsl(42 45% 97%)", "panel-2": "hsl(40 35% 89%)", line: "hsl(214 20% 78%)", inset: "hsl(42 40% 95%)", "canvas-bg": "hsl(214 38% 40%)", accent: "hsl(214 60% 40%)", sel: "hsl(214 55% 42%)", "sel-line": "hsl(214 55% 34%)" } },
+  },
+  { id: "phosphor", name: "Phosphor", h: 185, s: 30, a: [155, 78, 60], bedDark: "#f4fbf8" },
+  {
+    id: "drafting-paper", name: "Drafting Paper", h: 42, s: 30, a: [215, 62, 58], bed: "#fffdf6",
+    over: { light: { bg: "hsl(42 38% 92%)", panel: "hsl(44 50% 97%)", "panel-2": "hsl(42 32% 88%)", line: "hsl(40 22% 78%)", grid: "hsl(210 45% 92%)", "grid-major": "hsl(210 45% 82%)", accent: "hsl(215 62% 40%)", sel: "hsl(215 55% 42%)", "sel-line": "hsl(215 55% 34%)" } },
+  },
+];
+BUILTIN_THEMES.push(...PALETTES.flatMap(familyThemes));
+
 export const DEFAULT_THEME = "pilight";
-/** Pseudo-theme: PiLight in light mode, PiLight Dark in dark mode. */
+/** Pseudo-theme: PiLight in light mode, PiLight Dark in dark mode. "system:<light>|<dark>" does the same for any two. */
 export const SYSTEM_THEME = "system";
+const SYS = "system:";
+
+/** A built-in theme's two versions ("moss" and "moss-dark"); a theme with one version is both. */
+export function themePair(id: string): [string, string] {
+  const light = id.replace(/-dark$/, "");
+  const has = (x: string) => BUILTIN_THEMES.some((t) => t.id === x);
+  return has(light) && has(`${light}-dark`) ? [light, `${light}-dark`] : [id, id];
+}
+/** The theme the preferences ask for; with Match the system, its light or dark version as the system is. */
+export const prefTheme = (p: { theme: string; themeSystem: boolean }) => {
+  const [l, d] = themePair(p.theme);
+  return p.themeSystem && l !== d ? `${SYS}${l}|${d}` : p.theme;
+};
 
 // ---------------------------------------------------------------- custom themes
 
@@ -182,6 +263,10 @@ const systemDark = () => typeof window !== "undefined" && !!window.matchMedia?.(
 
 export function resolveTheme(id: string): Theme {
   if (id === SYSTEM_THEME) return systemDark() ? BUILTIN_THEMES[1] : PILIGHT;
+  if (id.startsWith(SYS)) {
+    const [l, d] = id.slice(SYS.length).split("|");
+    return resolveTheme(systemDark() ? d : l);
+  }
   return allThemes().find((t) => t.id === id) ?? PILIGHT;
 }
 
@@ -205,7 +290,7 @@ function paint(t: Theme) {
 // follow the system when the theme is "Match system"
 if (typeof window !== "undefined")
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
-    if (current === SYSTEM_THEME) applyTheme(current);
+    if (current === SYSTEM_THEME || current.startsWith(SYS)) applyTheme(current);
   });
 
 /** A theme as a file people can start from (every color written out). */

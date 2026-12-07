@@ -8,7 +8,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { setState, toast, useStore } from "../lib/store";
 import { getPrefs, setPrefs } from "../lib/prefs";
 import {
-  BUILTIN_THEMES, THEME_VARS, allThemes, applyTheme, loadCustomThemes, previewTheme, resolveTheme, themeFileJson, type Theme,
+  BUILTIN_THEMES, THEME_VARS, allThemes, applyTheme, prefTheme, loadCustomThemes, previewTheme, resolveTheme, themeFileJson, type Theme,
 } from "../lib/themes";
 
 /** The colors, in the groups people think in. */
@@ -85,7 +85,7 @@ export function ThemeEditor() {
   if (!openId || !draft) return null;
 
   const set = (k: string, v: string) => { setDraft({ ...draft, colors: { ...draft.colors, [k]: v } }); setDirty(true); };
-  const close = () => { applyTheme(getPrefs().theme); setState({ themeEditor: null }); };
+  const close = () => { applyTheme(prefTheme(getPrefs())); setState({ themeEditor: null }); };
   const cancel = async () => {
     if (dirty && !(await ask("Throw away your color changes?", { title: "Theme editor", kind: "warning" }))) return;
     close();
@@ -102,8 +102,9 @@ export function ThemeEditor() {
       if (editingFile && editingFile !== saved) await invoke("themes_delete", { file: editingFile }).catch(() => {});
       await loadCustomThemes();
       const id = `custom:${saved}`;
-      setPrefs({ ...getPrefs(), theme: id });
-      applyTheme(id);
+      const next = { ...getPrefs(), theme: id };
+      setPrefs(next);
+      applyTheme(prefTheme(next));
       setState({ themeEditor: null });
       toast(`Saved the theme “${n}”.`);
     } catch (e) {

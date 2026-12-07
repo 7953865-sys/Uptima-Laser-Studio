@@ -1,8 +1,10 @@
 // Help ▸ Keyboard Shortcuts and Help ▸ Getting Started.
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { getState, setState, useStore } from "../lib/store";
-import { canvasKeys, prettyKey } from "../lib/shortcuts";
+import { api } from "../lib/api";
+import { canvasKeys, keysMatch, prettyKey, typedCombo } from "../lib/shortcuts";
 import { connectLaser, importDialog, setUnits } from "../lib/actions";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
@@ -12,15 +14,33 @@ import { fmtSizeU } from "../lib/units";
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 const MENU_GROUP: Record<string, string> = { file: "File", edit: "Edit", arrange: "Arrange", tools: "Tools", laser: "Laser", view: "View", help: "Help", app: "App" };
 
+/** The groups split in two at the group boundary that makes the printed columns most even by height
+ *  (each group's rows together first: the menu's Tools and the tool keys share one heading). A heading is about
+ *  1.5 rows; a long description wraps to two. */
+function halves<T extends { group: string; what: string }>(list: T[]): [T[], T[]] {
+  const groups = [...new Set(list.map((r) => r.group))].map((g) => list.filter((r) => r.group === g));
+  const tall = groups.map((g) => 1.5 + g.reduce((h, r) => h + (r.what.length > 40 ? 2 : 1), 0));
+  const total = tall.reduce((a, b) => a + b, 0);
+  let best = groups.length, bestH = total, left = 0;
+  tall.forEach((h, i) => {
+    const worst = Math.max(left, total - left);
+    if (worst < bestH) { best = i; bestH = worst; }
+    left += h;
+  });
+  return [groups.slice(0, best).flat(), groups.slice(best).flat()];
+}
+
 export function ShortcutsDialog() {
   const open = useStore((s) => s.helpOpen === "shortcuts");
   const [menu, setMenu] = useState<[string, string, string][]>([]);
   const [q, setQ] = useState("");
   const { lightburnKeys: lightburn, wheelZooms } = usePrefs();
+  // read again once the menu is rebuilt in a new style (App sets menuKeys after set_shortcut_style)
+  const menuKeys = useStore((s) => s.menuKeys);
   useEffect(() => {
     if (open) invoke<[string, string, string][]>("menu_shortcuts").then(setMenu).catch(() => setMenu([]));
-  }, [open]);
-  const rows = useMemo(() => {
+  }, [open, menuKeys]);
+  const all = useMemo(() => {
     // one row per command: two keys for the same thing (P / C, L / ⌥←) share it
     const all: { group: string; keys: string; what: string }[] = [];
     for (const r of [
@@ -31,35 +51,59 @@ export function ShortcutsDialog() {
       if (same) same.keys += ` / ${r.keys}`;
       else all.push({ ...r });
     }
+    return all;
+  }, [menu, lightburn, wheelZooms]);
+  const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
-    return n ? all.filter((r) => `${r.group} ${r.keys} ${r.what}`.toLowerCase().includes(n)) : all;
-  }, [menu, q, lightburn, wheelZooms]);
+    if (!n) return all;
+    // the words anywhere, or a typed key ("cmd+u", "alt left", "⌘U") among the row's keys
+    const typed = typedCombo(n, mac);
+    return all.filter((r) => `${r.group} ${r.keys} ${r.what}`.toLowerCase().includes(n) || (typed && keysMatch(r.keys, typed, mac)));
+  }, [all, q]);
+  const [printErr, setPrintErr] = useState("");
   if (!open) return null;
   const close = () => setState({ helpOpen: null });
   const groups = [...new Set(rows.map((r) => r.group))];
+  const sections = (list: typeof all) =>
+    [...new Set(list.map((r) => r.group))].map((g) => (
+      <section key={g}>
+        <h3>{g}</h3>
+        {list.filter((r) => r.group === g).map((r, i) => (
+          <div key={i} className="key-row">
+            <span>{r.what}</span>
+            <kbd>{r.keys}</kbd>
+          </div>
+        ))}
+      </section>
+    ));
+  // the OS's print dialog for the window; the print styles show only `.keys-print` (every key, whatever the search)
+  const print = () => { setPrintErr(""); api.printWindow().catch((e) => setPrintErr(String(e))); };
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal keys-dialog">
         <header>
           <h2>Keyboard Shortcuts{lightburn ? " (LightBurn)" : ""}</h2>
-          <input autoFocus placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input autoFocus placeholder={mac ? "Search: a command, or a key like cmd+u" : "Search: a command, or a key like ctrl+u"} value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn small" title="Print the whole list (or save it as a PDF from the print dialog)" onClick={print}>Print…</button>
           <button className="icon-btn" onClick={close}>✕</button>
         </header>
+        {printErr && <div className="galvo-cal-warn" style={{ padding: "0 16px" }}>Can't print: {printErr}</div>}
         <div className="keys-body">
-          {groups.map((g) => (
-            <section key={g}>
-              <h3>{g}</h3>
-              {rows.filter((r) => r.group === g).map((r, i) => (
-                <div key={i} className="key-row">
-                  <span>{r.what}</span>
-                  <kbd>{r.keys}</kbd>
-                </div>
-              ))}
-            </section>
-          ))}
+          {sections(rows)}
           {!rows.length && <div className="muted-text">No shortcut matches “{q}”.</div>}
         </div>
       </div>
+      {/* only printed (styles.css @media print), straight under body so the app's layout can't clip it */}
+      {createPortal(
+        <div className="keys-print">
+          <h1>PiLight keyboard shortcuts{lightburn ? " (LightBurn style)" : ""}</h1>
+          {/* two columns made here: WebKit doesn't lay out CSS columns when it prints */}
+          <div className="keys-print-cols">
+            {halves(all).map((h, i) => <div key={i}>{sections(h)}</div>)}
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
