@@ -231,9 +231,13 @@ impl WsConn {
         if crate::trace::on() {
             crate::trace::emit("→", &format!("[{}] {}", self.path, crate::trace::body(body)));
         }
-        let payload = frame(type_byte, body);
+        self.send_ws(0x82, &frame(type_byte, body)) // FIN + binary
+    }
+
+    /// Send one masked WebSocket message; `head` is its first byte (FIN + opcode).
+    fn send_ws(&mut self, head: u8, payload: &[u8]) -> Result<(), String> {
         let n = payload.len();
-        let mut msg = vec![0x82u8]; // FIN + binary
+        let mut msg = vec![head];
         if n < 126 {
             msg.push(0x80 | n as u8);
         } else if n < 65536 {
@@ -309,7 +313,15 @@ impl WsConn {
                     crate::trace::emit("←", &format!("[{}] WebSocket close", self.path));
                     return Err("machine sent WebSocket close".into());
                 }
-                0x9 | 0xA => continue, // ping/pong: ignore
+                0x9 => {
+                    // the laser's WebSocket ping: answer with a pong carrying the same bytes (RFC 6455 §5.5.3), as
+                    // a browser (xTool Studio) does by itself. A laser that hears no pong may drop the link, which
+                    // Windows reports as error 10053.
+                    crate::trace::emit("←", &format!("[{}] WebSocket ping", self.path));
+                    self.send_ws(0x8A, &payload)?;
+                    continue;
+                }
+                0xA => continue, // pong: nothing to do
                 _ => {
                     if let Some((ty, body, _)) = parse_frame(&payload) {
                         if crate::trace::on() {

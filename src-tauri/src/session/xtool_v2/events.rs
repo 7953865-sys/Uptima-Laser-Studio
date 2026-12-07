@@ -43,7 +43,7 @@ impl XtoolV2 {
             }
             Ok(None) => {}
             Err(e) => {
-                h.console("error", format!("Lost contact with the xTool: {e}"));
+                h.console("error", format!("Lost contact with the xTool: {e}. If xTool Studio is open, close it and connect again: the laser may talk to one program at a time."));
                 return Next::Quit;
             }
         }
