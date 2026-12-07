@@ -88,6 +88,42 @@ export async function showCanvasMenu(hit: Item | null) {
       { text: t("Delete"), action: run("edit.delete"), ...key("edit.delete"), ...ic("edit.delete") },
       SEP,
     );
+    // grouping, arranging and layers come right after the edit commands (the user, 2026-12-07)
+    if (sel.length > 1) items.push({ text: t("Group"), action: run("arrange.group"), ...key("arrange.group"), ...ic("arrange.group") });
+    if (grouped) items.push({ text: t("Ungroup"), action: run("arrange.ungroup"), ...key("arrange.ungroup"), ...ic("arrange.ungroup") });
+    items.push({
+      text: t("Arrange"),
+      items: [
+        { text: t("Center on Each Other"), action: run("arrange.alignCenter"), ...key("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
+        SEP,
+        { text: t("Align Left"), action: run("arrange.alignLeft"), ...key("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
+        { text: t("Align Centers Horizontally"), action: run("arrange.alignHCenter"), ...key("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
+        { text: t("Align Right"), action: run("arrange.alignRight"), ...key("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },
+        SEP,
+        { text: t("Align Top"), action: run("arrange.alignTop"), ...key("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: sel.length > 1 },
+        { text: t("Align Centers Vertically"), action: run("arrange.alignVCenter"), ...key("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
+        { text: t("Align Bottom"), action: run("arrange.alignBottom"), ...key("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: sel.length > 1 },
+        SEP,
+        { text: t("Center on Work Area"), action: run("arrange.centerBed"), ...key("arrange.centerBed"), ...ic("arrange.centerBed") },
+        { text: t("Flip Horizontal"), action: run("arrange.flipH"), ...key("arrange.flipH"), ...ic("arrange.flipH") },
+        { text: t("Flip Vertical"), action: run("arrange.flipV"), ...key("arrange.flipV"), ...ic("arrange.flipV") },
+        { text: t("Rotate 90°"), action: run("arrange.rotate90"), ...key("arrange.rotate90"), ...ic("arrange.rotate90") },
+        SEP,
+        { text: t("Nest Parts"), action: run("arrange.nest"), ...key("arrange.nest"), ...ic("arrange.nest") },
+      ],
+    });
+    // move to a layer (checked = already all on it)
+    const layers = st.doc.layers;
+    items.push({
+      text: t("Move to Layer"),
+      // only layers that suit something selected (pictures ↔ Image layers)
+      items: layers.map((l) => ({
+        text: `${l.name}${sel.every((i) => i.layerId === l.id) ? "  ✓" : ""}`,
+        enabled: sel.some((i) => fitsLayer(i, l)),
+        action: () => moveSelectionToLayer(l.id),
+      })),
+    });
+    items.push(SEP);
     // what this particular selection can do
     const ek = sel.length === 1 ? editKind(sel[0]) : null;
     const one = sel.length === 1 ? sel[0] : null;
@@ -136,41 +172,6 @@ export async function showCanvasMenu(hit: Item | null) {
     }
     if (editable) items.push({ text: t("Convert to Path"), action: run("arrange.toPath"), ...key("arrange.toPath") });
     if (vectors.length) items.push({ text: t("Convert to Bitmap"), action: () => convertToBitmap() });
-    items.push(SEP);
-    if (sel.length > 1) items.push({ text: t("Group"), action: run("arrange.group"), ...key("arrange.group"), ...ic("arrange.group") });
-    if (grouped) items.push({ text: t("Ungroup"), action: run("arrange.ungroup"), ...key("arrange.ungroup"), ...ic("arrange.ungroup") });
-    items.push({
-      text: t("Arrange"),
-      items: [
-        { text: t("Center on Each Other"), action: run("arrange.alignCenter"), ...key("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
-        SEP,
-        { text: t("Align Left"), action: run("arrange.alignLeft"), ...key("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
-        { text: t("Align Centers Horizontally"), action: run("arrange.alignHCenter"), ...key("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
-        { text: t("Align Right"), action: run("arrange.alignRight"), ...key("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },
-        SEP,
-        { text: t("Align Top"), action: run("arrange.alignTop"), ...key("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: sel.length > 1 },
-        { text: t("Align Centers Vertically"), action: run("arrange.alignVCenter"), ...key("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
-        { text: t("Align Bottom"), action: run("arrange.alignBottom"), ...key("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: sel.length > 1 },
-        SEP,
-        { text: t("Center on Work Area"), action: run("arrange.centerBed"), ...key("arrange.centerBed"), ...ic("arrange.centerBed") },
-        { text: t("Flip Horizontal"), action: run("arrange.flipH"), ...key("arrange.flipH"), ...ic("arrange.flipH") },
-        { text: t("Flip Vertical"), action: run("arrange.flipV"), ...key("arrange.flipV"), ...ic("arrange.flipV") },
-        { text: t("Rotate 90°"), action: run("arrange.rotate90"), ...key("arrange.rotate90"), ...ic("arrange.rotate90") },
-        SEP,
-        { text: t("Nest Parts"), action: run("arrange.nest"), ...key("arrange.nest"), ...ic("arrange.nest") },
-      ],
-    });
-    // move to a layer (checked = already all on it)
-    const layers = st.doc.layers;
-    items.push({
-      text: t("Move to Layer"),
-      // only layers that suit something selected (pictures ↔ Image layers)
-      items: layers.map((l) => ({
-        text: `${l.name}${sel.every((i) => i.layerId === l.id) ? "  ✓" : ""}`,
-        enabled: sel.some((i) => fitsLayer(i, l)),
-        action: () => moveSelectionToLayer(l.id),
-      })),
-    });
     // the Art Library window does both: saves the selection, or adds a saved design
     items.push(
       SEP,
@@ -180,7 +181,9 @@ export async function showCanvasMenu(hit: Item | null) {
       { text: t("Insert from Art Library…"), action: run("tools.artLibrary"), ...key("tools.artLibrary"), ...ic("tools.artLibrary") },
     );
   }
-  const menu = await Menu.new({ items });
+  // a section with nothing in it leaves no doubled separator
+  const tidy = items.filter((it, i) => !(it === SEP && (i === 0 || items[i - 1] === SEP)));
+  const menu = await Menu.new({ items: tidy });
   await menu.popup();
 }
 
