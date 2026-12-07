@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PiLight — laser design and control</title>
+<title>PiLight - Freedom to control your laser</title>
 <meta name="description" content="PiLight: laser design and control for diode, CO2, fiber, MOPA and UV lasers. Free for macOS, Windows and Linux.">
 <link rel="icon" href="img/favicon.png">
 <style>
@@ -26,6 +26,8 @@
   header img { width: 96px; height: 96px; }
   h1 { font-size: 44px; margin: 8px 0 4px; letter-spacing: -0.5px; }
   .tag { font-size: 20px; color: var(--weak); margin: 0 auto; max-width: 640px; }
+  .dl-title { margin: 22px 0 0; font-weight: 600; font-size: 15px; color: var(--weak); text-transform: uppercase;
+    letter-spacing: 0.6px; }
   .downloads { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 14px 0 8px; }
   .btn { display: inline-flex; flex-direction: column; align-items: center; min-width: 190px; padding: 12px 20px;
     border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
@@ -61,11 +63,12 @@
     <p class="tag">Laser design and control for diode, CO2, fiber, MOPA and UV lasers. Simple from the start, with
       the advanced tools there when you need them.</p>
     <a class="current" id="current" href="#" data-tag="v0.11.0">Version 0.11.0 · December 7, 2026 · What's new →</a>
+    <p class="dl-title">Download now: free, no sign-up</p>
     <div class="downloads" id="downloads">
-      <a class="btn" data-os="mac" data-ext=".dmg" href="#">Download for Mac<small>Apple silicon and Intel</small></a>
-      <a class="btn" data-os="win" data-ext="-setup.exe" href="#">Download for Windows<small>Windows 10 and 11, 64-bit</small></a>
-      <a class="btn" data-os="linux" data-ext=".deb" href="#">Linux .deb<small>Ubuntu, Debian, Mint</small></a>
-      <a class="btn" data-os="linux" data-ext=".AppImage" href="#">Linux AppImage<small>Other distributions</small></a>
+      <a class="btn" data-os="mac" data-file="PiLight_{v}_universal.dmg" href="#" download><span>⬇ Download for Mac</span><small>Apple silicon and Intel · .dmg</small></a>
+      <a class="btn" data-os="win" data-file="PiLight_{v}_x64-setup.exe" href="#" download><span>⬇ Download for Windows</span><small>Windows 10 and 11, 64-bit · .exe</small></a>
+      <a class="btn" data-os="linux" data-file="PiLight_{v}_amd64.deb" href="#" download><span>⬇ Download for Linux</span><small>Ubuntu, Debian, Mint · .deb</small></a>
+      <a class="btn" data-os="linux" data-file="PiLight_{v}_amd64.AppImage" href="#" download><span>⬇ Download for Linux</span><small>Other distributions · AppImage</small></a>
     </div>
     <p class="version" id="version">Free. <a href="#" id="all">All versions and release notes</a></p>
   </header>
@@ -124,16 +127,21 @@
 </div>
 
 <script>
-// The download buttons point at the newest release's files, and the version above them is the newest release's,
-// both read from GitHub; the version written in the page (id="current") shows until then. If GitHub can't be reached, they
-// open the releases page instead.
+// Each download button starts the installer for its system straight away. The file names carry the version, so
+// they're made from the version written in the page (id="current", data-tag); the newest release read from GitHub
+// replaces it when the page loads, so a newer release needs no change here to be downloaded (the version written in
+// the page is only the fallback when GitHub's API can't be reached).
 const REPO = "stevemakeseverything/pilight"; // the public repo that holds the site and the release files
-const releases = `https://github.com/${REPO}/releases/latest`;
 const buttons = [...document.querySelectorAll("#downloads .btn")];
-for (const b of buttons) b.href = releases;
 document.getElementById("all").href = `https://github.com/${REPO}/releases`;
 const current = document.getElementById("current");
-current.href = `https://github.com/${REPO}/releases/tag/${current.dataset.tag}`;
+const fileUrl = (tag, name) => `https://github.com/${REPO}/releases/download/${tag}/${name}`;
+const pointAt = (tag) => {
+  const v = tag.replace(/^v/, "");
+  for (const b of buttons) b.href = fileUrl(tag, b.dataset.file.replace("{v}", v));
+  current.href = `https://github.com/${REPO}/releases/tag/${tag}`;
+};
+pointAt(current.dataset.tag);
 
 // put the visitor's own system first
 const ua = navigator.userAgent;
@@ -144,14 +152,20 @@ if (first) { first.classList.add("main"); first.parentNode.prepend(first); }
 fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
   .then((r) => (r.ok ? r.json() : Promise.reject()))
   .then((rel) => {
+    pointAt(rel.tag_name);
     for (const b of buttons) {
-      const a = rel.assets.find((x) => x.name.endsWith(b.dataset.ext));
-      if (a) b.href = a.browser_download_url;
+      // the file as the release names it, if it's there, with its size
+      const want = b.dataset.file.replace("{v}", rel.tag_name.replace(/^v/, ""));
+      const ext = want.slice(want.lastIndexOf(want.includes("-setup") ? "-setup" : "."));
+      const a = rel.assets.find((x) => x.name === want) ?? rel.assets.find((x) => x.name.endsWith(ext));
+      if (a) {
+        b.href = a.browser_download_url;
+        b.querySelector("small").textContent += ` · ${Math.round(a.size / 1e6)} MB`;
+      }
     }
     const v = rel.tag_name.replace(/^v/, "");
     const d = new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
     current.textContent = `Version ${v} · ${d} · What's new →`;
-    current.href = rel.html_url;
   })
   .catch(() => {});
 </script>
