@@ -3,6 +3,7 @@
 // (the most recent 500).
 import { invoke } from "@tauri-apps/api/core";
 import type { Progress } from "./types";
+import { tabLocal } from "./store";
 
 export type JobResult = "running" | "finished" | "stopped" | "errors" | "unknown";
 
@@ -28,6 +29,16 @@ let current: string | null = null;
 let stopping = false;
 let sawRunning = false;
 let seq = 0;
+
+// each laser tab has its own job running (or not)
+tabLocal({
+  save: () => ({ current, stopping, sawRunning }),
+  load: (v) => {
+    current = v?.current ?? null;
+    stopping = v?.stopping ?? false;
+    sawRunning = v?.sawRunning ?? false;
+  },
+});
 
 export const jobList = () => jobs;
 const endListeners = new Set<(r: JobResult) => void>();

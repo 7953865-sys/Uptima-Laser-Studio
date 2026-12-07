@@ -30,6 +30,11 @@ export interface Page {
 }
 
 export interface AppState {
+  /** the laser tabs, in order (`tabs.ts`); this state is the front one's (`tabId`), the others are set aside */
+  tabs: string[];
+  tabId: string;
+  /** bumped when a background tab changes (its laser said something): the tab bar redraws */
+  tabsSeq: number;
   doc: Doc;
   /** every page in the project, in tab order */
   pages: Page[];
@@ -236,6 +241,9 @@ export function defaultDoc(): Doc {
 const initialDoc = defaultDoc();
 
 let state: AppState = {
+  tabs: ["tab1"],
+  tabId: "tab1",
+  tabsSeq: 0,
   doc: initialDoc,
   pages: [{ id: "page1", name: "Page 1", doc: initialDoc }],
   pageId: "page1",
@@ -338,11 +346,13 @@ let state: AppState = {
 };
 
 const subs = new Set<() => void>();
+/** while a background tab's state is briefly in place (`inTab`), nobody is told: they'd draw the wrong tab */
+let quiet = 0;
 export const getState = () => state;
 export function setState(p: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
   const patch = typeof p === "function" ? p(state) : p;
   state = { ...state, ...patch };
-  subs.forEach((f) => f());
+  if (!quiet) subs.forEach((f) => f());
 }
 const subscribe = (f: () => void) => {
   subs.add(f);
@@ -455,6 +465,174 @@ export function setPages(pages: Page[], activeId: string) {
   histories.clear();
   setState({ pages, pageId: active.id, doc: active.doc, selection: [], nodeSel: [], activeLayerId: active.doc.layers[0]?.id ?? "", output: null });
 }
+
+// ---------------------------------------------------------------- laser tabs
+// Each tab has its own design, laser and job (CLAUDE.md "Connection numbers and several lasers at once"). The
+// front tab's are in `state`, as before tabs; each other tab's are set aside here: its share of the state
+// (`TAB_KEYS`) and of the state modules keep for themselves (`tabLocal`: undo history, the job log's current job…).
+// A background tab's laser events are handled by putting its state in place for a moment (`inTab`).
+
+/** What of the state belongs to a tab. Everything else (the laser list, dialogs, tools, preferences, toasts) is the
+ *  app's, whichever tab is in front. */
+export const TAB_KEYS = [
+  "doc", "pages", "pageId", "selection", "activeLayerId", "view", "machine", "output", "outputFor", "generating", "genError",
+  "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "console", "simSpeed", "cutSelected",
+  "frameMode", "framing", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "headCam",
+  "heightTarget", "laserModel", "upload", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",
+  "editItemId", "pdfPicker",
+] as const satisfies readonly (keyof AppState)[];
+export type TabKey = (typeof TAB_KEYS)[number];
+export type TabState = Pick<AppState, TabKey>;
+/** A tab's starting values: the state as the app starts (nothing has changed it yet when this module loads) */
+const TAB_DEFAULTS: TabState = Object.fromEntries(TAB_KEYS.map((k) => [k, state[k]])) as TabState;
+
+/** A module's own per-tab state: what to set aside when its tab goes to the back, and how to take it back (undefined:
+ *  a new tab, start afresh). */
+export interface TabLocal<T> {
+  save(): T;
+  load(v: T | undefined): void;
+}
+const locals: TabLocal<unknown>[] = [];
+/** Keep this per tab (call once, when the module loads). */
+export function tabLocal<T>(l: TabLocal<T>) {
+  locals.push(l as TabLocal<unknown>);
+}
+
+/** A tab that isn't in front: its state and its modules' */
+interface Parked {
+  state: TabState;
+  locals: unknown[];
+}
+const parked = new Map<string, Parked>();
+
+const takeTab = (): TabState => Object.fromEntries(TAB_KEYS.map((k) => [k, state[k]])) as TabState;
+const park = (): Parked => ({ state: takeTab(), locals: locals.map((l) => l.save()) });
+function unpark(p: Parked | undefined, fresh: TabState) {
+  state = { ...state, ...(p?.state ?? fresh) };
+  locals.forEach((l, i) => l.load(p?.locals[i]));
+}
+
+/** A background tab's state, as it is now (the tab bar's labels); the front tab's is `getState()`. */
+export const tabState = (id: string): TabState | undefined => (id === state.tabId ? takeTab() : parked.get(id)?.state);
+
+/** The tab whose laser connection this is (0: none). */
+export function tabOfSession(session: number): string | undefined {
+  if (!session) return undefined;
+  if (state.session === session) return state.tabId;
+  for (const [id, p] of parked) if (p.state.session === session) return id;
+  return undefined;
+}
+
+/** Run `f` on tab `id`'s state: in front, just run it; in the back, its state is put in place while `f` runs, quietly,
+ *  then set aside again. Only for what finishes at once (`f` mustn't wait: after a wait, the front tab is back). What
+ *  `f` does to the app's state (a toast) stays. */
+export function inTab<T>(id: string, f: () => T): T | undefined {
+  if (id === state.tabId) return f();
+  const p = parked.get(id);
+  if (!p) return undefined;
+  const front = park();
+  const frontId = state.tabId;
+  quiet++;
+  try {
+    // `tabId` says which tab is in place meanwhile (code that comes back to its tab later keeps it)
+    unpark(p, p.state);
+    state = { ...state, tabId: id };
+    return f();
+  } finally {
+    parked.set(id, park());
+    unpark(front, front.state);
+    state = { ...state, tabId: frontId };
+    quiet--;
+    state = { ...state, tabsSeq: state.tabsSeq + 1 };
+    subs.forEach((g) => g());
+  }
+}
+
+/** Jobs and frames being got ready hold their tab in front (they read the design, then send it to the tab's laser). */
+let held = 0;
+/** Run `f` with the tab held in front: switching tabs waits until it's done. */
+export async function holdTab<T>(f: () => Promise<T>): Promise<T> {
+  held++;
+  try {
+    return await f();
+  } finally {
+    held--;
+  }
+}
+export const tabHeld = () => held > 0;
+
+/** Bring tab `id` to the front (the one in front goes to the back). False if a job is being got ready. */
+export function switchTab(id: string): boolean {
+  if (id === state.tabId || !parked.has(id)) return id === state.tabId;
+  if (held || quiet) return false;
+  const p = parked.get(id)!;
+  parked.delete(id);
+  parked.set(state.tabId, park());
+  unpark(p, p.state);
+  // its laser as the list has it now (it may have been edited while the tab was in the back)
+  const m = state.machine && state.machines.find((x) => x.id === state.machine!.id);
+  setState({ tabId: id, ...(m && m !== state.machine ? { machine: m, output: null } : {}) });
+  return true;
+}
+
+/** A new tab after the front one, with this state, brought to the front. */
+export function addTab(fresh: TabState): string | null {
+  if (held || quiet) return null;
+  const id = `tab${Date.now().toString(36)}${(tabSeq++).toString(36)}`;
+  parked.set(state.tabId, park());
+  unpark(undefined, fresh);
+  const tabs = [...state.tabs];
+  tabs.splice(tabs.indexOf(state.tabId) + 1, 0, id);
+  setState({ tabs, tabId: id });
+  return id;
+}
+let tabSeq = 1;
+
+/** Forget tab `id` (never the last one); its neighbor comes to the front if it was in front. The caller ends its
+ *  connection and asks about unsaved work first. */
+export function removeTab(id: string): boolean {
+  if (state.tabs.length < 2 || !state.tabs.includes(id)) return false;
+  if (id === state.tabId) {
+    const i = state.tabs.indexOf(id);
+    if (!switchTab(state.tabs[i + 1] ?? state.tabs[i - 1])) return false;
+  }
+  parked.delete(id);
+  setState({ tabs: state.tabs.filter((t) => t !== id) });
+  return true;
+}
+
+/** A new tab's state: an empty design on one page, this laser, not connected. */
+export function freshTab(machine: Machine | null, connKind: ConnKind, address: string): TabState {
+  const doc = defaultDoc();
+  const pageId = newPageId();
+  return {
+    ...TAB_DEFAULTS,
+    doc,
+    pages: [{ id: pageId, name: "Page 1", doc }],
+    pageId,
+    activeLayerId: doc.layers[0].id,
+    machine,
+    connKind,
+    address,
+    cutSelected: getPrefs().cutSelectedDefault,
+    headCam: { open: false, src: null, busy: false, picking: false, at: "" },
+    console: [],
+    selection: [],
+    ghosts: [],
+    nodeSel: [],
+  };
+}
+
+// the undo history is the tab's
+tabLocal({
+  save: () => ({ u: [...undoStack], r: [...redoStack], h: new Map(histories) }),
+  load: (v) => {
+    undoStack.splice(0, undoStack.length, ...(v?.u ?? []));
+    redoStack.splice(0, redoStack.length, ...(v?.r ?? []));
+    histories.clear();
+    v?.h.forEach((x, k) => histories.set(k, x));
+  },
+});
 
 // ---------------------------------------------------------------- helpers
 

@@ -6,7 +6,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
 import { laserKey, toolKeyLabel } from "./lib/shortcuts";
-import { burnBus, getState, log, setState, toast as showToast, useStore, type Tool } from "./lib/store";
+import { burnBus, getState, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, importFile, pasteClipboard,
 } from "./lib/actions";
@@ -171,57 +171,70 @@ export default function App() {
     const unSim = initSimLink(generateNow);
     systemFonts(); // read the installed fonts in the background, ready for the text tool
     loadCalibs();
-    // only this laser's connection counts (0: not a connection, e.g. the laser test's pairing)
-    const mine = (sid: number) => sid === 0 || sid === getState().session;
+    // Each laser's events go to its tab (laser tabs): the front tab's as before tabs, a background tab's on its state
+    // put in place for a moment (`inTab`; only what's done at once). Session 0 isn't a connection's (the laser test's
+    // pairing): the front tab's. A connection no tab has (an old one closing) is ignored.
+    const route = (sid: number, f: () => void, frontOnly = false) => {
+      const tab = sid === 0 ? getState().tabId : tabOfSession(sid);
+      if (!tab) return;
+      if (tab === getState().tabId) f();
+      else if (!frontOnly) inTab(tab, f);
+    };
     const subs = [
-      events.console((m, sid) => {
-        if (!mine(sid)) return;
-        log(m);
-        // a job that never got as far as uploading (laser busy, pairing refused…): the error says why
-        if (m.dir === "error" && getState().upload) setState({ upload: null });
-        // the laser has the job and waits for its button: say so where people look
-        if (m.dir === "info" && m.text.startsWith("Ready ✓")) showToast(m.text, "info");
-      }),
-      // a looping frame ends when the laser goes idle again (stopped, or it ended by itself)
-      events.status((status, sid) => mine(sid) && setState(status?.state === "Idle" ? { status, framing: false } : { status })),
-      events.progress((progress, sid) => {
-        if (!mine(sid)) return;
-        setState({ progress });
-        jobProgress(progress);
-      }),
-      events.burns((b, sid) => mine(sid) && burnBus.forEach((f) => f(b))),
-      // another connection closing (an older one, after a new one is up) mustn't disconnect the UI
-      events.closed((sid) => {
-        if (sid !== getState().session) return;
-        setState({ connected: false, status: null, framing: false, measuring: false, heightPicking: false, laserModel: "", upload: null });
-      }),
-      events.upload((u, sid) =>
-        mine(sid) && setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null }),
+      events.console((m, sid) =>
+        route(sid, () => {
+          log(m);
+          // a job that never got as far as uploading (laser busy, pairing refused…): the error says why
+          if (m.dir === "error" && getState().upload) setState({ upload: null });
+          // the laser has the job and waits for its button: say so where people look
+          if (m.dir === "info" && m.text.startsWith("Ready ✓")) showToast(m.text, "info");
+        }),
       ),
-      events.model((laserModel, sid) => {
-        if (!mine(sid)) return;
-        setState({ laserModel });
-        // an xTool added by hand: take the driver profile and options of the model it says it is
-        const m = getState().machine;
-        const p = m && reportedModelPatch(catalog(), m, laserModel);
-        if (p) {
-          const changed = JSON.stringify(p.options) !== JSON.stringify(m!.options ?? {});
-          patchMachine(p);
-          if (changed) log({ dir: "info", text: `This laser says it's a ${laserModel}: PiLight now uses that model's settings. Reconnect for its camera and Measure.` });
-        }
-      }),
-      events.photo((m, sid) => mine(sid) && void headCamPhoto(m)),
-      events.height(({ height }, sid) => {
-        if (!mine(sid)) return;
-        // the target is only shown while measuring
-        setState({ measuring: false, heightPicking: false });
-        if (height != null) setMaterialHeight(height, "measured");
-        // xTool galvos (F2 Ultra): the camera rides on the lift, so its photo is right for the surface
-        // it just focused on: take a fresh one, as xTool Studio does after measuring
-        const st = getState();
-        if (height != null && st.machine?.motion === "galvo" && st.cameraCalibs[st.machine.id]?.source === XTOOL_FIELD)
-          refreshXtoolField().catch(() => {});
-      }),
+      // a looping frame ends when the laser goes idle again (stopped, or it ended by itself)
+      events.status((status, sid) => route(sid, () => setState(status?.state === "Idle" ? { status, framing: false } : { status }))),
+      events.progress((progress, sid) =>
+        route(sid, () => {
+          setState({ progress });
+          jobProgress(progress);
+        }),
+      ),
+      // the burns are drawn for the tab in front (the Virtual Laser window follows it too)
+      events.burns((b, sid) => route(sid, () => burnBus.forEach((f) => f(b)), true)),
+      events.closed((sid) =>
+        route(sid, () =>
+          setState({ connected: false, status: null, framing: false, measuring: false, heightPicking: false, laserModel: "", upload: null }),
+        ),
+      ),
+      events.upload((u, sid) =>
+        route(sid, () => setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null })),
+      ),
+      events.model((laserModel, sid) =>
+        route(sid, () => {
+          setState({ laserModel });
+          // an xTool added by hand: take the driver profile and options of the model it says it is
+          const m = getState().machine;
+          const p = m && reportedModelPatch(catalog(), m, laserModel);
+          if (p) {
+            const changed = JSON.stringify(p.options) !== JSON.stringify(m!.options ?? {});
+            patchMachine(p);
+            if (changed) log({ dir: "info", text: `This laser says it's a ${laserModel}: PiLight now uses that model's settings. Reconnect for its camera and Measure.` });
+          }
+        }),
+      ),
+      // photos are asked for from the tab in front
+      events.photo((m, sid) => route(sid, () => void headCamPhoto(m), true)),
+      events.height(({ height }, sid) =>
+        route(sid, () => {
+          // the target is only shown while measuring
+          setState({ measuring: false, heightPicking: false });
+          if (height != null) setMaterialHeight(height, "measured");
+          // xTool galvos (F2 Ultra): the camera rides on the lift, so its photo is right for the surface
+          // it just focused on: take a fresh one, as xTool Studio does after measuring (in front only: it waits)
+          const st = getState();
+          if (height != null && tabOfSession(sid) === st.tabId && st.machine?.motion === "galvo" && st.cameraCalibs[st.machine.id]?.source === XTOOL_FIELD)
+            refreshXtoolField().catch(() => {});
+        }),
+      ),
       events.menu(handleMenu),
     ];
     const dd = getCurrentWebview().onDragDropEvent(async (e) => {

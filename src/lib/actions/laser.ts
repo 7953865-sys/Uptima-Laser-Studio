@@ -9,7 +9,7 @@ import { getPrefs } from "../prefs";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { rectPath, translate, unionBox } from "../geom";
-import { commit, getState, makeLayer, newId, newSessionId, setState, toast, log, type ConnKind } from "../store";
+import { commit, getState, holdTab, inTab, makeLayer, newId, newSessionId, setState, tabLocal, toast, log, type ConnKind } from "../store";
 import { jobStarted, jobStopping } from "../jobLog";
 import { onStart } from "../series";
 import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
@@ -28,6 +28,18 @@ let genSeq = 0;
 let outputMachine: unknown = null;
 let outputHead = "";
 let outputSel = "";
+let paused = false;
+// each laser tab has its own job preview and pause
+tabLocal({
+  save: () => ({ genSeq, outputMachine, outputHead, outputSel, paused }),
+  load: (v) => {
+    genSeq = v?.genSeq ?? 0;
+    outputMachine = v?.outputMachine ?? null;
+    outputHead = v?.outputHead ?? "";
+    outputSel = v?.outputSel ?? "";
+    paused = v?.paused ?? false;
+  },
+});
 
 /**
  * The machine as the job will run: in Current position mode the head's
@@ -64,17 +76,21 @@ export async function generateNow() {
   const seq = ++genSeq;
   const doc = withinRanges(only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc, s.machine);
   setState({ generating: true, genError: null });
+  // the preview is its tab's, even if another tab is in front by the time it's ready
+  const tab = s.tabId;
   try {
     const out = await api.generate(doc, placed);
-    if (seq === genSeq) {
-      outputMachine = s.machine;
-      outputHead = hk;
-      outputSel = sk;
-      setState({ output: out, outputFor: s.doc, generating: false });
-    }
+    inTab(tab, () => {
+      if (seq === genSeq) {
+        outputMachine = s.machine;
+        outputHead = hk;
+        outputSel = sk;
+        setState({ output: out, outputFor: s.doc, generating: false });
+      }
+    });
     return out;
   } catch (e) {
-    if (seq === genSeq) setState({ generating: false, genError: String(e) });
+    inTab(tab, () => { if (seq === genSeq) setState({ generating: false, genError: String(e) }); });
     toast(String(e), "error");
     return null;
   }
@@ -265,7 +281,10 @@ export function galvoPowerUnknown(m: Machine): boolean {
   return !!known && !known.includes(m.kind as never);
 }
 
-export async function startJob() {
+/** Start: the tab is held in front until the job has gone to its laser (it reads the design, then sends it). */
+export const startJob = () => holdTab(startJobNow);
+
+async function startJobNow() {
   const s = getState();
   if (s.upload) return toast("The job is still on its way to the laser.", "info");
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
@@ -295,9 +314,9 @@ export async function startJob() {
     // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
     const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
     const jobDoc = withinRanges(only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc, s.machine);
-    await api.sendXtoolV2Job(getState().session, jobDoc, placedMachine(s.machine), s.materialHeight);
+    await api.sendXtoolV2Job(s.session, jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
-    await api.startJob(getState().session, out.gcode);
+    await api.startJob(s.session, out.gcode);
   }
   } catch (e) {
     if (uploads) setState({ upload: null });
@@ -339,7 +358,10 @@ async function frameOutput() {
 
 /** Frame: trace the job's box or outline. `laserOff` (the AI assistant's frame) never turns the beam on, whatever
  * the laser's settings. */
-export async function frameJob(opts: { laserOff?: boolean } = {}) {
+/** Frame: the tab is held in front until the frame has gone to its laser. */
+export const frameJob = (opts: { laserOff?: boolean } = {}) => holdTab(() => frameJobNow(opts));
+
+async function frameJobNow(opts: { laserOff?: boolean }) {
   const s = getState();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
   const out = await frameOutput();
@@ -426,10 +448,9 @@ export async function frameJob(opts: { laserOff?: boolean } = {}) {
     capsFor(m).headOrigin
       ? [...(m.homeFirst ? ["M28"] : []), "G92 X0 Y0", "G90", "M5", ...moves, `G0 X0 Y0 F${f}`]
       : ["G90", ...frameMoves(moves, m, laserOn)];
-  await api.frameJob(getState().session, lines.join("\n"));
+  await api.frameJob(s.session, lines.join("\n"));
 }
 
-let paused = false;
 export async function pauseResume() {
   paused = !paused;
   await api.realtime(getState().session, paused ? 0x21 : 0x7e);
@@ -443,7 +464,7 @@ export async function focusLaser() {
   if (!s.connected || !s.machine) return toast("Connect to the laser first.", "error");
   setState({ measuring: true });
   try {
-    await api.measureHeight(getState().session, { x: 0, y: 0 }, placedMachine(s.machine), { kind: "sensor" });
+    await api.measureHeight(s.session, { x: 0, y: 0 }, placedMachine(s.machine), { kind: "sensor" });
   } catch (e) {
     setState({ measuring: false });
     toast(String(e), "error");
@@ -512,8 +533,8 @@ export function rotaryTest() {
   // about 3 s each way
   const feed = (circ / 3) * 60;
   (async () => {
-    await api.sendLine(getState().session, rotaryLine(circ, feed));
-    await api.sendLine(getState().session, rotaryLine(-circ, feed));
+    await api.sendLine(s.session, rotaryLine(circ, feed));
+    await api.sendLine(s.session, rotaryLine(-circ, feed));
   })().catch((e) => toast(String(e), "error"));
 }
 
@@ -597,7 +618,7 @@ export async function measureMaterial() {
     // the F2 Ultra measures at the field's center (its own auto-focus); the X1 with its red dot and the P-series
     // with its distance sensor at the target
     const center = { x: m.bedW / 2, y: m.bedH / 2 };
-    await api.measureHeight(getState().session, how.kind === "center" ? center : (s.heightTarget ?? center), placedMachine(m), how);
+    await api.measureHeight(s.session, how.kind === "center" ? center : (s.heightTarget ?? center), placedMachine(m), how);
   } catch (e) {
     setState({ measuring: false, heightPicking: false });
     toast(String(e), "error");

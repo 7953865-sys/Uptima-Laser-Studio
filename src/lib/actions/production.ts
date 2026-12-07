@@ -2,7 +2,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { itemBox } from "../geom";
-import { commit, getState, setState, toast } from "../store";
+import { commit, getState, inTab, setState, toast } from "../store";
 import { onJobEnd } from "../jobLog";
 import { afterRun } from "../series";
 import { advance, defaultVars, hasTokens, parseCsv, type VarText } from "../variableText";
@@ -21,12 +21,25 @@ export function initSeries() {
     if (s.series.kind === "running" && next.kind === "idle" && r !== "finished") toast(`Series stopped after run ${s.series.run} of ${s.series.total}.`, "error");
     else if (s.series.kind === "running" && next.kind === "idle") toast(`Series done: ${s.series.total} runs.`);
     if (next.kind === "countdown") {
+      // the next run starts in its own tab: at once if it's in front, else when it next comes to the front (starting
+      // a job waits on things, which only the front tab can do)
+      const tab = getState().tabId;
       setTimeout(() => {
+        if (getState().tabId !== tab) {
+          if (inTab(tab, () => getState().series.kind === "countdown")) toast("A series' next run is waiting: it starts when you go to its tab.");
+          return;
+        }
         const c = getState().series;
         if (c.kind === "countdown" && c.at === next.at) startJob();
       }, Math.max(0, next.at - Date.now()));
     }
   });
+}
+
+/** A tab came to the front: a series' next run that came due while it was in the back starts now. */
+export function resumeSeriesIfDue() {
+  const c = getState().series;
+  if (c.kind === "countdown" && c.at <= Date.now()) startJob();
 }
 
 /** Give up on the rest of a series (between runs). */
