@@ -198,7 +198,8 @@ export async function showNodeMenu() {
     { text: `Smooth${all}`, action: () => setNodeKind("smooth") },
     { text: `Corner${all}`, action: () => setNodeKind("corner") },
     SEP,
-    { text: keys.length > 1 ? "Delete Nodes" : "Delete Node", enabled: some, action: () => deleteNodes() },
+    // the canvas's own keys for these (the same in PiLight's and LightBurn's styles)
+    { text: keys.length > 1 ? "Delete Nodes" : "Delete Node", accelerator: "Backspace", enabled: some, action: () => deleteNodes() },
     { text: "Break Path Here", enabled: some, action: () => breakAtNode() },
     { text: "Join Ends", enabled: keys.length === 2 && ends === 2, action: () => joinEnds() },
     { text: "Open / Close Path", action: () => toggleClosed() },
@@ -213,7 +214,7 @@ export async function showNodeMenu() {
     },
     { text: "Fit Curves", action: () => { smoothSelection(0.05).catch(() => {}); } },
     SEP,
-    { text: "Done Editing Nodes", action: () => setState({ tool: "select", nodeSel: [] }) },
+    { text: "Done Editing Nodes", accelerator: "Escape", action: () => setState({ tool: "select", nodeSel: [] }) },
   ];
   const menu = await Menu.new({ items });
   await menu.popup();
