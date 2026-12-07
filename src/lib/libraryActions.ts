@@ -89,8 +89,8 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
     machineId: m?.id ?? "",
     machineName: m?.name ?? "",
     settings: settingsOf(l),
-    // saved from a layer: straight into this laser's Favorite Materials
-    favoriteFor: m ? [m.id] : [],
+    // not a favorite until its star is clicked (the user, 2026-12-07; it used to be starred straight away)
+    favoriteFor: [],
     source: "user",
     created: now,
     updated: now,

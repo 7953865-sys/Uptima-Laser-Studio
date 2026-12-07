@@ -130,7 +130,7 @@ export function MaterialTestDialog() {
             <AxisFields title="Across the columns" axis={spec.cols} exclude={spec.rows.param} galvo={galvo} shows={shows} onChange={(cols) => set({ cols })} />
           </div>
           <div className="mini-title">Everything else</div>
-          <Segmented<LayerMode> value={spec.mode} onChange={(mode) => set({ mode })} options={[["fill", "Fill"], ["line", "Cut / score (line)"]]} />
+          <Segmented<LayerMode> value={spec.mode} onChange={(mode) => set({ mode })} options={[["line", "Cut / score (line)"], ["fill", "Fill"]]} />
           <div className="grid3">
             {!varied.has("speed") && <Num label="Speed" unit="mm/s" value={b.speed} min={0.1} onChange={(speed) => set({ base: { ...b, speed } })} />}
             {!varied.has("power") && <Num label="Power" unit="%" value={b.power} min={0} max={100} onChange={(power) => set({ base: { ...b, power } })} />}

@@ -1,5 +1,5 @@
-// The layer types people pick from, named like xTool Studio's (the user, 2026-12-05): Score, Cut, Fill (was Engrave
-// until 2026-12-07, the user), Image,
+// The layer types people pick from, named like xTool Studio's (the user, 2026-12-05): Cut, Score, Fill (was Engrave
+// until 2026-12-07, the user; Cut first, the user, same day), Image,
 // plus Tool. Underneath, Score and Cut are both line mode (they differ only in power, speed and passes; `score` just
 // says which one the setting is for) and Fill is fill mode. The offset pattern (offsetFill: tracing the outline
 // inward instead of scanning) is a Fill layer option, not a type: it's how the area is filled, not a material
@@ -10,8 +10,8 @@ import { t } from "./i18n";
 export type ModeChoice = "score" | "cut" | "fill" | "image" | "tool";
 
 export const MODE_CHOICES: [ModeChoice, string, string][] = [
-  ["score", "Score", "Mark along the lines without cutting through: fold lines, outlines, detail"],
   ["cut", "Cut", "Cut through the material along the lines"],
+  ["score", "Score", "Mark along the lines without cutting through: fold lines, outlines, detail"],
   ["fill", "Fill", "Engrave the inside of closed shapes"],
   ["image", "Image", "Engrave a picture"],
   ["tool", "Tool", "Shown on the design (guides, jigs, notes) but never burned"],

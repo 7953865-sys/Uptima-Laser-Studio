@@ -43,7 +43,7 @@ export function MaterialLibrary() {
   /** The laser a setting is filed under: one laser (by its current name), a laser model, or any laser. */
   const laserOf = (e: MaterialEntry) =>
     e.model ? `${e.maker} ${e.model}` : e.machineId ? machines.find((x) => x.id === e.machineId)?.name ?? (e.machineName || "Unknown laser") : "Any laser";
-  /** The tree: laser ▸ material ▸ type (Score, Cut, Fill, Image) ▸ settings (the user, 2026-12-05). Lasers A–Z,
+  /** The tree: laser ▸ material ▸ type (Cut, Score, Fill, Image) ▸ settings (the user, 2026-12-05). Lasers A–Z,
    *  the current one first and Any laser last. */
   const groups = useMemo(() => {
     const m = new Map<string, Map<string, Map<ModeChoice, MaterialEntry[]>>>();
@@ -112,7 +112,7 @@ export function MaterialLibrary() {
       id: entryId(), material: "New material", thickness: null, name: "",
       machineId: machine?.id ?? "", machineName: machine?.name ?? "",
       settings: { ...DEFAULT_SETTINGS }, notes: "", tested: false,
-      favoriteFor: machine ? [machine.id] : [], source: "user", created: now, updated: now,
+      favoriteFor: [], source: "user", created: now, updated: now,
     };
     addEntries([e]);
     const l = laserOf(e);

@@ -21,7 +21,7 @@ export interface MaterialEntry {
   /** mm; null when thickness doesn't matter (e.g. engraving) */
   thickness: number | null;
   /** optional short name telling apart settings of the same material and type ("Blue", "Deep"); the type itself
-   *  (Score, Cut, Fill, Image) comes from the settings */
+   *  (Cut, Score, Fill, Image) comes from the settings */
   name: string;
   /** older libraries and shares: a free-text operation ("Cut", "Score", "color blue"). Read once by normalizeEntry
    *  and written alongside the name so older PiLight versions can still read the file. */
