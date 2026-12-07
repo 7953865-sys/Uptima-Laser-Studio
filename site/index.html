@@ -22,9 +22,13 @@
     background: var(--bg); color: var(--ink); }
   a { color: var(--accent); }
   .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
-  header { padding: 56px 0 24px; text-align: center; }
-  header img { width: 96px; height: 96px; }
-  h1 { font-size: 44px; margin: 8px 0 4px; letter-spacing: -0.5px; }
+  /* the splash: the icon's laser scene and "Always free" across the top, on the icon's blue */
+  .splash { background: linear-gradient(#0a1a36, #1c4a92); }
+  /* at most 31 % of the window tall, so the download buttons show too; the artwork's blue and rail run far past
+     its 1600 × 470 middle, which is always shown whole, so wide windows show more of the sides
+     (made by scripts/make-splash.py: keep 29.375vw = 470 / 1600 in step with its WIDTH and HEIGHT) */
+  .splash img { display: block; width: 100%; height: min(31vh, 29.375vw); object-fit: cover; }
+  header { padding: 32px 0 24px; text-align: center; }
   .tag { font-size: 20px; color: var(--weak); margin: 0 auto; max-width: 640px; }
   .dl-title { margin: 22px 0 0; font-weight: 600; font-size: 15px; color: var(--weak); text-transform: uppercase;
     letter-spacing: 0.6px; }
@@ -56,10 +60,9 @@
 </style>
 </head>
 <body>
+<div class="splash"><img src="img/splash.svg" alt="PiLight: always free, now and forever"></div>
 <div class="wrap">
   <header>
-    <img src="img/icon.png" alt="">
-    <h1>PiLight</h1>
     <p class="tag">Laser design and control for diode, CO2, fiber, MOPA and UV lasers. Simple from the start, with
       the advanced tools there when you need them.</p>
     <a class="current" id="current" href="#" data-tag="v0.11.1">Version 0.11.1 · December 7, 2026 · What's new →</a>

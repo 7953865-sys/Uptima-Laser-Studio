@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1600 0 4800 470" width="4800" height="470" role="img" aria-label="PiLight: always free, now and forever">
+  <!-- Made by scripts/make-splash.py from app-icon.svg: change the script, not this file. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a1a36"/>
+      <stop offset="1" stop-color="#1c4a92"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8fa0b8"/>
+      <stop offset="0.45" stop-color="#d7dfea"/>
+      <stop offset="1" stop-color="#6c7d96"/>
+    </linearGradient>
+    <linearGradient id="nozzle" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2f6fd0"/>
+      <stop offset="0.45" stop-color="#8cc4ff"/>
+      <stop offset="1" stop-color="#2459b0"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a6f8f"/>
+      <stop offset="1" stop-color="#2e3d57"/>
+    </linearGradient>
+    <linearGradient id="rail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f7fd8"/>
+      <stop offset="1" stop-color="#1f4f99"/>
+    </linearGradient>
+    <radialGradient id="hit" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.25" stop-color="#bfe6ff"/>
+      <stop offset="0.6" stop-color="#4fb3ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#4fb3ff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+    
+    <clipPath id="plateClip"><path d="M512 610 L872 760 L512 910 L152 760 Z"/></clipPath>
+  </defs>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a1a36"/>
+      <stop offset="1" stop-color="#1c4a92"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#4fb3ff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#4fb3ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="textShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dcecff"/>
+    </linearGradient>
+    <filter id="textGlow" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feFlood flood-color="#4fb3ff" flood-opacity="0.5"/>
+      <feComposite in2="b" operator="in" result="g"/>
+      <feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect x="-1600" width="4800" height="470" fill="url(#sky)"/>
+  <ellipse cx="472.65" cy="298.0" rx="420" ry="170" fill="url(#halo)"/>
+
+  <!-- the gantry rail, across the whole width -->
+  <rect x="-1600" y="50.5" width="4800" height="35.8" fill="url(#rail)"/>
+  <rect x="-1600" y="50.5" width="4800" height="4.5" fill="#8cc4ff" opacity="0.6"/>
+
+  <g transform="translate(185.9 -127.6) scale(0.56)">
+
+    <!-- plate: edge, then top -->
+    <path d="M152 760 L512 910 L872 760 L872 792 L512 942 L152 792 Z" fill="#16213a"/>
+    <path d="M512 610 L872 760 L512 910 L152 760 Z" fill="url(#plate)"/>
+    <path d="M512 610 L872 760" stroke="#8aa0c2" stroke-width="5" opacity="0.7"/>
+    <path d="M152 760 L512 610" stroke="#8aa0c2" stroke-width="5" opacity="0.7"/>
+
+    <!-- engraved traces, from the beam out along the plate's axes -->
+    <g clip-path="url(#plateClip)" fill="none" stroke="#0e1930" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M512 760 L620 715 L740 715"/>
+      <path d="M512 760 L640 760 L736 800"/>
+      <path d="M512 760 L404 715 L300 715"/>
+      <path d="M512 760 L384 760 L288 800"/>
+      <path d="M512 760 L512 840 L580 868"/>
+      <path d="M512 760 L560 680"/>
+      <path d="M512 760 L450 862"/>
+      <g fill="#5a6f8f">
+        <circle cx="740" cy="715" r="15"/>
+        <circle cx="736" cy="800" r="15"/>
+        <circle cx="300" cy="715" r="15"/>
+        <circle cx="288" cy="800" r="15"/>
+        <circle cx="580" cy="868" r="15"/>
+        <circle cx="560" cy="680" r="15"/>
+        <circle cx="450" cy="862" r="15"/>
+      </g>
+    </g>
+
+    <g transform="translate(0 150)">
+    <!-- laser head -->
+    <rect x="392" y="110" width="240" height="210" rx="30" fill="url(#head)"/>
+    <rect x="392" y="110" width="240" height="210" rx="30" fill="none" stroke="#0a1a36" stroke-opacity="0.35" stroke-width="6"/>
+    <rect x="430" y="318" width="164" height="46" rx="10" fill="#5d6e88"/>
+    <rect x="430" y="318" width="164" height="12" rx="6" fill="#aebbd0"/>
+    <path d="M448 364 L576 364 L548 452 L476 452 Z" fill="url(#nozzle)"/>
+    <rect x="470" y="388" width="84" height="10" rx="5" fill="#cfe7ff" opacity="0.7"/>
+    </g>
+
+    <!-- beam -->
+    <line x1="512" y1="602" x2="512" y2="760" stroke="#4fb3ff" stroke-width="56" opacity="0.45" filter="url(#blur)"/>
+    <line x1="512" y1="602" x2="512" y2="760" stroke="#9fd6ff" stroke-width="22" stroke-linecap="round"/>
+    <line x1="512" y1="602" x2="512" y2="760" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
+
+    <!-- where it burns: glow and sparks -->
+    <ellipse cx="512" cy="760" rx="190" ry="120" fill="url(#hit)"/>
+    <g stroke="#8fd0ff" stroke-width="12" stroke-linecap="round">
+      <line x1="430" y1="720" x2="350" y2="680"/>
+      <line x1="594" y1="720" x2="674" y2="680"/>
+      <line x1="452" y1="690" x2="404" y2="620"/>
+      <line x1="572" y1="690" x2="620" y2="620"/>
+      <line x1="420" y1="770" x2="330" y2="780"/>
+      <line x1="604" y1="770" x2="694" y2="780"/>
+    </g>
+    <g stroke="#cfeaff" stroke-width="8" stroke-linecap="round">
+      <line x1="478" y1="700" x2="462" y2="640"/>
+      <line x1="546" y1="700" x2="562" y2="640"/>
+    </g>
+  </g>
+
+  <g font-family="'Avenir Next', 'Montserrat', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+    <!-- the name, right of the laser, in the About box's colors ("Pi" #1f4f99, the icon's blue, outlined in white
+         so it shows on the blue) -->
+    <text id="name" x="1049.2" y="296.8" font-size="150" font-weight="900" text-anchor="middle" letter-spacing="2" filter="url(#textGlow)"><tspan fill="#1f4f99" stroke="#ffffff" stroke-width="7" stroke-linejoin="round" paint-order="stroke">Pi</tspan><tspan fill="#ffd97d">Light</tspan></text>
+    <!-- the promise, one line from the plate's left corner to the end of the name -->
+    <text id="slogan" x="800.0" y="448" font-size="38.1" font-weight="300" text-anchor="middle" textLength="1057.9"
+          lengthAdjust="spacingAndGlyphs" fill="url(#textShade)" stroke="#ffffff" stroke-width="1.3" filter="url(#textGlow)">ALWAYS FREE…NOW AND FOREVER</text>
+  </g>
+</svg>
