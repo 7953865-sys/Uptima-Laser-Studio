@@ -46,6 +46,17 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.10.3
+
+- **LightBurn keyboard shortcuts** (Preferences ▸ Canvas ▸ Keyboard shortcuts). Pick LightBurn and PiLight uses
+  LightBurn's keys for the commands it has: L R T B C E align, P centers, . and , rotate 90°, ⌘/Ctrl + L R E T draw,
+  and LightBurn's menu keys (Ungroup ⌘U, Weld ⌘W, Offset ⌥O, Trace ⌥T, Export ⌥X and more). The laser keys and arrow
+  nudging stay the same, and Help ▸ Keyboard Shortcuts lists the keys in use. On a Mac, ⌘W welds in LightBurn mode,
+  so Close Window leaves the Window menu.
+- **Zoom to Selection** (View menu, ⇧⌘0; ⇧⌘A with LightBurn keys, and on the right-click menu): zooms to the
+  selected shapes, or to the whole design when nothing is selected.
+- **The zoom keys work:** ⌘ / Ctrl + = zooms in, − zooms out and 0 shows the whole work area, as the toolbar said.
+
 ### 0.10.2
 
 - **The setup checklist after Add Laser.** The last step of Add Laser offers "Show the setup checklist after adding"
