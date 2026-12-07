@@ -43,9 +43,19 @@ const ic = (id: string): { icon?: Image } => {
   return im ? { icon: im } : {};
 };
 
+// the main menus' keys by command id (they change with Preferences ▸ Keyboard shortcuts), read when a menu opens
+let menuKeys = new Map<string, string>();
+const loadKeys = () =>
+  invoke<[string, string, string][]>("menu_shortcuts").then((l) => { menuKeys = new Map(l.map(([id, , a]) => [id, a])); }).catch(() => {});
+/** `{ accelerator }` when the main menu gives this command a key, so the right-click menu shows the same one. */
+const key = (id: string): { accelerator?: string } => {
+  const a = menuKeys.get(id);
+  return a ? { accelerator: a } : {};
+};
+
 /** Build and show the menu. `hit` is the object under the pointer (null = empty canvas). */
 export async function showCanvasMenu(hit: Item | null) {
-  await loadIcons(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true);
+  await Promise.all([loadIcons(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true), loadKeys()]);
   const st = getState();
   // right-clicking something that isn't selected selects it (with its group), like a left click
   if (hit && !st.selection.includes(hit.id)) setState({ selection: withGroups([hit.id], st.doc.items) });
@@ -59,22 +69,22 @@ export async function showCanvasMenu(hit: Item | null) {
   if (!sel.length) {
     items.push(
       { text: "Paste", accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: run("edit.paste"), ...ic("edit.paste") },
-      { text: "Select All", accelerator: "CmdOrCtrl+A", action: run("edit.selectAll"), ...ic("edit.selectAll") },
+      { text: "Select All", action: run("edit.selectAll"), ...key("edit.selectAll"), ...ic("edit.selectAll") },
       SEP,
-      { text: "Import Artwork…", accelerator: "CmdOrCtrl+I", action: run("file.import"), ...ic("file.import") },
-      { text: "Insert from Art Library…", action: run("tools.artLibrary"), ...ic("tools.artLibrary") },
-      { text: "QR Code / Barcode…", action: run("tools.barcode"), ...ic("tools.barcode") },
+      { text: "Import Artwork…", action: run("file.import"), ...key("file.import"), ...ic("file.import") },
+      { text: "Insert from Art Library…", action: run("tools.artLibrary"), ...key("tools.artLibrary"), ...ic("tools.artLibrary") },
+      { text: "QR Code / Barcode…", action: run("tools.barcode"), ...key("tools.barcode"), ...ic("tools.barcode") },
       SEP,
       { text: "Zoom to Work Area", accelerator: "CmdOrCtrl+0", action: run("view.zoomFit"), ...ic("view.zoomFit") },
-      { text: "Zoom to Design", action: run("view.zoomSel"), ...ic("view.zoomSel"), enabled: st.doc.items.length > 0 },
+      { text: "Zoom to Design", action: run("view.zoomSel"), ...key("view.zoomSel"), ...ic("view.zoomSel"), enabled: st.doc.items.length > 0 },
     );
   } else {
     items.push(
       { text: "Cut", accelerator: "CmdOrCtrl+X", action: run("edit.cut"), ...ic("edit.cut") },
       { text: "Copy", accelerator: "CmdOrCtrl+C", action: run("edit.copy"), ...ic("edit.copy") },
       { text: "Paste", accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: run("edit.paste"), ...ic("edit.paste") },
-      { text: "Duplicate", accelerator: "CmdOrCtrl+D", action: run("edit.duplicate"), ...ic("edit.duplicate") },
-      { text: "Delete", action: run("edit.delete"), ...ic("edit.delete") },
+      { text: "Duplicate", action: run("edit.duplicate"), ...key("edit.duplicate"), ...ic("edit.duplicate") },
+      { text: "Delete", action: run("edit.delete"), ...key("edit.delete"), ...ic("edit.delete") },
       SEP,
     );
     // what this particular selection can do
@@ -110,43 +120,43 @@ export async function showCanvasMenu(hit: Item | null) {
       items.push({
         text: "Shape Tools",
         items: [
-          { text: "Weld / Union", action: run("tools.union"), ...ic("tools.union"), enabled: two },
-          { text: "Subtract", action: run("tools.subtract"), ...ic("tools.subtract"), enabled: two },
-          { text: "Intersect", action: run("tools.intersect"), ...ic("tools.intersect"), enabled: two },
-          { text: "Exclude", action: run("tools.exclude"), ...ic("tools.exclude"), enabled: two },
+          { text: "Weld / Union", action: run("tools.union"), ...key("tools.union"), ...ic("tools.union"), enabled: two },
+          { text: "Subtract", action: run("tools.subtract"), ...key("tools.subtract"), ...ic("tools.subtract"), enabled: two },
+          { text: "Intersect", action: run("tools.intersect"), ...key("tools.intersect"), ...ic("tools.intersect"), enabled: two },
+          { text: "Exclude", action: run("tools.exclude"), ...key("tools.exclude"), ...ic("tools.exclude"), enabled: two },
           SEP,
-          { text: "Combine", action: run("arrange.combine"), ...ic("arrange.combine"), enabled: two },
-          { text: "Break Apart", action: run("arrange.breakApart"), ...ic("arrange.breakApart"), enabled: breakable },
+          { text: "Combine", action: run("arrange.combine"), ...key("arrange.combine"), ...ic("arrange.combine"), enabled: two },
+          { text: "Break Apart", action: run("arrange.breakApart"), ...key("arrange.breakApart"), ...ic("arrange.breakApart"), enabled: breakable },
           SEP,
-          { text: "Auto-join", action: run("tools.join"), ...ic("tools.join") },
-          { text: "Delete Duplicates", action: run("tools.dedupe"), ...ic("tools.dedupe") },
+          { text: "Auto-join", action: run("tools.join"), ...key("tools.join"), ...ic("tools.join") },
+          { text: "Delete Duplicates", action: run("tools.dedupe"), ...key("tools.dedupe"), ...ic("tools.dedupe") },
         ],
       });
     }
-    if (editable) items.push({ text: "Convert to Path", action: run("arrange.toPath") });
+    if (editable) items.push({ text: "Convert to Path", action: run("arrange.toPath"), ...key("arrange.toPath") });
     if (vectors.length) items.push({ text: "Convert to Bitmap", action: () => convertToBitmap() });
     items.push(SEP);
-    if (sel.length > 1) items.push({ text: "Group", accelerator: "CmdOrCtrl+G", action: run("arrange.group"), ...ic("arrange.group") });
-    if (grouped) items.push({ text: "Ungroup", accelerator: "CmdOrCtrl+Shift+G", action: run("arrange.ungroup"), ...ic("arrange.ungroup") });
+    if (sel.length > 1) items.push({ text: "Group", action: run("arrange.group"), ...key("arrange.group"), ...ic("arrange.group") });
+    if (grouped) items.push({ text: "Ungroup", action: run("arrange.ungroup"), ...key("arrange.ungroup"), ...ic("arrange.ungroup") });
     items.push({
       text: "Arrange",
       items: [
-        { text: "Center on Each Other", action: run("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
+        { text: "Center on Each Other", action: run("arrange.alignCenter"), ...key("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
         SEP,
-        { text: "Align Left", action: run("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
-        { text: "Align Centers Horizontally", action: run("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
-        { text: "Align Right", action: run("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },
+        { text: "Align Left", action: run("arrange.alignLeft"), ...key("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
+        { text: "Align Centers Horizontally", action: run("arrange.alignHCenter"), ...key("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
+        { text: "Align Right", action: run("arrange.alignRight"), ...key("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },
         SEP,
-        { text: "Align Top", action: run("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: sel.length > 1 },
-        { text: "Align Centers Vertically", action: run("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
-        { text: "Align Bottom", action: run("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: sel.length > 1 },
+        { text: "Align Top", action: run("arrange.alignTop"), ...key("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: sel.length > 1 },
+        { text: "Align Centers Vertically", action: run("arrange.alignVCenter"), ...key("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
+        { text: "Align Bottom", action: run("arrange.alignBottom"), ...key("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: sel.length > 1 },
         SEP,
-        { text: "Center on Work Area", action: run("arrange.centerBed"), ...ic("arrange.centerBed") },
-        { text: "Flip Horizontal", action: run("arrange.flipH"), ...ic("arrange.flipH") },
-        { text: "Flip Vertical", action: run("arrange.flipV"), ...ic("arrange.flipV") },
-        { text: "Rotate 90°", action: run("arrange.rotate90"), ...ic("arrange.rotate90") },
+        { text: "Center on Work Area", action: run("arrange.centerBed"), ...key("arrange.centerBed"), ...ic("arrange.centerBed") },
+        { text: "Flip Horizontal", action: run("arrange.flipH"), ...key("arrange.flipH"), ...ic("arrange.flipH") },
+        { text: "Flip Vertical", action: run("arrange.flipV"), ...key("arrange.flipV"), ...ic("arrange.flipV") },
+        { text: "Rotate 90°", action: run("arrange.rotate90"), ...key("arrange.rotate90"), ...ic("arrange.rotate90") },
         SEP,
-        { text: "Nest Parts", action: run("arrange.nest"), ...ic("arrange.nest") },
+        { text: "Nest Parts", action: run("arrange.nest"), ...key("arrange.nest"), ...ic("arrange.nest") },
       ],
     });
     // move to a layer (checked = already all on it)
@@ -163,10 +173,10 @@ export async function showCanvasMenu(hit: Item | null) {
     // the Art Library window does both: saves the selection, or adds a saved design
     items.push(
       SEP,
-      { text: "Zoom to Selection", action: run("view.zoomSel"), ...ic("view.zoomSel") },
+      { text: "Zoom to Selection", action: run("view.zoomSel"), ...key("view.zoomSel"), ...ic("view.zoomSel") },
       SEP,
       { text: "Save to Art Library…", action: () => setState({ artLibraryOpen: true }) },
-      { text: "Insert from Art Library…", action: run("tools.artLibrary"), ...ic("tools.artLibrary") },
+      { text: "Insert from Art Library…", action: run("tools.artLibrary"), ...key("tools.artLibrary"), ...ic("tools.artLibrary") },
     );
   }
   const menu = await Menu.new({ items });
