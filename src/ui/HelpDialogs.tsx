@@ -16,18 +16,24 @@ export function ShortcutsDialog() {
   const open = useStore((s) => s.helpOpen === "shortcuts");
   const [menu, setMenu] = useState<[string, string, string][]>([]);
   const [q, setQ] = useState("");
-  const lightburn = usePrefs().lightburnKeys;
+  const { lightburnKeys: lightburn, wheelZooms } = usePrefs();
   useEffect(() => {
     if (open) invoke<[string, string, string][]>("menu_shortcuts").then(setMenu).catch(() => setMenu([]));
   }, [open]);
   const rows = useMemo(() => {
-    const all = [
+    // one row per command: two keys for the same thing (P / C, L / ⌥←) share it
+    const all: { group: string; keys: string; what: string }[] = [];
+    for (const r of [
       ...menu.map(([id, label, accel]) => ({ group: MENU_GROUP[id.split(".")[0]] ?? "Menu", keys: prettyKey(accel, mac), what: label })),
-      ...canvasKeys(lightburn),
-    ];
+      ...canvasKeys(lightburn, wheelZooms),
+    ]) {
+      const same = all.find((x) => x.group === r.group && x.what === r.what);
+      if (same) same.keys += ` / ${r.keys}`;
+      else all.push({ ...r });
+    }
     const n = q.trim().toLowerCase();
     return n ? all.filter((r) => `${r.group} ${r.keys} ${r.what}`.toLowerCase().includes(n)) : all;
-  }, [menu, q, lightburn]);
+  }, [menu, q, lightburn, wheelZooms]);
   if (!open) return null;
   const close = () => setState({ helpOpen: null });
   const groups = [...new Set(rows.map((r) => r.group))];

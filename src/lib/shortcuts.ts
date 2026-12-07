@@ -21,8 +21,8 @@ export const LB_ACTION_KEYS: Record<string, { id: string; what: string }> = {
   r: { id: "arrange.alignRight", what: "Align right" },
   t: { id: "arrange.alignTop", what: "Align top" },
   b: { id: "arrange.alignBottom", what: "Align bottom" },
-  c: { id: "arrange.alignHCenter", what: "Align centers horizontally" },
-  e: { id: "arrange.alignVCenter", what: "Align centers vertically" },
+  c: { id: "arrange.alignHCenter", what: "Align centers horizontally (in a column)" },
+  e: { id: "arrange.alignVCenter", what: "Align centers vertically (in a row)" },
   p: { id: "arrange.centerBed", what: "Center the selection on the work area" },
   ".": { id: "arrange.rotateCW", what: "Rotate 90° clockwise" },
   ",": { id: "arrange.rotateCCW", what: "Rotate 90° counter-clockwise" },
@@ -88,7 +88,10 @@ export function laserKey(e: KeyboardEvent): string | null {
 }
 
 /** The keys the canvas and the app listen for themselves (the menus' come from Rust), for Help ▸ Keyboard Shortcuts. */
-export const canvasKeys = (lightburn: boolean): { group: string; keys: string; what: string }[] => [
+export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: string; keys: string; what: string }[] => [
+  // the OS's own menu items (menu.rs leaves them to it, so they aren't in its list)
+  ...[["X", "Cut"], ["C", "Copy"], ["V", "Paste"]].map(([k, what]) => ({ group: "Edit", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what })),
+  ...(isMac && !lightburn ? [{ group: "Window", keys: "⌘W", what: "Close Window" }] : []),
   ...LASER_KEYS.map((x) => ({ group: "Laser", keys: prettyKey(x.accel, isMac), what: x.what })),
   ...(lightburn
     ? Object.entries(LB_TOOL_KEYS).map(([k, t]) => ({ group: "Tools", keys: prettyKey(`CmdOrCtrl+${k.toUpperCase()}`, isMac), what: TOOL_NAMES[t] ?? t }))
@@ -102,8 +105,9 @@ export const canvasKeys = (lightburn: boolean): { group: string; keys: string; w
       ]
     : []),
   ...Object.entries(ZOOM_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what: a.what })),
-  { group: "Canvas", keys: "Space + drag", what: "Pan" },
-  { group: "Canvas", keys: "Scroll / pinch", what: "Zoom" },
+  // Preferences ▸ Canvas ▸ Mouse wheel
+  { group: "Canvas", keys: wheelZooms ? `Space + drag / ${isMac ? "⌘" : "Ctrl"} + scroll` : "Space + drag / scroll", what: "Pan" },
+  { group: "Canvas", keys: wheelZooms ? "Scroll / pinch" : `${isMac ? "⌘" : "Ctrl"} + scroll / pinch`, what: "Zoom" },
   { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },
   { group: "Canvas", keys: "Arrow keys", what: lightburn ? "Nudge 1 mm, or 0.1 in with inches (Shift ×10; Alt aligns, but still ×0.1 for nodes)" : "Nudge 1 mm, or 0.1 in with inches (Shift ×10, Alt ×0.1)" },
   { group: "Canvas", keys: "Esc", what: "Cancel / deselect / clear the measurement" },
