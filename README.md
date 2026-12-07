@@ -46,6 +46,25 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.11.0
+
+- **PiLight speaks German, Spanish, French and Chinese:** pick a language in the new 🌐 menu at the end of the
+  menu bar (right of Help); PiLight offers to restart in it. The first time it starts, PiLight uses your computer's
+  language if it's one of these, and English otherwise. Menus, toolbars, panels and right-click menus are
+  translated so far; dialogs and wizards are still English. The translations are first drafts: corrections are
+  welcome (docs/TRANSLATING.md).
+- **Speed per second or per minute:** Preferences ▸ General ▸ Units ▸ Speed shows speeds in mm/s or mm/min
+  (in/s or in/min with inches). Files and lasers are saved the same way as before.
+- **Engrave is now Fill,** LightBurn's name, and the layer types run Cut, Score, Fill, Image, Tool. Your files
+  open as before.
+- **Anodized Blue is the new default theme;** PiLight's own theme is still in the list.
+- **Tidier menus:** File ▸ Export G-Code File… (was Export Machine File…); the laser device items moved off the
+  File menu; Tools ends with Art Library…, Material Library… and Material Test…; the Material Library has its own
+  icon.
+- **Add a Laser ▸ By manufacturer and model:** "Remove from list" for a model that came from an installed device file.
+- **New material settings aren't favorites** until you star them.
+- **Preferences always opens on General,** with its panels rearranged.
+
 ### 0.10.6
 
 - **13 new themes, each in light and dark:** Workshop, Moss, Anodized Blue, Copper, Patina, Amethyst, Garnet,
