@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { rulerSteps, snapPitch, type Units } from "../lib/units";
-import { LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
+import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { anchorOf, fixedAlong, loadAnchor } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
@@ -968,6 +968,14 @@ export function DesignCanvas() {
         else if (lb && LB_TOOL_KEYS[k]) { e.preventDefault(); setState({ tool: LB_TOOL_KEYS[k] }); }
         return;
       }
+      // LightBurn: > / < (Shift + . / , on most keyboards) rotate 45°; Alt + arrow aligns the selected shapes (nodes
+      // still nudge). > and < count however the layout types them, and Shift + . / , counts as them too.
+      const shifted = e.shiftKey ? ({ ".": ">", ",": "<" } as Record<string, string>)[e.key] ?? e.key : e.key;
+      const lbKey = !lb ? undefined
+        : !e.altKey && LB_SHIFT_KEYS[shifted] ? LB_SHIFT_KEYS[shifted]
+        : e.altKey && !e.shiftKey && getState().tool !== "node" && getState().selection.length ? LB_ALT_ARROWS[e.key]
+        : undefined;
+      if (lbKey) { e.preventDefault(); handleMenu(lbKey.id); return; }
       const action = !e.altKey && !e.shiftKey ? actionKeys(lb)[e.key.toLowerCase()] : undefined;
       if (action) { e.preventDefault(); handleMenu(action.id); return; }
       const toolKey = toolKeys(lb)[e.key.toLowerCase()];

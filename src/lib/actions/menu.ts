@@ -74,6 +74,8 @@ export function handleMenu(id: string) {
     // LightBurn's . and , (no menu items)
     "arrange.rotateCW": () => rotateSelection(90),
     "arrange.rotateCCW": () => rotateSelection(-90),
+    "arrange.rotate45CW": () => rotateSelection(45),
+    "arrange.rotate45CCW": () => rotateSelection(-45),
     "tools.trace": traceSelection,
     "tools.union": () => booleanSelection("union"),
     "tools.subtract": () => booleanSelection("subtract"),

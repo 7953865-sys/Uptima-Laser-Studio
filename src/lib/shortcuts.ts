@@ -27,6 +27,18 @@ export const LB_ACTION_KEYS: Record<string, { id: string; what: string }> = {
   ".": { id: "arrange.rotateCW", what: "Rotate 90° clockwise" },
   ",": { id: "arrange.rotateCCW", what: "Rotate 90° counter-clockwise" },
 };
+/** LightBurn: Alt + arrow aligns the selected shapes (PiLight's Alt + arrow nudge 0.1 mm gives way; nodes still nudge) */
+export const LB_ALT_ARROWS: Record<string, { id: string; what: string }> = {
+  ArrowLeft: { id: "arrange.alignLeft", what: "Align left" },
+  ArrowRight: { id: "arrange.alignRight", what: "Align right" },
+  ArrowUp: { id: "arrange.alignTop", what: "Align top" },
+  ArrowDown: { id: "arrange.alignBottom", what: "Align bottom" },
+};
+/** LightBurn: Shift + > / < rotate 45° (its ⌘ / Ctrl + . 10° step is left out: ⌘. is Stop) */
+export const LB_SHIFT_KEYS: Record<string, { id: string; what: string }> = {
+  ">": { id: "arrange.rotate45CW", what: "Rotate 45° clockwise" },
+  "<": { id: "arrange.rotate45CCW", what: "Rotate 45° counter-clockwise" },
+};
 /** LightBurn: ⌘ / Ctrl + key picks a tool */
 export const LB_TOOL_KEYS: Record<string, Tool> = { l: "line", r: "rect", e: "ellipse", t: "text", "`": "node" };
 /** ⌘ / Ctrl + key zooms (both styles; LightBurn's keys too) */
@@ -79,11 +91,17 @@ export const canvasKeys = (lightburn: boolean): { group: string; keys: string; w
     : []),
   ...Object.entries(toolKeys(lightburn)).map(([k, t]) => ({ group: "Tools", keys: k.toUpperCase(), what: TOOL_NAMES[t] ?? t })),
   ...Object.entries(actionKeys(lightburn)).map(([k, a]) => ({ group: "Canvas", keys: k.toUpperCase(), what: a.what })),
+  ...(lightburn
+    ? [
+        ...Object.entries(LB_SHIFT_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Shift+${k}`, isMac), what: a.what })),
+        ...Object.entries(LB_ALT_ARROWS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Alt+${{ ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" }[k]}`, isMac), what: a.what })),
+      ]
+    : []),
   ...Object.entries(ZOOM_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what: a.what })),
   { group: "Canvas", keys: "Space + drag", what: "Pan" },
   { group: "Canvas", keys: "Scroll / pinch", what: "Zoom" },
   { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },
-  { group: "Canvas", keys: "Arrow keys", what: "Nudge 1 mm, or 0.1 in with inches (Shift ×10, Alt ×0.1)" },
+  { group: "Canvas", keys: "Arrow keys", what: lightburn ? "Nudge 1 mm, or 0.1 in with inches (Shift ×10; Alt aligns, but still ×0.1 for nodes)" : "Nudge 1 mm, or 0.1 in with inches (Shift ×10, Alt ×0.1)" },
   { group: "Canvas", keys: "Esc", what: "Cancel / deselect / clear the measurement" },
   { group: "Canvas", keys: "Enter", what: "Finish a line or pen path" },
   { group: "Canvas", keys: "Double-click a shape", what: "Edit its nodes" },
