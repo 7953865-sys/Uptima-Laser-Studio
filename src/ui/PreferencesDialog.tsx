@@ -21,25 +21,17 @@ const PREF_TABS = [
   ["canvas", "Canvas"],
 ] as const;
 type PrefTab = (typeof PREF_TABS)[number][0];
-const TAB_KEY = "pilight.prefsTab";
-function savedTab(): PrefTab {
-  try {
-    const t = localStorage.getItem(TAB_KEY);
-    if (PREF_TABS.some(([id]) => id === t)) return t as PrefTab;
-  } catch { /* no storage */ }
-  return "general";
-}
 
 export function PreferencesDialog() {
   const open = useStore((s) => s.prefsOpen);
-  // the tab last looked at comes back next time
-  const [tab, setTab] = useState<PrefTab>(savedTab);
-  const pickTab = (t: PrefTab) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* no storage */ } };
+  // always opens on General (the user, 2026-12-07)
+  const [tab, setTab] = useState<PrefTab>("general");
+  const pickTab = (t: PrefTab) => setTab(t);
   const [p, setP] = useState<Prefs>(getPrefs());
   const [units, setU] = useState<Units>(getState().units);
   // start from the saved values each time it opens
   useEffect(() => {
-    if (open) { setP(getPrefs()); setU(getState().units); }
+    if (open) { setP(getPrefs()); setU(getState().units); setTab("general"); }
   }, [open]);
   if (!open) return null;
   const up = (patch: Partial<Prefs>) => setP({ ...p, ...patch });
@@ -94,17 +86,6 @@ export function PreferencesDialog() {
                 <div className="prefs-col">
                   <ThemeSection p={p} onChange={pickTheme} onEdit={() => { ok(); setState({ themeEditor: resolveTheme(prefTheme(p)).id }); }} />
                   <section>
-                    <h3>Mouse wheel</h3>
-                    <Segmented<"pan" | "zoom">
-                      value={p.wheelZooms ? "zoom" : "pan"}
-                      onChange={(v) => up({ wheelZooms: v === "zoom" })}
-                      options={[["pan", "Scroll pans · ⌘ + scroll zooms", "Best for trackpads"], ["zoom", "Scroll zooms · ⌘ + scroll pans", "Best for a mouse wheel"]]}
-                    />
-                    <Toggle label="Invert the zoom direction" value={p.invertWheelZoom} onChange={(invertWheelZoom) => up({ invertWheelZoom })} hint="Trackpad pinch-to-zoom isn't affected" />
-                  </section>
-                </div>
-                <div className="prefs-col">
-                  <section>
                     <h3>Units</h3>
                     <Segmented<Units> value={units} onChange={setU} options={[["mm", "Millimeters"], ["in", "Inches"]]} />
                     {/* per second or per minute, named in the length unit picked above */}
@@ -117,19 +98,8 @@ export function PreferencesDialog() {
                       />
                     </div>
                   </section>
-                  <section>
-                    <h3>Saving</h3>
-                    <Num label="Autosave every" unit="min" value={p.autosaveMinutes} min={0} max={60} step={0.5} onChange={(autosaveMinutes) => up({ autosaveMinutes })} hint="Unsaved work is kept safe this often, and offered back if PiLight closes unexpectedly. 0 turns it off." />
-                  </section>
-                  <section>
-                    <h3>When PiLight opens</h3>
-                    <Toggle label="Cut Selected Graphics on" value={p.cutSelectedDefault} onChange={(cutSelectedDefault) => up({ cutSelectedDefault })} hint="Only send the selected objects to the laser, until you turn it off in the Job tab" />
-                    <Toggle label="Check for updates" value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint="If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time." />
-                    <Toggle label="Show Getting Started" value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint="It's always in Help ▸ Getting Started" />
-                  </section>
                 </div>
                 <div className="prefs-col">
-                  <AssistantSection p={p} up={up} />
                   <section>
                     <h3>Keyboard shortcuts</h3>
                     <Segmented<"pilight" | "lightburn">
@@ -145,6 +115,28 @@ export function PreferencesDialog() {
                       Save and show the keys (Help ▸ Keyboard Shortcuts)…
                     </button>
                   </section>
+                  <section>
+                    <h3>Mouse wheel</h3>
+                    <Segmented<"pan" | "zoom">
+                      value={p.wheelZooms ? "zoom" : "pan"}
+                      onChange={(v) => up({ wheelZooms: v === "zoom" })}
+                      options={[["pan", "Scroll pans · ⌘ + scroll zooms", "Best for trackpads"], ["zoom", "Scroll zooms · ⌘ + scroll pans", "Best for a mouse wheel"]]}
+                    />
+                    <Toggle label="Invert the zoom direction" value={p.invertWheelZoom} onChange={(invertWheelZoom) => up({ invertWheelZoom })} hint="Trackpad pinch-to-zoom isn't affected" />
+                  </section>
+                  <section>
+                    <h3>Saving</h3>
+                    <Num label="Autosave every" unit="min" value={p.autosaveMinutes} min={0} max={60} step={0.5} onChange={(autosaveMinutes) => up({ autosaveMinutes })} hint="Unsaved work is kept safe this often, and offered back if PiLight closes unexpectedly. 0 turns it off." />
+                  </section>
+                </div>
+                <div className="prefs-col">
+                  <section>
+                    <h3>When PiLight opens</h3>
+                    <Toggle label="Cut Selected Graphics on" value={p.cutSelectedDefault} onChange={(cutSelectedDefault) => up({ cutSelectedDefault })} hint="Only send the selected objects to the laser, until you turn it off in the Job tab" />
+                    <Toggle label="Check for updates" value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint="If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time." />
+                    <Toggle label="Show Getting Started" value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint="It's always in Help ▸ Getting Started" />
+                  </section>
+                  <AssistantSection p={p} up={up} />
                 </div>
               </>
             )}
