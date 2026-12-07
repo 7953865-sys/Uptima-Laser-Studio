@@ -46,6 +46,14 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.10.2
+
+- **The setup checklist after Add Laser.** The last step of Add Laser offers "Show the setup checklist after adding"
+  (on by default), so a new laser starts with its list of things to do once.
+- **The checklist ticks itself** where PiLight can tell a step is done: a field calibration saved, the red dot
+  adjusted, the laser said to work or a job run on it, a material saved for it, the camera aligned. It says how it
+  knows, and your own tick or untick always wins.
+
 ### 0.10.1
 
 - **Set Up My Laser** (Help menu): the things to do once with a new laser, in order, each with a button that opens
