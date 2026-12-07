@@ -222,7 +222,11 @@ function ThemeSection({ p, onChange, onEdit }: { p: Prefs; onChange: (patch: Par
     }
   };
   // one list in three branches: your own theme files, then the built-in light and dark ones
-  const branch = (group: string, list: typeof themes) => list.map((t) => ({ value: t.id, label: t.name, group, icon: <ThemeChip t={t} /> }));
+  // A–Z within each branch
+  const branch = (group: string, list: typeof themes) =>
+    [...list]
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }))
+      .map((t) => ({ value: t.id, label: t.name, group, icon: <ThemeChip t={t} /> }));
   const options = [
     ...branch("Custom", themes.filter((t) => t.source)),
     ...branch("Light", themes.filter((t) => !t.source && !t.dark)),

@@ -107,7 +107,7 @@ General ▸ Themes, so you can fix it and press Reload.
 
 ## Every color
 
-The value column is the default PiLight theme.
+The value column is the default theme, Slate.
 
 | Name | What it paints | PiLight |
 |---|---|---|

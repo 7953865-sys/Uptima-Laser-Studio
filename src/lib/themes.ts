@@ -59,7 +59,7 @@ const ICON_BLUE_ON_DARK = "#6a9fe8";
 
 const PILIGHT: Theme = {
   id: "pilight",
-  name: "PiLight",
+  name: "Slate",
   dark: false,
   colors: {
     bg: "#eef1f2", panel: "#ffffff", "panel-2": "#e9edef", line: "#d3d9dc", inset: "#f5f7f8", well: "#e4e9eb",
@@ -76,7 +76,7 @@ export const BUILTIN_THEMES: Theme[] = [
   PILIGHT,
   {
     id: "pilight-dark",
-    name: "PiLight Dark",
+    name: "Slate Dark",
       dark: true,
     colors: {
       bg: "#0d0d0d", panel: "#161717", "panel-2": "#212324", line: "#303436", inset: "#0a0a0a", well: "#0f1011",
@@ -187,7 +187,7 @@ const PALETTES: Palette[] = [
 BUILTIN_THEMES.push(...PALETTES.flatMap(familyThemes));
 
 export const DEFAULT_THEME = "anodized-blue"; // the user, 2026-12-07 (was PiLight)
-/** Pseudo-theme: PiLight in light mode, PiLight Dark in dark mode. "system:<light>|<dark>" does the same for any two. */
+/** Pseudo-theme: Slate in light mode, Slate Dark in dark mode. "system:<light>|<dark>" does the same for any two. */
 export const SYSTEM_THEME = "system";
 const SYS = "system:";
 
