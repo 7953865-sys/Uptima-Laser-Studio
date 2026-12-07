@@ -123,6 +123,8 @@ textarea { width: 100%; resize: vertical; }
   color: var(--muted); font-size: 14px; line-height: 14px; cursor: pointer; visibility: hidden;
 }
 .laser-tab:hover .tab-close, .laser-tab.on .tab-close { visibility: visible; }
+.laser-tabs.dragging, .laser-tabs.dragging .laser-tab { cursor: grabbing; }
+.laser-tab.drag { opacity: 0.75; }
 .laser-tab .tab-close:hover { background: var(--line); color: var(--text); }
 .laser-tab-new {
   flex: none; width: 24px; height: 22px; margin: 0 0 2px 4px; padding: 0; border: none; border-radius: 6px; background: none;

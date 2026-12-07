@@ -1,9 +1,10 @@
 // The laser tabs (CLAUDE.md "Connection numbers and several lasers at once"): one tab per laser and its design,
 // above the work area and the right-hand panels; the toolbars and the tool rail stay outside and act on the tab in
 // front. Each tab says its file, its laser, how it is (a dot: not connected, ready, running with %, alarm) and
-// whether it has unsaved changes.
+// whether it has unsaved changes. Drag a tab left or right to put it elsewhere in the bar.
+import { useRef, useState } from "react";
 import { t } from "../lib/i18n";
-import { useStore } from "../lib/store";
+import { getState, moveTab, useStore } from "../lib/store";
 import { closeTabAsking, goToTab, newLaserTab, tabLabels, type TabLabel } from "../lib/tabs";
 
 /** The dot's look and what it says */
@@ -20,8 +21,41 @@ export function LaserTabs() {
   const front = useStore((s) => s.tabId);
   const labels = JSON.parse(key) as TabLabel[];
   const many = labels.length > 1;
+  const bar = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  /** Pressing a tab brings it to the front; moving the mouse past 4 px drags it: it takes the place of each tab whose
+   *  middle the pointer crosses. */
+  const press = (e: React.MouseEvent, id: string) => {
+    if (e.button !== 0) return;
+    goToTab(id);
+    if (!many) return;
+    const x0 = e.clientX;
+    let moved = false;
+    const move = (ev: MouseEvent) => {
+      if (!moved && Math.abs(ev.clientX - x0) < 4) return;
+      if (!moved) { moved = true; setDragging(id); }
+      const tabs = [...(bar.current?.querySelectorAll<HTMLElement>(".laser-tab") ?? [])];
+      const order = getState().tabs;
+      const from = order.indexOf(id);
+      // the place for the pointer: past the middle of each tab before it (the dragged tab itself not counted)
+      let to = 0;
+      tabs.forEach((el, i) => {
+        if (order[i] === id) return;
+        const r = el.getBoundingClientRect();
+        if (ev.clientX > r.left + r.width / 2) to++;
+      });
+      if (to !== from) moveTab(id, to);
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      setDragging(null);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   return (
-    <div className="laser-tabs" role="tablist">
+    <div className={`laser-tabs${dragging ? " dragging" : ""}`} role="tablist" ref={bar}>
       {labels.map((l) => {
         const dot = dotOf(l);
         const name = l.laser ? `${l.file} — ${l.laser}` : l.file;
@@ -30,9 +64,9 @@ export function LaserTabs() {
             key={l.id}
             role="tab"
             aria-selected={l.id === front}
-            className={`laser-tab${l.id === front ? " on" : ""}`}
+            className={`laser-tab${l.id === front ? " on" : ""}${l.id === dragging ? " drag" : ""}`}
             title={`${name}${l.dirty ? ` (${t("unsaved changes")})` : ""} · ${dot.tip}`}
-            onMouseDown={(e) => { if (e.button === 0) goToTab(l.id); }}
+            onMouseDown={(e) => press(e, l.id)}
             onAuxClick={(e) => { if (e.button === 1 && many) void closeTabAsking(l.id); }}
           >
             <span className={`tab-dot ${dot.cls}`} />

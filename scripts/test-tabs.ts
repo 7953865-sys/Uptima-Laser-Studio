@@ -2,7 +2,7 @@
 // job; a background tab's laser events change only that tab, without anyone redrawing the wrong one; a job being
 // got ready holds its tab in front; closing a tab. Run with `npm run test-tabs` (bundled by esbuild, run by node).
 import {
-  addTab, commit, freshTab, getState, holdTab, inTab, setState, subscribeStore, switchTab, tabHeld, tabLocal, tabOfSession, tabState, undo,
+  addTab, commit, freshTab, getState, holdTab, inTab, moveTab, setState, subscribeStore, switchTab, tabHeld, tabLocal, tabOfSession, tabState, undo,
 } from "../src/lib/store";
 import { cantClose, closeLaserTab, newLaserTab, tabLabels } from "../src/lib/tabs";
 import type { Item, Machine } from "../src/lib/types";
@@ -110,6 +110,12 @@ check(getState().cameraDevice === "usb-cam-1", "a new tab takes its laser's came
 setState({ cameraDevice: "xtool-far" });
 switchTab(t1);
 check(getState().cameraDevice === "photo" && tabState(t4)!.cameraDevice === "xtool-far", "each tab keeps its camera");
+
+// dragging a tab moves it in the bar; nothing else changes
+const order = [...getState().tabs];
+check(moveTab(t1, order.length - 1) && getState().tabs.join() === [...order.filter((x) => x !== t1), t1].join(), "a dragged tab moves to the end");
+check(getState().tabId === t1 && getState().cameraDevice === "photo", "the tab in front stays in front, as it was");
+check(!moveTab(t1, 99) && moveTab(t1, 0) && getState().tabs[0] === t1, "past the end stays put; back to the start");
 
 if (failed) {
   console.error(`${failed} tab check(s) failed.`);

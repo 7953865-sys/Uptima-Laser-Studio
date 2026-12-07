@@ -604,6 +604,18 @@ export function removeTab(id: string): boolean {
   return true;
 }
 
+/** Move tab `id` to place `to` in the tab bar (dragging a tab); the order is what the next session restores. */
+export function moveTab(id: string, to: number): boolean {
+  const from = state.tabs.indexOf(id);
+  const at = Math.max(0, Math.min(state.tabs.length - 1, to));
+  if (from < 0 || from === at) return false;
+  const tabs = [...state.tabs];
+  tabs.splice(from, 1);
+  tabs.splice(at, 0, id);
+  setState({ tabs });
+  return true;
+}
+
 /** A new tab's state: an empty design on one page, this laser, not connected. */
 export function freshTab(machine: Machine | null, connKind: ConnKind, address: string): TabState {
   const doc = defaultDoc();
