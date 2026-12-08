@@ -4,14 +4,14 @@
 // Every change is a normal edit: on the canvas straight away, and undoable.
 // Assistants never start the laser: there's no tool for it, and Rust refuses anything that
 // could fire the beam while a tool runs (moving the head only if the user allows it).
-import { fullName } from "./subLayers";
+import { findLayer as findLayerOrSub, fullName, isSubKey, splitKey, subKey } from "./subLayers";
 import { listen } from "@tauri-apps/api/event";
 import { api, inTauri } from "./api";
 import TOOLS from "./mcpTools.json";
 import { getPrefs } from "./prefs";
 import { tabLabels } from "./tabs";
 import { speedUnitFor } from "./units";
-import { addItems, commit, getState, holdTab, layerFor, makeLayer, newId, redo, setState, toast, undo, updateItems, updateLayer } from "./store";
+import { addItems, addSubLayer, commit, getState, holdTab, layerFor, makeLayer, newId, redo, removeSubLayer, setState, toast, undo, updateItems, updateLayer } from "./store";
 import { itemBox, rotateAbout, scaleAbout, shapePaths, translate, unionBox } from "./geom";
 import { parseSvg } from "./svg";
 import { freeLayerColor } from "./layerColors";
@@ -23,7 +23,7 @@ import {
   booleanSelection, editText, fitsLayer, frameJob, generateNow, gridArray, imageCache, nestSelection, nestSettings,
   offsetSelection, rotaryLine, rotaryTest, saveProject, textToPaths, withGroups,
 } from "./actions";
-import type { BBox, Item, Layer, ShapeSpec, TextSpec, VectorItem } from "./types";
+import type { BBox, Item, Layer, ShapeSpec, SubLayer, TextSpec, VectorItem } from "./types";
 
 type Args = Record<string, any>;
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -107,6 +107,18 @@ function findLayer(id: unknown): Layer {
   return l;
 }
 
+/** A layer or a sub-layer (by its "<layer id>~<sub-layer id>"), for the tools that change settings */
+function findSettings(id: unknown): Layer {
+  const l = typeof id === "string" ? findLayerOrSub(getState().doc.layers, id) : undefined;
+  if (!l) throw new Error(`There's no layer or sub-layer ${id} (get_overview lists them).`);
+  return l;
+}
+
+/** A sub-layer has no color, hidden or locked of its own: it follows its layer */
+function noOwnLook(a: Args) {
+  if (a.hidden !== undefined || a.locked !== undefined) throw new Error("A sub-layer is shown, hidden and locked with its layer: change the layer instead.");
+}
+
 /** The layer for new artwork: the one asked for, or PiLight's usual choice. */
 function layerForNew(id: unknown, mode: "line" | "fill"): string {
   if (id == null) return layerFor(mode);
@@ -182,14 +194,23 @@ function layerPatch(a: Args): Partial<Layer> {
   return p as Partial<Layer>;
 }
 
+/** A sub-layer as the assistant sees it; its id is the key the other tools take */
+function subOut(l: Layer, sl: SubLayer) {
+  return {
+    id: subKey(l.id, sl.id), name: sl.name, type: typeName(sl), speed_mm_s: sl.speed, power_max: sl.powerMax, power_min: sl.powerMin,
+    passes: sl.passes, ...(sl.mode !== "line" ? { interval: sl.interval, scan_angle: sl.scanAngle } : {}),
+    output: sl.enabled, ...(l.enabled ? {} : { off_with_its_layer: true }),
+  };
+}
+
 function layerOut(l: Layer, count: number) {
   return {
     id: l.id, name: l.name, color: l.color, type: typeName(l), speed_mm_s: l.speed, power_max: l.powerMax, power_min: l.powerMin,
     passes: l.passes, ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}), ...(l.mode === "fill" ? { offset_pattern: !!l.offsetFill } : {}),
     output: l.enabled, ...(l.hidden ? { hidden: true } : {}), ...(l.locked ? { locked: true } : {}),
     ...(l.material ? { material: l.material.label } : {}), objects: count,
-    // sub-layers: more passes over this layer's objects, run after it (read-only for assistants for now)
-    ...(l.subs?.length ? { sub_layers: l.subs.map((sl) => ({ name: sl.name, type: typeName(sl), speed_mm_s: sl.speed, power_max: sl.powerMax, passes: sl.passes, output: sl.enabled })) } : {}),
+    // sub-layers: more passes over this layer's objects, run right after it, in this order
+    ...(l.subs?.length ? { sub_layers: l.subs.map((sl) => subOut(l, sl)) } : {}),
   };
 }
 
@@ -505,6 +526,14 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   },
 
   update_layer: (a) => {
+    if (typeof a.id === "string" && isSubKey(a.id)) {
+      findSettings(a.id);
+      noOwnLook(a);
+      updateLayer(a.id, layerPatch(a));
+      const [lid, sid] = splitKey(a.id);
+      const now = getState().doc.layers.find((x) => x.id === lid)!;
+      return subOut(now, now.subs!.find((x) => x.id === sid)!);
+    }
     const l = findLayer(a.id);
     const patch = layerPatch(a);
     if (patch.mode && (patch.mode === "image") !== (l.mode === "image") && getState().doc.items.some((i) => i.layerId === l.id)) {
@@ -515,12 +544,30 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     return layerOut(now, getState().doc.items.filter((i) => i.layerId === l.id).length);
   },
 
-  apply_material: (a) => {
+  add_sub_layer: (a) => {
     const l = findLayer(a.layer_id);
+    if (l.mode === "tool") throw new Error(`${l.name} is a tool layer: it isn't burned, so it has no sub-layers.`);
+    noOwnLook(a);
+    const had = new Set((l.subs ?? []).map((x) => x.id));
+    addSubLayer(l.id, layerPatch(a) as Partial<SubLayer>);
+    const now = getState().doc.layers.find((x) => x.id === l.id)!;
+    return subOut(now, now.subs!.find((x) => !had.has(x.id))!);
+  },
+
+  remove_sub_layer: (a) => {
+    if (typeof a.id !== "string" || !isSubKey(a.id)) throw new Error(`${a.id} isn't a sub-layer (get_overview lists them under their layer).`);
+    findSettings(a.id);
+    const name = fullName(getState().doc.layers, a.id);
+    removeSubLayer(a.id);
+    return `Removed ${name}.`;
+  },
+
+  apply_material: (a) => {
+    const l = findSettings(a.layer_id);
     const e = getState().library.entries.find((x) => x.id === a.material_id);
     if (!e) throw new Error(`There's no material ${a.material_id} (list_materials has them).`);
     applyEntry(l.id, e);
-    return `Applied ${entryLabel(e)} to ${l.name}.`;
+    return `Applied ${entryLabel(e)} to ${fullName(getState().doc.layers, l.id) ?? l.name}.`;
   },
 
   undo: (a) => {

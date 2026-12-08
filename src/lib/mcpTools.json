@@ -671,7 +671,7 @@
   {
     "name": "update_layer",
     "title": "Change layer settings",
-    "description": "Change a layer's name or laser settings.",
+    "description": "Change a layer's or a sub-layer's name or laser settings (a sub-layer's id is the one get_overview lists under its layer). A sub-layer has no color, hidden or locked of its own: it follows its layer.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -760,6 +760,107 @@
     }
   },
   {
+    "name": "add_sub_layer",
+    "title": "Add a sub-layer",
+    "description": "Another pass over a layer's objects with its own type and settings, run right after the layer (and after its earlier sub-layers). E.g. engrave a shape, then cut round it with a line sub-layer; on an image layer, an engrave sub-layer is a cleanup pass over the area each picture burns, and a line one traces round each picture. It uses the layer's color. Settings left out are the layer's, as a line pass, 1 pass. Returns its id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layer_id": {
+          "type": "string",
+          "description": "The layer it goes over"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "line",
+            "engrave",
+            "image"
+          ],
+          "description": "line = burn along the outlines (cut through or mark, set by power, speed and passes); engrave = fill the inside; image = engrave pictures"
+        },
+        "offset_pattern": {
+          "type": "boolean",
+          "description": "engrave layers: fill by tracing the outline inward ring by ring instead of scanning back and forth"
+        },
+        "speed": {
+          "type": "number",
+          "description": "mm/s"
+        },
+        "power_max": {
+          "type": "number",
+          "description": "%"
+        },
+        "power_min": {
+          "type": "number",
+          "description": "% (corners on lasers with dynamic power)"
+        },
+        "passes": {
+          "type": "number"
+        },
+        "interval": {
+          "type": "number",
+          "description": "fill / image line spacing, mm"
+        },
+        "scan_angle": {
+          "type": "number",
+          "description": "fill angle, degrees"
+        },
+        "crosshatch": {
+          "type": "boolean",
+          "description": "fill: a second pass at 90°"
+        },
+        "bidirectional": {
+          "type": "boolean",
+          "description": "fill: scan both ways"
+        },
+        "dither": {
+          "type": "string",
+          "enum": [
+            "threshold",
+            "floyd",
+            "atkinson",
+            "jarvis",
+            "stucki",
+            "ordered",
+            "grayscale",
+            "halftone"
+          ]
+        },
+        "air_assist": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Off: this sub-layer isn't sent to the laser (it's also off whenever its layer is)"
+        }
+      },
+      "required": [
+        "layer_id"
+      ]
+    }
+  },
+  {
+    "name": "remove_sub_layer",
+    "title": "Remove a sub-layer",
+    "description": "Remove a sub-layer (its layer and the layer's objects stay).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The sub-layer's id, as get_overview lists it"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
     "name": "apply_material",
     "title": "Apply a material setting",
     "description": "Copy a material library entry's settings onto a layer.",
@@ -767,7 +868,8 @@
       "type": "object",
       "properties": {
         "layer_id": {
-          "type": "string"
+          "type": "string",
+          "description": "A layer's or a sub-layer's id"
         },
         "material_id": {
           "type": "string"
