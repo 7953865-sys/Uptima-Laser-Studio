@@ -319,6 +319,10 @@ export interface Machine {
   /** scale compensation, % (Rust `scale_x_pct`): jobs, frames and positions on a gantry are stretched by it */
   scaleXPct?: number;
   scaleYPct?: number;
+  /** position compensation, mm (Rust `offset_x`): jobs, frames and positions on a gantry move by it (+X right, +Y
+   *  towards the front), before the scale; set by the Align tool */
+  offsetX?: number;
+  offsetY?: number;
   sMax: number;
   maxRate: number;
   accel: number;

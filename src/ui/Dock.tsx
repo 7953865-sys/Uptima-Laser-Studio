@@ -13,7 +13,7 @@ import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { useStore } from "../lib/store";
 import { LayersPanel } from "./LayersPanel";
-import { CameraPane, ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, PrintCutPane, RotaryPane } from "./LaserPanel";
+import { ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, PrintCutPane, RotaryPane } from "./LaserPanel";
 
 const CONTENT: Record<PaneId, () => ReactNode> = {
   layers: () => <LayersPanel />,
@@ -23,7 +23,6 @@ const CONTENT: Record<PaneId, () => ReactNode> = {
   job: () => <JobPane />,
   history: () => <HistoryPane />,
   printcut: () => <PrintCutPane />,
-  camera: () => <CameraPane />,
   rotary: () => <RotaryPane />,
 };
 

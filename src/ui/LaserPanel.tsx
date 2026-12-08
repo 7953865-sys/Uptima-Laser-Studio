@@ -10,7 +10,7 @@ import { upY } from "../lib/coords";
 
 // design points shown with 0,0 at the lower left
 const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).toFixed(2)}, ${(upY(y) / 25.4).toFixed(2)} in` : `${x.toFixed(1)}, ${upY(y).toFixed(1)} mm`);
-import { CameraPanel } from "./CameraPanel";
+import { CameraRow } from "./CameraRow";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
 import { USB_ADDRESS, connKindsFor, connectionOf, isUsbAddress, linksFor } from "../lib/connKinds";
@@ -563,6 +563,7 @@ export function JobPane() {
           {!onLaser && <button className="btn danger" disabled={!connected} onClick={() => { setPaused(false); stopLaser(); }}>{t("Stop")}</button>}
         </div>}
         {!toFile && onLaser && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
+        <CameraRow />
         {progress && (
           <div className="progress">
             <div className="bar"><div style={{ width: `${pct}%` }} /></div>
@@ -588,7 +589,7 @@ export function RotaryPane() {
   const machine = useStore((s) => s.machine);
   return machine?.motion === "gantry" ? <RotaryPanel /> : <div className="muted-text pane-note">{t("PiLight doesn't drive a galvo laser's rotary output yet: rotary works on gantry lasers for now.")}</div>;
 }
-export { CameraPanel as CameraPane, JobHistory as HistoryPane, ConsoleBox as ConsolePane };
+export { JobHistory as HistoryPane, ConsoleBox as ConsolePane };
 
 const RESULT: Record<JobResult, [string, string]> = {
   running: [t("Running"), "run"],

@@ -1,0 +1,143 @@
+// Checks camera alignment from burned squares (src/lib/camSquares.ts) on drawn photos: a laser's own straightened
+// photo with the burn a little off (offset, scale, turn), a USB camera at an angle and a quarter turn, dark marks on
+// light and light on black scratch paper, a honeycomb bed around the sheet, a galvo field.
+// Run with `npm run test-camera` (bundled by esbuild, run by node).
+import { applyH, invert3, type Mat3 } from "../src/lib/camera";
+import { describeFit, findSquares, fitAffine, fitError, laserCorrection, originOnDesign, squareLayout, squarePaths, type SquareLayout } from "../src/lib/camSquares";
+import type { Pt } from "../src/lib/types";
+
+let failed = 0, checks = 0;
+function check(ok: unknown, what: string) {
+  checks++;
+  if (!ok) { failed++; console.error(`✗ ${what}`); }
+}
+
+/** A photo: each pixel looks at the bed through `bedOfPx`; the burn is the layout moved by `burn` (where the laser
+ *  really put it). Light: black scratch paper with light lines; else white paper with dark ones. A honeycomb outside
+ *  the sheet. */
+function photo(w: number, h: number, bedOfPx: Mat3, L: SquareLayout, burn: Mat3, light: boolean, seed = 1) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  const paths = squarePaths(L).map((ps) => ps.map((p) => applyH(burn, p)));
+  let r = seed;
+  const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const b = applyH(bedOfPx, { x, y });
+      const onSheet = b.x >= L.sheet.x && b.x <= L.sheet.x + L.sheet.w && b.y >= L.sheet.y && b.y <= L.sheet.y + L.sheet.h;
+      let v: number;
+      if (!onSheet) {
+        // honeycomb: bright lines every 6 mm
+        const hx = ((b.x % 6) + 6) % 6, hy = ((b.y % 5.2) + 5.2) % 5.2;
+        v = hx < 0.5 || hy < 0.5 ? 170 : 70;
+      } else {
+        v = light ? 25 : 225;
+        // filled squares (convex: inside every edge)
+        const inside = paths.some((ps) => ps.every((a, i) => { const c = ps[(i + 1) % ps.length]; return (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x) >= 0; }));
+        if (inside) v = light ? 215 : 60;
+      }
+      v += (rnd() - 0.5) * 16;
+      const i = (y * w + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  return { width: w, height: h, data };
+}
+
+const rot = (deg: number, about: Pt, sx = 1, sy = 1, dx = 0, dy = 0): Mat3 => {
+  const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+  // q = about + R·S·(p − about) + d
+  const a = c * sx, b = -s * sy, d = s * sx, e = c * sy;
+  return [a, b, about.x - a * about.x - b * about.y + dx, d, e, about.y - d * about.x - e * about.y + dy, 0, 0, 1];
+};
+
+// ---- a laser's own straightened photo (Aliencell X1 bed, 2 px/mm to keep the check quick): the burn is off by
+// 1.5 / −0.8 mm, 0.6 % / −0.4 % and 0.15°, and the fit finds it
+{
+  const bedW = 610, bedH = 465, ppm = 2;
+  const L = squareLayout(bedW, bedH);
+  const mid = { x: bedW / 2, y: bedH / 2 };
+  const burn = rot(0.15, mid, 1.006, 0.996, 1.5, -0.8);
+  const img = photo(bedW * ppm, bedH * ppm, [1 / ppm, 0, 0, 0, 1 / ppm, 0, 0, 0, 1], L, burn, true);
+  const f = findSquares(img, L, (p) => ({ x: p.x * ppm, y: p.y * ppm }));
+  check(!("error" in f), `field photo: the squares are found (${"error" in f ? f.error : ""})`);
+  if (!("error" in f)) {
+    check(f.light, "light marks on black scratch paper");
+    const seen = f.centres.map((p) => ({ x: p.x / ppm, y: p.y / ppm }));
+    const A = fitAffine(L.centres, seen)!;
+    const d = describeFit(A, mid);
+    check(Math.abs(d.dx - 1.5) < 0.1 && Math.abs(d.dy + 0.8) < 0.1, `offset found: ${d.dx.toFixed(2)}, ${d.dy.toFixed(2)} mm`);
+    check(Math.abs(d.scaleX - 1.006) < 0.001 && Math.abs(d.scaleY - 0.996) < 0.001, `scale found: ${d.scaleX.toFixed(4)}, ${d.scaleY.toFixed(4)}`);
+    check(Math.abs(d.turnDeg - 0.15) < 0.03, `turn found: ${d.turnDeg.toFixed(3)}°`);
+    const e = fitError(A, L.centres, seen);
+    // under half a pixel (0.5 mm here; the Aliencell's photo is 4 px/mm)
+    check(e.maxMm < 0.3, `squares agree with the fit to ${e.maxMm.toFixed(3)} mm`);
+  }
+}
+
+// ---- a USB camera over a 400 × 400 bed: at an angle, turned a quarter, dark burns on white paper, no idea where
+// anything is beforehand; each square is found where it really is
+{
+  const bedW = 400, bedH = 400;
+  const L = squareLayout(bedW, bedH);
+  // picture px → bed mm: a quarter turn and some perspective
+  const pxOfBed: Mat3 = [0.05, 3.2, 120, -3.1, 0.08, 1380, 0.00002, -0.00003, 1];
+  const bedOfPx = invert3(pxOfBed);
+  const img = photo(1500, 1400, bedOfPx, L, [1, 0, 0, 0, 1, 0, 0, 0, 1], false);
+  const f = findSquares(img, L);
+  check(!("error" in f), `USB camera: the squares are found turned and at an angle (${"error" in f ? f.error : ""})`);
+  if (!("error" in f)) {
+    check(!f.light, "dark marks on white paper");
+    const want = L.centres.map((p) => applyH(pxOfBed, p));
+    const worst = Math.max(...f.centres.map((p, i) => Math.hypot(p.x - want[i].x, p.y - want[i].y)));
+    check(worst < 1.0, `in the layout's order, each within ${worst.toFixed(2)} px`);
+  }
+}
+
+// ---- a galvo's 110 mm field: the grid fits inside it, straight-on camera
+{
+  const L = squareLayout(110, 110);
+  check(L.centres.every((p) => p.x > 10 && p.x < 100 && p.y > 10 && p.y < 100) && L.size >= 4, `galvo field: squares inside the field (${L.spacingX} mm apart, ${L.size} mm)`);
+  const ppm = 10;
+  const img = photo(1100, 1100, [1 / ppm, 0, 0, 0, 1 / ppm, 0, 0, 0, 1], L, rot(0, { x: 55, y: 55 }, 1, 1, 0.3, 0.2), true);
+  const f = findSquares(img, L);
+  check(!("error" in f), `galvo field: found without knowing where (${"error" in f ? f.error : ""})`);
+}
+
+// ---- a letter sheet's layout on a big bed: everything on the sheet, with room to lay it a little off centre
+{
+  const L = squareLayout(600, 400);
+  const inSheet = (p: Pt, m: number) => p.x - m > L.sheet.x && p.x + m < L.sheet.x + L.sheet.w && p.y - m > L.sheet.y && p.y + m < L.sheet.y + L.sheet.h;
+  check([...L.centres, L.marker].every((p) => inSheet(p, L.size / 2 + 20)), "letter sheet: squares at least 20 mm inside its edges");
+}
+
+// ---- the laser's new Offset / Scale put the burn where it's drawn: a simulated laser that burns 1.2 % wide, 0.7 %
+// short and 2 mm off, already carrying some correction, for every origin corner
+{
+  const bedW = 400, bedH = 300;
+  const L = squareLayout(bedW, bedH);
+  for (const origin of ["rearLeft", "frontLeft", "rearRight", "center"] as const) {
+    const m0 = { origin, bedW, bedH, offsetX: 0.5, offsetY: -0.3, scaleXPct: 0.4, scaleYPct: -0.2 };
+    const c = originOnDesign(m0);
+    // where a laser with settings m burns design point d: its error is a stretch about the origin and a shift
+    const burnAt = (m: typeof m0, d: Pt): Pt => {
+      const sx = 1 + m.scaleXPct / 100, sy = 1 + m.scaleYPct / 100;
+      const mx = sx * (d.x + m.offsetX - c.x), my = sy * (d.y + m.offsetY - c.y);
+      return { x: c.x + 1.012 * mx + 2.0, y: c.y + 0.993 * my - 1.1 };
+    };
+    const r = laserCorrection(m0, L.centres, L.centres.map((d) => burnAt(m0, d)))!;
+    const m1 = { ...m0, offsetX: r.offsetX, offsetY: r.offsetY, scaleXPct: r.scaleXPct, scaleYPct: r.scaleYPct };
+    const worst = Math.max(...[{ x: 20, y: 20 }, { x: bedW - 20, y: bedH - 20 }, ...L.centres].map((d) => { const b = burnAt(m1, d); return Math.hypot(b.x - d.x, b.y - d.y); }));
+    check(worst < 0.02, `${origin}: with the new settings the burn lands where drawn (worst ${worst.toFixed(3)} mm; offset ${r.offsetX}, ${r.offsetY}, scale ${r.scaleXPct} %, ${r.scaleYPct} %)`);
+  }
+}
+
+// ---- nothing burned: says so
+{
+  const L = squareLayout(400, 300);
+  const blank = photo(400, 300, [1, 0, 0, 0, 1, 0, 0, 0, 1], { ...L, centres: [], marker: { x: -99, y: -99 } } as SquareLayout, [1, 0, 0, 0, 1, 0, 0, 0, 1], true);
+  const f = findSquares(blank, L);
+  check("error" in f, "a picture without squares: an error, not a guess");
+}
+
+console.log(failed ? `${failed} of ${checks} camera checks failed.` : `All ${checks} camera checks passed.`);
+if (failed) process.exit(1);

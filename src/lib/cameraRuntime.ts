@@ -2,12 +2,12 @@
 // calibrations, and the bed-space overlay image drawn under the design.
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, type XtoolPhoto } from "./api";
-import { invert3, warpToBed, type CameraCalib } from "./camera";
+import { applyH, distort, invert3, undistort, warpToBed, type CameraCalib } from "./camera";
 import { X1_TARGET_COUNT, x1CalibAt, x1ModelFromBlobs, type Blob, type DotSeen } from "./xcamAlign";
 import type { Pt } from "./types";
 import { getState, inTab, setState, tabLocal, toast } from "./store";
 import { fmtLen } from "./units";
-import { linkCaps } from "./caps";
+import { capsFor, linkCaps } from "./caps";
 
 export const PHOTO = "photo";
 /** the xTool X1's workspace camera (in the lid): a photo the laser takes on request */
@@ -287,22 +287,47 @@ function nudged(h: CameraCalib["h"], dx: number, dy: number): { h: CameraCalib["
   return { h: n, hInv: invert3(n) };
 }
 
-/** Change the fine-tune shift of the current camera and redraw. */
-export function setNudge(dx: number, dy: number) {
-  const c = currentCalib();
-  if (!c) return;
-  setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [c.machineId]: { ...c, nudgeX: dx, nudgeY: dy } } }));
-  saveCalibs();
-  updateOverlay();
+/** The camera's alignment as it applies now: an X1's at the material height, with the fine-tune shift. */
+function effectiveCalib(): CameraCalib | null {
+  const s = getState();
+  const saved = currentCalib();
+  // an X1 camera follows the material height (its model knows the camera's height)
+  const base = saved?.x1 ? { ...saved, k1: saved.x1.model.k1, k2: saved.x1.model.k2, k3: saved.x1.model.k3, ...x1CalibAt(saved.x1.model, saved.x1.place, s.materialHeight) } : saved;
+  return base && (base.nudgeX || base.nudgeY) ? { ...base, ...nudged(base.h, base.nudgeX ?? 0, base.nudgeY ?? 0) } : base;
+}
+
+/** The current photo and how its pixels and the bed (mm) map to each other through the camera's alignment. */
+export function photoMapping(): { frame: ImageData; toBed: (px: Pt) => Pt; toPx: (bed: Pt) => Pt } | null {
+  const c = effectiveCalib();
+  const frame = grabFrame();
+  if (!c || !frame) return null;
+  const [k1, k2, k3] = [c.k1 ?? 0, c.k2 ?? 0, c.k3 ?? 0];
+  return {
+    frame,
+    toBed: (px) => applyH(c.h, undistort(px, k1, c.imageW, c.imageH, k2, k3)),
+    toPx: (bed) => distort(applyH(c.hInv, bed), k1, c.imageW, c.imageH, k2, k3),
+  };
+}
+
+/** Take a new picture with the laser's camera (its own straightened photo, the X1's, or the camera over the bed) and
+ *  lay it under the design. A short note on what happened. */
+export async function takePhoto(): Promise<string> {
+  const s = getState();
+  if (capsFor(s.machine).camera === "field") return refreshXtoolField();
+  const calib = currentCalib();
+  if (calib?.source === XTOOL_CAM) {
+    setState({ cameraDevice: XTOOL_CAM });
+    return refreshXtool();
+  }
+  if (!sourceElement()) await startSavedCamera();
+  if (!updateOverlay()) throw new Error(calib?.source === PHOTO ? "Load a new photo with Align… to refresh a photo overlay." : "The camera isn't available — is it plugged in?");
+  return "Photo updated.";
 }
 
 /** Re-warp the current frame into bed space. */
 export function updateOverlay(): boolean {
   const s = getState();
-  const saved = currentCalib();
-  // an X1 camera follows the material height (its model knows the camera's height)
-  const base = saved?.x1 ? { ...saved, k1: saved.x1.model.k1, k2: saved.x1.model.k2, k3: saved.x1.model.k3, ...x1CalibAt(saved.x1.model, saved.x1.place, s.materialHeight) } : saved;
-  const calib = base && (base.nudgeX || base.nudgeY) ? { ...base, ...nudged(base.h, base.nudgeX ?? 0, base.nudgeY ?? 0) } : base;
+  const calib = effectiveCalib();
   const m = s.machine;
   if (!calib || !m) return false;
   const frame = grabFrame();

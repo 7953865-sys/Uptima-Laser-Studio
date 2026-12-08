@@ -56,7 +56,7 @@ const counts = (m: Pick<Machine, "motion">, p: string) => m.motion === "galvo" |
 
 /** Two stamps say the same: empty values (none, off, "", [], {}) all count as none, so a laser that saved an empty
  *  list where its device gives nothing hasn't changed anything (the user, 2026-12-08: Laser Settings listed equal values). */
-const EMPTY = new Set(["", "false", '""', "[]", "{}"]);
+const EMPTY = new Set(["", "false", "0", '""', "[]", "{}"]);
 export const sameStamp = (a: string, b: string) => a === b || (EMPTY.has(a) && EMPTY.has(b));
 
 const stamps = (f: Flat): Record<string, string> => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, stamp(v)]));

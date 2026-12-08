@@ -145,6 +145,8 @@ export interface AppState {
   cameraOpacity: number;
   cameraLive: boolean;
   cameraAlignOpen: boolean;
+  /** the Align tool (AlignTool.tsx): camera photo, galvo lens test, laser offset and scale */
+  alignToolOpen: boolean;
   /** bumps whenever a new overlay image is ready */
   cameraFrameSeq: number;
   /** preview outlines (e.g. array copies) drawn dashed on the canvas */
@@ -324,6 +326,7 @@ let state: AppState = {
   cameraOpacity: 0.85,
   cameraLive: false,
   cameraAlignOpen: false,
+  alignToolOpen: false,
   cameraFrameSeq: 0,
   ghosts: [],
   pdfPicker: null,

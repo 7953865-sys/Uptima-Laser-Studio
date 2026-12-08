@@ -81,10 +81,10 @@ export function checklistSteps(m: Machine): Step[] {
       look: "The square that's dark and clean without burning through (or that just cuts through, for cutting).",
     },
   ];
-  if (c.camera !== "field" && (c.camera !== "none" || m.camera))
+  if (c.camera !== "none" || m.camera)
     s.push({
       id: "camera", title: "Camera", button: "Align…",
-      how: "Line the camera's picture up with the bed, so a design sits on the material where you see it.",
+      how: "Line the camera's picture up with the bed and the laser with the picture (offset and scale), so a design burns on the material where you see it.",
       look: "A burned shape lands on its outline in the camera picture.",
     });
   return s;
@@ -186,7 +186,7 @@ export function SetupChecklist() {
     if (id === "test") openLaserTest();
     else if (id === "focus") focusLaser();
     else if (id === "material") materialTest();
-    else if (id === "camera") setState({ cameraAlignOpen: true });
+    else if (id === "camera") setState({ alignToolOpen: true });
   };
   return <ChecklistDialog m={m} open={open} onClose={() => setState({ setupOpen: false })} portal={false} />;
 }

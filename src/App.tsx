@@ -44,6 +44,7 @@ import { AssistantHelp } from "./ui/AssistantHelp";
 import { FeedbackDialog } from "./ui/FeedbackDialog";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
 import { CameraAlign } from "./ui/CameraAlign";
+import { AlignTool } from "./ui/AlignTool";
 import { HeadCamera } from "./ui/HeadCamera";
 import { XTOOL_FIELD, headCamPhoto, refreshXtoolField } from "./lib/cameraRuntime";
 import { PdfPagePicker } from "./ui/PdfPagePicker";
@@ -432,6 +433,7 @@ export default function App() {
       <FeedbackDialog />
       <MaterialLibrary />
       <CameraAlign />
+      <AlignTool />
       <HeadCamera />
       <PdfPagePicker />
       {toast && <div className={`toast ${toast.kind}`} onClick={() => setState({ toast: null })}>{toast.text}</div>}

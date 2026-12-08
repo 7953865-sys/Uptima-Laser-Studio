@@ -62,6 +62,11 @@ pub struct Machine {
     /// and position on a gantry is stretched by it about the machine's origin (galvo cards have their own field scale)
     pub scale_x_pct: f64,
     pub scale_y_pct: f64,
+    /// position compensation, mm (the user, 2026-12-08, measured by the Align tool from burned squares): every job,
+    /// frame and position on a gantry is moved by it in design coordinates (+X to the right, +Y towards the front),
+    /// before the scale
+    pub offset_x: f64,
+    pub offset_y: f64,
     /// GRBL $30 — S value that means 100 %
     pub s_max: f64,
     /// mm/min, used for rapids and time estimates
@@ -447,6 +452,8 @@ pub fn presets() -> Vec<Machine> {
             origin: Origin::FrontLeft,
             scale_x_pct: 0.0,
             scale_y_pct: 0.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             s_max: 1000.0,
             max_rate: 6000.0,
             accel: 1000.0,
@@ -480,6 +487,8 @@ pub fn presets() -> Vec<Machine> {
             origin: Origin::RearLeft,
             scale_x_pct: 0.0,
             scale_y_pct: 0.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             s_max: 1000.0,
             max_rate: 24000.0,
             accel: 3000.0,
@@ -523,6 +532,8 @@ pub fn presets() -> Vec<Machine> {
             origin: Origin::Center,
             scale_x_pct: 0.0,
             scale_y_pct: 0.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             s_max: 1000.0,
             max_rate: 300000.0,
             accel: 100000.0,
@@ -556,6 +567,8 @@ pub fn presets() -> Vec<Machine> {
             origin: Origin::Center,
             scale_x_pct: 0.0,
             scale_y_pct: 0.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             s_max: 1000.0,
             max_rate: 300000.0,
             accel: 100000.0,
@@ -589,6 +602,8 @@ pub fn presets() -> Vec<Machine> {
             origin: Origin::Center,
             scale_x_pct: 0.0,
             scale_y_pct: 0.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             s_max: 1000.0,
             max_rate: 200000.0,
             accel: 100000.0,
@@ -624,6 +639,8 @@ pub fn presets() -> Vec<Machine> {
             origin: Origin::Center,
             scale_x_pct: 0.0,
             scale_y_pct: 0.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             s_max: 1000.0,
             max_rate: 600000.0,
             accel: 100000.0,
@@ -682,6 +699,8 @@ pub fn presets() -> Vec<Machine> {
             origin: Origin::Center,
             scale_x_pct: 0.0,
             scale_y_pct: 0.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             s_max: 1000.0,
             max_rate: 420000.0,
             accel: 100000.0,
@@ -721,6 +740,8 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         origin: if motion == Motion::Galvo { Origin::Center } else { Origin::RearLeft },
         scale_x_pct: 0.0,
         scale_y_pct: 0.0,
+        offset_x: 0.0,
+        offset_y: 0.0,
         s_max: 1000.0,
         max_rate: if motion == Motion::Galvo { 300000.0 } else { 24000.0 },
         accel: if motion == Motion::Galvo { 100000.0 } else { 3000.0 },
@@ -772,7 +793,7 @@ impl Machine {
 
     /// Design (top-left, Y down) → machine coordinates.
     pub fn to_machine(&self, x: f64, y: f64) -> (f64, f64) {
-        let (x, y) = self.to_machine_unscaled(x, y);
+        let (x, y) = self.to_machine_unscaled(x + self.offset_x, y + self.offset_y);
         (x * (1.0 + self.scale_x_pct / 100.0), y * (1.0 + self.scale_y_pct / 100.0))
     }
     fn to_machine_unscaled(&self, x: f64, y: f64) -> (f64, f64) {
@@ -786,12 +807,13 @@ impl Machine {
     /// Machine → design coordinates.
     pub fn to_design(&self, x: f64, y: f64) -> (f64, f64) {
         let (x, y) = (x / (1.0 + self.scale_x_pct / 100.0), y / (1.0 + self.scale_y_pct / 100.0));
-        match self.origin {
+        let (x, y) = match self.origin {
             Origin::FrontLeft => (x, self.bed_h - y),
             Origin::RearLeft => (x, y),
             Origin::RearRight => (self.bed_w - x, y),
             Origin::Center => (x + self.bed_w / 2.0, self.bed_h / 2.0 - y),
-        }
+        };
+        (x - self.offset_x, y - self.offset_y)
     }
 }
 
@@ -841,5 +863,23 @@ mod origin_tests {
         m.origin = Origin::FrontLeft;
         let (dx, dy) = m.to_design(m.to_machine(30.0, 70.0).0, m.to_machine(30.0, 70.0).1);
         assert!((dx - 30.0).abs() < 1e-9 && (dy - 70.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn offset_moves_the_burn_in_design_coordinates() {
+        let mut m = presets().into_iter().find(|m| m.id == "diode-10w").unwrap();
+        m.origin = Origin::FrontLeft;
+        m.offset_x = 1.5;
+        m.offset_y = -0.8;
+        // +X right, +Y towards the front (design y down; machine y up from the front)
+        let (x, y) = m.to_machine(100.0, 50.0);
+        assert!((x - 101.5).abs() < 1e-9 && (y - (m.bed_h - 49.2)).abs() < 1e-9, "{x} {y}");
+        m.scale_x_pct = 2.0;
+        for origin in [Origin::FrontLeft, Origin::RearLeft, Origin::RearRight, Origin::Center] {
+            m.origin = origin;
+            let (mx, my) = m.to_machine(30.0, 70.0);
+            let (dx, dy) = m.to_design(mx, my);
+            assert!((dx - 30.0).abs() < 1e-9 && (dy - 70.0).abs() < 1e-9);
+        }
     }
 }

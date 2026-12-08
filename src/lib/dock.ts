@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
-export type PaneId = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "camera" | "rotary";
+export type PaneId = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "rotary";
 export type Where = "top" | "bottom";
 
 export const PANES: Record<PaneId, { title: string; hint: string }> = {
@@ -15,7 +15,6 @@ export const PANES: Record<PaneId, { title: string; hint: string }> = {
   job: { title: t("Job"), hint: t("Frame, start, pause and stop") },
   history: { title: t("History"), hint: t("Jobs you've run and how long they took") },
   printcut: { title: t("Print & Cut"), hint: t("Line up cuts with printed artwork") },
-  camera: { title: t("Camera"), hint: t("Camera overlay and alignment") },
   rotary: { title: t("Rotary"), hint: t("Rotary attachment for cylinders") },
 };
 export const PANE_IDS = Object.keys(PANES) as PaneId[];
@@ -30,7 +29,7 @@ export type Drag = { id: PaneId; x: number; y: number; over: Where | null; index
  *  and Laser rather than the tabs they last had in front). */
 export const DEFAULT_LAYOUT: DockLayout = {
   top: { tabs: ["layers", "console"], active: "layers" },
-  bottom: { tabs: ["laser", "job", "camera", "move", "rotary", "history"], active: "laser" },
+  bottom: { tabs: ["laser", "job", "move", "rotary", "history"], active: "laser" },
   floating: [],
   split: 0.74, // the top group gets about three quarters
   width: 560,

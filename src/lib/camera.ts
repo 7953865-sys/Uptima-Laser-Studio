@@ -79,7 +79,7 @@ function normalizer(ps: Pt[]): Mat3 {
   return [k, 0, -k * cx, 0, k, -k * cy, 0, 0, 1];
 }
 
-function mul(a: Mat3, b: Mat3): Mat3 {
+export function mul(a: Mat3, b: Mat3): Mat3 {
   const r = new Array(9).fill(0) as Mat3;
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) r[i * 3 + j] += a[i * 3 + k] * b[k * 3 + j];
   return r;

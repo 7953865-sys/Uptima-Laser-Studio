@@ -460,6 +460,18 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .quality.q-good { border-color: var(--accent); }
 .quality.q-poor { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .result { display: flex; flex-direction: column; gap: 10px; }
+/* the Align tool (AlignTool.tsx) */
+.modal.align-tool { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
+.align-tool section { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.align-tool section:last-of-type { border-bottom: none; }
+.align-tool section p { margin: 0; }
+.align-tool section .btn { align-self: flex-start; }
+.align-step { margin: 0; font-size: 14px; }
+.align-result { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.align-result table { border-collapse: collapse; font-size: 13px; }
+.align-result th, .align-result td { padding: 3px 12px 3px 0; text-align: left; font-variant-numeric: tabular-nums; }
+.align-result th { color: var(--muted); font-weight: 600; }
+.job-buttons.camera-row { margin-top: 6px; }
 
 /* PDF page picker */
 .modal.pdf-picker { width: min(900px, calc(100vw - 40px)); height: min(680px, calc(100vh - 40px)); }
@@ -1066,7 +1078,6 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .x1-targets { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .x1-targets .link-btn { align-self: flex-start; font-size: 12px; }
 .x1-target-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
-.cam-nudge { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 6px 0; }
 
 /* Scroll bars on Windows and Linux: thin and in the theme's colors, like the overlay bars macOS draws.
    Only there (the "custom-scrollbars" class, set in main.tsx), so the Mac keeps its own. */

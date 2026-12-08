@@ -1,47 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { autoK1, calibrate, markPositions, type CameraCalib } from "../lib/camera";
+import { autoK1, calibrate, type CameraCalib } from "../lib/camera";
+import { findSquares, squareLayout } from "../lib/camSquares";
+import { addAlignSquares, removeAlignSquares } from "../lib/alignSquares";
 import { PHOTO, XTOOL_CAM, closeCamera, grabFrame, isStill, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
 import { X1_SURVEY_V, x1CalibAt, x1ModelFromBlobs, x1Place, x1Predict } from "../lib/xcamAlign";
 import { capsFor } from "../lib/caps";
 import { Num, PopSelect } from "./fields";
-import { commit, getState, makeLayer, newId, setState, toast, useStore } from "../lib/store";
-import { ellipsePath } from "../lib/geom";
-import type { Item, Pt } from "../lib/types";
+import { getState, setState, toast, useStore } from "../lib/store";
+import type { Pt } from "../lib/types";
 import { Toggle } from "./fields";
 import { upY } from "../lib/coords";
 import { fmtLenU } from "../lib/units";
 
 type Step = "source" | "marks" | "click" | "result";
-
-/** Add 5 cross-and-circle marks on their own layer, ready to burn on scrap. */
-function addMarks() {
-  const s = getState();
-  const m = s.machine!;
-  const galvo = m.motion === "galvo";
-  const doc = s.doc;
-  const layer = makeLayer(doc.layers.length, {
-    name: "Camera alignment targets",
-    color: "#ff00aa",
-    mode: "line",
-    speed: galvo ? 800 : 25,
-    powerMax: galvo ? 40 : 35,
-    passes: 1,
-  });
-  const arm = Math.max(4, Math.min(10, m.bedW / 40));
-  const items: Item[] = markPositions(m.bedW, m.bedH).map((p, i) => ({
-    kind: "vector",
-    id: newId(),
-    layerId: layer.id,
-    name: `Alignment target ${i + 1}`,
-    paths: [
-      { closed: false, pts: [{ x: p.x - arm, y: p.y }, { x: p.x + arm, y: p.y }] },
-      { closed: false, pts: [{ x: p.x, y: p.y - arm }, { x: p.x, y: p.y + arm }] },
-      ellipsePath(p.x, p.y, arm * 0.45, arm * 0.45),
-    ],
-  }));
-  commit({ layers: [...doc.layers.filter((l) => l.name !== layer.name && l.name !== "Camera alignment marks"), layer], items: [...doc.items.filter((it) => !it.name.startsWith("Alignment mark") && !it.name.startsWith("Alignment target")), ...items] }, { activeLayerId: layer.id });
-}
 
 export function CameraAlign() {
   const openState = useStore((s) => s.cameraAlignOpen);
@@ -67,7 +39,11 @@ export function CameraAlign() {
   const pic = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<Pt | null>(null);
 
-  const bedMarks = machine ? markPositions(machine.bedW, machine.bedH) : [];
+  // nine burned squares on a letter sheet in the bed's middle (camSquares.ts): found in the photo by themselves,
+  // clicked only if they can't be
+  const layout = machine ? squareLayout(machine.bedW, machine.bedH) : null;
+  const bedMarks = layout?.centres ?? [];
+  const N = bedMarks.length;
 
   useEffect(() => {
     if (!openState) return;
@@ -163,8 +139,16 @@ export function CameraAlign() {
     const f = grabFrame();
     if (!f) return setErr("No image yet — pick a camera or a photo first.");
     setFrame(f);
-    setClicks([]);
-    setStep("click");
+    const found = layout ? findSquares(f, layout) : { error: "" };
+    if ("error" in found) {
+      setClicks([]);
+      setErr(`${found.error} Or click the squares' centres yourself.`);
+      setStep("click");
+    } else {
+      setErr("");
+      setClicks(found.centres);
+      setStep("result");
+    }
   };
 
   const toImage = (e: React.MouseEvent<HTMLCanvasElement>): Pt => {
@@ -176,11 +160,11 @@ export function CameraAlign() {
     // click near an existing mark moves it; otherwise place the next one
     const near = clicks.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < frame!.width / 60);
     if (near >= 0) setClicks(clicks.map((q, i) => (i === near ? p : q)));
-    else if (clicks.length < 5) setClicks([...clicks, p]);
+    else if (clicks.length < N) setClicks([...clicks, p]);
   };
 
   const result = (() => {
-    if (clicks.length !== 5 || !frame) return null;
+    if (clicks.length !== N || !frame) return null;
     try {
       const k = autoLens ? autoK1(clicks, bedMarks, frame.width, frame.height) : k1;
       return { k, ...calibrate(clicks, bedMarks, k, frame.width, frame.height) };
@@ -265,19 +249,15 @@ export function CameraAlign() {
     };
     setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [machine.id]: calib }, cameraOverlay: true }));
     saveCalibs();
-    if (removeMarks) {
-      const doc = getState().doc;
-      const layer = doc.layers.find((l) => l.name === "Camera alignment targets" || l.name === "Camera alignment marks");
-      if (layer) commit({ layers: doc.layers.filter((l) => l.id !== layer.id), items: doc.items.filter((i) => i.layerId !== layer.id) });
-    }
+    if (removeMarks) removeAlignSquares();
     updateOverlay();
     const u = getState().units, d = u === "in" ? 4 : 2;
-    toast(`Camera aligned — accuracy ${fmtLenU(result.rmsMm, u, d)} (worst target ${fmtLenU(result.maxMm, u, d)}).`);
+    toast(`Camera aligned — accuracy ${fmtLenU(result.rmsMm, u, d)} (worst square ${fmtLenU(result.maxMm, u, d)}).`);
     close();
   };
 
   const quality = result && !("error" in result) ? (result.maxMm < 0.5 ? "excellent" : result.maxMm < 1.2 ? "good" : "poor") : null;
-  const nextMark = clicks.length < 5 ? bedMarks[clicks.length] : null;
+  const nextMark = clicks.length < N ? bedMarks[clicks.length] : null;
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -286,7 +266,7 @@ export function CameraAlign() {
           <h2>Align camera</h2>
           {!xtoolCam && <div className="steps">
             {(["source", "marks", "click", "result"] as Step[]).map((s, i) => (
-              <span key={s} className={s === step ? "on" : ""}>{i + 1}. {{ source: "Camera", marks: "Engrave targets", click: "Click targets", result: "Check" }[s]}</span>
+              <span key={s} className={s === step ? "on" : ""}>{i + 1}. {{ source: "Camera", marks: "Engrave squares", click: "Find squares", result: "Check" }[s]}</span>
             ))}
           </div>}
           <button className="icon-btn" onClick={close}>✕</button>
@@ -329,16 +309,17 @@ export function CameraAlign() {
           )}
           {step === "marks" && (
             <div className="marks-help">
-              <p><b>1.</b> Cover the bed with scrap (cardboard or plywood) and focus the laser as usual.</p>
-              <p><b>2.</b> Add the five alignment targets and engrave <i>only</i> that layer (switch the other layers' output off).</p>
-              <button className="btn primary" onClick={() => { addMarks(); toast("Added 5 alignment targets on their own layer — Start the job to engrave them."); }}>Add alignment targets to the design</button>
-              <p className="muted-text">Already engraved targets at these positions? Skip straight to the next step.</p>
+              <p><b>1.</b> Lay a letter sheet (8.5 × 11 in) of black scratch paper landscape, close to the middle of the bed, and focus the laser on it.</p>
+              <p><b>2.</b> Add the alignment squares and engrave <i>only</i> that layer (switch the other layers' output off). Change its power and speed first if they don't suit your laser.</p>
+              <button className="btn primary" onClick={() => { addAlignSquares(machine); toast("Added 9 alignment squares on their own layer: Start the job to engrave them."); }}>Add alignment squares to the design</button>
+              <p className="muted-text">Already engraved the squares? Skip straight to the next step. PiLight finds them in the picture by itself.</p>
               <svg viewBox={`0 0 ${machine.bedW} ${machine.bedH}`} className="bed-mini">
                 <rect width={machine.bedW} height={machine.bedH} style={{ fill: "var(--bed)", stroke: "var(--grid-major)" }} />
-                {bedMarks.map((p, i) => (
-                  <g key={i} stroke="#ff00aa" strokeWidth={machine.bedW / 200}>
-                    <line x1={p.x - 8} y1={p.y} x2={p.x + 8} y2={p.y} /><line x1={p.x} y1={p.y - 8} x2={p.x} y2={p.y + 8} />
-                    <text x={p.x + 10} y={p.y - 10} fill="#ff00aa" stroke="none" fontSize={machine.bedW / 22}>{i + 1}</text>
+                {layout && <rect x={layout.sheet.x} y={layout.sheet.y} width={layout.sheet.w} height={layout.sheet.h} style={{ fill: "#222", stroke: "var(--grid-major)" }} />}
+                {layout && bedMarks.map((p, i) => (
+                  <g key={i}>
+                    <rect x={p.x - layout.size / 2} y={p.y - layout.size / 2} width={layout.size} height={layout.size} fill="#ff00aa" />
+                    <text x={p.x + layout.size * 0.7} y={p.y + layout.size * 1.4} fill="#ff00aa" fontSize={Math.max(layout.size, machine.bedW / 30)}>{i + 1}</text>
                   </g>
                 ))}
               </svg>
@@ -348,9 +329,9 @@ export function CameraAlign() {
             <div className="click-wrap">
               <div className="click-guide">
                 {nextMark ? (
-                  <>Click the center of target <b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? `${(nextMark.x / 25.4).toFixed(2)}, ${(upY(nextMark.y) / 25.4).toFixed(2)} in` : `${nextMark.x.toFixed(0)}, ${upY(nextMark.y).toFixed(0)} mm`} on the bed)</span></>
+                  <>Click the centre of square <b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? `${(nextMark.x / 25.4).toFixed(2)}, ${(upY(nextMark.y) / 25.4).toFixed(2)} in` : `${nextMark.x.toFixed(0)}, ${upY(nextMark.y).toFixed(0)} mm`} on the bed)</span></>
                 ) : (
-                  <>All five targets placed — click near one to move it, or continue.</>
+                  <>All {N} squares placed — click near one to move it, or continue.</>
                 )}
                 <button className="link-btn" disabled={!clicks.length} onClick={() => setClicks(clicks.slice(0, -1))}>Undo last</button>
               </div>
@@ -366,9 +347,9 @@ export function CameraAlign() {
             ) : (
               <div className="result">
                 <div className={`quality q-${quality}`}>
-                  Accuracy: <b>{fmtLenU(result.rmsMm, getState().units, getState().units === "in" ? 4 : 2)}</b> average, worst target {fmtLenU(result.maxMm, getState().units, getState().units === "in" ? 4 : 2)} — {quality}
+                  Accuracy: <b>{fmtLenU(result.rmsMm, getState().units, getState().units === "in" ? 4 : 2)}</b> average, worst square {fmtLenU(result.maxMm, getState().units, getState().units === "in" ? 4 : 2)} — {quality}
                 </div>
-                {quality === "poor" && <div className="warning">The targets don't fit well. Check each click is on a target's center, in the right order (1 → 5), and that the lens correction is on.</div>}
+                {quality === "poor" && <div className="warning">The squares don't fit well. Check that each one is on a square's centre, in order (1 → {N}, row by row from the back left), and that the lens correction is on.</div>}
                 <Toggle label="Correct lens distortion automatically" value={autoLens} onChange={setAutoLens} />
                 {!autoLens && (
                   <label className="field">
@@ -377,7 +358,7 @@ export function CameraAlign() {
                   </label>
                 )}
                 {autoLens && <div className="muted-text">Lens correction found: {result.k.toFixed(3)}</div>}
-                <Toggle label="Remove the alignment targets from the design" value={removeMarks} onChange={setRemoveMarks} />
+                <Toggle label="Remove the alignment squares from the design" value={removeMarks} onChange={setRemoveMarks} />
               </div>
             )
           )}
@@ -393,11 +374,11 @@ export function CameraAlign() {
             </>
           )}
           {step === "source" && device !== XTOOL_CAM && <button className="btn primary" disabled={!sourceElement()} onClick={() => setStep("marks")}>Next</button>}
-          {step === "marks" && <button className="btn primary" disabled={snapping} onClick={capture}>{snapping ? <><span className="spinner" />Taking a photo…</> : "Targets are engraved — take picture"}</button>}
+          {step === "marks" && <button className="btn primary" disabled={snapping} onClick={capture}>{snapping ? <><span className="spinner" />Taking a photo…</> : "Squares are engraved — take picture"}</button>}
           {step === "click" && (
             <>
               {device !== PHOTO && <button className="btn" disabled={snapping} onClick={capture}>{snapping ? <><span className="spinner" />Taking a photo…</> : "Retake"}</button>}
-              <button className="btn primary" disabled={clicks.length !== 5} onClick={() => setStep("result")}>Check alignment</button>
+              <button className="btn primary" disabled={clicks.length !== N} onClick={() => setStep("result")}>Check alignment</button>
             </>
           )}
           {step === "result" && <button className="btn go" disabled={!result || "error" in result} onClick={saveCalib}>Save alignment</button>}

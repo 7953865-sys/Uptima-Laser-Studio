@@ -212,6 +212,12 @@ function MachinePage({ m, up }: DeviceTabProps) {
               <Num label="Scale Y" unit="%" value={m.scaleYPct ?? 0} step={0.1} min={-50} max={50} onChange={(scaleYPct) => up({ scaleYPct })} hint="The same front to back: drawn ÷ burned − 1, in %. Measured from the origin corner" />
             </div>
           )}
+          {m.motion === "gantry" && (
+            <div className="grid2">
+              <Num label="Offset X" unit="mm" value={m.offsetX ?? 0} step={0.1} min={-50} max={50} onChange={(offsetX) => up({ offsetX })} hint="If the laser burns to one side of where you placed the design, move everything it does: a burn 1 mm too far right needs −1. The Align tool measures it" />
+              <Num label="Offset Y" unit="mm" value={m.offsetY ?? 0} step={0.1} min={-50} max={50} onChange={(offsetY) => up({ offsetY })} hint="The same front to back: + moves the burn towards the front" />
+            </div>
+          )}
         </section>
         <section>
           <h3>Z axis</h3>
