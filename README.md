@@ -7,7 +7,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 - **Simple from the start.** A simpler experience was the goal from day one. Plenty of advanced capability is there,
   but it stays out of the way until you need it.
-- **Finding your laser actually works.** Find My Laser looks on USB and on your network at the same time and names
+- **Finding your laser actually works.** Find My Laser works on USB and also on your Wifi or Ethernet network at the same time and names
   what it finds. Adding a laser never asks about ports, protocols or baud rates: PiLight works them out.
 - **More lasers than "GRBL over USB".** xTool's newer lasers on Wi-Fi or USB (X1, F2 Ultra, F2 Ultra UV, P3), the
   ComMarker COX (BSL galvo card) and the ComMarker Omni 1 (JCZ / EZCAD galvo card), alongside GRBL diode lasers.
