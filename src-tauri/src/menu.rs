@@ -211,6 +211,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item(app, "tools.artLibrary", &tr("Art Library…"), Some("CmdOrCtrl+Shift+A"))?)
         .item(&item(app, "tools.library", &tr("Material Library…"), Some("CmdOrCtrl+Shift+L"))?)
+        .item(&item(app, "tools.calibrate", &tr("Calibrate Laser…"), None)?)
         .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
         .build()?;
 

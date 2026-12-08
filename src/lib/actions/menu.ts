@@ -96,6 +96,7 @@ export function handleMenu(id: string) {
     "arrange.distH": () => distribute(true),
     "arrange.distV": () => distribute(false),
     "tools.materialTest": materialTest,
+    "tools.calibrate": () => setState({ calibrateOpen: true }),
     "tools.boxMaker": () => setState({ boxMakerOpen: true }),
     "tools.barcode": () => setState({ barcodeOpen: true }),
     "tools.join": () => cleanUp("join"),

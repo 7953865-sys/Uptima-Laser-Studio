@@ -460,13 +460,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .quality.q-good { border-color: var(--accent); }
 .quality.q-poor { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .result { display: flex; flex-direction: column; gap: 10px; }
-/* the Align tool (AlignTool.tsx) */
-.modal.align-tool { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
-.align-tool section { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.align-tool section:last-of-type { border-bottom: none; }
-.align-tool section p { margin: 0; }
-.align-tool section .btn { align-self: flex-start; }
-.align-step { margin: 0; font-size: 14px; }
+/* the Calibrate dialog (CalibrateDialog.tsx) and the result table it shares with CameraAlign */
 .align-result { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .align-result table { border-collapse: collapse; font-size: 13px; }
 .align-result th, .align-result td { padding: 3px 12px 3px 0; text-align: left; font-variant-numeric: tabular-nums; }
@@ -1233,6 +1227,9 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .galvo-cal-text ol { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .galvo-cal-left { display: flex; flex-direction: column; gap: 8px; }
 .galvo-cal-pic { width: 100%; max-height: 300px; }
+.galvo-cal.embedded { width: auto; display: flex; flex-direction: column; }
+.galvo-cal.embedded > footer { border-top: 1px solid var(--line); padding: 10px 16px 0; display: flex; gap: 8px; }
+.galvo-cal-stepname { padding: 10px 16px 0; font-size: 12px; color: var(--muted); }
 .galvo-cal-text .galvo-cal-pic { max-height: 190px; }
 .galvo-cal-pic .card { fill: #f4efe6; stroke: var(--line); }
 .galvo-cal-pic .burn { fill: #3a2a1e; }
@@ -1354,3 +1351,28 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; color: var(--muted);
 }
 .layer-row.sub .sub-remove:hover { color: var(--text); border-color: var(--muted); }
+
+/* Calibrate Laser… (CalibrateDialog.tsx) */
+.modal.calibrate-dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+.calibrate-tabs { padding: 0 16px; }
+.calibrate-body { overflow: auto; flex: 1; min-height: 0; }
+.calibrate-position { display: flex; gap: 18px; padding: 14px 16px; align-items: flex-start; }
+.calibrate-bed { flex: 0 0 46%; max-height: 420px; background: var(--well); border-radius: 8px; touch-action: none; }
+.calibrate-bed.zoomed { cursor: grab; }
+.calibrate-bed .bed { fill: var(--well); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.calibrate-bed .sheet { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.calibrate-bed .square { fill: #ff00aa; opacity: 0.85; }
+.calibrate-bed .landed line { stroke: #3c3; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.calibrate-steps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.calibrate-steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.calibrate-steps li { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; color: var(--muted); }
+.calibrate-steps li.now { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.calibrate-steps li.done { color: var(--text); }
+.calibrate-step-title { display: flex; gap: 8px; align-items: baseline; }
+.calibrate-num { flex: none; width: 18px; height: 18px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--line); color: var(--text); }
+li.now .calibrate-num { background: var(--accent); color: #fff; }
+li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); color: #fff; }
+.calibrate-step-body { padding-left: 26px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.calibrate-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.calibrate-camera { padding: 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.calibrate-camera p { margin: 0; }

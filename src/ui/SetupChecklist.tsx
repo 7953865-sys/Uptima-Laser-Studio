@@ -186,7 +186,7 @@ export function SetupChecklist() {
     if (id === "test") openLaserTest();
     else if (id === "focus") focusLaser();
     else if (id === "material") materialTest();
-    else if (id === "camera") setState({ alignToolOpen: true });
+    else if (id === "camera") setState({ calibrateOpen: true });
   };
   return <ChecklistDialog m={m} open={open} onClose={() => setState({ setupOpen: false })} portal={false} />;
 }

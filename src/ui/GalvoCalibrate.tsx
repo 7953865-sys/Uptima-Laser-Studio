@@ -27,7 +27,8 @@ let lastDpi = 0;
 
 type Step = "burn" | "measure";
 
-export function GalvoCalibrate({ m, onSave, onClose }: { m: Machine; onSave: (c: FieldCorrection) => void; onClose: () => void }) {
+/** The 81-point lens test: a dialog of its own (Laser Settings), or `embedded` in the Calibrate dialog's Galvo tab. */
+export function GalvoCalibrate({ m, onSave, onClose, embedded }: { m: Machine; onSave: (c: FieldCorrection) => void; onClose: () => void; embedded?: boolean }) {
   const [step, setStep] = useState<Step>("burn");
   const [paper, setPaperState] = useState<Paper>(lastPaper);
   const setPaper = (p: Paper) => setPaperState((lastPaper = p));
@@ -35,6 +36,19 @@ export function GalvoCalibrate({ m, onSave, onClose }: { m: Machine; onSave: (c:
   useEffect(() => {
     api.galvoCalCard(m, paper).then(setCard).catch(() => {});
   }, [m.bedW, m.bedH, paper]);
+  const steps =
+    step === "burn" ? (
+      <BurnStep m={m} card={card} paper={paper} setPaper={setPaper} next={() => setStep("measure")} />
+    ) : (
+      <MeasureStep m={m} card={card} paper={paper} setPaper={setPaper} back={() => setStep("burn")} onSave={onSave} />
+    );
+  if (embedded)
+    return (
+      <div className="galvo-cal embedded">
+        <div className="galvo-cal-stepname">{step === "burn" ? "Step 1 of 2: print and burn" : "Step 2 of 2: measure and photograph"}</div>
+        {steps}
+      </div>
+    );
   return createPortal(
     <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="modal galvo-cal">
@@ -43,11 +57,7 @@ export function GalvoCalibrate({ m, onSave, onClose }: { m: Machine; onSave: (c:
           <span className="muted-text">{step === "burn" ? "Step 1 of 2: print and burn" : "Step 2 of 2: measure and photograph"}</span>
           <button className="icon-btn" onClick={onClose}>✕</button>
         </header>
-        {step === "burn" ? (
-          <BurnStep m={m} card={card} paper={paper} setPaper={setPaper} next={() => setStep("measure")} />
-        ) : (
-          <MeasureStep m={m} card={card} paper={paper} setPaper={setPaper} back={() => setStep("burn")} onSave={onSave} />
-        )}
+        {steps}
       </div>
     </div>,
     document.body,
