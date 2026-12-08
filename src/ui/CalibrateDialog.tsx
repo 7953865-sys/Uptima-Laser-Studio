@@ -3,7 +3,10 @@
 //   • Position and scale (a gantry whose camera is true to the bed: field cameras, the X1): step by step on a page of
 //     its own ("Calibration", removed on Done): take a photo, add the nine squares (their speed, power and DPI shown
 //     to change), run them, measure them in a new photo, save the laser's Offset X / Y and Scale X / Y.
-//   • Galvo lens: the 81-point lens test (GalvoCalibrate.tsx, embedded).
+//   • Galvo lens: the 81-point lens test (GalvoCalibrate.tsx). Red dot (RedDotAlign.tsx) and Laser timing (DelayTest.tsx,
+//     JCZ / BSL cards) beside it. Galvo tabs show only on galvo-card lasers. All of them save to the laser as they go;
+//     Laser Settings ▸ Advanced keeps the numbers and opens this dialog at a tab (and takes what it saved into its own
+//     draft when it closes, so OK there doesn't undo it).
 //   • Camera: a camera over the bed (CameraAlign.tsx) is lined up with the burn itself.
 // A small picture of the bed (the photo, where the sheet goes, the squares and where they landed) follows the steps.
 import { useEffect, useRef, useState } from "react";
@@ -19,11 +22,14 @@ import { t } from "../lib/i18n";
 import { Num } from "./fields";
 import { MenuIcon } from "./MenuIcon";
 import { GalvoCalibrate } from "./GalvoCalibrate";
+import { RedDotAlign } from "./RedDotAlign";
+import { DelayTest } from "./DelayTest";
 import { DEFAULT_GALVO } from "./MachineDialog";
-import type { Layer, Machine, Pt } from "../lib/types";
+import type { GalvoSettings, Layer, Machine, Pt } from "../lib/types";
 
 type Measured = NonNullable<ReturnType<typeof laserCorrection>>;
-type Tab = "position" | "lens" | "camera";
+export type CalibrateTab = "position" | "lens" | "redDot" | "timing" | "camera";
+type Tab = CalibrateTab;
 
 /** What kind of camera a laser has, for calibrating. */
 function cameraKind(m: Machine, hasCalib: boolean): "field" | "x1" | "other" | "none" {
@@ -36,7 +42,9 @@ function tabsFor(m: Machine, hasCalib: boolean): Tab[] {
   const c = cameraKind(m, hasCalib);
   const tabs: Tab[] = [];
   if (m.motion === "gantry" && (c === "field" || c === "x1")) tabs.push("position");
-  if (galvoCard(m)) tabs.push("lens");
+  if (galvoCard(m)) tabs.push("lens", "redDot");
+  // a laser-timing test needs a card PiLight sends delays to
+  if (m.controller === "bjjcz" || m.controller === "bsl") tabs.push("timing");
   if (c === "other") tabs.push("camera");
   return tabs;
 }
@@ -47,6 +55,8 @@ export const canCalibrate = (m: Machine | null | undefined, hasCalib: boolean) =
 const TAB_LABEL: Record<Tab, () => string> = {
   position: () => t("Position and scale"),
   lens: () => t("Galvo lens"),
+  redDot: () => t("Red dot"),
+  timing: () => t("Laser timing"),
   camera: () => t("Camera"),
 };
 
@@ -59,7 +69,7 @@ export function CalibrateDialog() {
   const page = useRef<{ mine: string; back: string } | null>(null);
   const tabs = m ? tabsFor(m, !!calib) : [];
   const cur = tab && tabs.includes(tab) ? tab : tabs[0];
-  useEffect(() => { if (!open) setTab(null); }, [open]);
+  useEffect(() => { setTab(typeof open === "string" ? open : null); }, [open]);
   if (!open || !m) return null;
 
   const done = async () => {
@@ -92,6 +102,8 @@ export function CalibrateDialog() {
           {!cur && <p className="muted-text">{t("There's nothing to calibrate on this laser: it has no camera and isn't a galvo.")}</p>}
           {cur === "position" && <PositionTab m={m} page={page} />}
           {cur === "lens" && <LensTab m={m} />}
+          {cur === "redDot" && <RedDotAlign m={m} set={saveGalvo} />}
+          {cur === "timing" && <DelayTest m={m} set={saveGalvo} />}
           {cur === "camera" && <CameraTab hasCalib={!!calib} rms={calib?.rmsMm} />}
         </div>
         <footer>
@@ -301,7 +313,7 @@ function PositionTab({ m, page }: { m: Machine; page: React.MutableRefObject<{ m
 }
 
 /** The bed, small: the photo, where the sheet goes, the squares, and where they burned. The scroll wheel zooms about
- *  the pointer, from the whole bed in to the sheet's size (the user, 2026-12-08); dragging moves around. */
+ *  the middle of the view, from the whole bed in to the sheet's size (the user, 2026-12-08); dragging moves around. */
 function BedPicture({ m, photo, squares, landed }: { m: Machine; photo: string; squares: boolean; landed?: Pt[] }) {
   const L = squareLayout(m.bedW, m.bedH);
   const [view, setView] = useState({ x: 0, y: 0, w: m.bedW, h: m.bedH });
@@ -328,9 +340,11 @@ function BedPicture({ m, photo, squares, landed }: { m: Machine; photo: string; 
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      const p = toBed(e), v = viewRef.current;
+      // about the middle of what's shown, never the pointer (the user, 2026-12-08)
+      const v = viewRef.current;
       const f = Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.004)));
-      setView(fit({ x: p.x - (p.x - v.x) * f, y: p.y - (p.y - v.y) * f, w: v.w * f, h: v.h * f }));
+      const cx = v.x + v.w / 2, cy = v.y + v.h / 2;
+      setView(fit({ x: cx - (v.w * f) / 2, y: cy - (v.h * f) / 2, w: v.w * f, h: v.h * f }));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -370,6 +384,14 @@ function BedPicture({ m, photo, squares, landed }: { m: Machine; photo: string; 
   );
 }
 
+// ---------------------------------------------------------------- galvo settings saved from the tabs
+
+/** Red dot nudges and picked delays go straight onto the laser (the store's, so nudges add up). */
+function saveGalvo(p: Partial<GalvoSettings>) {
+  const mm = getState().machine;
+  if (mm) saveMachine({ ...mm, galvo: { ...DEFAULT_GALVO, ...mm.galvo, ...p } });
+}
+
 // ---------------------------------------------------------------- galvo lens
 
 function LensTab({ m }: { m: Machine }) {
@@ -378,8 +400,6 @@ function LensTab({ m }: { m: Machine }) {
     <GalvoCalibrate
       key={key}
       m={m}
-      embedded
-      onClose={() => {}}
       onSave={(correction) => {
         const mm = getState().machine!;
         saveMachine({ ...mm, galvo: { ...DEFAULT_GALVO, ...mm.galvo, correction } });

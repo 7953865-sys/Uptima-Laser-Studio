@@ -1259,6 +1259,10 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .red-dot-arrows { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; }
 .red-dot-sizes { display: grid; grid-template-columns: repeat(2, 88px); gap: 6px; }
 .delay-test { width: 640px; }
+/* the red dot and timing tests as Calibrate Laser… tabs */
+.red-dot-align.embedded, .delay-test.embedded { width: auto; display: flex; flex-direction: column; }
+.red-dot-align.embedded .red-dot-body, .delay-test.embedded .red-dot-body { max-width: 680px; }
+.calibrate-tool-footer { border-top: 1px solid var(--line); padding: 10px 16px 0; display: flex; gap: 8px; }
 .delay-layout { display: flex; gap: 16px; align-items: flex-start; }
 .delay-map { width: 300px; flex: none; }
 .delay-map .delay-mark { stroke: var(--text); stroke-width: 1.5; }

@@ -1,12 +1,12 @@
-// Galvo delay test (Laser Settings ▸ Advanced ▸ Laser timing ▸ Test…): a grid of small squares, one row per delay
+// Galvo delay test (Tools ▸ Calibrate Laser… ▸ Laser timing): a grid of small squares, one row per delay
 // (laser on — JCZ cards only; BSL doesn't send one —, laser off, corner), five values per row around the laser's own,
 // each square its own layer with `galvoDelays` (the encoders send that layer's delays; everything else is the laser's).
-// The user clicks the cleanest square in each row; Use These writes them into the Laser Settings being edited.
+// The user clicks the cleanest square in each row; Use These saves them to the laser.
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
-import { getState, makeLayer, useStore } from "../lib/store";
+import { getState, makeLayer, toast, useStore } from "../lib/store";
+import { t } from "../lib/i18n";
 import type { Doc, GalvoSettings, Item, Layer, Machine, Path } from "../lib/types";
 import { Num } from "./fields";
 
@@ -14,10 +14,10 @@ let lastBurn = { power: 30, speed: 1000 };
 
 type Kind = "laserOn" | "laserOff" | "polygon";
 const FIELD: Record<Kind, keyof GalvoSettings> = { laserOn: "laserOnDelay", laserOff: "laserOffDelay", polygon: "polygonDelay" };
-const ROWS: { kind: Kind; label: string; look: string }[] = [
-  { kind: "laserOn", label: "Laser on delay", look: "Too short: a blob or hook where each line starts. Too long: the start is missing." },
-  { kind: "laserOff", label: "Laser off delay", look: "Too short: lines stop short. Too long: a dot where each line ends." },
-  { kind: "polygon", label: "Corner delay", look: "Too short: rounded corners. Too long: a burned dot in each corner." },
+const ROWS: { kind: Kind; label: () => string; look: () => string }[] = [
+  { kind: "laserOn", label: () => t("Laser on delay"), look: () => t("Too short: a blob or hook where each line starts. Too long: the start is missing.") },
+  { kind: "laserOff", label: () => t("Laser off delay"), look: () => t("Too short: lines stop short. Too long: a dot where each line ends.") },
+  { kind: "polygon", label: () => t("Corner delay"), look: () => t("Too short: rounded corners. Too long: a burned dot in each corner.") },
 ];
 const STEP = 50;
 const CELL = 8;
@@ -41,7 +41,8 @@ function cell(x: number, y: number): Path[] {
   ];
 }
 
-export function DelayTest({ m, set, onClose }: { m: Machine; set: (p: Partial<GalvoSettings>) => void; onClose: () => void }) {
+/** Calibrate Laser…'s Laser timing tab; Use These saves straight away. */
+export function DelayTest({ m, set }: { m: Machine; set: (p: Partial<GalvoSettings>) => void }) {
   const g = m.galvo!;
   // BSL sends no laser-on delay: that row would show nothing
   const rows = ROWS.filter((r) => r.kind !== "laserOn" || m.controller === "bjjcz");
@@ -67,7 +68,7 @@ export function DelayTest({ m, set, onClose }: { m: Machine; set: (p: Partial<Ga
       const items: Item[] = [];
       rows.forEach((r, j) =>
         steps[r.kind].forEach((val, i) => {
-          const layer = makeLayer(layers.length, { name: `${r.label} ${val} µs`, powerMax: v.power, speed: v.speed, airAssist: false, galvoDelays: { [r.kind]: val } });
+          const layer = makeLayer(layers.length, { name: `${r.label()} ${val} µs`, powerMax: v.power, speed: v.speed, airAssist: false, galvoDelays: { [r.kind]: val } });
           layers.push(layer);
           const paths = cell(x0 + i * PITCH, y0 + j * PITCH);
           // which way up: a short line over the top-left square
@@ -87,7 +88,8 @@ export function DelayTest({ m, set, onClose }: { m: Machine; set: (p: Partial<Ga
     const p: Partial<GalvoSettings> = {};
     for (const [k, val] of Object.entries(picked) as [Kind, number][]) (p as Record<string, number>)[FIELD[k]] = val;
     set(p);
-    onClose();
+    setPicked({});
+    toast(t("Laser timing saved."));
   };
 
   // the map: the grid as burned, a value under each square; click to pick
@@ -113,45 +115,36 @@ export function DelayTest({ m, set, onClose }: { m: Machine; set: (p: Partial<Ga
     </svg>
   );
 
-  return createPortal(
-    <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      <div className="modal delay-test">
-        <header>
-          <h2>Test the Laser Timing</h2>
-          <button className="icon-btn" onClick={onClose}>✕</button>
-        </header>
-        <div className="galvo-cal-text red-dot-body">
-          <p>
-            PiLight burns a small square for each value below (µs, the laser's own in bold), one row per delay. Use something
-            that shows fine detail (anodized aluminum, card), focus, and press Burn. Then click the cleanest square in each row.
-          </p>
-          <div className="delay-layout">
-            {map}
-            <div className="delay-rows">
-              {rows.map((r) => (
-                <div key={r.kind}>
-                  <b>{r.label}</b>{picked[r.kind] != null && <span className="muted-text"> → {picked[r.kind]} µs</span>}
-                  <div className="muted-text">{r.look}</div>
-                </div>
-              ))}
-            </div>
+  return (
+    <div className="delay-test embedded">
+      <div className="galvo-cal-text red-dot-body">
+        <p>
+          {t("PiLight burns a small square for each value below (µs, the laser's own in bold), one row per delay. Use something that shows fine detail (anodized aluminum, card), focus, and press Burn. Then click the cleanest square in each row.")}
+        </p>
+        <div className="delay-layout">
+          {map}
+          <div className="delay-rows">
+            {rows.map((r) => (
+              <div key={r.kind}>
+                <b>{r.label()}</b>{picked[r.kind] != null && <span className="muted-text"> → {picked[r.kind]} µs</span>}
+                <div className="muted-text">{r.look()}</div>
+              </div>
+            ))}
           </div>
-          <div className="grid2">
-            <Num label="Power" unit="%" value={v.power} min={1} max={100} step={1} onChange={(power) => setBurn({ power })} />
-            <Num label="Speed" unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
-          </div>
-          {!ready && <p className="galvo-cal-warn">Connect to this laser first (Laser panel), then come back here.</p>}
-          {err && <p className="galvo-cal-warn">{err}</p>}
         </div>
-        <footer>
-          <button className="btn" disabled={!ready || busy || running} onClick={burn}>Burn</button>
-          {running && <button className="btn" onClick={() => stopLaser()}>Stop</button>}
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={!Object.keys(picked).length} onClick={use}>Use These</button>
-        </footer>
+        <div className="grid2">
+          <Num label={t("Power")} unit="%" value={v.power} min={1} max={100} step={1} onChange={(power) => setBurn({ power })} />
+          <Num label={t("Speed")} unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
+        </div>
+        {!ready && <p className="galvo-cal-warn">{t("Connect to this laser first (Laser panel), then come back here.")}</p>}
+        {err && <p className="galvo-cal-warn">{err}</p>}
       </div>
-    </div>,
-    document.body,
+      <footer className="calibrate-tool-footer">
+        <button className="btn" disabled={!ready || busy || running} onClick={burn}>{t("Burn")}</button>
+        {running && <button className="btn" onClick={() => stopLaser()}>{t("Stop")}</button>}
+        <span style={{ flex: 1 }} />
+        <button className="btn primary" disabled={!Object.keys(picked).length} onClick={use}>{t("Use These")}</button>
+      </footer>
+    </div>
   );
 }

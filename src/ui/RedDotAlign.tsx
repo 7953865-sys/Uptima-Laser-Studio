@@ -1,14 +1,14 @@
-// Red dot alignment (Laser Settings ▸ Advanced ▸ Red dot ▸ Align…): burn a square with a cross in the middle, frame the
-// same square with the red pointer, and nudge the pointer's offset and scale until it sits on the burn. The values go
-// into the Laser Settings being edited (kept with Save, like the fields beside the button). Framing restarts after
+// Red dot alignment (Tools ▸ Calibrate Laser… ▸ Red dot): burn a square with a cross in the middle, frame the
+// same square with the red pointer, and nudge the pointer's offset and scale until it sits on the burn. Each nudge is
+// saved to the laser straight away. Framing restarts after
 // each nudge: Stop, wait for Idle, Frame again (the paths used on the B4), since a frame loops until stopped.
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
 import { getState, makeLayer, useStore } from "../lib/store";
 import type { Doc, GalvoSettings, Machine, Path } from "../lib/types";
 import { Num } from "./fields";
+import { t } from "../lib/i18n";
 
 let lastBurn = { power: 20, speed: 500 };
 
@@ -35,7 +35,8 @@ const waitIdle = async () => {
   for (let i = 0; i < 30 && getState().status?.state === "Run"; i++) await new Promise((r) => setTimeout(r, 100));
 };
 
-export function RedDotAlign({ m, set, onClose }: { m: Machine; set: (p: Partial<RedDot>) => void; onClose: () => void }) {
+/** Calibrate Laser…'s Red dot tab; `set` saves straight away. */
+export function RedDotAlign({ m, set }: { m: Machine; set: (p: Partial<RedDot>) => void }) {
   const g = m.galvo!;
   const [v, setV] = useState(lastBurn);
   const setBurn = (p: Partial<typeof v>) => setV((o) => (lastBurn = { ...o, ...p }));
@@ -46,7 +47,7 @@ export function RedDotAlign({ m, set, onClose }: { m: Machine; set: (p: Partial<
   const [framing, setFraming] = useState(false);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const t = target(m);
+  const tg = target(m);
   const act = async (what: string, f: () => Promise<void>) => {
     setErr("");
     setBusy(what);
@@ -61,13 +62,13 @@ export function RedDotAlign({ m, set, onClose }: { m: Machine; set: (p: Partial<
   const burn = () =>
     act("burn", async () => {
       const layer = makeLayer(0, { name: "Red dot target", powerMax: v.power, speed: v.speed, airAssist: false });
-      const doc: Doc = { layers: [layer], items: [{ kind: "vector", id: "red-dot-target", layerId: layer.id, name: "Red dot target", paths: t.burn }] };
+      const doc: Doc = { layers: [layer], items: [{ kind: "vector", id: "red-dot-target", layerId: layer.id, name: "Red dot target", paths: tg.burn }] };
       await api.sendXtoolV2Job(getState().session, doc, m, 0);
     });
   const frame = () =>
     framing
       ? act("stop", async () => { await stopLaser(); setFraming(false); })
-      : act("frame", async () => { await api.frameXtoolV2(getState().session, t.frame, m, 0); setFraming(true); });
+      : act("frame", async () => { await api.frameXtoolV2(getState().session, tg.frame, m, 0); setFraming(true); });
 
   // a nudge while framing: frame again with the new values (after a pause, so a run of clicks restarts it once)
   const latest = useRef(m);
@@ -98,61 +99,51 @@ export function RedDotAlign({ m, set, onClose }: { m: Machine; set: (p: Partial<
     set({ redDotScaleX: r((g.redDotScaleX || 1) + dx * k, 4), redDotScaleY: r((g.redDotScaleY || 1) + dy * k, 4) });
   };
   const nb = (label: string, tip: string, f: (big: boolean) => void) => (
-    <button className="btn small" title={`${tip} (Shift: ten times as far)`} onClick={(e) => f(e.shiftKey)}>{label}</button>
+    <button className="btn small" title={t("{tip} (Shift: ten times as far)", { tip })} onClick={(e) => f(e.shiftKey)}>{label}</button>
   );
 
-  return createPortal(
-    <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      <div className="modal red-dot-align">
-        <header>
-          <h2>Align the Red Dot</h2>
-          <button className="icon-btn" onClick={onClose}>✕</button>
-        </header>
+  const inner = (
+    <>
         <div className="galvo-cal-text red-dot-body">
-          <p>The red pointer takes a slightly different path than the beam, so its frame can sit off the burn. Line it up once:</p>
+          <p>{t("The red pointer takes a slightly different path than the beam, so its frame can sit off the burn. Line it up once:")}</p>
           <ol>
-            <li>Put a piece of scrap (card, wood or anodized metal) under the lens and focus.</li>
-            <li>Press Burn: PiLight burns a square half the field wide, with a cross in the middle.</li>
-            <li>
-              Press Frame, and without moving the scrap, nudge the red square onto the burned one: the arrows move it, the
-              other buttons size it. The frame starts again after each nudge.
-            </li>
+            <li>{t("Put a piece of scrap (card, wood or anodized metal) under the lens and focus.")}</li>
+            <li>{t("Press Burn: PiLight burns a square half the field wide, with a cross in the middle.")}</li>
+            <li>{t("Press Frame, and without moving the scrap, nudge the red square onto the burned one: the arrows move it, the other buttons size it. The frame starts again after each nudge.")}</li>
           </ol>
           <div className="red-dot-pad">
             <div className="red-dot-arrows">
-              <span />{nb("↑", "Move the red frame up 0.1 mm", (b) => move(0, 0.1, b))}<span />
-              {nb("←", "Move the red frame left 0.1 mm", (b) => move(-0.1, 0, b))}
-              <button className="btn small" title="Back to no offset and no scale" onClick={() => set({ redDotOffsetX: 0, redDotOffsetY: 0, redDotScaleX: 1, redDotScaleY: 1 })}>Reset</button>
-              {nb("→", "Move the red frame right 0.1 mm", (b) => move(0.1, 0, b))}
-              <span />{nb("↓", "Move the red frame down 0.1 mm", (b) => move(0, -0.1, b))}<span />
+              <span />{nb("↑", t("Move the red frame up 0.1 mm"), (b) => move(0, 0.1, b))}<span />
+              {nb("←", t("Move the red frame left 0.1 mm"), (b) => move(-0.1, 0, b))}
+              <button className="btn small" title={t("Back to no offset and no scale")} onClick={() => set({ redDotOffsetX: 0, redDotOffsetY: 0, redDotScaleX: 1, redDotScaleY: 1 })}>{t("Reset")}</button>
+              {nb("→", t("Move the red frame right 0.1 mm"), (b) => move(0.1, 0, b))}
+              <span />{nb("↓", t("Move the red frame down 0.1 mm"), (b) => move(0, -0.1, b))}<span />
             </div>
             <div className="red-dot-sizes">
-              {nb("Wider", "Make the red frame 0.1 % wider", (b) => size(0.001, 0, b))}
-              {nb("Narrower", "Make the red frame 0.1 % narrower", (b) => size(-0.001, 0, b))}
-              {nb("Taller", "Make the red frame 0.1 % taller", (b) => size(0, 0.001, b))}
-              {nb("Shorter", "Make the red frame 0.1 % shorter", (b) => size(0, -0.001, b))}
+              {nb(t("Wider"), t("Make the red frame 0.1 % wider"), (b) => size(0.001, 0, b))}
+              {nb(t("Narrower"), t("Make the red frame 0.1 % narrower"), (b) => size(-0.001, 0, b))}
+              {nb(t("Taller"), t("Make the red frame 0.1 % taller"), (b) => size(0, 0.001, b))}
+              {nb(t("Shorter"), t("Make the red frame 0.1 % shorter"), (b) => size(0, -0.001, b))}
             </div>
           </div>
           <p className="muted-text">
-            Offset {r(g.redDotOffsetX, 2)} × {r(g.redDotOffsetY, 2)} mm, scale {r(g.redDotScaleX || 1, 4)} × {r(g.redDotScaleY || 1, 4)}.
-            Save the Laser Settings to keep them.
+            {t("Offset {x} × {y} mm, scale {sx} × {sy}.", { x: r(g.redDotOffsetX, 2), y: r(g.redDotOffsetY, 2), sx: r(g.redDotScaleX || 1, 4), sy: r(g.redDotScaleY || 1, 4) })}{" "}
+            {t("Saved for this laser as you go.")}
           </p>
           <div className="grid2">
-            <Num label="Power" unit="%" value={v.power} min={1} max={100} step={1} onChange={(power) => setBurn({ power })} />
-            <Num label="Speed" unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
+            <Num label={t("Power")} unit="%" value={v.power} min={1} max={100} step={1} onChange={(power) => setBurn({ power })} />
+            <Num label={t("Speed")} unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
           </div>
-          {!ready && <p className="galvo-cal-warn">Connect to this laser first (Laser panel), then come back here.</p>}
+          {!ready && <p className="galvo-cal-warn">{t("Connect to this laser first (Laser panel), then come back here.")}</p>}
           {err && <p className="galvo-cal-warn">{err}</p>}
         </div>
-        <footer>
-          <button className="btn" disabled={!ready || !!busy || (running && !framing)} onClick={frame}>{framing ? "Stop Frame" : "Frame"}</button>
-          {running && !framing && <button className="btn" onClick={() => stopLaser()}>Stop</button>}
+        <footer className="calibrate-tool-footer">
+          <button className="btn" disabled={!ready || !!busy || (running && !framing)} onClick={frame}>{framing ? t("Stop Frame") : t("Frame")}</button>
+          {running && !framing && <button className="btn" onClick={() => stopLaser()}>{t("Stop")}</button>}
           <span style={{ flex: 1 }} />
-          <button className="btn" disabled={!ready || !!busy || running} onClick={burn}>Burn</button>
-          <button className="btn primary" onClick={onClose}>Done</button>
+          <button className="btn" disabled={!ready || !!busy || running} onClick={burn}>{t("Burn")}</button>
         </footer>
-      </div>
-    </div>,
-    document.body,
+    </>
   );
+  return <div className="red-dot-align embedded">{inner}</div>;
 }

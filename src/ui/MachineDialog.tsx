@@ -1,6 +1,7 @@
 // Machine Settings: add, duplicate, edit and delete machines; fill the GRBL
 // numbers straight from the controller's `$$` settings.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { t } from "../lib/i18n";
 import { open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
@@ -18,10 +19,7 @@ import { machineFromDollars } from "../lib/grblSettings";
 import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings, LaserKind, Machine } from "../lib/types";
 import { Num, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
-import { GalvoCalibrate } from "./GalvoCalibrate";
 import { ConnectStep } from "./AddLaserWizard";
-import { RedDotAlign } from "./RedDotAlign";
-import { DelayTest } from "./DelayTest";
 import { ChecklistDialog, type CheckId } from "./SetupChecklist";
 import { calStale } from "../lib/galvoCal";
 import { fmtLen } from "../lib/units";
@@ -38,6 +36,14 @@ export function MachineDialog() {
     // Help ▸ Set Up My Laser… on a galvo-card laser: straight to Advanced, where its checklist is
     if (draft && getState().setupOpen) setTab("advanced");
   }, [draft]);
+  // Calibrate Laser… saves to the laser straight away: when it closes, take what it may have changed into the
+  // settings being edited, so OK here doesn't put the old values back
+  const calibrating = useStore((s) => !!s.calibrateOpen);
+  const wasCalibrating = useRef(false);
+  useEffect(() => {
+    if (wasCalibrating.current && !calibrating) setM((cur) => (cur ? withCalibration(cur) : cur));
+    wasCalibrating.current = calibrating;
+  }, [calibrating]);
   if (!draft || !m) return null;
   const close = () => setState({ machineDraft: null });
   const up = (p: Partial<Machine>) => setM({ ...m, ...p });
@@ -506,8 +512,35 @@ export const DEFAULT_GALVO: GalvoSettings = {
 
 /** Galvo lasers: the scan head and the laser source, as LightBurn's "Galvo and Basic Settings" and
  * "Ports and Laser Settings" pages. A catalog entry or a LightBurn device file fills them in. */
-/** Advanced tab: PiLight's own field calibration (burned card + photo), `GalvoCalibrate.tsx`. */
-function FieldCalibration({ m, up, open, setOpen }: DeviceTabProps & { open: boolean; setOpen: (v: boolean) => void }) {
+/** What Calibrate Laser… saves (offset and scale, the galvo's lens correction, red dot and delays), from the saved
+ *  laser onto `m`. */
+function withCalibration(m: Machine): Machine {
+  const saved = getState().machines.find((x) => x.id === m.id);
+  if (!saved) return m;
+  const out: Machine = { ...m, offsetX: saved.offsetX, offsetY: saved.offsetY, scaleXPct: saved.scaleXPct, scaleYPct: saved.scaleYPct };
+  if (saved.galvo) {
+    const sg = saved.galvo;
+    out.galvo = {
+      ...DEFAULT_GALVO, ...m.galvo,
+      correction: sg.correction, redDotOffsetX: sg.redDotOffsetX, redDotOffsetY: sg.redDotOffsetY, redDotScaleX: sg.redDotScaleX,
+      redDotScaleY: sg.redDotScaleY, laserOnDelay: sg.laserOnDelay, laserOffDelay: sg.laserOffDelay, polygonDelay: sg.polygonDelay,
+    };
+  }
+  return out;
+}
+
+/** A button opening Tools ▸ Calibrate Laser… at a tab; it calibrates the laser picked in the Laser panel, so only that one. */
+function CalibrateButton({ m, tab, label }: { m: Machine; tab: "lens" | "redDot" | "timing"; label: string }) {
+  const here = useStore((s) => s.machine?.id === m.id);
+  return (
+    <button className="btn small" disabled={!here} title={here ? t("Opens Tools ▸ Calibrate Laser…") : t("Pick this laser in the Laser panel first")} onClick={() => setState({ calibrateOpen: tab })}>
+      {label}
+    </button>
+  );
+}
+
+/** Advanced tab: PiLight's own field calibration (made in Calibrate Laser…'s Galvo lens tab). */
+function FieldCalibration({ m, up }: DeviceTabProps) {
   const units = useStore((s) => s.units);
   const c = m.galvo?.correction ?? null;
   const g = { ...DEFAULT_GALVO, ...m.galvo };
@@ -538,7 +571,7 @@ function FieldCalibration({ m, up, open, setOpen }: DeviceTabProps & { open: boo
           </div>
           {calStale(m) && <div className="galvo-cal-warn">Settings on this page have changed since: calibrate again.</div>}
           <div className="row">
-            <button className="btn small" onClick={() => setOpen(true)}>Recalibrate…</button>
+            <CalibrateButton m={m} tab="lens" label={t("Recalibrate…")} />
             <button className="btn small" onClick={() => setC(null)}>Remove</button>
             {capsFor(m).corFile && c.on && (
               <button className="btn small" onClick={saveCor} title="For EZCAD or LightBurn on this laser: the calibration (and the lens corrections loaded here, if any) as one lens correction file">
@@ -554,11 +587,10 @@ function FieldCalibration({ m, up, open, setOpen }: DeviceTabProps & { open: boo
             edge with a ruler and drop in a phone photo of it.
           </div>
           <div className="row">
-            <button className="btn small" onClick={() => setOpen(true)}>Calibrate…</button>
+            <CalibrateButton m={m} tab="lens" label={t("Calibrate…")} />
           </div>
         </>
       )}
-      {open && <GalvoCalibrate m={m} onClose={() => setOpen(false)} onSave={(corr) => { setC(corr); setOpen(false); }} />}
     </section>
   );
 }
@@ -568,13 +600,10 @@ function GalvoTab({ m, up }: DeviceTabProps) {
   const g: GalvoSettings = { ...DEFAULT_GALVO, ...m.galvo };
   const set = (p: Partial<GalvoSettings>) => up({ galvo: { ...g, ...p } });
   const fiber = m.kind === "fiber" || m.kind === "mopa";
-  const [aligning, setAligning] = useState(false);
-  const [timing, setTiming] = useState(false);
-  const [calibrating, setCalibrating] = useState(false);
   // opened from Help ▸ Set Up My Laser…
   const [checks, setChecks] = useState(() => getState().setupOpen);
   useEffect(() => { if (getState().setupOpen) setState({ setupOpen: false }); }, []);
-  const openTool = (id: CheckId) => (id === "field" ? setCalibrating : id === "redDot" ? setAligning : setTiming)(true);
+  const openTool = (id: CheckId) => setState({ calibrateOpen: id === "field" ? "lens" : id === "redDot" || id === "timing" ? id : true });
   const axis = (k: "galvo1" | "galvo2", label: string) => {
     const a = { ...AXIS, ...g[k] };
     const setA = (p: Partial<GalvoAxis>) => set({ [k]: { ...a, ...p } });
@@ -655,7 +684,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             </div>
           </div>}
         </section>
-        <FieldCalibration m={m} up={up} open={calibrating} setOpen={setCalibrating} />
+        <FieldCalibration m={m} up={up} />
         {axis("galvo1", "Galvo 1")}
         {axis("galvo2", "Galvo 2")}
       </div>
@@ -682,10 +711,9 @@ function GalvoTab({ m, up }: DeviceTabProps) {
           {(m.controller === "bjjcz" || m.controller === "bsl") && (
             <div className="row">
               <span className="muted-text" style={{ flex: 1 }}>Blobs, gaps or round corners? Burn a test.</span>
-              <button className="btn small" onClick={() => setTiming(true)}>Test…</button>
+              <CalibrateButton m={m} tab="timing" label={t("Test…")} />
             </div>
           )}
-          {timing && <DelayTest m={{ ...m, galvo: g }} set={set} onClose={() => setTiming(false)} />}
         </section>
         <section>
           <h3>Laser source</h3>
@@ -730,9 +758,8 @@ function GalvoTab({ m, up }: DeviceTabProps) {
           </div>
           <div className="row">
             <span className="muted-text" style={{ flex: 1 }}>Where the red frame sits against the beam.</span>
-            <button className="btn small" onClick={() => setAligning(true)}>Align…</button>
+            <CalibrateButton m={m} tab="redDot" label={t("Align…")} />
           </div>
-          {aligning && <RedDotAlign m={{ ...m, galvo: g }} set={set} onClose={() => setAligning(false)} />}
         </section>
       </div>
     </>

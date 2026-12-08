@@ -1,9 +1,8 @@
-// Galvo field calibration (Laser Settings ▸ Advanced ▸ Calibrate…): print PiLight's sheet, burn a grid
+// Galvo field calibration (Tools ▸ Calibrate Laser… ▸ Galvo lens): print PiLight's sheet, burn a grid
 // of dots on it, measure one edge with a ruler, drop in a phone photo; PiLight fits the field and
 // corrects it in software. The printed targets let it take the phone's angle and lens out first.
 // Rust does the reading and fitting (`crates/core/src/galvo_cal.rs`); see `src/lib/galvoCal.ts`.
 import { useEffect, useMemo, useState, useRef } from "react";
-import { createPortal } from "react-dom";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
@@ -27,8 +26,8 @@ let lastDpi = 0;
 
 type Step = "burn" | "measure";
 
-/** The 81-point lens test: a dialog of its own (Laser Settings), or `embedded` in the Calibrate dialog's Galvo tab. */
-export function GalvoCalibrate({ m, onSave, onClose, embedded }: { m: Machine; onSave: (c: FieldCorrection) => void; onClose: () => void; embedded?: boolean }) {
+/** The 81-point lens test: the Calibrate dialog's Galvo lens tab. */
+export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCorrection) => void }) {
   const [step, setStep] = useState<Step>("burn");
   const [paper, setPaperState] = useState<Paper>(lastPaper);
   const setPaper = (p: Paper) => setPaperState((lastPaper = p));
@@ -42,25 +41,11 @@ export function GalvoCalibrate({ m, onSave, onClose, embedded }: { m: Machine; o
     ) : (
       <MeasureStep m={m} card={card} paper={paper} setPaper={setPaper} back={() => setStep("burn")} onSave={onSave} />
     );
-  if (embedded)
-    return (
-      <div className="galvo-cal embedded">
-        <div className="galvo-cal-stepname">{step === "burn" ? "Step 1 of 2: print and burn" : "Step 2 of 2: measure and photograph"}</div>
-        {steps}
-      </div>
-    );
-  return createPortal(
-    <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      <div className="modal galvo-cal">
-        <header>
-          <h2>Calibrate the Field</h2>
-          <span className="muted-text">{step === "burn" ? "Step 1 of 2: print and burn" : "Step 2 of 2: measure and photograph"}</span>
-          <button className="icon-btn" onClick={onClose}>✕</button>
-        </header>
-        {steps}
-      </div>
-    </div>,
-    document.body,
+  return (
+    <div className="galvo-cal embedded">
+      <div className="galvo-cal-stepname">{step === "burn" ? "Step 1 of 2: print and burn" : "Step 2 of 2: measure and photograph"}</div>
+      {steps}
+    </div>
   );
 }
 

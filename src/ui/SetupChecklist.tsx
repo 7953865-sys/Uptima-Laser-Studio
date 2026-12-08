@@ -1,7 +1,7 @@
 // Setup checklist: the things to do once with a new laser, in order, each with what to look for, a button that opens
 // the tool, a tick (dated) and a note.
 // - Galvo-card lasers (JCZ, BSL): field calibration, red dot, laser timing. It lives in Laser Settings ▸ Advanced
-//   ("Setup checklist…"), since those tools edit the Laser Settings being shown.
+//   ("Setup checklist…"); its buttons open Calibrate Laser… at the matching tab (hiding the list meanwhile).
 // - Every other laser: the laser test, focus, a material test, the camera. Help ▸ Set Up My Laser… for the laser
 //   picked in the Laser panel; it's drawn in the window (not a portal) before the tools' own dialogs, so they open over it.
 // Help ▸ Set Up My Laser… on a galvo-card laser opens Laser Settings at Advanced with its checklist open (`setupOpen`).
@@ -111,6 +111,8 @@ export function ChecklistDialog({ m, open, onClose, portal = true }: { m: Machin
   const steps = checklistSteps(m);
   const library = useStore((s) => s.library);
   const cameraCalibs = useStore((s) => s.cameraCalibs);
+  // over everything, so it steps aside while Calibrate Laser… (opened from it) is up, and comes back after
+  const calibrating = useStore((s) => !!s.calibrateOpen);
   const seen = seenDone(m, { library, cameraCalibs });
   const isDone = (id: CheckId) => (mine[id]?.set ? !!mine[id]!.done : !!mine[id]?.done || !!seen[id]);
   /** done by PiLight's reading alone (shows how it knows) */
@@ -125,6 +127,7 @@ export function ChecklistDialog({ m, open, onClose, portal = true }: { m: Machin
   const left = steps.filter((s) => !isDone(s.id)).length;
   const galvo = galvoCard(m);
 
+  if (portal && calibrating) return null;
   const body = (
     <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="modal setup-checks">
@@ -165,7 +168,7 @@ export function ChecklistDialog({ m, open, onClose, portal = true }: { m: Machin
               );
             })}
           </ul>
-          {galvo && <p className="muted-text">The red dot and timing values go into the Laser Settings: Save them to keep them.</p>}
+          {galvo && <p className="muted-text">Each button opens Tools ▸ Calibrate Laser…, which saves to the laser as you go.</p>}
         </div>
         <footer>
           <span style={{ flex: 1 }} />
