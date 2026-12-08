@@ -58,11 +58,12 @@ const squareAt = (c: Pt, s: number): Pt[] => [
   { x: c.x - s / 2, y: c.y - s / 2 }, { x: c.x + s / 2, y: c.y - s / 2 }, { x: c.x + s / 2, y: c.y + s / 2 }, { x: c.x - s / 2, y: c.y + s / 2 },
 ];
 
-/** A first burn for the squares on black scratch paper: filled, one shape at a time, 0.1 mm lines, 15 % at 450 mm/s,
+/** A first burn for the squares on black scratch paper: filled, one shape at a time, 150 DPI (0.17 mm lines: the P3
+ *  read them fine and the grid took ~2 min instead of 4 at 0.1 mm, the user, 2026-12-08), 15 % at 450 mm/s,
  *  one pass, on every laser (the user, 2026-12-08: the P3's settings are a fair start anywhere; at worst the power
  *  needs a nudge). No air assist: marks on paper don't need it. Galvo sources keep a pulse frequency. The layer can be changed before burning. */
 export function squareBurn(m: Pick<Machine, "kind" | "motion">): Partial<Layer> {
-  const burn: Partial<Layer> = { mode: "fill", fillIndividually: true, interval: 0.1, speed: 450, powerMax: 15, powerMin: 15, airAssist: false };
+  const burn: Partial<Layer> = { mode: "fill", fillIndividually: true, interval: 25.4 / 150, speed: 450, powerMax: 15, powerMin: 15, airAssist: false };
   switch (m.kind) {
     case "fiber":
     case "mopa": return { ...burn, frequencyKhz: 30 };
