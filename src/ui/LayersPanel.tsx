@@ -342,7 +342,15 @@ export function LayersPanel() {
                 title={t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
                 onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
               >
-                <span className="sub-branch" aria-hidden>↳</span>
+                {/* its own remove button, where a tree's branch would be: plain to see which sub-layer goes */}
+                <button
+                  className="sub-remove"
+                  title={t("Remove sub-layer “{name}”", { name: sl.name })}
+                  aria-label={t("Remove sub-layer “{name}”", { name: sl.name })}
+                  onClick={(e) => { e.stopPropagation(); removeSubLayer(key); }}
+                >
+                  <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden><path d="M2 5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                </button>
                 <div className="layer-main">
                   <div className="layer-name">{sl.name}</div>
                   <div className="layer-sub">

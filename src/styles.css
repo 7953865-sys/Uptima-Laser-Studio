@@ -1340,4 +1340,9 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 
 /* sub-layers: child rows under their layer (src/lib/subLayers.ts) */
 .layer-row.sub { margin-left: 14px; }
-.layer-row.sub .sub-branch { width: 14px; flex: none; text-align: center; color: var(--muted); font-size: 12px; }
+/* a sub-layer's remove button sits where a tree's branch would: a bordered button, so it doesn't read as a bullet */
+.layer-row.sub .sub-remove {
+  width: 16px; height: 16px; flex: none; padding: 0; display: grid; place-items: center; cursor: pointer;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; color: var(--muted);
+}
+.layer-row.sub .sub-remove:hover { color: var(--text); border-color: var(--muted); }

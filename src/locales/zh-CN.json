@@ -570,6 +570,7 @@
  "Remove Laser…: take this laser off your list": "移除激光器…：将此激光器从列表中移除",
  "Remove Mask": "移除遮罩",
  "Remove page": "移除页面",
+ "Remove sub-layer “{name}”": "删除子图层“{name}”",
  "Remove this page": "移除此页面",
  "Removed “{name}”.": "已移除“{name}”。",
  "Rename": "重命名",

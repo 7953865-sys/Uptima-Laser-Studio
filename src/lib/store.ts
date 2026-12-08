@@ -678,12 +678,13 @@ export function addSubLayer(layerId: string, over: Partial<SubLayer> = {}) {
   commit({ ...state.doc, layers: state.doc.layers.map((x) => (x.id === layerId ? { ...x, subs: [...(x.subs ?? []), sub] } : x)) }, { activeLayerId: subKey(layerId, sub.id) });
 }
 
-/** Remove a sub-layer by its key; its layer becomes the selected one */
+/** Remove a sub-layer by its key. If it was the selected one, its layer becomes the selected one; otherwise the
+ *  selection stays (a row's own remove button can take away a sub-layer that isn't selected). */
 export function removeSubLayer(key: string) {
   const [lid, sid] = splitKey(key);
   commit(
     { ...state.doc, layers: state.doc.layers.map((l) => (l.id === lid && l.subs ? { ...l, subs: l.subs.filter((s) => s.id !== sid) } : l)) },
-    { activeLayerId: lid },
+    state.activeLayerId === key ? { activeLayerId: lid } : {},
   );
 }
 
