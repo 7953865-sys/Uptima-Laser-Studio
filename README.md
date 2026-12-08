@@ -47,6 +47,23 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.14.0
+
+- **Aliencell lasers on Wi-Fi:** the Aliencell X1, X1 Lite and E1 connect over Wi-Fi the way Aliencell Space does.
+  Frames and jobs go to the laser and start when you press its button. The laser's button also pauses, carries on
+  and stops a job, so Pause and Stop in PiLight are greyed out on this connection. On USB they still take G-code.
+  An X1 set up earlier moves over by itself and keeps its address.
+- **The Aliencell's camera:** Take Photo in the Camera panel lays the laser's own bed photo under your design. On the
+  X1 its two cameras are joined into one picture of the whole bed.
+- **New lasers:** the Aliencell X1 Lite (20, 40 or 60 W) and E1 (10 or 20 W), each with its own work area. Neither
+  has been tried with PiLight yet.
+- **Scale X / Y:** if a gantry laser burns a little large or small, correct it in Laser Settings ▸ Machine & Work
+  Area. Jobs, frames and the laser's position all follow.
+- **Many passes on the F2 Ultra:** a layer with several passes now goes to the laser as one pass that the laser
+  repeats, so jobs with hundreds of passes (coins, reliefs) stay small. New: try a small job on scrap first.
+- **Esc finishes a path:** pressing Esc while drawing with the pen or line tool keeps what you've drawn.
+- **AI assistants** can add, change and remove sub-layers.
+
 ### 0.13.0
 
 - **Sub-layers:** another pass over a layer's objects with its own type and settings, run right
