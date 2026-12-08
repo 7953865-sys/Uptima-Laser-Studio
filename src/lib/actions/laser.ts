@@ -391,6 +391,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   const tm = (x: number, y: number) => {
     if (m.origin === "frontLeft") return [x, m.bedH - y];
     if (m.origin === "center") return [x - m.bedW / 2, m.bedH / 2 - y];
+    if (m.origin === "rearRight") return [m.bedW - x, y];
     return [x, y];
   };
   const f = Math.min(m.maxRate, 3000);
@@ -484,8 +485,9 @@ export const home = () => api.sendLine(getState().session, "$H").catch((e) => to
 export function jog(dx: number, dy: number, step: number, feed: number) {
   // design Y is down; machine Y direction depends on origin
   const m = getState().machine;
-  const ySign = m?.origin === "rearLeft" ? 1 : -1;
-  api.sendLine(getState().session, `$J=G91 G21 X${(dx * step).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
+  const ySign = m?.origin === "rearLeft" || m?.origin === "rearRight" ? 1 : -1;
+  const xSign = m?.origin === "rearRight" ? -1 : 1;
+  api.sendLine(getState().session, `$J=G91 G21 X${(dx * step * xSign).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
 }
 
 /** Move the laser head (beam off) over a point of the selection: (fx, fy) = 0 / 0.5 / 1 across and down its box.
@@ -511,7 +513,7 @@ export function rotaryLine(surface: number, feed: number) {
   const k = (r.axis === "y" ? r.stepsPerRotation / Math.max(r.yStepsPerMm, 1e-9) : 360) / Math.max(turn, 1e-9);
   let d = (r.reverse ? -1 : 1) * k * surface;
   // design Y is down; on the Y port the machine Y direction depends on the origin (as jog)
-  if (r.axis === "y" && m.origin !== "rearLeft") d = -d;
+  if (r.axis === "y" && m.origin !== "rearLeft" && m.origin !== "rearRight") d = -d;
   // never faster than the machine allows (A: degrees/min, capped at 20 turns a minute)
   const f = Math.max(1, Math.round(Math.min(r.axis === "y" ? m.maxRate : 7200, feed * k)));
   return `$J=G91 G21 ${r.axis === "y" ? "Y" : "A"}${d.toFixed(3)} F${f}`;

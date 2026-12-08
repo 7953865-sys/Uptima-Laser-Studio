@@ -32,7 +32,7 @@
           "properties": {
             "x": { "type": "number", "minimum": 1 },
             "y": { "type": "number", "minimum": 1 },
-            "origin": { "type": "string", "enum": ["frontLeft", "rearLeft", "center"] }
+            "origin": { "type": "string", "enum": ["frontLeft", "rearLeft", "rearRight", "center"] }
           }
         },
         "maxHeight": { "type": "number", "minimum": 0 },

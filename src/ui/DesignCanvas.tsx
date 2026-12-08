@@ -268,7 +268,7 @@ export function DesignCanvas() {
 
     // origin marker
     if (machine) {
-      const o = machine.origin === "frontLeft" ? { x: 0, y: bedH } : machine.origin === "center" ? { x: bedW / 2, y: bedH / 2 } : { x: 0, y: 0 };
+      const o = machine.origin === "frontLeft" ? { x: 0, y: bedH } : machine.origin === "center" ? { x: bedW / 2, y: bedH / 2 } : machine.origin === "rearRight" ? { x: bedW, y: 0 } : { x: 0, y: 0 };
       const p = toPx(o);
       ctx.fillStyle = col("--accent-2");
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();

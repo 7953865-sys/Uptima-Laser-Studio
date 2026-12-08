@@ -307,7 +307,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
             </div>
             <div className="field">
               <span className="field-label">Origin (where X0 Y0 is)</span>
-              <Segmented<string> value={j.laser.workArea?.origin ?? (j.laser.motion === "galvo" ? "center" : "frontLeft")} onChange={(v) => set("laser.workArea.origin", v)} options={[["rearLeft", "Rear left"], ["frontLeft", "Front left"], ["center", "Center"]]} />
+              <Segmented<string> value={j.laser.workArea?.origin ?? (j.laser.motion === "galvo" ? "center" : "frontLeft")} onChange={(v) => set("laser.workArea.origin", v)} options={[["rearLeft", "Rear left"], ["rearRight", "Rear right"], ["frontLeft", "Front left"], ["center", "Center"]]} />
             </div>
             <div className="wiz-toggles">
               {([["zAxis", "Motorized Z"], ["autoFocus", "Auto focus"], ["camera", "Camera"], ["rotary", "Rotary"], ["airAssist", "Air assist"]] as const).map(([k, label]) => (

@@ -26,6 +26,8 @@ pub enum Motion {
 pub enum Origin {
     FrontLeft,
     RearLeft,
+    /// big CO2 lasers (Ruida): machine X runs right → left
+    RearRight,
     Center,
 }
 
@@ -753,6 +755,7 @@ impl Machine {
         match self.origin {
             Origin::FrontLeft => (x, self.bed_h - y),
             Origin::RearLeft => (x, y),
+            Origin::RearRight => (self.bed_w - x, y),
             Origin::Center => (x - self.bed_w / 2.0, self.bed_h / 2.0 - y),
         }
     }
@@ -761,6 +764,7 @@ impl Machine {
         match self.origin {
             Origin::FrontLeft => (x, self.bed_h - y),
             Origin::RearLeft => (x, y),
+            Origin::RearRight => (self.bed_w - x, y),
             Origin::Center => (x + self.bed_w / 2.0, self.bed_h / 2.0 - y),
         }
     }
@@ -781,5 +785,21 @@ mod power_tests {
         let mut bsl_fiber = get("commarker-cox");
         bsl_fiber.kind = LaserKind::Fiber;
         assert!(bsl_fiber.power_unknown().unwrap().contains("BSL"));
+    }
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn rear_right_mirrors_x_only() {
+        let mut m = presets().into_iter().next().unwrap();
+        m.bed_w = 1400.0;
+        m.bed_h = 900.0;
+        m.origin = Origin::RearRight;
+        assert_eq!(m.to_machine(1400.0, 0.0), (0.0, 0.0), "the rear-right corner is machine 0,0");
+        assert_eq!(m.to_machine(100.0, 50.0), (1300.0, 50.0));
+        assert_eq!(m.to_design(1300.0, 50.0), (100.0, 50.0));
     }
 }

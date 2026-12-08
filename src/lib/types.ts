@@ -309,7 +309,7 @@ export interface Machine {
   controller: Controller;
   bedW: number;
   bedH: number;
-  origin: "frontLeft" | "rearLeft" | "center";
+  origin: "frontLeft" | "rearLeft" | "rearRight" | "center";
   sMax: number;
   maxRate: number;
   accel: number;

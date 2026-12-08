@@ -44,7 +44,7 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   else if (!kind.includes("grbl") && !kind.includes("gcode") && !kind.includes("marlin") && !kind.includes("smoothie"))
     notes.push(`LightBurn's “${String(d.Name)}” controller is treated as GRBL G-code.`);
   patch.controller = controller;
-  found.push(`controller: ${controller === "grbl" ? (kind.includes("custom gcode") ? "custom G-code" : "GRBL") : controller === "ruida" ? "Ruida (driver planned)" : controller === "bsl" ? "BSL galvo (driver planned)" : "EZCAD galvo (driver planned)"}`);
+  found.push(`controller: ${controller === "grbl" ? (kind.includes("custom gcode") ? "custom G-code" : "GRBL") : controller === "ruida" ? "Ruida (driver planned)" : controller === "bsl" ? "BSL galvo" : "EZCAD galvo"}`);
   if (controller === "bjjcz" || controller === "bsl") Object.assign(patch, { motion: "galvo", origin: "center", kind: "fiber" } satisfies Partial<Machine>);
 
   const w = num(d.Width), h = num(d.Height);
@@ -53,11 +53,12 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.bedH = h;
     found.push(`work area ${w} × ${h} mm`);
   }
-  // LightBurn flips Y for machines whose origin is at the back
+  // LightBurn mirrors X / Y for machines whose origin is on the right / at the back (Ruida CO2 lasers: both)
   if (patch.motion !== "galvo") {
-    if (d.MirrorX === true) notes.push("Its origin is on the right; PiLight places it on the left. Check the origin in Laser Settings.");
-    patch.origin = d.MirrorY === true ? "rearLeft" : "frontLeft";
-    found.push(`origin ${patch.origin === "rearLeft" ? "rear left" : "front left"}`);
+    const right = d.MirrorX === true, rear = d.MirrorY === true;
+    patch.origin = rear ? (right ? "rearRight" : "rearLeft") : "frontLeft";
+    if (right && !rear) notes.push("Its origin is at the front right; PiLight places it at the front left. Check the origin in Laser Settings.");
+    found.push(`origin ${{ rearRight: "rear right", rearLeft: "rear left", frontLeft: "front left", center: "center" }[patch.origin]}`);
   }
 
   const baud = num(s.BaudRate);

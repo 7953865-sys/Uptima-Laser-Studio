@@ -204,7 +204,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
           </div>
           <div className="field">
             <span className="field-label">Origin (where X0 Y0 is)</span>
-            <Segmented<Machine["origin"]> value={m.origin} onChange={(origin) => up({ origin })} options={[["rearLeft", "Rear left"], ["frontLeft", "Front left"], ["center", "Center"]]} />
+            <Segmented<Machine["origin"]> value={m.origin} onChange={(origin) => up({ origin })} options={[["rearLeft", "Rear left"], ["rearRight", "Rear right"], ["frontLeft", "Front left"], ["center", "Center"]]} />
           </div>
         </section>
         <section>

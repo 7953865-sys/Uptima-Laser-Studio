@@ -260,6 +260,11 @@ ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 
   ok(d.found.some((f) => f.includes("after each rapid move")), "and says so");
   const [plain] = parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "P", Name: "GRBL", Width: 100, Height: 80, Settings: { GCodeBlocks: { move_rapid: "G0 [X]{x}[Y]{y}" } } }] }));
   ok(plain.patch.gcode === undefined, "a plain rapid template adds nothing");
+  // LightBurn's mirror X + Y (a Ruida CO2) is a rear-right origin; a galvo card's label has no "planned" any more
+  const [ruida] = parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "Bleu", Name: "Ruida", Width: 1400, Height: 900, MirrorX: true, MirrorY: true }] }));
+  ok(ruida.patch.origin === "rearRight" && ruida.patch.controller === "ruida" && !ruida.notes.some((n) => n.includes("origin")), `Ruida mirror X + Y → rear right (${ruida.patch.origin})`);
+  const [bsl] = parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "B", Name: "BSL Galvo", Width: 110, Height: 110 }] }));
+  ok(bsl.found.includes("controller: BSL galvo"), `BSL import label (${bsl.found[0]})`);
 }
 
 // ---- the editor's "Start from scratch": a blank device on every driver and laser kind is valid once named

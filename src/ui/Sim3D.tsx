@@ -366,7 +366,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   const target = new THREE.Vector2();
   {
     const st = getState().status;
-    const [ox, oy] = m.origin === "frontLeft" ? [0, H] : m.origin === "center" ? [W / 2, H / 2] : [0, 0];
+    const [ox, oy] = m.origin === "frontLeft" ? [0, H] : m.origin === "center" ? [W / 2, H / 2] : m.origin === "rearRight" ? [W, 0] : [0, 0];
     cur.set(st?.x ?? ox, st?.y ?? oy);
     target.copy(cur);
   }

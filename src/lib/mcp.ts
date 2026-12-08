@@ -571,8 +571,9 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (m.motion === "galvo") throw new Error("Galvo lasers have no head to move.");
     const dx = a.dx ?? 0, dy = a.dy ?? 0;
     if (Math.abs(dx) > m.bedW || Math.abs(dy) > m.bedH) throw new Error("That's further than the work area.");
-    const ySign = m.origin === "rearLeft" ? 1 : -1;
-    await api.sendLine(getState().session, `$J=G91 G21 X${num(dx, "dx").toFixed(3)} Y${(num(dy, "dy") * ySign).toFixed(3)} F${Math.min(m.maxRate, 3000)}`);
+    const ySign = m.origin === "rearLeft" || m.origin === "rearRight" ? 1 : -1;
+    const xSign = m.origin === "rearRight" ? -1 : 1;
+    await api.sendLine(getState().session, `$J=G91 G21 X${(num(dx, "dx") * xSign).toFixed(3)} Y${(num(dy, "dy") * ySign).toFixed(3)} F${Math.min(m.maxRate, 3000)}`);
     return "Moving.";
   },
 
