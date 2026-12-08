@@ -54,6 +54,11 @@ export function flatten(m: Partial<Machine>): Flat {
 /** Paths compared for this laser (a gantry laser's galvo block isn't, even where an older stamp has it). */
 const counts = (m: Pick<Machine, "motion">, p: string) => m.motion === "galvo" || !p.startsWith("galvo.");
 
+/** Two stamps say the same: empty values (none, off, "", [], {}) all count as none, so a laser that saved an empty
+ *  list where its device gives nothing hasn't changed anything (the user, 2026-12-08: Laser Settings listed equal values). */
+const EMPTY = new Set(["", "false", '""', "[]", "{}"]);
+export const sameStamp = (a: string, b: string) => a === b || (EMPTY.has(a) && EMPTY.has(b));
+
 const stamps = (f: Flat): Record<string, string> => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, stamp(v)]));
 
 /** The catalog laser a laser was set up from: by its device (and variant), or by manufacturer and model. */
@@ -134,8 +139,8 @@ export function updateFromDevice(profiles: Machine[], m: Machine): Updated | und
   const macros = new Map<string, unknown>();
   for (const p of new Set([...Object.keys(base), ...Object.keys(now)].filter((p) => counts(m, p)))) {
     const was = base[p] ?? "";
-    const changedByUser = stamp(mine[p]) !== was;
-    const changedByMaker = stamp(now[p]) !== was;
+    const changedByUser = !sameStamp(stamp(mine[p]), was);
+    const changedByMaker = !sameStamp(stamp(now[p]), was);
     if (!changedByMaker) continue;
     if (changedByUser) { kept.push(p); continue; }
     taken.push(p);
@@ -216,7 +221,9 @@ export function userChanges(profiles: Machine[], m: Machine): Changed[] {
   if (!now) return [];
   const mine = flatten(m);
   return [...new Set([...Object.keys(m.deviceBase), ...Object.keys(now)])]
-    .filter((p) => counts(m, p) && stamp(mine[p]) !== (m.deviceBase![p] ?? ""))
+    // changed since the device gave it, and not what the manufacturer gives now (a value the user set that a newer
+    // device version also has is no longer a change of theirs)
+    .filter((p) => counts(m, p) && !sameStamp(stamp(mine[p]), m.deviceBase![p] ?? "") && !sameStamp(stamp(mine[p]), stamp(now[p])))
     .map((p) => ({ path: p, label: labelOf(p, (mine[p] ?? now[p]) as { name?: string }), mine: mine[p], maker: now[p] }));
 }
 

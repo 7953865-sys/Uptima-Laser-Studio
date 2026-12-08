@@ -41,6 +41,8 @@ same laser as before, for every power. Where the data came from:
   work areas, and its macros (Detect, IR offset, focal length) and end G-code come from the 2026-01-30 files.
   Checked against those files on 2026-12-06: the first version had guessed G-code and macros, so the three are at
   version 1.1.0 (Vision Pro new at 1.0.0).
+- Ortur (2026-12-08, the user): no Ortur laser has a motorized Z. The Aufero 2 S2 said it had one; 1.1.0 turns it off,
+  and test-devices checks every Ortur.
 - Aliencell E1 and X1 Lite (2026-12-08): no LightBurn files for them; built from the X1 (same driver and protocol,
   the user) with Aliencell's published work areas and powers (E1 305 × 305 mm, 10 / 20 W; X1 Lite 610 × 465 mm,
   20 / 40 / 60 W, 60 W 595 × 455). Not yet seen by PiLight.

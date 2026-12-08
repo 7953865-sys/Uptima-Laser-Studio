@@ -300,6 +300,11 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const back = withMakerValue(profiles, mine, "galvo.fpk");
   ok(back.galvo?.fpk === true && back.galvo?.frameSpeed === 2500 && userChanges(profiles, back).length === 2, "one setting goes back to the manufacturer's");
   ok(userChanges(profiles, withMakerValue(profiles, mine)).length === 0, "all of them go back");
+  // empty lists saved where the device gives nothing aren't changes, nor is a value the manufacturer now gives too
+  // (the user, 2026-12-08: Laser Settings listed values equal to the manufacturer's)
+  ok(userChanges(profiles, { ...adopted.machine, customFields: [], pageSends: [] } as Machine).length === 0, "an empty list where the device gives nothing isn't a change");
+  const stale = { ...adopted.machine, bedW: 100, deviceBase: { ...adopted.machine.deviceBase!, bedW: "90" } };
+  ok(userChanges(profiles, { ...stale, bedW: adopted.machine.bedW }).length === 0 && userChanges(profiles, stale).some((c) => c.path === "bedW"), "a value equal to the manufacturer's isn't listed");
   // ComMarker ships version 1.1.0: a new frame speed and tickle off for the 110 mm lens, and a new lens field
   const dir = join(devDir, "com.commarker.titan1");
   const v2 = folderDevice(dir);
@@ -536,7 +541,8 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const repo = mkdtempSync(join(tmpdir(), "pilight-index-"));
   mkdirSync(join(repo, "packages"));
   const pk = (dir: string, name: string) => execFileSync("zip", ["-qr", "-X", join(repo, "packages", name), "."], { cwd: join(devDir, dir) });
-  pk("com.ortur.aufero2-s2", "com.ortur.aufero2-s2-1.0.0.pidev");
+  const aufV = JSON.parse(readFileSync(join(devDir, "com.ortur.aufero2-s2", "device.json"), "utf8")).version as string;
+  pk("com.ortur.aufero2-s2", `com.ortur.aufero2-s2-${aufV}.pidev`);
   pk("com.commarker.titan1", "com.commarker.titan1-1.0.0.pidev");
   writeFileSync(join(repo, "from.json"), JSON.stringify({ "com.commarker.titan1": { kind: "manufacturer", name: "ComMarker" } }));
   const built = await buildIndex(repo);
@@ -550,7 +556,7 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const bad = (await buildIndex(repo)).problems.join(" | ");
   ok(/should be named com.commarker.titan1-1.0.0.pidev/.test(bad) && /from.json com.commarker.titan1/.test(bad) && /com.none, which has no package/.test(bad), "misnamed packages and wrong senders are caught");
   rmSync(repo, { recursive: true, force: true });
-  ok(onlineState({ id: "com.ortur.aufero2-s2", version: "1.0.0" }).state === "have" && onlineState({ id: "com.ortur.aufero2-s2", version: "1.0.1" }).state === "update"
+  ok(onlineState({ id: "com.ortur.aufero2-s2", version: aufV }).state === "have" && onlineState({ id: "com.ortur.aufero2-s2", version: "9.0.0" }).state === "update"
     && onlineState({ id: "com.ortur.aufero2-s2", version: "0.9.0" }).state === "have" && onlineState({ id: "com.example.none", version: "1.0.0" }).state === "new", "online devices: new, an update, or already here");
 }
 
@@ -770,6 +776,13 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(sized("E1", 10, 305, 305) && sized("E1", 20, 305, 305), "Aliencell E1: 305 × 305 mm, 10 / 20 W, a camera");
   ok(sized("X1 Lite", 20, 610, 465) && sized("X1 Lite", 40, 610, 465) && sized("X1 Lite", 60, 595, 455), "Aliencell X1 Lite: 610 × 465 mm (60 W: 595 × 455), a camera");
   ok(sized("X1", 20, 610, 465) && sized("X1", 40, 610, 465) && sized("X1", 60, 595, 455), "Aliencell X1: 610 × 465 mm (60 W: 595 × 455), a camera");
+}
+
+// no Ortur laser has a motorized Z (the user, 2026-12-08: the Aufero 2 S2's file said it had)
+{
+  const ortur = LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.map((x) => fromCatalog(profiles, "Ortur", x, x.powers[0])!);
+  const z = ortur.filter((m) => m.zAxis).map((m) => m.model);
+  ok(ortur.length >= 17 && z.length === 0, `no Ortur has motorized Z (${ortur.length} checked): ${z.join(", ")}`);
 }
 
 // Material Test labels: no label runs into another or into a square, for every pair of settings, on galvo and
