@@ -1362,7 +1362,6 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .calibrate-body { overflow: auto; flex: 1; min-height: 0; }
 .calibrate-position { display: flex; gap: 18px; padding: 14px 16px; align-items: flex-start; }
 .calibrate-bed { flex: 0 0 46%; max-height: 420px; background: var(--well); border-radius: 8px; touch-action: none; }
-.calibrate-bed.zoomed { cursor: grab; }
 .calibrate-bed .bed { fill: var(--well); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .calibrate-bed .sheet { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .calibrate-bed .square { fill: #ff00aa; opacity: 0.85; }

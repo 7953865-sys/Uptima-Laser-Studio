@@ -663,7 +663,7 @@
  "Scan angle": "Angle de balayage",
  "screen angle": "angle de trame",
  "Screen angle": "Angle de trame",
- "Scroll to zoom in to the sheet; drag to move; double-click to see the whole bed": "Faites défiler pour zoomer sur la feuille ; faites glisser pour vous déplacer ; double-cliquez pour voir tout le plateau",
+ "Scroll to zoom in to the sheet; double-click to see the whole bed": "Faites défiler pour zoomer sur la feuille ; double-cliquez pour voir tout le plateau",
  "Select & move": "Sélectionner et déplacer",
  "Select All": "Tout sélectionner",
  "Select the object to copy, then Shift-click the path to follow (it must be picked last).": "Sélectionnez l'objet à copier, puis Shift-clic sur le tracé à suivre (il doit être choisi en dernier).",

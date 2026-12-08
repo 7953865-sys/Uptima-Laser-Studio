@@ -663,7 +663,7 @@
  "Scan angle": "扫描角度",
  "screen angle": "网屏角度",
  "Screen angle": "网屏角度",
- "Scroll to zoom in to the sheet; drag to move; double-click to see the whole bed": "滚动可放大到纸张；拖动可移动；双击可查看整个床面",
+ "Scroll to zoom in to the sheet; double-click to see the whole bed": "滚动可放大到纸张；双击查看整个工作台",
  "Select & move": "选择和移动",
  "Select All": "全选",
  "Select the object to copy, then Shift-click the path to follow (it must be picked last).": "选择要复制的对象，然后按住 Shift 点按要沿用的路径（路径必须最后选择）。",

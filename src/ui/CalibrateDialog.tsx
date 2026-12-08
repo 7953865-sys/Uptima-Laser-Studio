@@ -313,26 +313,21 @@ function PositionTab({ m, page }: { m: Machine; page: React.MutableRefObject<{ m
 }
 
 /** The bed, small: the photo, where the sheet goes, the squares, and where they burned. The scroll wheel zooms about
- *  the middle of the view, from the whole bed in to the sheet's size (the user, 2026-12-08); dragging moves around. */
+ *  the middle, from the whole bed in to the dashed sheet; no panning (the user, 2026-12-08). */
 function BedPicture({ m, photo, squares, landed }: { m: Machine; photo: string; squares: boolean; landed?: Pt[] }) {
   const L = squareLayout(m.bedW, m.bedH);
   const [view, setView] = useState({ x: 0, y: 0, w: m.bedW, h: m.bedH });
   const ref = useRef<SVGSVGElement>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
-  // keep the view inside the bed, between the whole bed and the sheet (with a little room round it)
-  const fit = (v: { x: number; y: number; w: number; h: number }) => {
-    const minW = Math.min(m.bedW, L.sheet.w * 1.1);
-    const w = Math.min(m.bedW, Math.max(minW, v.w));
+  // a view of width w, centered on the sheet (kept inside the bed); zoomed all the way in the dashed sheet just fills
+  // it (both ways), all the way out it's the whole bed, as it starts (the user, 2026-12-08)
+  const fit = (want: number) => {
+    const minW = Math.min(m.bedW, Math.max(L.sheet.w * 1.02, (L.sheet.h * 1.02 * m.bedW) / m.bedH));
+    const w = Math.min(m.bedW, Math.max(minW, want));
     const h = (w * m.bedH) / m.bedW;
-    return { w, h, x: Math.min(m.bedW - w, Math.max(0, v.x)), y: Math.min(m.bedH - h, Math.max(0, v.y)) };
-  };
-  const toBed = (e: { clientX: number; clientY: number }) => {
-    const r = ref.current!.getBoundingClientRect(), v = viewRef.current;
-    // the bed's aspect fills the box (it's laid out to match), so x and y scale alike
-    const k = Math.max(v.w / r.width, v.h / r.height);
-    const ox = (r.width - v.w / k) / 2, oy = (r.height - v.h / k) / 2;
-    return { x: v.x + (e.clientX - r.left - ox) * k, y: v.y + (e.clientY - r.top - oy) * k };
+    const cx = L.sheet.x + L.sheet.w / 2, cy = L.sheet.y + L.sheet.h / 2;
+    return { w, h, x: Math.min(m.bedW - w, Math.max(0, cx - w / 2)), y: Math.min(m.bedH - h, Math.max(0, cy - h / 2)) };
   };
   // React's wheel handler can't stop the dialog scrolling (it's passive), so this one is added by hand
   useEffect(() => {
@@ -340,34 +335,23 @@ function BedPicture({ m, photo, squares, landed }: { m: Machine; photo: string; 
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      // about the middle of what's shown, never the pointer (the user, 2026-12-08)
-      const v = viewRef.current;
+      // about the sheet's middle, never the pointer, so it closes in on the dashed outline (the user, 2026-12-08)
       const f = Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * 0.004)));
-      const cx = v.x + v.w / 2, cy = v.y + v.h / 2;
-      setView(fit({ x: cx - (v.w * f) / 2, y: cy - (v.h * f) / 2, w: v.w * f, h: v.h * f }));
+      setView(fit(viewRef.current.w * f));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, [m.bedW, m.bedH]);
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const zoomed = view.w < m.bedW - 0.01;
   const r = view.w / 120;
   return (
     <svg
       ref={ref}
-      className={`calibrate-bed${zoomed ? " zoomed" : ""}`}
+      className="calibrate-bed"
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       preserveAspectRatio="xMidYMid meet"
-      onPointerDown={(e) => { if (zoomed) { drag.current = toBed(e); (e.target as Element).setPointerCapture?.(e.pointerId); } }}
-      onPointerMove={(e) => {
-        if (!drag.current) return;
-        const p = toBed(e), v = viewRef.current;
-        setView(fit({ ...v, x: v.x + drag.current.x - p.x, y: v.y + drag.current.y - p.y }));
-      }}
-      onPointerUp={() => (drag.current = null)}
       onDoubleClick={() => setView({ x: 0, y: 0, w: m.bedW, h: m.bedH })}
     >
-      <title>{t("Scroll to zoom in to the sheet; drag to move; double-click to see the whole bed")}</title>
+      <title>{t("Scroll to zoom in to the sheet; double-click to see the whole bed")}</title>
       <rect x={0} y={0} width={m.bedW} height={m.bedH} className="bed" />
       {photo && <image href={photo} x={0} y={0} width={m.bedW} height={m.bedH} preserveAspectRatio="none" />}
       <rect x={L.sheet.x} y={L.sheet.y} width={L.sheet.w} height={L.sheet.h} className="sheet" />
