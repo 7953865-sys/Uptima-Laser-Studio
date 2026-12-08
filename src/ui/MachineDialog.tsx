@@ -20,6 +20,7 @@ import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings
 import { Num, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { ConnectStep } from "./AddLaserWizard";
+import { openCalibrate } from "./CalibrateDialog";
 import { ChecklistDialog, type CheckId } from "./SetupChecklist";
 import { calStale } from "../lib/galvoCal";
 import { fmtLen } from "../lib/units";
@@ -532,8 +533,11 @@ function withCalibration(m: Machine): Machine {
 /** A button opening Tools ▸ Calibrate Laser… at a tab; it calibrates the laser picked in the Laser panel, so only that one. */
 function CalibrateButton({ m, tab, label }: { m: Machine; tab: "lens" | "redDot" | "timing"; label: string }) {
   const here = useStore((s) => s.machine?.id === m.id);
+  const connected = useStore((s) => s.connected);
   return (
-    <button className="btn small" disabled={!here} title={here ? t("Opens Tools ▸ Calibrate Laser…") : t("Pick this laser in the Laser panel first")} onClick={() => setState({ calibrateOpen: tab })}>
+    <button className="btn small" disabled={!here || !connected}
+      title={!here ? t("Pick this laser in the Laser panel first") : !connected ? t("Connect to the laser first, then calibrate it.") : t("Opens Tools ▸ Calibrate Laser…")}
+      onClick={() => openCalibrate(tab)}>
       {label}
     </button>
   );
@@ -603,7 +607,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
   // opened from Help ▸ Set Up My Laser…
   const [checks, setChecks] = useState(() => getState().setupOpen);
   useEffect(() => { if (getState().setupOpen) setState({ setupOpen: false }); }, []);
-  const openTool = (id: CheckId) => setState({ calibrateOpen: id === "field" ? "lens" : id === "redDot" || id === "timing" ? id : true });
+  const openTool = (id: CheckId) => openCalibrate(id === "field" ? "lens" : id === "redDot" || id === "timing" ? id : true);
   const axis = (k: "galvo1" | "galvo2", label: string) => {
     const a = { ...AXIS, ...g[k] };
     const setA = (p: Partial<GalvoAxis>) => set({ [k]: { ...a, ...p } });

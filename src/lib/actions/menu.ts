@@ -4,6 +4,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
 import { pickable, getState, redo, setState, toast, undo } from "../store";
 import { closeTabAsking, newLaserTab } from "../tabs";
+import { t } from "../i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, flip, groupSelection, pasteClipboard, rotateSelection, traceSelection, ungroupSelection } from "./arrange";
 import { openLaserTest, openSetupChecklist, reportIssue } from "./help";
@@ -96,7 +97,8 @@ export function handleMenu(id: string) {
     "arrange.distH": () => distribute(true),
     "arrange.distV": () => distribute(false),
     "tools.materialTest": materialTest,
-    "tools.calibrate": () => setState({ calibrateOpen: true }),
+    // calibrating burns on the laser: only while it's connected (a file-only laser, such as the Bambu R1, never is)
+    "tools.calibrate": () => (getState().connected ? setState({ calibrateOpen: true }) : toast(t("Connect to the laser first, then calibrate it."), "info")), // as openCalibrate (ui/CalibrateDialog.tsx)
     "tools.boxMaker": () => setState({ boxMakerOpen: true }),
     "tools.barcode": () => setState({ barcodeOpen: true }),
     "tools.join": () => cleanUp("join"),

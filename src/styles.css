@@ -1227,9 +1227,6 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .galvo-cal-text ol { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .galvo-cal-left { display: flex; flex-direction: column; gap: 8px; }
 .galvo-cal-pic { width: 100%; max-height: 300px; }
-.galvo-cal.embedded { width: auto; display: flex; flex-direction: column; }
-.galvo-cal.embedded > footer { border-top: 1px solid var(--line); padding: 10px 16px 0; display: flex; gap: 8px; }
-.galvo-cal-stepname { padding: 10px 16px 0; font-size: 12px; color: var(--muted); }
 .galvo-cal-text .galvo-cal-pic { max-height: 190px; }
 .galvo-cal-pic .card { fill: #f4efe6; stroke: var(--line); }
 .galvo-cal-pic .burn { fill: #3a2a1e; }
@@ -1260,9 +1257,6 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .red-dot-sizes { display: grid; grid-template-columns: repeat(2, 88px); gap: 6px; }
 .delay-test { width: 640px; }
 /* the red dot and timing tests as Calibrate Laser… tabs */
-.red-dot-align.embedded, .delay-test.embedded { width: auto; display: flex; flex-direction: column; }
-.red-dot-align.embedded .red-dot-body, .delay-test.embedded .red-dot-body { max-width: 680px; }
-.calibrate-tool-footer { border-top: 1px solid var(--line); padding: 10px 16px 0; display: flex; gap: 8px; }
 .delay-layout { display: flex; gap: 16px; align-items: flex-start; }
 .delay-map { width: 300px; flex: none; }
 .delay-map .delay-mark { stroke: var(--text); stroke-width: 1.5; }
@@ -1366,6 +1360,15 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .calibrate-bed .sheet { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .calibrate-bed .square { fill: #ff00aa; opacity: 0.85; }
 .calibrate-bed .landed line { stroke: #3c3; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.calibrate-bed .target { fill: none; stroke: #ff00aa; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.calibrate-bed .red-frame { fill: none; stroke: #e5484d; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+/* the galvo tabs' pictures: the timing grid, the lens test's sheet or photo */
+.calibrate-bed.delay-pic, .calibrate-bed.galvo-lens-pic { display: flex; flex-direction: column; justify-content: center; padding: 10px; max-height: none; }
+.delay-pic .delay-map { width: 100%; }
+.galvo-lens-pic .galvo-cal-drop { min-height: 260px; }
+/* Calibrate Laser…'s footer: what the tab's test does, left of Done */
+.calibrate-bed .ruler-arrows line { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.calibrate-about { flex: 1; font-size: 12px; color: var(--muted); line-height: 1.4; }
 .calibrate-steps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 .calibrate-steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .calibrate-steps li { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; color: var(--muted); }

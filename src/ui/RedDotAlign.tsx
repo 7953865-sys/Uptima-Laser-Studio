@@ -8,6 +8,7 @@ import { stopLaser } from "../lib/actions";
 import { getState, makeLayer, useStore } from "../lib/store";
 import type { Doc, GalvoSettings, Machine, Path } from "../lib/types";
 import { Num } from "./fields";
+import { CalSteps, type CalStep } from "./CalSteps";
 import { t } from "../lib/i18n";
 
 let lastBurn = { power: 20, speed: 500 };
@@ -45,6 +46,14 @@ export function RedDotAlign({ m, set }: { m: Machine; set: (p: Partial<RedDot>) 
   const running = useStore((s) => !!s.progress?.running);
   const ready = connected && id === m.id;
   const [framing, setFraming] = useState(false);
+  const [nudged, setNudged] = useState(false);
+  // the burn has finished (its job ran and stopped)
+  const [burned, setBurned] = useState(false);
+  const burning = useRef<"" | "asked" | "running">("");
+  useEffect(() => {
+    if (running && burning.current === "asked") burning.current = "running";
+    else if (!running && burning.current === "running") { burning.current = ""; setBurned(true); }
+  }, [running]);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const tg = target(m);
@@ -61,6 +70,7 @@ export function RedDotAlign({ m, set }: { m: Machine; set: (p: Partial<RedDot>) 
   };
   const burn = () =>
     act("burn", async () => {
+      burning.current = "asked";
       const layer = makeLayer(0, { name: "Red dot target", powerMax: v.power, speed: v.speed, airAssist: false });
       const doc: Doc = { layers: [layer], items: [{ kind: "vector", id: "red-dot-target", layerId: layer.id, name: "Red dot target", paths: tg.burn }] };
       await api.sendXtoolV2Job(getState().session, doc, m, 0);
@@ -99,18 +109,32 @@ export function RedDotAlign({ m, set }: { m: Machine; set: (p: Partial<RedDot>) 
     set({ redDotScaleX: r((g.redDotScaleX || 1) + dx * k, 4), redDotScaleY: r((g.redDotScaleY || 1) + dy * k, 4) });
   };
   const nb = (label: string, tip: string, f: (big: boolean) => void) => (
-    <button className="btn small" title={t("{tip} (Shift: ten times as far)", { tip })} onClick={(e) => f(e.shiftKey)}>{label}</button>
+    <button className="btn small" title={t("{tip} (Shift: ten times as far)", { tip })} onClick={(e) => { setNudged(true); f(e.shiftKey); }}>{label}</button>
   );
 
-  const inner = (
-    <>
-        <div className="galvo-cal-text red-dot-body">
-          <p>{t("The red pointer takes a slightly different path than the beam, so its frame can sit off the burn. Line it up once:")}</p>
-          <ol>
-            <li>{t("Put a piece of scrap (card, wood or anodized metal) under the lens and focus.")}</li>
-            <li>{t("Press Burn: PiLight burns a square half the field wide, with a cross in the middle.")}</li>
-            <li>{t("Press Frame, and without moving the scrap, nudge the red square onto the burned one: the arrows move it, the other buttons size it. The frame starts again after each nudge.")}</li>
-          </ol>
+  const steps: CalStep[] = [
+    {
+      done: burned,
+      title: t("Put a piece of scrap (card, wood or anodized metal) under the lens, focus, and burn the target: a square half the field wide with a cross in the middle"),
+      body: (
+        <>
+          <div className="row">
+            <button className="btn small go" disabled={!ready || !!busy || running} onClick={burn}>{t("Burn")}</button>
+            {running && !framing && <button className="btn small" onClick={() => stopLaser()}>{t("Stop")}</button>}
+          </div>
+          <div className="calibrate-settings">
+            <Num label={t("Power")} unit="%" value={v.power} min={1} max={100} step={1} onChange={(power) => setBurn({ power })} />
+            <Num label={t("Speed")} unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
+          </div>
+        </>
+      ),
+    },
+    {
+      done: nudged && !framing,
+      title: t("Frame it and, without moving the scrap, nudge the red square onto the burned one: the arrows move it, the other buttons size it. The frame starts again after each nudge; stop it when they match."),
+      body: (
+        <>
+          <button className="btn small" disabled={!ready || !!busy || (running && !framing)} onClick={frame}>{framing ? t("Stop Frame") : t("Frame")}</button>
           <div className="red-dot-pad">
             <div className="red-dot-arrows">
               <span />{nb("↑", t("Move the red frame up 0.1 mm"), (b) => move(0, 0.1, b))}<span />
@@ -126,24 +150,33 @@ export function RedDotAlign({ m, set }: { m: Machine; set: (p: Partial<RedDot>) 
               {nb(t("Shorter"), t("Make the red frame 0.1 % shorter"), (b) => size(0, -0.001, b))}
             </div>
           </div>
-          <p className="muted-text">
+          <div className="muted-text">
             {t("Offset {x} × {y} mm, scale {sx} × {sy}.", { x: r(g.redDotOffsetX, 2), y: r(g.redDotOffsetY, 2), sx: r(g.redDotScaleX || 1, 4), sy: r(g.redDotScaleY || 1, 4) })}{" "}
             {t("Saved for this laser as you go.")}
-          </p>
-          <div className="grid2">
-            <Num label={t("Power")} unit="%" value={v.power} min={1} max={100} step={1} onChange={(power) => setBurn({ power })} />
-            <Num label={t("Speed")} unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
           </div>
-          {!ready && <p className="galvo-cal-warn">{t("Connect to this laser first (Laser panel), then come back here.")}</p>}
-          {err && <p className="galvo-cal-warn">{err}</p>}
-        </div>
-        <footer className="calibrate-tool-footer">
-          <button className="btn" disabled={!ready || !!busy || (running && !framing)} onClick={frame}>{framing ? t("Stop Frame") : t("Frame")}</button>
-          {running && !framing && <button className="btn" onClick={() => stopLaser()}>{t("Stop")}</button>}
-          <span style={{ flex: 1 }} />
-          <button className="btn" disabled={!ready || !!busy || running} onClick={burn}>{t("Burn")}</button>
-        </footer>
-    </>
+        </>
+      ),
+    },
+  ];
+
+  // the field, small: the burned target, and the red frame where the settings put it (drawn 10× off, so a nudge shows)
+  const k = 10;
+  const red = tg.frame.map(([x, y]) => {
+    const cx = m.bedW / 2, cy = m.bedH / 2;
+    return [cx + (x - cx) * (1 + ((g.redDotScaleX || 1) - 1) * k) + g.redDotOffsetX * k, cy + (y - cy) * (1 + ((g.redDotScaleY || 1) - 1) * k) - g.redDotOffsetY * k];
+  });
+  return (
+    <div className="calibrate-position">
+      <svg className="calibrate-bed" viewBox={`0 0 ${m.bedW} ${m.bedH}`} preserveAspectRatio="xMidYMid meet">
+        <title>{t("The burned target, and the red frame (its offset drawn ten times larger so a nudge shows)")}</title>
+        <rect x={0} y={0} width={m.bedW} height={m.bedH} className="bed" />
+        {tg.burn.map((p, i) => <polyline key={i} className="target" points={(p.closed ? [...p.pts, p.pts[0]] : p.pts).map((q) => `${q.x},${q.y}`).join(" ")} />)}
+        <polyline className="red-frame" points={red.map(([x, y]) => `${x},${y}`).join(" ")} />
+      </svg>
+      <CalSteps steps={steps}>
+        {!ready && <p className="muted-text">{t("Connect to this laser first (Laser panel), then come back here.")}</p>}
+        {err && <div className="warning">⚠ {err}</div>}
+      </CalSteps>
+    </div>
   );
-  return <div className="red-dot-align embedded">{inner}</div>;
 }

@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { addPage, allPages, commit, getState, removePage, setState, switchPage, toast, useStore } from "../lib/store";
 import { capsFor, galvoCard, linkCaps } from "../lib/caps";
 import { findSquares, laserCorrection, squareLayout } from "../lib/camSquares";
-import { SQUARES_LAYER, squaresLayer, withSquares } from "../lib/alignSquares";
+import { RULER_LAYER, SQUARES_LAYER, rulerLayer, rulerScale, rulerSide, squaresLayer, withRulerSquare, withSquares } from "../lib/alignSquares";
 import * as cam from "../lib/cameraRuntime";
 import { saveMachine } from "../lib/machineSettings";
 import { startJob, stopLaser } from "../lib/actions";
@@ -24,11 +24,12 @@ import { MenuIcon } from "./MenuIcon";
 import { GalvoCalibrate } from "./GalvoCalibrate";
 import { RedDotAlign } from "./RedDotAlign";
 import { DelayTest } from "./DelayTest";
+import { CalSteps, type CalStep } from "./CalSteps";
 import { DEFAULT_GALVO } from "./MachineDialog";
 import type { GalvoSettings, Layer, Machine, Pt } from "../lib/types";
 
 type Measured = NonNullable<ReturnType<typeof laserCorrection>>;
-export type CalibrateTab = "position" | "lens" | "redDot" | "timing" | "camera";
+export type CalibrateTab = "position" | "ruler" | "lens" | "redDot" | "timing" | "camera";
 type Tab = CalibrateTab;
 
 /** What kind of camera a laser has, for calibrating. */
@@ -42,6 +43,8 @@ function tabsFor(m: Machine, hasCalib: boolean): Tab[] {
   const c = cameraKind(m, hasCalib);
   const tabs: Tab[] = [];
   if (m.motion === "gantry" && (c === "field" || c === "x1")) tabs.push("position");
+  // a gantry with no camera that measures the burn: a square and a ruler (the user, 2026-12-08)
+  else if (m.motion === "gantry") tabs.push("ruler");
   if (galvoCard(m)) tabs.push("lens", "redDot");
   // a laser-timing test needs a card PiLight sends delays to
   if (m.controller === "bjjcz" || m.controller === "bsl") tabs.push("timing");
@@ -49,11 +52,29 @@ function tabsFor(m: Machine, hasCalib: boolean): Tab[] {
   return tabs;
 }
 
+/** Open Calibrate Laser… (at a tab): only while the laser is connected, since every test burns on it (so never a
+ *  file-only laser such as the Bambu R1; the user, 2026-12-08). */
+export function openCalibrate(tab: CalibrateTab | true = true) {
+  if (!getState().connected) return toast(t("Connect to the laser first, then calibrate it."), "info");
+  setState({ calibrateOpen: tab });
+}
+
 /** The Job pane's Calibrate… shows for a laser with something to calibrate. */
 export const canCalibrate = (m: Machine | null | undefined, hasCalib: boolean) => !!m && tabsFor(m, hasCalib).length > 0;
 
+/** What each test does and what it gets you, shown left of Done (the user, 2026-12-08). */
+const TAB_ABOUT: Record<Tab, () => string> = {
+  position: () => t("Burns nine small squares and measures them with the camera, so designs burn exactly where they're drawn and at the right size (Offset X / Y and Scale X / Y)."),
+  ruler: () => t("Burns one square for you to measure with a ruler, so designs burn at the right size (Scale X / Y)."),
+  lens: () => t("Burns a grid of dots on a printed sheet and measures them, so the whole field burns true: the right size, square, and without bowing toward the edges."),
+  redDot: () => t("Lines the red pointer up with the beam, so a frame shows exactly where the job will burn."),
+  timing: () => t("Burns small squares at different delays, so lines start and stop cleanly and corners stay sharp."),
+  camera: () => t("Lines a camera over the bed up with the laser, so its photos show exactly where things will burn."),
+};
+
 const TAB_LABEL: Record<Tab, () => string> = {
   position: () => t("Position and scale"),
+  ruler: () => t("Scale"),
   lens: () => t("Galvo lens"),
   redDot: () => t("Red dot"),
   timing: () => t("Laser timing"),
@@ -101,13 +122,14 @@ export function CalibrateDialog() {
         <div className="calibrate-body">
           {!cur && <p className="muted-text">{t("There's nothing to calibrate on this laser: it has no camera and isn't a galvo.")}</p>}
           {cur === "position" && <PositionTab m={m} page={page} />}
+          {cur === "ruler" && <RulerTab m={m} page={page} />}
           {cur === "lens" && <LensTab m={m} />}
           {cur === "redDot" && <RedDotAlign m={m} set={saveGalvo} />}
           {cur === "timing" && <DelayTest m={m} set={saveGalvo} />}
           {cur === "camera" && <CameraTab hasCalib={!!calib} rms={calib?.rmsMm} />}
         </div>
         <footer>
-          <span className="spacer" />
+          <span className="calibrate-about">{cur ? TAB_ABOUT[cur]() : ""}</span>
           <button className="btn primary" onClick={done} disabled={running}>{t("Done")}</button>
         </footer>
       </div>
@@ -117,7 +139,26 @@ export function CalibrateDialog() {
 
 // ---------------------------------------------------------------- position and scale
 
-function PositionTab({ m, page }: { m: Machine; page: React.MutableRefObject<{ mine: string; back: string } | null> }) {
+type PageRef = React.MutableRefObject<{ mine: string; back: string } | null>;
+
+/** The tab's page of its own ("Calibration"), made when the tab opens and removed by the dialog's Done. */
+function useCalibrationPage(page: PageRef, firstLayer: () => Layer) {
+  useEffect(() => {
+    if (page.current) {
+      if (getState().pages.some((p) => p.id === page.current!.mine) && getState().pageId !== page.current.mine) switchPage(page.current.mine);
+      return;
+    }
+    // one left over from a calibration PiLight was closed during (autosave brought it back): use it again
+    const s0 = getState();
+    const left = allPages().find((p) => p.name === t("Calibration") && p.doc.layers.every((l) => l.name === SQUARES_LAYER || l.name === RULER_LAYER));
+    const back = left && left.id === s0.pageId ? (s0.pages.find((p) => p.id !== left.id)?.id ?? s0.pageId) : s0.pageId;
+    if (left) switchPage(left.id);
+    else addPage(t("Calibration"), { layers: [firstLayer()], items: [] });
+    page.current = { mine: getState().pageId, back };
+  }, []);
+}
+
+function PositionTab({ m, page }: { m: Machine; page: PageRef }) {
   const calib = useStore((s) => s.cameraCalibs[m.id]);
   const tools = useStore((s) => s.connected && linkCaps(s).tools);
   const connected = useStore((s) => s.connected);
@@ -139,19 +180,7 @@ function PositionTab({ m, page }: { m: Machine; page: React.MutableRefObject<{ m
   const len = (mm: number) => fmtLenU(mm, units, d);
 
   // 1. the page of its own, made when the tab opens
-  useEffect(() => {
-    if (page.current) {
-      if (getState().pages.some((p) => p.id === page.current!.mine) && getState().pageId !== page.current.mine) switchPage(page.current.mine);
-      return;
-    }
-    // one left over from a calibration PiLight was closed during (autosave brought it back): use it again
-    const s0 = getState();
-    const left = allPages().find((p) => p.name === t("Calibration") && p.doc.layers.every((l) => l.name === SQUARES_LAYER));
-    const back = left && left.id === s0.pageId ? (s0.pages.find((p) => p.id !== left.id)?.id ?? s0.pageId) : s0.pageId;
-    if (left) switchPage(left.id);
-    else addPage(t("Calibration"), { layers: [squaresLayer(m)], items: [] });
-    page.current = { mine: getState().pageId, back };
-  }, []);
+  useCalibrationPage(page, () => squaresLayer(m));
   // the photo, as laid on the bed
   useEffect(() => {
     if (cam.overlay && photo) setPhoto(cam.overlay.toDataURL("image/jpeg", 0.75));
@@ -217,7 +246,7 @@ function PositionTab({ m, page }: { m: Machine; page: React.MutableRefObject<{ m
   };
 
   const dpi = layer ? Math.round(25.4 / layer.interval) : 150;
-  const steps: { done: boolean; title: string; body?: React.ReactNode }[] = [
+  const steps: CalStep[] = [
     {
       done: !!photo,
       title: t("Lay a letter sheet of black scratch paper landscape in the middle of the bed, then take a photo"),
@@ -285,30 +314,148 @@ function PositionTab({ m, page }: { m: Machine; page: React.MutableRefObject<{ m
       ),
     },
   ];
-  const next = steps.findIndex((s) => !s.done);
-
   return (
     <div className="calibrate-position">
       <BedPicture m={m} photo={photo} squares={added} landed={res?.landed} />
-      <div className="calibrate-steps">
+      <CalSteps steps={steps}>
         {!x1Ready && (
           <div className="warning">
             {t("Line the camera up with the X1's own bed targets first (once, about 2 minutes, nothing burned).")}{" "}
             <button className="btn small" onClick={() => setState({ cameraAlignOpen: true })}>{t("Line up the camera…")}</button>
           </div>
         )}
-        <ol>
-          {steps.map((s, i) => (
-            <li key={i} className={s.done ? "done" : i === next ? "now" : ""}>
-              <div className="calibrate-step-title"><span className="calibrate-num">{s.done ? "✓" : i + 1}</span>{s.title}</div>
-              {s.body && <div className="calibrate-step-body">{s.body}</div>}
-            </li>
-          ))}
-        </ol>
         {!connected && <p className="muted-text">{t("Connect to the laser to take photos and burn the squares.")}</p>}
         {err && <div className="warning">⚠ {err}</div>}
-      </div>
+      </CalSteps>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- scale with a ruler (no camera)
+
+/** Burn one outlined square, measure it with a ruler, save Scale X / Y. The offset isn't measured: a ruler has nothing
+ *  on the bed to measure it from. */
+function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
+  const connected = useStore((s) => s.connected);
+  const running = useStore((s) => !!s.progress?.running);
+  const units = useStore((s) => s.units);
+  const layer = useStore((s) => (page.current && s.pageId === page.current.mine ? s.doc.layers.find((l) => l.name === RULER_LAYER) : undefined));
+  const onPage = useStore((s) => !!page.current && s.pageId === page.current.mine);
+  const [added, setAdded] = useState(false);
+  const [ran, setRan] = useState(false);
+  const [w, setW] = useState(0);
+  const [h, setH] = useState(0);
+  const [saved, setSaved] = useState(false);
+  const side = rulerSide(m);
+  const len = (mm: number) => fmtLenU(mm, units, units === "in" ? 3 : 1);
+  useCalibrationPage(page, () => rulerLayer(m));
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (running) wasRunning.current = true;
+    else if (wasRunning.current) { wasRunning.current = false; setRan(true); }
+  }, [running]);
+  const toMine = () => { if (page.current && getState().pageId !== page.current.mine) switchPage(page.current.mine); };
+  const add = () => {
+    toMine();
+    commit(withRulerSquare(m), { selection: [] });
+    setAdded(true); setRan(false); setSaved(false);
+  };
+  const setLayer = (patch: Partial<Layer>) => {
+    toMine();
+    const doc = getState().doc;
+    commit({ ...doc, layers: doc.layers.map((l) => (l.name === RULER_LAYER ? { ...l, ...patch } : l)) });
+  };
+  const run = async () => { toMine(); setRan(false); setSaved(false); await startJob(); };
+  // a reading more than 10 % off the asked size is more likely a misread than the laser
+  const off = (v: number) => v > 0 && Math.abs(v - side) > side * 0.1;
+  const ok = w > 0 && h > 0 && !off(w) && !off(h);
+  const sx = ok ? rulerScale(m.scaleXPct ?? 0, side, w) : 0;
+  const sy = ok ? rulerScale(m.scaleYPct ?? 0, side, h) : 0;
+  const save = () => {
+    const mm = getState().machine!;
+    saveMachine({ ...mm, scaleXPct: sx, scaleYPct: sy });
+    setSaved(true);
+    toast(t("Scale saved: Scale X {x} %, Scale Y {y} %.", { x: sx.toFixed(2), y: sy.toFixed(2) }));
+  };
+
+  const steps: CalStep[] = [
+    {
+      done: added,
+      title: t("Add a {size} square in the middle of the bed (change the settings if they don't suit your laser)", { size: len(side) }),
+      body: (
+        <>
+          <button className="btn small" disabled={running} onClick={add}>{added ? t("Add It Again") : t("Add the Square")}</button>
+          {layer && added && (
+            <div className="calibrate-settings">
+              <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
+              <Num label={t("Power")} unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(p) => setLayer({ powerMax: p, powerMin: p })} />
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      done: ran,
+      title: t("Burn it on a flat piece of scrap"),
+      body: running && onPage ? (
+        <button className="btn small" onClick={() => stopLaser()}>{t("Stop")}</button>
+      ) : (
+        <button className="btn small go" disabled={!added || !connected || running} onClick={run}>{t("Run")}</button>
+      ),
+    },
+    {
+      done: ok,
+      title: t("Measure it with a ruler or calipers, from the middle of one line to the middle of the other"),
+      body: (
+        <div className="calibrate-settings">
+          <Num label={t("Width (left to right)")} unit="mm" value={w} min={0} step={0.1} blank={0} placeholder={t("about {size}", { size: len(side) })} onChange={setW} />
+          <Num label={t("Height (front to back)")} unit="mm" value={h} min={0} step={0.1} blank={0} placeholder={t("about {size}", { size: len(side) })} onChange={setH} />
+        </div>
+      ),
+    },
+    {
+      done: saved,
+      title: t("Save the calibration"),
+      body: (off(w) || off(h)) ? (
+        <div className="warning">{t("That's more than 10 % from {size}: measure again (the middle of the lines, in mm).", { size: len(side) })}</div>
+      ) : ok && (
+        <div className="align-result">
+          <table>
+            <thead><tr><th /><th>{t("Now")}</th><th>{t("Measured")}</th></tr></thead>
+            <tbody>
+              <tr><td>{t("Scale X")}</td><td>{(m.scaleXPct ?? 0).toFixed(2)} %</td><td><b>{sx.toFixed(2)} %</b></td></tr>
+              <tr><td>{t("Scale Y")}</td><td>{(m.scaleYPct ?? 0).toFixed(2)} %</td><td><b>{sy.toFixed(2)} %</b></td></tr>
+            </tbody>
+          </table>
+          <button className="btn small primary" disabled={saved} onClick={save}>{saved ? t("Saved ✓") : t("Save Calibration")}</button>
+        </div>
+      ),
+    },
+  ];
+  return (
+    <div className="calibrate-position">
+      <RulerPicture m={m} side={side} added={added} />
+      <CalSteps steps={steps}>
+        {!connected && <p className="muted-text">{t("Connect to the laser to burn the square.")}</p>}
+        <p className="muted-text">{t("A ruler measures the laser's size, not where it burns on the bed: the offset needs a camera.")}</p>
+      </CalSteps>
+    </div>
+  );
+}
+
+/** The bed with the square in its middle, and which way to measure it. */
+function RulerPicture({ m, side, added }: { m: Machine; side: number; added: boolean }) {
+  const x = m.bedW / 2 - side / 2, y = m.bedH / 2 - side / 2;
+  const a = Math.max(m.bedW, m.bedH) / 60;
+  return (
+    <svg className="calibrate-bed" viewBox={`0 0 ${m.bedW} ${m.bedH}`} preserveAspectRatio="xMidYMid meet">
+      <rect x={0} y={0} width={m.bedW} height={m.bedH} className="bed" />
+      <rect x={x} y={y} width={side} height={side} className={added ? "target" : "sheet"} />
+      <g className="ruler-arrows">
+        <line x1={x} y1={y - a * 1.5} x2={x + side} y2={y - a * 1.5} />
+        <line x1={x - a * 1.5} y1={y} x2={x - a * 1.5} y2={y + side} />
+      </g>
+    </svg>
   );
 }
 
@@ -379,16 +526,13 @@ function saveGalvo(p: Partial<GalvoSettings>) {
 // ---------------------------------------------------------------- galvo lens
 
 function LensTab({ m }: { m: Machine }) {
-  const [key, setKey] = useState(0);
   return (
     <GalvoCalibrate
-      key={key}
       m={m}
       onSave={(correction) => {
         const mm = getState().machine!;
         saveMachine({ ...mm, galvo: { ...DEFAULT_GALVO, ...mm.galvo, correction } });
         toast(t("Lens correction saved."));
-        setKey((k) => k + 1);
       }}
     />
   );

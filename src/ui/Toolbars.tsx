@@ -35,7 +35,7 @@ const I = ({ d, fill }: { d: string; fill?: string }) => (
     {fill && <path d={fill} fill="currentColor" stroke="none" />}
   </svg>
 );
-type Cmd = { id: string; title: string; more?: string; needs?: "sel" | "two" | "three" | "vec2" };
+type Cmd = { id: string; title: string; more?: string; needs?: "sel" | "two" | "three" | "vec2" | "laser" };
 const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   file: [
     { id: "file.new", title: t("New") },
@@ -55,7 +55,7 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   settings: [
     { id: "app.prefs", title: t("Preferences…") },
     { id: "app.settings", title: t("Laser Settings…"), more: t(": work area, origin, power and speed limits") },
-    { id: "tools.calibrate", title: t("Calibrate Laser…: line the burn up with the camera, or correct a galvo's lens") },
+    { id: "tools.calibrate", title: t("Calibrate Laser…: line the burn up with the camera, or correct a galvo's lens"), needs: "laser" },
     { id: "tools.materialTest", title: t("Material Test…: a grid of squares at different speeds and powers, to find the right settings") },
   ],
   view: [
@@ -82,8 +82,10 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   ],
 };
 
-function enabledFor(needs: Cmd["needs"], n: number, vecs: number) {
+function enabledFor(needs: Cmd["needs"], n: number, vecs: number, connected: boolean) {
   if (!needs) return true;
+  // a test burned on the laser (Calibrate…): only while it's connected, so never a file-only laser (the user, 2026-12-08)
+  if (needs === "laser") return connected;
   if (needs === "sel") return n > 0;
   if (needs === "two") return n > 1;
   if (needs === "three") return n > 2;
@@ -97,10 +99,11 @@ function CommandBar({ id }: { id: ToolbarId }) {
   const items = useStore((s) => s.doc.items);
   const picked = items.filter((i) => sel.includes(i.id));
   const vecs = picked.filter((i) => i.kind === "vector").length;
+  const connected = useStore((s) => s.connected);
   return (
     <>
       {CMDS[id]!.map((c) => (
-        <button key={c.id} className="tb-btn" title={tip(c.id, c.title, c.more)} disabled={!enabledFor(c.needs, picked.length, vecs)} onClick={() => handleMenu(c.id)}>
+        <button key={c.id} className="tb-btn" title={tip(c.id, c.title, c.more)} disabled={!enabledFor(c.needs, picked.length, vecs, connected)} onClick={() => handleMenu(c.id)}>
           <MenuIcon id={c.id} />
         </button>
       ))}

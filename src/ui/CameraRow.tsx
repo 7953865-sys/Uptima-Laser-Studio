@@ -6,9 +6,10 @@ import { setState, toast, useStore } from "../lib/store";
 import { capsFor, linkCaps } from "../lib/caps";
 import { isStill, setLive, startSavedCamera, takePhoto, updateOverlay } from "../lib/cameraRuntime";
 import { t } from "../lib/i18n";
-import { canCalibrate } from "./CalibrateDialog";
+import { canCalibrate, openCalibrate } from "./CalibrateDialog";
 
 export function CameraRow() {
+  const connected = useStore((s) => s.connected);
   const machine = useStore((s) => s.machine);
   const calib = useStore((s) => (s.machine ? s.cameraCalibs[s.machine.id] : undefined));
   const show = useStore((s) => s.cameraOverlay);
@@ -61,7 +62,7 @@ export function CameraRow() {
         </button>
       )}
       {headCamOk && <button className="btn" onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title={t("Close-ups from the camera on the laser head")}>{t("Head camera…")}</button>}
-      <button className="btn" onClick={() => setState({ calibrateOpen: true })} title={t("Line up the camera and the laser")}>{t("Calibrate…")}</button>
+      <button className="btn" disabled={!connected} onClick={() => openCalibrate()} title={connected ? t("Line up the camera and the laser") : t("Connect to the laser first, then calibrate it.")}>{t("Calibrate…")}</button>
     </div>
   );
 }

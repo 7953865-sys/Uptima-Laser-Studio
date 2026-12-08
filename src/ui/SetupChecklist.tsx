@@ -7,6 +7,7 @@
 // Help ▸ Set Up My Laser… on a galvo-card laser opens Laser Settings at Advanced with its checklist open (`setupOpen`).
 // Ticks and notes are kept per laser id in setup-checks.json in the app data folder (not in the laser's settings:
 // they're the user's own record, and sharing a laser doesn't carry them).
+import { openCalibrate } from "./CalibrateDialog";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -189,7 +190,7 @@ export function SetupChecklist() {
     if (id === "test") openLaserTest();
     else if (id === "focus") focusLaser();
     else if (id === "material") materialTest();
-    else if (id === "camera") setState({ calibrateOpen: true });
+    else if (id === "camera") openCalibrate();
   };
   return <ChecklistDialog m={m} open={open} onClose={() => setState({ setupOpen: false })} portal={false} />;
 }
