@@ -14,8 +14,8 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 - **Smart galvo field calibration.** Burn a grid of 81 dots, take one photo and make a single ruler measurement:
   PiLight finds every dot and corrects the lens. Manufacturers' EZCAD settings and lens-correction files load
   directly.
-- **Cameras, focus and material height.** The xTool X1's bed camera lines up within about a millimetre, and
-  PiLight measures material height and focuses on the lasers that can.
+- **Cameras, focus and material height.** For lasers that support a bed camera, it can align to typically about a millimetre, and
+  PiLight measures material height and will focus on lasers that can.
 - **A Virtual Laser to play with.** Add a simulated laser and watch jobs burn in 3D, rotary included, with no
   hardware.
 - **Opens your LightBurn work.** LightBurn projects (.lbrn2 / .lbrn), device files and material libraries import
