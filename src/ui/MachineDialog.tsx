@@ -530,19 +530,6 @@ function withCalibration(m: Machine): Machine {
   return out;
 }
 
-/** A button opening Tools ▸ Calibrate Laser… at a tab; it calibrates the laser picked in the Laser panel, so only that one. */
-function CalibrateButton({ m, tab, label }: { m: Machine; tab: "lens" | "redDot" | "timing"; label: string }) {
-  const here = useStore((s) => s.machine?.id === m.id);
-  const connected = useStore((s) => s.connected);
-  return (
-    <button className="btn small" disabled={!here || !connected}
-      title={!here ? t("Pick this laser in the Laser panel first") : !connected ? t("Connect to the laser first, then calibrate it.") : t("Opens Tools ▸ Calibrate Laser…")}
-      onClick={() => openCalibrate(tab)}>
-      {label}
-    </button>
-  );
-}
-
 /** Advanced tab: PiLight's own field calibration (made in Calibrate Laser…'s Galvo lens tab). */
 function FieldCalibration({ m, up }: DeviceTabProps) {
   const units = useStore((s) => s.units);
@@ -564,18 +551,18 @@ function FieldCalibration({ m, up }: DeviceTabProps) {
       toast(String(e), "error");
     }
   };
+  // made in Tools ▸ Calibrate Laser… ▸ Galvo lens; this section only shows one that's been made (the user, 2026-12-08)
+  if (!c) return null;
   return (
     <section>
       <h3>Field calibration</h3>
-      {c ? (
-        <>
+      <>
           <Toggle label="Use the field calibration" value={c.on} onChange={(on) => setC({ ...c, on })} />
           <div className="muted-text">
             Calibrated {c.date}: the dots were up to {fmtLen(c.beforeMaxMm, units)} off; now within {fmtLen(Math.max(c.afterMaxMm, 0.05), units)}.
           </div>
-          {calStale(m) && <div className="galvo-cal-warn">Settings on this page have changed since: calibrate again.</div>}
+          {calStale(m) && <div className="galvo-cal-warn">Settings on this page have changed since: calibrate again (Tools ▸ Calibrate Laser…).</div>}
           <div className="row">
-            <CalibrateButton m={m} tab="lens" label={t("Recalibrate…")} />
             <button className="btn small" onClick={() => setC(null)}>Remove</button>
             {capsFor(m).corFile && c.on && (
               <button className="btn small" onClick={saveCor} title="For EZCAD or LightBurn on this laser: the calibration (and the lens corrections loaded here, if any) as one lens correction file">
@@ -583,18 +570,7 @@ function FieldCalibration({ m, up }: DeviceTabProps) {
               </button>
             )}
           </div>
-        </>
-      ) : (
-        <>
-          <div className="muted-text">
-            PiLight can measure and correct this laser's field in a few minutes: print a sheet, burn dots on it, measure one
-            edge with a ruler and drop in a phone photo of it.
-          </div>
-          <div className="row">
-            <CalibrateButton m={m} tab="lens" label={t("Calibrate…")} />
-          </div>
-        </>
-      )}
+      </>
     </section>
   );
 }
@@ -644,7 +620,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
           a LightBurn device file: most people never need to look here.
         </div>
         <div className="row">
-          <span className="muted-text" style={{ flex: 1 }}>New laser? Calibrate the field, align the red dot and test the timing, in that order.</span>
+          <span className="muted-text" style={{ flex: 1 }}>New laser? Calibrate the field, align the red dot and test the timing, in that order (Tools ▸ Calibrate Laser…).</span>
           <button className="btn small" onClick={() => setChecks(true)}>Setup checklist…</button>
         </div>
         {checks && <ChecklistDialog m={m} open={openTool} onClose={() => setChecks(false)} />}
@@ -712,12 +688,6 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             <Num label="End delay" unit="µs" value={g.endDelay} min={0} step={10} onChange={(endDelay) => set({ endDelay })} />
             <Num label="Corner delay" unit="µs" value={g.polygonDelay} min={0} step={10} onChange={(polygonDelay) => set({ polygonDelay })} hint="LightBurn's “Polygon TC”: a pause at sharp corners" />
           </div>
-          {(m.controller === "bjjcz" || m.controller === "bsl") && (
-            <div className="row">
-              <span className="muted-text" style={{ flex: 1 }}>Blobs, gaps or round corners? Burn a test.</span>
-              <CalibrateButton m={m} tab="timing" label={t("Test…")} />
-            </div>
-          )}
         </section>
         <section>
           <h3>Laser source</h3>
@@ -759,10 +729,6 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             <Num label="Offset Y" unit="mm" value={g.redDotOffsetY} step={0.1} onChange={(redDotOffsetY) => set({ redDotOffsetY })} />
             <Num label="Scale X" value={g.redDotScaleX} min={0.5} max={1.5} step={0.001} digits={4} onChange={(redDotScaleX) => set({ redDotScaleX })} />
             <Num label="Scale Y" value={g.redDotScaleY} min={0.5} max={1.5} step={0.001} digits={4} onChange={(redDotScaleY) => set({ redDotScaleY })} />
-          </div>
-          <div className="row">
-            <span className="muted-text" style={{ flex: 1 }}>Where the red frame sits against the beam.</span>
-            <CalibrateButton m={m} tab="redDot" label={t("Align…")} />
           </div>
         </section>
       </div>
