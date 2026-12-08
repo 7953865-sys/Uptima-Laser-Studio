@@ -558,7 +558,7 @@ export function PrintCutPane() {
 }
 export function RotaryPane() {
   const machine = useStore((s) => s.machine);
-  return machine?.motion === "gantry" ? <RotaryPanel /> : <div className="muted-text pane-note">{t("PiLight doesn't drive a galvo laser's rotary output yet: rotary works on gantry lasers for now.")}</div>;
+  return machine?.motion === "gantry" ? <RotaryPanel /> : <div className="muted-text pane-note">{t("Rotary for galvo lasers is coming. PiLight needs one recording of your laser's own software turning a rotary to learn its commands. If you have a rotary for this laser and can help, get in touch with Help ▸ Report a Problem….")}</div>;
 }
 export { JobHistory as HistoryPane, ConsoleBox as ConsolePane };
 
