@@ -370,13 +370,32 @@ export function useStore<T>(sel: (s: AppState) => T): T {
 const undoStack: Doc[] = [];
 const redoStack: Doc[] = [];
 
+/** The document before a run of changes that should undo as one (a held spinner button), or null. */
+let heldDoc: Doc | null = null;
+
 /** Replace the document, recording undo history. */
 export function commit(doc: Doc, extra: Partial<AppState> = {}) {
   doc = withUniqueColors(doc); // no two layers on a page share a color
-  undoStack.push(state.doc);
-  if (undoStack.length > 200) undoStack.shift();
+  if (!heldDoc) {
+    undoStack.push(state.doc);
+    if (undoStack.length > 200) undoStack.shift();
+  }
   redoStack.length = 0;
   setState({ doc, dirty: true, ...extra });
+}
+
+/** Make every commit until the returned function is called one undo step (a spinner button held down). */
+export function holdHistory(): () => void {
+  if (heldDoc) return () => {};
+  heldDoc = state.doc;
+  return () => {
+    const before = heldDoc;
+    heldDoc = null;
+    if (before && before !== state.doc) {
+      undoStack.push(before);
+      if (undoStack.length > 200) undoStack.shift();
+    }
+  };
 }
 
 /** Live update without a history entry (used while dragging). */

@@ -12,7 +12,7 @@ export function addAlignSquares(m: Machine): SquareLayout {
   const L = squareLayout(m.bedW, m.bedH);
   const doc = getState().doc;
   const gone = new Set(doc.layers.filter((l) => l.name === SQUARES_LAYER || OLD_LAYERS.includes(l.name)).map((l) => l.id));
-  const layer = makeLayer(doc.layers.length, { name: SQUARES_LAYER, color: "#ff00aa", mode: "fill", passes: 1, ...squareBurn(m) });
+  const layer = makeLayer(doc.layers.length, { name: SQUARES_LAYER, color: "#ff00aa", passes: 1, ...squareBurn(m) });
   const items: Item[] = squarePaths(L).map((pts, i) => ({
     kind: "vector",
     id: newId(),

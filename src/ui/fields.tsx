@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useStore } from "../lib/store";
+import { holdHistory, useStore } from "../lib/store";
 import { displayDigits, fromDisplay, niceStep, speedUnitFor, toDisplay, unitLabel, type SpeedUnit } from "../lib/units";
 import { usePrefs } from "../lib/prefs";
 import { t } from "../lib/i18n";
@@ -18,7 +18,7 @@ interface NumProps {
   max?: number;
   hint?: string;
   digits?: number;
-  /** ▲ / ▼ buttons to step the value (typing still works); on unless false (a toolbar's tight row) */
+  /** ▲ / ▼ buttons to step the value (typing still works; held down they repeat); on unless false */
   spin?: boolean;
   /** greyed out and can't be changed (e.g. while the setting it belongs to is off) */
   disabled?: boolean;
@@ -79,14 +79,47 @@ function NumField(props: NumProps & { precision?: number }) {
     if (v !== props.value) props.onChange(v);
     else setText(fmt(v));
   };
+  // the latest text and props, for a held spinner button (its timer outlives the render that started it)
+  const live = useRef({ text, props });
+  live.current = { text, props };
   /** step up (+1) or down (-1) from what's typed; Shift steps ten times as far */
   const nudge = (dir: 1 | -1, big: boolean) => {
+    const { text, props } = live.current;
     let v = (parseFloat(text) || 0) + (props.step ?? 1) * (big ? 10 : 1) * dir;
     if (props.min != null) v = Math.max(props.min, v);
     if (props.max != null) v = Math.min(props.max, v);
     v = Math.round(v * p) / p;
+    live.current.text = fmt(v);
     setText(fmt(v));
     props.onChange(v);
+  };
+  // a spinner button held down repeats (the user, 2026-12-08): after 0.4 s, 12 steps a second, 30 after 2 s; the
+  // whole hold is one undo step
+  const hold = useRef<{ timer: number; stop: () => void } | null>(null);
+  const stopHold = () => hold.current?.stop();
+  useEffect(() => stopHold, []);
+  const startHold = (dir: 1 | -1, big: boolean) => {
+    stopHold();
+    const release = holdHistory();
+    const began = Date.now();
+    nudge(dir, big);
+    const tick = () => {
+      nudge(dir, big);
+      h.timer = window.setTimeout(tick, Date.now() - began > 2000 ? 33 : 80);
+    };
+    const h = {
+      timer: window.setTimeout(tick, 400),
+      stop: () => {
+        window.clearTimeout(h.timer);
+        window.removeEventListener("pointerup", h.stop);
+        window.removeEventListener("blur", h.stop);
+        hold.current = null;
+        release();
+      },
+    };
+    window.addEventListener("pointerup", h.stop);
+    window.addEventListener("blur", h.stop);
+    hold.current = h;
   };
   return (
     <label className={`field${props.disabled ? " disabled" : ""}`} title={props.hint}>
@@ -120,7 +153,10 @@ function NumField(props: NumProps & { precision?: number }) {
                 disabled={props.disabled}
                 // keep the caret where it is, and don't let the label focus the field
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => { e.preventDefault(); nudge(dir, e.shiftKey); }}
+                onClick={(e) => e.preventDefault()}
+                onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); startHold(dir, e.shiftKey); }}
+                onPointerLeave={stopHold}
+                onPointerCancel={stopHold}
               >
                 {glyph}
               </button>

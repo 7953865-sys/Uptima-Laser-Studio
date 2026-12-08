@@ -1,4 +1,4 @@
-// Camera alignment from burned squares (the user, 2026-12-08): nine filled squares of known size on a sheet of letter paper
+// Camera alignment from burned squares (the user, 2026-12-08): nine small filled squares of known size on a sheet of letter paper
 // laid landscape near the middle of the bed (black scratch paper works best: thin, and the burn shows light on black).
 // PiLight finds the squares in a photo by itself, either way round (light marks on dark, dark on light), and fits
 // the camera to them: a USB camera or a phone photo gets its full mapping (lens and homography, camera.ts); a laser
@@ -31,13 +31,18 @@ export function squareLayout(bedW: number, bedH: number): SquareLayout {
   const cx = bedW / 2, cy = bedH / 2;
   const uw = Math.min(SHEET.w - 60, bedW * 0.8), uh = Math.min(SHEET.h - 60, bedH * 0.8);
   const spacingX = Math.max(5, Math.floor(uw / 2 / 5) * 5), spacingY = Math.max(5, Math.floor(uh / 2 / 5) * 5);
-  const size = Math.max(4, Math.min(20, Math.round(Math.min(spacingX, spacingY) * 0.3)));
+  // 8 mm at most (the user, 2026-12-08: 20 mm filled squares took ~8 minutes on a diode; only their middles are used),
+  // still 12 px across on the P3's 3 px/mm photo after the finder halves it
+  const size = Math.max(4, Math.min(8, Math.round(Math.min(spacingX, spacingY) * 0.3)));
   const centres: Pt[] = [];
   for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) centres.push({ x: cx + c * spacingX, y: cy + r * spacingY });
-  const markerSize = Math.max(2, Math.round(size * 0.3 * 10) / 10);
+  // well under 0.6 of a square's size (it burns bigger than drawn), or the finder takes it for a neighbour and the
+  // square for honeycomb (`alone`)
+  const markerSize = Math.max(2, Math.round(size * 0.375 * 10) / 10);
   return {
     centres, size, spacingX, spacingY,
-    marker: { x: centres[0].x + size * 0.95, y: centres[0].y },
+    // at least 3 mm of bare paper between it and the square, so a blurry photo doesn't join them
+    marker: { x: centres[0].x + size / 2 + Math.max(3, size * 0.45) + markerSize / 2, y: centres[0].y },
     markerSize,
     sheet: { x: cx - SHEET.w / 2, y: cy - SHEET.h / 2, w: SHEET.w, h: SHEET.h },
   };
@@ -46,21 +51,23 @@ export function squareLayout(bedW: number, bedH: number): SquareLayout {
 /** The squares' outlines (closed paths, bed mm), burned filled (an outline a fraction of a pixel wide in the photo
  *  breaks up): the nine, then the marker. */
 export function squarePaths(L: SquareLayout): Pt[][] {
-  const sq = (c: Pt, s: number): Pt[] => [
-    { x: c.x - s / 2, y: c.y - s / 2 }, { x: c.x + s / 2, y: c.y - s / 2 }, { x: c.x + s / 2, y: c.y + s / 2 }, { x: c.x - s / 2, y: c.y + s / 2 },
-  ];
-  return [...L.centres.map((c) => sq(c, L.size)), sq(L.marker, L.markerSize)];
+  return [...L.centres.map((c) => squareAt(c, L.size)), squareAt(L.marker, L.markerSize)];
 }
 
-/** A first burn for the squares on black scratch paper (filled, one pass), by the kind of laser. A starting point: the
- *  layer can be changed before burning. */
+const squareAt = (c: Pt, s: number): Pt[] => [
+  { x: c.x - s / 2, y: c.y - s / 2 }, { x: c.x + s / 2, y: c.y - s / 2 }, { x: c.x + s / 2, y: c.y + s / 2 }, { x: c.x - s / 2, y: c.y + s / 2 },
+];
+
+/** A first burn for the squares on black scratch paper: filled, one shape at a time, 0.1 mm lines, 15 % at 450 mm/s,
+ *  one pass, on every laser (the user, 2026-12-08: the P3's settings are a fair start anywhere; at worst the power
+ *  needs a nudge). No air assist: marks on paper don't need it. Galvo sources keep a pulse frequency. The layer can be changed before burning. */
 export function squareBurn(m: Pick<Machine, "kind" | "motion">): Partial<Layer> {
+  const burn: Partial<Layer> = { mode: "fill", fillIndividually: true, interval: 0.1, speed: 450, powerMax: 15, powerMin: 15, airAssist: false };
   switch (m.kind) {
-    case "co2": return { speed: 200, powerMax: 15, powerMin: 15 };
     case "fiber":
-    case "mopa": return { speed: 1000, powerMax: 25, powerMin: 25, frequencyKhz: 30 };
-    case "uv": return { speed: 1000, powerMax: 50, powerMin: 50, frequencyKhz: 40 };
-    default: return m.motion === "galvo" ? { speed: 1000, powerMax: 30, powerMin: 30 } : { speed: 80, powerMax: 20, powerMin: 20 };
+    case "mopa": return { ...burn, frequencyKhz: 30 };
+    case "uv": return { ...burn, frequencyKhz: 40 };
+    default: return burn;
   }
 }
 
@@ -128,13 +135,15 @@ export function patches(g: Float32Array, w: number, h: number, light: boolean, r
   for (let i = 0; i < diff.length; i += 13) sample.push(Math.abs(diff[i]));
   sample.sort((a, b) => a - b);
   const t = Math.min(80, Math.max(25, 4 * sample[Math.floor(sample.length / 2)]));
+  // a patch starts where a mark stands out clearly (2) and takes in fainter pixels joined to it (1): a ring burned a
+  // little faint in one corner stays whole (the user's P3, 2026-12-08: one square's frame was cut in half)
   const mask = new Uint8Array(w * h);
-  for (let i = 0; i < diff.length; i++) mask[i] = diff[i] > t ? 1 : 0;
+  for (let i = 0; i < diff.length; i++) mask[i] = diff[i] > t ? 2 : diff[i] > t / 2 ? 1 : 0;
   const seen = new Uint8Array(w * h);
   const stack = new Int32Array(w * h);
   const out: Comp[] = [];
   for (let start = 0; start < mask.length; start++) {
-    if (!mask[start] || seen[start]) continue;
+    if (mask[start] !== 2 || seen[start]) continue;
     let top = 0, n = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
     stack[top++] = start;
     seen[start] = 1;
@@ -169,9 +178,10 @@ const nearest = (cs: Comp[], p: Pt, tol: number, ok: (c: Comp) => boolean): Comp
  *  corner is the back left. With `prior` (bed mm → picture px, the laser's own straightened photo) each square is
  *  looked for where it should be. */
 function grid(cs: Comp[], L: SquareLayout, prior?: (p: Pt) => Pt): Pt[] | null {
-  // a filled square, any turn (a square at 45° fills half its box), alone: honeycomb cells have neighbours close by
+  // a filled square or a square's frame, any turn (a square at 45° fills half its box), alone: honeycomb cells have
+  // neighbours of the same size close by (the marker burns bigger than drawn: 6 px beside a 13 px square on the P3)
   const squareish = (c: Comp) => c.fill > 0.42 && c.aspect < 1.7 && c.size >= 8 && alone(c);
-  const alone = (c: Comp) => !cs.some((o) => o !== c && o.size > 0.45 * c.size && o.size < 2.5 * c.size && Math.hypot(o.cx - c.cx, o.cy - c.cy) < 1.6 * c.size);
+  const alone = (c: Comp) => !cs.some((o) => o !== c && o.size > 0.6 * c.size && o.size < 2.5 * c.size && Math.hypot(o.cx - c.cx, o.cy - c.cy) < 1.6 * c.size);
   const mid = L.centres[4];
   if (prior) {
     const k = Math.hypot(...((): [number, number] => { const a = prior(mid), b = prior({ x: mid.x + 1, y: mid.y }); return [b.x - a.x, b.y - a.y]; })());
@@ -288,7 +298,8 @@ export function originOnDesign(m: Pick<Machine, "origin" | "bedW" | "bedH">): Pt
 
 /** The laser's Offset X / Y and Scale X / Y that put the burn where it's drawn, from where squares drawn at `drawn`
  *  burned (`burned`, design mm, through a camera that's true to the bed) with the laser's settings at the time.
- *  The burn's turn can't be corrected (no setting for it): it's reported. Null if the fit fails. */
+ *  The burn's turn can't be corrected (no setting for it): it's reported, and the shift is made exact at the squares'
+ *  middle. Null if the fit fails. */
 export function laserCorrection(
   m: Pick<Machine, "origin" | "bedW" | "bedH" | "offsetX" | "offsetY" | "scaleXPct" | "scaleYPct">,
   drawn: Pt[],
@@ -304,9 +315,18 @@ export function laserCorrection(
   const o = { x: m.offsetX ?? 0, y: m.offsetY ?? 0 };
   const sx = 1 + (m.scaleXPct ?? 0) / 100, sy = 1 + (m.scaleYPct ?? 0) / 100;
   const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
+  // The turn (A's off-diagonal terms) has no setting, so the shift is chosen to be exact at the squares' middle, where
+  // the user works, not at the laser's origin: there a 0.07° turn became 0.5 mm in Y across the P3's 450 mm to the
+  // sheet (the user, 2026-12-08: "X perfect, Y 0.4 mm higher"). With L = A's linear part and D = diag(a):
+  //   o' = D · L⁻¹ · (m − A(c) + L·o) − m + c   (the old a⊙o − (A(c) − c) when there's no turn)
+  const mid = drawn.reduce((s, p) => ({ x: s.x + p.x / drawn.length, y: s.y + p.y / drawn.length }), { x: 0, y: 0 });
+  const det = A[0] * A[4] - A[1] * A[3];
+  if (Math.abs(det) < 1e-9) return null;
+  const v = { x: mid.x - ac.x + A[0] * o.x + A[1] * o.y, y: mid.y - ac.y + A[3] * o.x + A[4] * o.y };
+  const li = { x: (A[4] * v.x - A[1] * v.y) / det, y: (-A[3] * v.x + A[0] * v.y) / det };
   return {
-    offsetX: round(ax * o.x - (ac.x - c.x), 2),
-    offsetY: round(ay * o.y - (ac.y - c.y), 2),
+    offsetX: round(ax * li.x - mid.x + c.x, 2),
+    offsetY: round(ay * li.y - mid.y + c.y, 2),
     scaleXPct: round((sx / ax - 1) * 100, 3),
     scaleYPct: round((sy / ay - 1) * 100, 3),
     turnDeg: describeFit(A, drawn[Math.floor(drawn.length / 2)]).turnDeg,

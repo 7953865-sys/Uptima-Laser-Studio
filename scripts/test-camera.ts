@@ -131,6 +131,29 @@ const rot = (deg: number, about: Pt, sx = 1, sy = 1, dx = 0, dy = 0): Mat3 => {
   }
 }
 
+// ---- a laser turned a little against the camera (the user's P3: 0.07°, its origin 450 mm from the sheet): no
+// setting can undo a turn, but the burn must land where drawn at the squares' middle, not only at the origin
+{
+  const bedW = 915, bedH = 458;
+  const L = squareLayout(bedW, bedH);
+  for (const origin of ["rearLeft", "frontLeft", "rearRight", "center"] as const) {
+    const m0 = { origin, bedW, bedH, offsetX: -0.76, offsetY: 17.5, scaleXPct: 0.419, scaleYPct: 0.337 };
+    const c = originOnDesign(m0);
+    const th = (0.07 * Math.PI) / 180;
+    const burnAt = (m: typeof m0, d: Pt): Pt => {
+      const sx = 1 + m.scaleXPct / 100, sy = 1 + m.scaleYPct / 100;
+      const mx = sx * (d.x + m.offsetX - c.x), my = sy * (d.y + m.offsetY - c.y);
+      const ux = 0.998 * mx, uy = 1.002 * my;
+      return { x: c.x + Math.cos(th) * ux - Math.sin(th) * uy + 0.6, y: c.y + Math.sin(th) * ux + Math.cos(th) * uy - 0.4 };
+    };
+    const r = laserCorrection(m0, L.centres, L.centres.map((d) => burnAt(m0, d)))!;
+    const m1 = { ...m0, offsetX: r.offsetX, offsetY: r.offsetY, scaleXPct: r.scaleXPct, scaleYPct: r.scaleYPct };
+    const mid = L.centres[4], b = burnAt(m1, mid);
+    const near = Math.max(...L.centres.map((d) => { const q = burnAt(m1, d); return Math.hypot(q.x - d.x, q.y - d.y); }));
+    check(Math.hypot(b.x - mid.x, b.y - mid.y) < 0.01 && near < 0.2, `${origin}, turned 0.07°: lands where drawn at the sheet's middle (${Math.hypot(b.x - mid.x, b.y - mid.y).toFixed(3)} mm), within ${near.toFixed(2)} mm over the squares`);
+  }
+}
+
 // ---- nothing burned: says so
 {
   const L = squareLayout(400, 300);
