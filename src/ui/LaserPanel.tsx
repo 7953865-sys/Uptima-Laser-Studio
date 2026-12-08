@@ -491,11 +491,6 @@ export function JobPane() {
           </div>
         )}
         {!toFile && <div className="job-buttons">
-          {autoFocus && (
-            <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title={t("Set the head to the best height for the material under the left red dot (laser off)")}>
-              {focusing ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
-            </button>
-          )}
           <span className="frame-split">
             {/* outline / box choice on the left of Frame (the user, 2026-12-04) */}
             <button
@@ -529,7 +524,17 @@ export function JobPane() {
           {!onLaser && <button className="btn danger" disabled={!connected} onClick={() => { setPaused(false); stopLaser(); }}>{t("Stop")}</button>}
         </div>}
         {!toFile && onLaser && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
-        <CameraRow />
+        {/* the row under Start: Focus (auto focus lasers) and the camera; the four-column row above stays Frame, Start,
+            Pause, Stop (the user, 2026-12-08: Focus wedged in there looked messy) */}
+        {!toFile && (
+          <CameraRow
+            focus={autoFocus && (
+              <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title={t("Set the head to the best height for the material under the left red dot (laser off)")}>
+                {focusing ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
+              </button>
+            )}
+          />
+        )}
         {progress && (
           <div className="progress">
             <div className="bar"><div style={{ width: `${pct}%` }} /></div>

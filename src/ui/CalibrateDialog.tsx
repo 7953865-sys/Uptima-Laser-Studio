@@ -59,8 +59,6 @@ export function openCalibrate(tab: CalibrateTab | true = true) {
   setState({ calibrateOpen: tab });
 }
 
-/** The Job pane's Calibrate… shows for a laser with something to calibrate. */
-export const canCalibrate = (m: Machine | null | undefined, hasCalib: boolean) => !!m && tabsFor(m, hasCalib).length > 0;
 
 /** What each test does and what it gets you, shown left of Done (the user, 2026-12-08). */
 const TAB_ABOUT: Record<Tab, () => string> = {
