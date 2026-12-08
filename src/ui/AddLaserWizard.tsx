@@ -744,9 +744,13 @@ function connReady(m: Machine): boolean {
   return m.link === "usb" || isIp(m.address ?? "");
 }
 
-function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>) => void; onTested: (ok: boolean | null) => void }) {
+/** The wizard's Connection step; Laser Settings ▸ Machine ▸ Connection shows it too (`auto` off: no test by itself on
+ *  opening the settings). */
+export function ConnectStep({ m, up, onTested, auto = true }: { m: Machine; up: (p: Partial<Machine>) => void; onTested: (ok: boolean | null) => void; auto?: boolean }) {
   const links = linksFor(m);
-  const link = m.link && links[m.link] ? m.link : undefined;
+  // in Laser Settings a laser saved before the wizard asked shows the connection it uses (`linkOf`)
+  const guess = auto ? undefined : linkOf(m);
+  const link = m.link && links[m.link] ? m.link : guess && links[guess] ? guess : undefined;
   const [ports, setPorts] = useState<{ name: string; desc: string }[]>([]);
   const [test, setTest] = useState<{ busy?: boolean; ok?: boolean; text: string; fix?: ConnKind } | null>(null);
   const connected = useStore((s) => s.connected);
@@ -775,6 +779,7 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
   };
   // lasers that don't connect get their fixed connection type; a laser with only one way to connect gets that one
   useEffect(() => {
+    if (!auto) return; // Laser Settings changes nothing by itself
     const ls = Object.keys(links) as LinkKind[];
     if (!ls.length) up({ connKind: m.fileOnly ? "file" : "virtual", link: undefined, address: "" });
     else if (ls.length === 1 && !link) {
@@ -846,7 +851,7 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
     }
   };
   // a galvo card on USB is found by PiLight: test straight away, as for a typed IP address
-  autoRun.current = (link && link !== "usb" && canTest) || (link === "usb" && m.connKind === "usb-galvo") ? runTest : null;
+  autoRun.current = auto && ((link && link !== "usb" && canTest) || (link === "usb" && m.connKind === "usb-galvo")) ? runTest : null;
   const pickNear = (n: NetLaser) => {
     const family = familyFor(m, n.connKind);
     if (family) up({ family, connKind: n.connKind, address: n.address });

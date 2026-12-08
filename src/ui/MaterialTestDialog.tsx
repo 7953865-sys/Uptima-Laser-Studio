@@ -154,7 +154,6 @@ export function MaterialTestDialog() {
           </div>
         </div>
         <footer>
-          <span className="muted-text">Tip: Cut selected graphics lets you re-run one square.</span>
           <span className="spacer" />
           <button className="btn" onClick={close}>Cancel</button>
           <button className="btn primary" disabled={!fits} title={fits ? undefined : "The test is bigger than the work area"} onClick={async () => { close(); await materialTestGrid(spec); }}>Add test grid</button>

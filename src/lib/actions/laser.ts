@@ -18,7 +18,6 @@ import type { Item, Machine, TextSpec } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
 import { frameMoves } from "../frame";
 import { isGrbl } from "../macros";
-import { withGroups } from "./arrange";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { textToPaths } from "./text";
 import { heldToRanges } from "../pidev/layerFields";
@@ -28,16 +27,14 @@ import { heldToRanges } from "../pidev/layerFields";
 let genSeq = 0;
 let outputMachine: unknown = null;
 let outputHead = "";
-let outputSel = "";
 let paused = false;
 // each laser tab has its own job preview and pause
 tabLocal({
-  save: () => ({ genSeq, outputMachine, outputHead, outputSel, paused }),
+  save: () => ({ genSeq, outputMachine, outputHead, paused }),
   load: (v) => {
     genSeq = v?.genSeq ?? 0;
     outputMachine = v?.outputMachine ?? null;
     outputHead = v?.outputHead ?? "";
-    outputSel = v?.outputSel ?? "";
     paused = v?.paused ?? false;
   },
 });
@@ -71,12 +68,9 @@ export async function generateNow() {
   if (!s.machine) return null;
   const placed = placedMachine(s.machine);
   const hk = headKey(placed);
-  // "Cut selected graphics": only the selection (whole groups) goes to the job
-  const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
-  const sk = only ? only.slice().sort().join(",") : "";
-  if (s.output && s.outputFor === s.doc && outputMachine === s.machine && outputHead === hk && outputSel === sk) return s.output;
+  if (s.output && s.outputFor === s.doc && outputMachine === s.machine && outputHead === hk) return s.output;
   const seq = ++genSeq;
-  const doc = withinRanges(only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc, s.machine);
+  const doc = withinRanges(s.doc, s.machine);
   setState({ generating: true, genError: null });
   // the preview is its tab's, even if another tab is in front by the time it's ready
   const tab = s.tabId;
@@ -86,7 +80,6 @@ export async function generateNow() {
       if (seq === genSeq) {
         outputMachine = s.machine;
         outputHead = hk;
-        outputSel = sk;
         setState({ output: out, outputFor: s.doc, generating: false });
       }
     });
@@ -314,8 +307,7 @@ async function startJobNow() {
   if (s.machine && linkCaps(s).plannedJob) {
     // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
     // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
-    const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
-    const jobDoc = withinRanges(only ? { ...s.doc, items: s.doc.items.filter((i) => only.includes(i.id)) } : s.doc, s.machine);
+    const jobDoc = withinRanges(s.doc, s.machine);
     await api.sendXtoolV2Job(s.session, jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
     await api.startJob(s.session, out.gcode);
@@ -344,10 +336,8 @@ async function frameOutput() {
   const s = getState();
   if (!s.machine) return null;
   if (!s.doc.layers.some((l) => l.mode === "tool" && l.enabled)) return generateNow();
-  const only = s.cutSelected && s.selection.length ? withGroups(s.selection, s.doc.items) : null;
   const doc = {
     ...s.doc,
-    items: only ? s.doc.items.filter((i) => only.includes(i.id)) : s.doc.items,
     layers: s.doc.layers.map((l) => (l.mode === "tool" ? { ...l, mode: "line" as const, passes: 1 } : l)),
   };
   try {

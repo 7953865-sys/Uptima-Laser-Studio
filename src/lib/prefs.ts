@@ -20,8 +20,6 @@ export interface Prefs {
   invertWheelZoom: boolean;
   /** LightBurn's keyboard shortcuts instead of PiLight's (lib/shortcuts.ts, LIGHTBURN_KEYS in menu.rs) */
   lightburnKeys: boolean;
-  /** "Cut selected graphics" switched on at launch */
-  cutSelectedDefault: boolean;
   /** open Help ▸ Getting Started every time PiLight starts */
   welcomeEveryLaunch: boolean;
   /** "Laser automatically connects" (Laser Settings ▸ Features; one setting for every laser): connect to the last
@@ -69,7 +67,6 @@ export const DEFAULT_PREFS: Prefs = {
   wheelZooms: false,
   invertWheelZoom: false,
   lightburnKeys: false,
-  cutSelectedDefault: false,
   welcomeEveryLaunch: false,
   autoConnect: false,
   checkUpdatesOnStart: true,

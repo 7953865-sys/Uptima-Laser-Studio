@@ -62,7 +62,6 @@ export interface AppState {
   console: ConsoleMsg[];
   simSpeed: number;
   /** run / frame / preview only the selected graphics */
-  cutSelected: boolean;
   /** Frame traces the bounding box, or the outline round what burns */
   frameMode: "box" | "outline";
   /** a frame that loops until stopped is running (galvo lasers): the Frame button reads "Framing…" and stops it */
@@ -269,7 +268,6 @@ let state: AppState = {
   progress: null,
   console: [],
   simSpeed: 10,
-  cutSelected: getPrefs().cutSelectedDefault,
   frameMode: "box",
   framing: false,
   session: 0,
@@ -479,7 +477,7 @@ export function setPages(pages: Page[], activeId: string) {
  *  app's, whichever tab is in front. */
 export const TAB_KEYS = [
   "doc", "pages", "pageId", "selection", "activeLayerId", "view", "machine", "output", "outputFor", "generating", "genError",
-  "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "console", "simSpeed", "cutSelected",
+  "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "console", "simSpeed",
   "frameMode", "framing", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "headCam",
   "heightTarget", "laserModel", "upload", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",
   "editItemId", "pdfPicker", "cameraDevice",
@@ -634,7 +632,6 @@ export function freshTab(machine: Machine | null, connKind: ConnKind, address: s
     address,
     // the camera set up for this laser, if any
     cameraDevice: (machine && state.cameraCalibs[machine.id]?.source) || "",
-    cutSelected: getPrefs().cutSelectedDefault,
     headCam: { open: false, src: null, busy: false, picking: false, at: "" },
     console: [],
     selection: [],

@@ -332,15 +332,13 @@ export default function App() {
     if (machine) rememberChoice(machine.id);
   }, [machine?.id]);
 
-  // keep the estimate fresh (debounced); with "cut selected" on, the selection matters too
-  const cutSelected = useStore((s) => s.cutSelected);
-  const selKey = useStore((s) => (s.cutSelected ? s.selection.join(",") : ""));
+  // keep the estimate fresh (debounced)
   useEffect(() => {
     if (!machine) return;
-    if (outFor === doc && !cutSelected && !selKey) return;
+    if (outFor === doc) return;
     const t = setTimeout(() => generateNow(), 600);
     return () => clearTimeout(t);
-  }, [doc, machine, cutSelected, selKey]);
+  }, [doc, machine]);
 
   // window title: PiLight and its version (the user, 2026-12-08); each tab says its file and laser (laser tabs, 2026-12-07)
   useEffect(() => {

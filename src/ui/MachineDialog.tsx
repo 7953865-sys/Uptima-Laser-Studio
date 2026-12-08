@@ -19,6 +19,7 @@ import type { FieldCorrection, GcodeBlocks, Controller, GalvoAxis, GalvoSettings
 import { Num, Segmented, Select, Toggle, useSpeedUnit } from "./fields";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { GalvoCalibrate } from "./GalvoCalibrate";
+import { ConnectStep } from "./AddLaserWizard";
 import { RedDotAlign } from "./RedDotAlign";
 import { DelayTest } from "./DelayTest";
 import { ChecklistDialog, type CheckId } from "./SetupChecklist";
@@ -339,6 +340,14 @@ function ControllerSection({ m, up }: DeviceTabProps) {
     }
   };
   return (
+      <>
+        {/* how the laser connects: set when it was added, changed here (the Laser pane only says which) */}
+        <section>
+          <h3>Connection</h3>
+          {connected
+            ? <div className="muted-text">Disconnect the laser to change how it connects.</div>
+            : <ConnectStep m={m} up={up} onTested={() => {}} auto={false} />}
+        </section>
         <section>
           <h3>Controller</h3>
           {!grbl && <div className="muted-text">This machine's driver handles its own connection settings.</div>}
@@ -371,6 +380,7 @@ function ControllerSection({ m, up }: DeviceTabProps) {
             <div key={i} className={i === 0 ? "muted-text" : "warning"}>{n}</div>
           ))}
         </section>
+      </>
   );
 }
 

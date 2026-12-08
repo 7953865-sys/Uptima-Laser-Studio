@@ -13,7 +13,7 @@ const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).to
 import { CameraRow } from "./CameraRow";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
-import { USB_ADDRESS, connKindsFor, connectionOf, isUsbAddress, linksFor } from "../lib/connKinds";
+import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf } from "../lib/connKinds";
 import type { Machine, StartFrom } from "../lib/types";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
@@ -190,17 +190,6 @@ function RepeatBox() {
   );
 }
 
-function CutSelectedToggle() {
-  const on = useStore((s) => s.cutSelected);
-  const n = useStore((s) => s.selection.length);
-  return (
-    <div className="cut-selected">
-      <Toggle label={t("Cut selected graphics")} value={on} onChange={(cutSelected) => setState({ cutSelected })} hint={t("Frame, preview and run only what's selected")} />
-      {on && <span className="muted-text">{n ? (n === 1 ? t("{n} item selected", { n }) : t("{n} items selected", { n })) : t("Nothing selected — the whole job runs")}</span>}
-    </div>
-  );
-}
-
 /** Laser pane: which machine, and how to connect to it. */
 export function LaserPane() {
   const tip = useKeyTip();
@@ -214,9 +203,6 @@ export function LaserPane() {
   const simSpeed = useStore((s) => s.simSpeed);
   const units = useStore((s) => s.units);
   const autoConnect = usePrefs().autoConnect;
-  // the IP address to go back to after trying USB (xTool galvos)
-  const [netIp, setNetIp] = useState("");
-  useEffect(() => setNetIp(isUsbAddress(machine?.address) ? "" : machine?.address ?? ""), [machine?.id]);
   const mc = capsFor(machine);
   // a serial laser whose USB speed isn't one of its settings (the xTool D / S1): fixed, said under Connect
   const fixedBaud = !!ownDriver(machine) && !ownDriver(machine)!.settings.baud;
@@ -227,7 +213,12 @@ export function LaserPane() {
     if (connected || !machine) return;
     const k = kinds.some(([x]) => x === machine.connKind) ? machine.connKind! : kinds[0][0];
     setState({ connKind: k, address: k === machine.connKind ? machine.address ?? "" : "" });
-  }, [machine?.id, machine?.fileOnly]);
+  }, [machine?.id, machine?.fileOnly, machine?.connKind, machine?.address]);
+  // how it connects, said in one line: "Wi-Fi · 192.168.1.42", "USB"
+  const link = machine && kind !== "file" && kind !== "virtual" ? linkOf({ ...machine, connKind: kind, address }) : undefined;
+  const shownAddress = isUsbAddress(address) ? "" : address;
+  const linkText = link ? (shownAddress ? `${LINK_LABEL[link]} · ${shownAddress}` : LINK_LABEL[link]) : "";
+  const noAddress = !!link && link !== "usb" && !shownAddress;
   /** switch lasers; with Laser Settings ▸ Features ▸ "Laser automatically connects" on, disconnect the one before and
    * connect to this one straight away (off: the list is locked while connected, as before) */
   const pickLaser = async (m: Machine | null) => {
@@ -325,33 +316,9 @@ export function LaserPane() {
       </Section>
 
       <Section>
-        {kinds.length > 1 && !kinds.some(([k]) => k === "tcp") && (
-          <Segmented<ConnKind>
-            value={kind}
-            onChange={(k) => !connected && setConn({ connKind: k, address: k === machine?.connKind ? machine?.address ?? "" : "" })}
-            options={kinds}
-          />
-        )}
-        {kind === "xtool-wifi" && (
-          <>
-            <input className="wide" placeholder={t("Machine IP address, e.g. 192.168.1.42")} value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
-            <div className="muted-text">{t("Find it in xTool Creative Space's device info or your router. To test without hardware run")} <code>npm run virtual-xtool</code> {t("and use 127.0.0.1:8080.")}</div>
-          </>
-        )}
-        {kind === "xtool-v2" && linksFor(machine).usb && (
-          <Segmented<"net" | "usb">
-            value={isUsbAddress(address) ? "usb" : "net"}
-            onChange={(v) => {
-              if (connected) return;
-              if (v === "usb") { if (!isUsbAddress(address)) setNetIp(address); setConn({ address: USB_ADDRESS }); }
-              else setConn({ address: netIp });
-            }}
-            options={[["net", t("Wi-Fi / Ethernet")], ["usb", "USB"]]}
-          />
-        )}
-        {kind === "xtool-v2" && (isUsbAddress(address)
-          ? <div className="muted-text">{t("PiLight finds the laser on its USB cable when connecting.")}</div>
-          : <input className="wide" placeholder={t("Machine IP address, e.g. 192.168.3.60")} value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />)}
+        {/* the connection is the laser's own, set when it was added (Laser Settings ▸ Machine ▸ Connection changes it) */}
+        {linkText && <div className="muted-text conn-line">{t("Connects by {how}", { how: linkText })}</div>}
+        {noAddress && <div className="warning">{t("No IP address yet: add it in Laser Settings ▸ Machine ▸ Connection.")}</div>}
         {kind === "serial" && fixedBaud && <div className="muted-text">{t("USB baud rate {baud} · lines are sent one at a time and the job stops if the machine stops answering.", { baud: machine!.baud.toLocaleString() })}</div>}
         {kind === "tcp" && (
           <input className="wide" placeholder={t("host:port (e.g. 192.168.1.50:23)")} value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
@@ -517,7 +484,6 @@ export function JobPane() {
         {machine && <StartFromBox />}
         {machine && setsOwnFocus() && <MaterialHeightBox />}
         {hasVar && <VariableTextBox />}
-        <CutSelectedToggle />
         <RepeatBox />
         {toFile && (
           <div className="job-buttons">

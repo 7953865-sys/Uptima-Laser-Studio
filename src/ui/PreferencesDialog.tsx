@@ -46,7 +46,6 @@ export function PreferencesDialog() {
     if (nextUnits !== getState().units) setUnits(nextUnits);
     // defaults that also make sense to apply straight away
     const now: Partial<ReturnType<typeof getState>> = { snapGrid: next.snapGridDefault, snapObjects: next.snapObjectsDefault };
-    if (next.cutSelectedDefault !== old.cutSelectedDefault) now.cutSelected = next.cutSelectedDefault;
     setState({ ...now, ...(closeAfter ? { prefsOpen: false } : {}) });
     if (next.mcpEnabled !== old.mcpEnabled || next.mcpAllowMotion !== old.mcpAllowMotion) {
       applyMcpPrefs().then((info) => {
@@ -132,7 +131,6 @@ export function PreferencesDialog() {
                 <div className="prefs-col">
                   <section>
                     <h3>When PiLight opens</h3>
-                    <Toggle label="Cut Selected Graphics on" value={p.cutSelectedDefault} onChange={(cutSelectedDefault) => up({ cutSelectedDefault })} hint="Only send the selected objects to the laser, until you turn it off in the Job tab" />
                     <Toggle label="Check for updates" value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint="If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time." />
                     <Toggle label="Show Getting Started" value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint="It's always in Help ▸ Getting Started" />
                   </section>
