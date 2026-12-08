@@ -1,6 +1,7 @@
 // LightBurn projects (.lbrn2 / .lbrn): opened as a new design, or imported into the open one.
 // Each LightBurn layer becomes a PiLight layer with its settings; shapes, text (as the outlines
 // LightBurn saved with it) and pictures keep their place and groups.
+import { toSub } from "../subLayers";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { lbrnPlace, parseLbrn, LB_COLORS, type LbProject } from "../lbrn";
@@ -20,7 +21,13 @@ function layersOf(p: LbProject, existing: Layer[]): Map<number, Layer> {
   // each layer gets a color no other layer on the page has (LightBurn's own when it's free)
   const free = (c?: string) => freeLayerColor([...existing, ...out.values()], c);
   const sorted = [...p.layers].sort((a, b) => a.priority - b.priority || a.index - b.index);
-  for (const l of sorted) if (!out.has(l.index)) out.set(l.index, makeLayer(firstIndex + out.size, { ...l.settings, color: free(l.settings.color) }));
+  for (const l of sorted)
+    if (!out.has(l.index)) {
+      const layer = makeLayer(firstIndex + out.size, { ...l.settings, color: free(l.settings.color) });
+      // its sub-layers: LightBurn's own settings for each (what the file leaves out is LightBurn's default)
+      if (l.subs.length) layer.subs = l.subs.map((s, i) => ({ ...toSub(makeLayer(0, s)), id: newId("S"), name: s.name || `Sub-layer ${i + 1}` }));
+      out.set(l.index, layer);
+    }
   // shapes on a layer the file has no settings for (LightBurn's defaults aren't saved)
   for (const it of p.items) {
     if (out.has(it.cut)) continue;

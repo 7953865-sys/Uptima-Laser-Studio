@@ -26,6 +26,8 @@ import { fillMachine, ownConnection } from "../src/lib/machineSettings";
 import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
+import { parseLbrn } from "../src/lib/lbrn";
+import { expandSubLayers, findLayer, fullName } from "../src/lib/subLayers";
 import { DEFAULT_SETTINGS, normalizeEntry } from "../src/lib/library";
 import { PARAM_INFO, defaultAxis, labelWidth, planTest, type TestParam } from "../src/lib/materialTest";
 
@@ -829,6 +831,39 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(n({ operation: "Cut", settings: line }).name === "", "free-text Cut operation");
   ok(n({ operation: "Line · Deep", settings: line }).name === "Deep", "a share's Line · name");
   ok(n({ name: "Score", settings: { ...line, score: true } }).name === "Score", "not Score twice");
+}
+
+// ---- sub-layers (2026-12-08): more passes over a layer's objects, run right after it
+{
+  const base = { ...DEFAULT_SETTINGS, enabled: true } as never as import("../src/lib/types").Layer;
+  const L = (id: string, mode: "line" | "fill" | "image", subs?: object[]) => ({ ...base, id, name: id, color: "#f00", mode, ...(subs ? { subs } : {}) }) as import("../src/lib/types").Layer;
+  const vec = (id: string, layerId: string) => ({ kind: "vector", id, layerId, name: id, paths: [] }) as never as import("../src/lib/types").Item;
+  const img = (id: string, layerId: string) => ({ kind: "image", id, layerId, name: id }) as never as import("../src/lib/types").Item;
+  const doc = {
+    layers: [L("A", "fill", [{ ...base, id: "s1", name: "Cut round", mode: "line" }, { ...base, id: "s2", name: "Pic", mode: "image" }]), L("B", "line")],
+    items: [vec("v1", "A"), img("p1", "A"), vec("v2", "B")],
+  };
+  const x = expandSubLayers(doc);
+  ok(x.layers.map((l) => l.id).join(",") === "A,A~s1,A~s2,B", `sub-layers run right after their layer (${x.layers.map((l) => l.id)})`);
+  ok(x.layers.every((l) => !l.subs), "expanded layers carry no sub-layers");
+  ok(x.layers[1].color === "#f00" && x.layers[1].name === "A ▸ Cut round", "a sub-layer pass has its layer's color and a full name");
+  const on = (id: string) => x.items.filter((i) => i.layerId === id).map((i) => i.id).join(",");
+  ok(on("A~s1") === "v1~s1", `a Line sub-layer goes over the layer's shapes only (${on("A~s1")})`);
+  ok(on("A~s2") === "p1~s2", `an Image sub-layer goes over its pictures only (${on("A~s2")})`);
+  ok(on("B") === "v2" && on("A") === "v1,p1", "the layers' own objects are unchanged");
+  ok(expandSubLayers({ layers: [L("B", "line")], items: [] }).layers.length === 1, "no sub-layers: as it was");
+  ok(findLayer(doc.layers, "A~s1")?.mode === "line" && findLayer(doc.layers, "A~s1")?.color === "#f00", "findLayer by key");
+  ok(fullName(doc.layers, "A~s2") === "A ▸ Pic" && fullName(doc.layers, "B") === "B", "fullName");
+  // LightBurn: <SubLayer> inside a <CutSetting>, settings it leaves out are LightBurn's defaults
+  const p = parseLbrn(`<?xml version="1.0"?><LightBurnProject AppVersion="1.7" FormatVersion="1">
+    <CutSetting type="Scan"><index Value="1"/><name Value="Engrave"/><speed Value="400"/><maxPower Value="20"/>
+      <SubLayer type="Cut" index="1"><maxPower Value="40"/><speed Value="12"/><subname Value="Outline"/></SubLayer>
+      <SubLayer type="Cut" index="2"><suboutput Value="0"/></SubLayer>
+    </CutSetting></LightBurnProject>`);
+  const lb = p.layers[0];
+  ok(lb.settings.mode === "fill" && lb.settings.speed === 400, "the layer itself");
+  ok(lb.subs.length === 2 && lb.subs[0].mode === "line" && lb.subs[0].speed === 12 && lb.subs[0].powerMax === 40 && lb.subs[0].name === "Outline", `its sub-layer (${JSON.stringify(lb.subs[0])})`);
+  ok(lb.subs[1].enabled === false && lb.subs[1].name === "Sub-layer 2", "a sub-layer with its output off");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

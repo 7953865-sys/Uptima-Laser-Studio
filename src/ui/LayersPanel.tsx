@@ -1,9 +1,10 @@
-import { commit, getState, layerName, makeLayer, setState, toast, updateLayer, useStore } from "../lib/store";
+import { addSubLayer, commit, getState, layerName, makeLayer, removeSubLayer, setState, toast, updateLayer, useStore } from "../lib/store";
+import { findLayer, isSubKey, splitKey, subKey } from "../lib/subLayers";
 import { MenuIcon } from "./MenuIcon";
 import type { Layer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { layerFieldsFor } from "../lib/pidev/layerFields";
 import { differences, isFavorite, summary, thicknessLabel, typeAndName } from "../lib/library";
 import { MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, type ModeChoice } from "../lib/layerMode";
@@ -69,7 +70,10 @@ export function LayersPanel() {
   const sourceFirst = fields.sourceFirst;
   // lasers with two sources (xTool F2 Ultra: MOPA + diode) pick one per layer; the diode has no frequency
   const twoSources = has("laserSource");
-  const layer = layers.find((l) => l.id === active) ?? layers[0];
+  // the layer or sub-layer being edited (a sub-layer as a layer, keyed "<layer>~<sub>": src/lib/subLayers.ts)
+  const layer = findLayer(layers, active) ?? layers[0];
+  const isSub = !!layer && isSubKey(layer.id);
+  const parentId = layer ? splitKey(layer.id)[0] : undefined;
   const counts = new Map<string, number>();
   items.forEach((i) => counts.set(i.layerId, (counts.get(i.layerId) ?? 0) + 1));
 
@@ -80,11 +84,13 @@ export function LayersPanel() {
   // the − button deletes the selected layer: never the last one, nor one that has objects on it
   const cantRemove = (id: string | undefined) =>
     !id ? t("No layer selected")
+    : isSubKey(id) ? null
     : layers.length < 2 ? t("A design needs at least one layer")
     : counts.get(id) ? t("This layer has objects on it: move or delete them first")
     : null;
   const removeLayer = (id: string) => {
     if (cantRemove(id)) return;
+    if (isSubKey(id)) return removeSubLayer(id);
     const at = layers.findIndex((l) => l.id === id);
     const rest = layers.filter((l) => l.id !== id);
     // the layer below takes its place as the selected one (or the one above, at the bottom)
@@ -93,10 +99,9 @@ export function LayersPanel() {
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
   // the list scrolls past six layers: keep the active one in view
-  const activeIdx = layer ? layers.indexOf(layer) : -1;
   useEffect(() => {
-    listRef.current?.querySelectorAll<HTMLElement>(".layer-row")[activeIdx]?.scrollIntoView({ block: "nearest" });
-  }, [activeIdx, layers.length]);
+    listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(active)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active, layers.length]);
   const [dropAt, setDropAt] = useState<number | null>(null); // insertion index while dragging
   const dragging = useRef<{ id: string; y0: number; moved: boolean; at: number | null } | null>(null);
   const swallowClick = useRef(false);
@@ -109,7 +114,7 @@ export function LayersPanel() {
       if (!d.moved && Math.abs(ev.clientY - d.y0) < 5) return;
       d.moved = true;
       document.body.classList.add("dragging-layer");
-      const rows = [...(listRef.current?.querySelectorAll<HTMLElement>(".layer-row") ?? [])];
+      const rows = [...(listRef.current?.querySelectorAll<HTMLElement>(".layer-row:not(.sub)") ?? [])];
       let at = rows.length;
       for (let k = 0; k < rows.length; k++) {
         const r = rows[k].getBoundingClientRect();
@@ -144,7 +149,7 @@ export function LayersPanel() {
   // selecting something brings up its layer's settings (however it was selected)
   const selKey = sel.join(",");
   useEffect(() => {
-    if (!selLayers.size || selLayers.has(getState().activeLayerId)) return;
+    if (!selLayers.size || selLayers.has(splitKey(getState().activeLayerId)[0])) return;
     const first = items.find((it) => sel.includes(it.id));
     if (first) setState({ activeLayerId: first.layerId });
   }, [selKey]);
@@ -174,10 +179,17 @@ export function LayersPanel() {
 
   return (
     <Section
-      right={<div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 2 }}>
+      right={<div style={{ marginLeft: 0, marginRight: "auto", display: "flex", alignItems: "center", gap: 2 }}>
+        {/* on the left, in the order + − sub-layer (the user, 2026-12-08) */}
+        <button className="icon-btn" title={t("Add layer")} aria-label={t("Add layer")} onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>
+          {/* drawn, so it's the size of the panel's other icons (the ＋ character came out small) */}
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <path d="M8 2.5v11M2.5 8h11" />
+          </svg>
+        </button>
         <button
           className="icon-btn"
-          title={cantRemove(layer?.id) ? t("Delete the selected layer ({reason})", { reason: cantRemove(layer?.id)!.toLowerCase() }) : t("Delete the selected layer")}
+          title={isSub ? t("Delete the selected sub-layer") : cantRemove(layer?.id) ? t("Delete the selected layer ({reason})", { reason: cantRemove(layer?.id)!.toLowerCase() }) : t("Delete the selected layer")}
           aria-label={t("Delete layer")}
           disabled={!!cantRemove(layer?.id)}
           onClick={() => layer && removeLayer(layer.id)}
@@ -187,18 +199,27 @@ export function LayersPanel() {
             <path d="M2.5 8h11" />
           </svg>
         </button>
-        <button className="icon-btn" title={t("Add layer")} aria-label={t("Add layer")} onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>
-          {/* drawn, so it's the size of the panel's other icons (the ＋ character came out small) */}
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            <path d="M8 2.5v11M2.5 8h11" />
+        <button
+          className="icon-btn"
+          title={t("Add a sub-layer to the selected layer: another pass over its objects with its own settings, run after it")}
+          aria-label={t("Add sub-layer")}
+          disabled={!parentId}
+          onClick={() => parentId && addSubLayer(parentId)}
+          style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
+        >
+          {/* a branch with a plus: a child row under the layer */}
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M3 2.5v5.5h4.5" />
+            <path d="M11.5 5.5v6M8.5 8.5h6" />
           </svg>
         </button>
       </div>}
     >
       <div className="layer-list" ref={listRef} title={t("Layers run from the top down. Drag a layer to change the order")}>
         {layers.map((l, i) => (
+          <Fragment key={l.id}>
           <div
-            key={l.id}
+            data-key={l.id}
             onPointerDown={(e) => rowDown(e, l.id)}
             className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${picked.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
@@ -263,15 +284,61 @@ export function LayersPanel() {
             {/* tool layers aren't burned: keep the space so the output dots line up */}
             {l.mode === "tool" && <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
           </div>
+          {/* its sub-layers, as child rows: run after it, in this order */}
+          {l.subs?.map((sl) => {
+            const key = subKey(l.id, sl.id);
+            return (
+              <div
+                key={key}
+                data-key={key}
+                className={`layer-row sub ${key === layer?.id ? "active" : ""} ${sl.enabled ? "" : "off"}`}
+                title={t("Sub-layer of “{name}”: runs over its objects after it. Click to show its settings", { name: l.name })}
+                onClick={() => setState({ activeLayerId: key })}
+              >
+                <span className="sub-branch" aria-hidden>↳</span>
+                <div className="layer-main">
+                  <div className="layer-name">{sl.name}</div>
+                  <div className="layer-sub">
+                    {sl.mode === "tool" ? t("tool · not burned") : t("{mode} · {speed} · {power}{passes}", { mode: modeName(sl).toLowerCase(), speed: fmtSpeed(sl.speed, su), power: !has("power") ? `${sl.frequencyKhz} kHz` : `${sl.powerMax}%`, passes: sl.passes > 1 ? ` · ×${sl.passes}` : "" })}
+                  </div>
+                </div>
+                {/* a sub-layer is shown and locked with its layer: keep the space so the output dots line up */}
+                <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>◉</button>
+                <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>🔓</button>
+                <button
+                  className={`eye ${sl.enabled ? "on" : ""}`}
+                  title={sl.enabled ? t("Output on — click to skip this sub-layer") : t("Output off")}
+                  onClick={(e) => { e.stopPropagation(); updateLayer(key, { enabled: !sl.enabled }); }}
+                >
+                  {sl.enabled ? "●" : "○"}
+                </button>
+                {sl.mode !== "tool" ? (
+                  <button
+                    className={`air ${sl.airAssist ? "on" : ""}`}
+                    title={sl.airAssist ? t("Air assist on — click to turn it off for this layer") : t("Air assist off — click to turn it on")}
+                    onClick={(e) => { e.stopPropagation(); updateLayer(key, { airAssist: !sl.airAssist }); }}
+                  >
+                    <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden>
+                      {[0, 90, 180, 270].map((a) => (
+                        <path key={a} d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform={a ? `rotate(${a} 8 8)` : undefined} />
+                      ))}
+                      <path fillRule="evenodd" d="M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 7.2a0.8 0.8 0 1 1 0 1.6a0.8 0.8 0 1 1 0-1.6z" />
+                    </svg>
+                  </button>
+                ) : <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
+              </div>
+            );
+          })}
+          </Fragment>
         ))}
       </div>
 
       {layer && (
         <div className="layer-settings">
           <div className="field">
-            <span className="field-label">{t("Layer")}</span>
+            <span className="field-label">{isSub ? t("Sub-layer of “{name}”", { name: layers.find((l) => l.id === parentId)?.name ?? "" }) : t("Layer")}</span>
             <div className="row">
-              <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />
+              {isSub ? <span className="swatch" style={{ background: layer.color }} title={t("A sub-layer uses its layer's color")} /> : <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />}
               <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
             </div>
           </div>
@@ -283,7 +350,8 @@ export function LayersPanel() {
             onChange={(c) => {
               // keep pictures on Image layers and everything else off them
               const next = { ...layer, ...modePatch(c) };
-              if (items.some((it) => it.layerId === layer.id && !fitsLayer(it, next)))
+              // a sub-layer burns what suits its type of its layer's objects (src/lib/subLayers.ts): any type will do
+              if (!isSub && items.some((it) => it.layerId === layer.id && !fitsLayer(it, next)))
                 return toast(next.mode === "image" ? t("This layer has shapes or text on it, so it can't become an Image layer.") : t("This layer has pictures on it, so it has to stay an Image layer."), "error");
               up(modePatch(c));
             }}
@@ -522,7 +590,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
   const tip = useKeyTip();
   const units = useStore((s) => s.units);
   const su = useSpeedUnit();
-  const layer = useStore((s) => s.doc.layers.find((l) => l.id === layerId))!;
+  const layer = useStore((s) => findLayer(s.doc.layers, layerId))!;
   const entries = useStore((s) => s.library.entries);
   const machine = useStore((s) => s.machine);
   const [saving, setSaving] = useState(false);
@@ -580,7 +648,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
 
 function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) {
   const entries = useStore((s) => s.library.entries);
-  const layer = useStore((s) => s.doc.layers.find((l) => l.id === layerId))!;
+  const layer = useStore((s) => findLayer(s.doc.layers, layerId))!;
   const machine = useStore((s) => s.machine);
   const [material, setMaterial] = useState("");
   const [thickness, setThickness] = useState(layer.mode === "line" ? 3 : 0);

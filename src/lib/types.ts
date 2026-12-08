@@ -93,7 +93,13 @@ export interface Layer {
   locked?: boolean;
   /** library entry these settings came from (cleared when you start from scratch) */
   material?: { entryId: string; label: string };
+  /** sub-layers (LightBurn's): more passes over this layer's objects, each with its own type and settings, run in
+   *  order after this layer (src/lib/subLayers.ts) */
+  subs?: SubLayer[];
 }
+
+/** A sub-layer: a layer's settings without a color, objects or sub-layers of its own (its parent's are used) */
+export type SubLayer = Omit<Layer, "subs" | "color" | "hidden" | "locked">;
 
 export interface TextSpec {
   content: string;

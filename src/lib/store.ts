@@ -1,5 +1,6 @@
+import { isSubKey, patchSub, splitKey, subKey, toSub } from "./subLayers";
 import { useSyncExternalStore } from "react";
-import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Output, Progress } from "./types";
+import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Output, Progress, SubLayer } from "./types";
 import { freeLayerColor, NEW_LAYER_ORDER, withUniqueColors } from "./layerColors";
 import { getPrefs } from "./prefs";
 import { loadAnchor } from "./anchor";
@@ -657,8 +658,33 @@ export function updateItems(ids: string[], f: (it: Item) => Item) {
   commit({ ...state.doc, items: state.doc.items.map((it) => (set.has(it.id) ? f(it) : it)) });
 }
 
+/** Change a layer, or a sub-layer by its key ("<layer>~<sub>", src/lib/subLayers.ts) */
 export function updateLayer(id: string, patch: Partial<Layer>) {
+  if (isSubKey(id)) {
+    const { color: _c, hidden: _h, locked: _l, subs: _s, ...p } = patch;
+    return commit({ ...state.doc, layers: patchSub(state.doc.layers, id, p) });
+  }
   commit({ ...state.doc, layers: state.doc.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+}
+
+/** Add a sub-layer to a layer, and select it: a Line pass at the layer's own speed and power (the usual one: cut round
+ *  what was just filled), or settings of its own (LightBurn import) */
+export function addSubLayer(layerId: string, over: Partial<SubLayer> = {}) {
+  const l = state.doc.layers.find((x) => x.id === layerId);
+  if (!l) return;
+  const n = (l.subs?.length ?? 0) + 1;
+  const base = toSub({ ...l, mode: "line", material: undefined, passes: 1 });
+  const sub: SubLayer = { ...base, ...over, id: newId("S"), name: over.name || `Sub-layer ${n}` };
+  commit({ ...state.doc, layers: state.doc.layers.map((x) => (x.id === layerId ? { ...x, subs: [...(x.subs ?? []), sub] } : x)) }, { activeLayerId: subKey(layerId, sub.id) });
+}
+
+/** Remove a sub-layer by its key; its layer becomes the selected one */
+export function removeSubLayer(key: string) {
+  const [lid, sid] = splitKey(key);
+  commit(
+    { ...state.doc, layers: state.doc.layers.map((l) => (l.id === lid && l.subs ? { ...l, subs: l.subs.filter((s) => s.id !== sid) } : l)) },
+    { activeLayerId: lid },
+  );
 }
 
 export function addItems(items: Item[]) {
@@ -684,7 +710,8 @@ export function selectedItems(s = state): Item[] {
 }
 
 export function layerFor(mode: "line" | "fill" | "image"): string {
-  const active = state.doc.layers.find((l) => l.id === state.activeLayerId);
+  // a sub-layer being edited: new objects go on its layer
+  const active = state.doc.layers.find((l) => l.id === splitKey(state.activeLayerId)[0]);
   if (mode === "image") {
     if (active?.mode === "image") return active.id;
     const l = state.doc.layers.find((x) => x.mode === "image");

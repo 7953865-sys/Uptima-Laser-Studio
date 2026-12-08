@@ -216,23 +216,25 @@ const DITHER: Record<string, Dither> = {
   jarvis: "jarvis", halftone: "halftone", newsprint: "halftone", grayscale: "grayscale", sketch: "jarvis",
 };
 
-export type LbLayer = { index: number; priority: number; settings: Partial<Layer> };
+/** `subs`: its sub-layers (LightBurn's <SubLayer>, read like a layer of their own: what isn't saved is LightBurn's
+ *  default, not the layer's), in order */
+export type LbLayer = { index: number; priority: number; settings: Partial<Layer>; subs: Partial<Layer>[] };
 
 function readCut(e: XEl): LbLayer {
-  const index = num(val(e, "index"), 0);
+  const index = num(val(e, "index"), num(e.attrs.index, 0));
   const type = (e.attrs.type ?? "Cut").toLowerCase();
   const image = e.name === "CutSetting_Img" || type === "image";
   const scan = type.includes("scan") || type.includes("fill");
   const mode: Layer["mode"] = image ? "image" : scan ? "fill" : "line";
   const s: Partial<Layer> = {
-    name: val(e, "name") || `C${String(index).padStart(2, "0")}`,
+    name: (e.name === "SubLayer" ? val(e, "subname") || `Sub-layer ${index}` : val(e, "name")) || `C${String(index).padStart(2, "0")}`,
     color: LB_COLORS[index % LB_COLORS.length],
     mode,
     speed: num(val(e, "speed"), mode === "line" ? 10 : 100),
     powerMax: num(val(e, "maxPower"), 20),
     powerMin: num(val(e, "minPower"), 0),
     passes: Math.max(1, Math.round(num(val(e, "numPasses"), 1))),
-    enabled: bool(val(e, "doOutput"), true),
+    enabled: bool(val(e, e.name === "SubLayer" ? "suboutput" : "doOutput"), true),
     hidden: bool(val(e, "hide"), false),
     airAssist: bool(val(e, "runBlower"), true),
     zOffset: num(val(e, "zOffset"), 0),
@@ -275,7 +277,8 @@ function readCut(e: XEl): LbLayer {
   if (f > 0) s.frequencyKhz = f >= 1000 ? f / 1000 : f;
   const q = num(val(e, "QPulseWidth"), 0);
   if (q > 0) s.pulseNs = q;
-  return { index, priority: num(val(e, "priority"), index), settings: s };
+  const subs = e.children.filter((c) => c.name === "SubLayer").map((c) => readCut(c).settings);
+  return { index, priority: num(val(e, "priority"), index), settings: s, subs };
 }
 
 // ---------------------------------------------------------------- shapes
@@ -385,6 +388,12 @@ export function parseLbrn(text: string): LbProject {
     const w = what.includes("{s}") ? what : `${what}{s}`;
     return `${n} ${w.replace("{s}", n > 1 ? "s" : "")} skipped`;
   });
+  // a picture's Line or Fill sub-layer (LightBurn's cleanup pass after a 3D slice) has nothing to go over in PiLight:
+  // its sub-layers burn the layer's shapes, and an Image layer only holds pictures
+  for (const l of layers)
+    for (const s of l.subs)
+      if (l.settings.mode === "image" && s.mode !== "image")
+        warnings.push(`Layer ${l.settings.name}'s sub-layer “${s.name}” goes over pictures, which PiLight doesn't do yet: it burns nothing`);
   return { layers, items, warnings, mirrorX, mirrorY, texts };
 }
 

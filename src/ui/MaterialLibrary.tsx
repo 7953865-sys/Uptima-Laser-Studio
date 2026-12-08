@@ -1,3 +1,4 @@
+import { findLayer } from "../lib/subLayers";
 import { LaserTree } from "./LaserTree";
 import { useEffect, useMemo, useState } from "react";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
@@ -23,7 +24,7 @@ export function MaterialLibrary() {
   const units = useStore((s) => s.units);
   const su = useSpeedUnit();
   const machine = useStore((s) => s.machine);
-  const activeLayer = useStore((s) => s.doc.layers.find((l) => l.id === s.activeLayerId));
+  const activeLayer = useStore((s) => findLayer(s.doc.layers, s.activeLayerId));
   const [scope, setScope] = useState<Scope>("machine");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);

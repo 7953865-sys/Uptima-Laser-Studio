@@ -1,3 +1,4 @@
+import { findLayer, isSubKey, patchSub } from "./subLayers";
 import { commit, getState, setState, toast } from "./store";
 import { entryId, entryLabel, isFavorite, loadLibrary, normalizeEntry, saveLibrary, settingsOf, settingsToApply, type MaterialEntry } from "./library";
 
@@ -67,11 +68,10 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
   const doc = getState().doc;
   const m = getState().machine;
   const isStarter = e.id.startsWith("starter-");
+  const patch = { ...settingsToApply(e.settings), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } };
   commit({
     ...doc,
-    layers: doc.layers.map((l) =>
-      l.id === layerId ? { ...l, ...settingsToApply(e.settings), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } } : l,
-    ),
+    layers: isSubKey(layerId) ? patchSub(doc.layers, layerId, patch) : doc.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
   });
   if (!isStarter && e.machineId && m && e.machineId !== m.id)
     toast(`Applied “${entryLabel(e)}” — note it was tuned on ${e.machineName}, not this machine.`);
@@ -79,7 +79,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
 
 /** Save a layer's current settings as a new library entry. */
 export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string }) {
-  const l = getState().doc.layers.find((x) => x.id === layerId);
+  const l = findLayer(getState().doc.layers, layerId);
   const m = getState().machine;
   if (!l) return;
   const now = new Date().toISOString();

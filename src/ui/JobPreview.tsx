@@ -6,6 +6,7 @@
 // the whole job, faint) is drawn once; a "done" canvas gets segments added as
 // time moves forward (redrawn from the start only when scrubbing back); the
 // visible canvas composites both and adds the head marker.
+import { findLayer, fullName } from "../lib/subLayers";
 import { PopSelect } from "./fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Machine, Output } from "../lib/types";
@@ -40,7 +41,7 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
   const doneIdx = useRef(0);
   const geo = useRef({ s: 1, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const colors = useMemo(() => out.layerIds.map((id) => doc.layers.find((l) => l.id === id)?.color ?? "#fff"), [out, doc.layers]);
+  const colors = useMemo(() => out.layerIds.map((id) => findLayer(doc.layers, id)?.color ?? "#fff"), [out, doc.layers]);
 
   // new job → show it finished
   useEffect(() => {
@@ -192,7 +193,7 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
   }, [playing, speed, total]);
 
   const idx = Math.min(segAt(segs, t), segs.length - 1);
-  const layerName = idx >= 0 && segs[idx] ? doc.layers.find((l) => l.id === out.layerIds[segs[idx][5]])?.name : undefined;
+  const layerName = idx >= 0 && segs[idx] ? fullName(doc.layers, out.layerIds[segs[idx][5]]) : undefined;
   const pct = total > 0 ? Math.round((t / total) * 100) : 100;
   return (
     <div className="job-preview">

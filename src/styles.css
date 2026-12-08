@@ -1337,3 +1337,7 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .setup-checks-list li > div { margin-top: 3px; }
 .setup-checks-list li.done b { color: var(--muted); }
 .setup-checks-note { margin-top: 6px; }
+
+/* sub-layers: child rows under their layer (src/lib/subLayers.ts) */
+.layer-row.sub { margin-left: 14px; }
+.layer-row.sub .sub-branch { width: 14px; flex: none; text-align: center; color: var(--muted); font-size: 12px; }

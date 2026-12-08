@@ -1,3 +1,4 @@
+import { findLayer } from "../lib/subLayers";
 import { useEffect, useRef, useState } from "react";
 import { PopSelect } from "./fields";
 import * as THREE from "three";
@@ -472,8 +473,8 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     if (!out) return;
     // each Instant preview shows the job on fresh material (drawing over the last one only made it darker)
     paintBase();
-    const speeds = new Map(getState().doc.layers.map((l) => [l.id, l.speed * 60]));
-    const feeds = out.layerIds.map((id) => speeds.get(id) ?? 600);
+    const layers = getState().doc.layers;
+    const feeds = out.layerIds.map((id) => (findLayer(layers, id)?.speed ?? 10) * 60);
     drawSegs(out.preview, (s) => feeds[s[5]] ?? 600);
     buildTravel(out.preview);
     // rotary: turn the cylinder so the middle of what was drawn faces the camera (otherwise it can sit round the

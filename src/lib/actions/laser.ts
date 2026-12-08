@@ -1,4 +1,5 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
+import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
 import { fmtLen, speedUnitFor } from "../units";
 import { capsFor, linkCaps, measureHow } from "../caps";
@@ -55,9 +56,10 @@ function placedMachine(given: Machine): Machine {
   if (!getState().connected || !st?.hasPos) return { ...m, startFrom: { ...sf, mode: "absolute" } };
   return { ...m, startFrom: { ...sf, headX: st.x, headY: st.y } };
 }
-/** The document as it goes to the laser: every layer value held to its field's range on this laser
- *  (docs/PIDEV.md §5). PiLight changes values for no other reason. */
-function withinRanges<D extends { layers: import("../types").Layer[] }>(doc: D, m: Machine): D {
+/** The document as it goes to the laser: sub-layers as layers of their own (src/lib/subLayers.ts), and every layer
+ *  value held to its field's range on this laser (docs/PIDEV.md §5). PiLight changes values for no other reason. */
+function withinRanges<D extends Pick<import("../types").Doc, "layers" | "items">>(d: D, m: Machine): D {
+  const doc = expandSubLayers(d);
   const { layers } = heldToRanges(doc.layers, m);
   return layers === doc.layers || layers.every((l, i) => l === doc.layers[i]) ? doc : { ...doc, layers };
 }
@@ -329,7 +331,7 @@ async function startJobNow() {
     project: st.projectPath ? st.projectPath.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/, "") : "Untitled",
     machine: st.machine?.name ?? "",
     connection: st.connKind,
-    layers: out.layerIds.map((id) => st.doc.layers.find((l) => l.id === id)?.name ?? id),
+    layers: out.layerIds.map((id) => fullName(st.doc.layers, id) ?? id),
     estimateS: out.stats.timeS,
     cutMm: out.stats.cutMm,
   });

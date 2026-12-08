@@ -4,6 +4,7 @@
 // Every change is a normal edit: on the canvas straight away, and undoable.
 // Assistants never start the laser: there's no tool for it, and Rust refuses anything that
 // could fire the beam while a tool runs (moving the head only if the user allows it).
+import { fullName } from "./subLayers";
 import { listen } from "@tauri-apps/api/event";
 import { api, inTauri } from "./api";
 import TOOLS from "./mcpTools.json";
@@ -187,6 +188,8 @@ function layerOut(l: Layer, count: number) {
     passes: l.passes, ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}), ...(l.mode === "fill" ? { offset_pattern: !!l.offsetFill } : {}),
     output: l.enabled, ...(l.hidden ? { hidden: true } : {}), ...(l.locked ? { locked: true } : {}),
     ...(l.material ? { material: l.material.label } : {}), objects: count,
+    // sub-layers: more passes over this layer's objects, run after it (read-only for assistants for now)
+    ...(l.subs?.length ? { sub_layers: l.subs.map((sl) => ({ name: sl.name, type: typeName(sl), speed_mm_s: sl.speed, power_max: sl.powerMax, passes: sl.passes, output: sl.enabled })) } : {}),
   };
 }
 
@@ -554,7 +557,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       cut_mm: Math.round(st.cutMm), travel_mm: Math.round(st.travelMm), box,
       ...(box && !fits && !m.rotary?.enabled ? { warning: "Parts of the job are outside the work area." } : {}),
       warnings: out.warnings,
-      layers_in_job: s.doc.layers.filter((l) => out.layerIds.includes(l.id)).map((l) => l.name),
+      layers_in_job: out.layerIds.map((id) => fullName(s.doc.layers, id) ?? id),
       next: "Only the user can start the laser: ask them to check the job and press Start in PiLight.",
     };
   },
