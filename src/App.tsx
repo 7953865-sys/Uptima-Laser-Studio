@@ -341,10 +341,18 @@ export default function App() {
     return () => clearTimeout(t);
   }, [doc, machine, cutSelected, selKey]);
 
-  // window title: just PiLight; each tab says its file and laser (laser tabs, 2026-12-07)
+  // window title: PiLight and its version (the user, 2026-12-08); each tab says its file and laser (laser tabs, 2026-12-07)
   useEffect(() => {
     document.title = "PiLight";
-    if (inTauri) getCurrentWindow().setTitle("PiLight").catch(() => {});
+    if (!inTauri) return;
+    import("@tauri-apps/api/app")
+      .then((a) => a.getVersion())
+      .then((v) => {
+        const title = v ? `PiLight ${v}` : "PiLight";
+        document.title = title;
+        return getCurrentWindow().setTitle(title);
+      })
+      .catch(() => {});
   }, []);
 
   if (!inTauri) {
