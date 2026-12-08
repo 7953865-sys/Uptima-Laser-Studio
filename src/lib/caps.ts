@@ -106,6 +106,8 @@ export function capsFor(m: M | null | undefined): Caps {
 const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean }> = {
   "xtool-v2": { upload: true, buttonResumes: true, tools: true, plannedJob: true },
   "xtool-wifi": { upload: true },
+  // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
+  aliencell: { upload: true, plannedJob: true, tools: true },
   "usb-galvo": { autoFocus: true, plannedJob: true },
 };
 

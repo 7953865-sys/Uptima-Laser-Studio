@@ -1,4 +1,5 @@
 // Projects: new, open, save, autosave and recovery.
+import { connectionOf } from "../connKinds";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save, ask } from "@tauri-apps/plugin-dialog";
@@ -257,8 +258,12 @@ export async function offerRecovery() {
   const front = Math.min(ses.front, tabs.length - 1);
   const ids: string[] = [];
   let recovered = false;
-  for (const [i, x] of tabs.entries()) {
+  for (let [i, x] of tabs.entries()) {
     const m = getState().machines.find((y) => y.id === x.machineId) ?? null;
+    // the tab's connection as saved, if the laser's driver still offers it (a laser moved to another driver since,
+    // e.g. the Aliencell X1 from GRBL's "tcp" to its own, takes the driver's)
+    const c = m ? connectionOf({ ...m, connKind: x.connKind, address: x.address }) : null;
+    if (c) x = { ...x, connKind: c.kind, address: c.address || (c.kind === m!.connKind ? m!.address ?? "" : "") };
     if (i === 0) {
       if (m) setState({ machine: m, connKind: x.connKind, address: x.address, output: null });
       ids.push(getState().tabId);

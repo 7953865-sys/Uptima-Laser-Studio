@@ -202,6 +202,27 @@ export const DRIVERS: DriverDescriptor[] = [
     },
   },
   {
+    // Aliencell's lasers (the X1): GRBL G-code over USB; on Wi-Fi, Aliencell's own protocol (jobs go up as a file and
+    // start on the laser's button; src-tauri/src/aliencell.rs). Its network port 23 also takes GRBL ("LightBurn Mode"),
+    // which answers unlike plain GRBL, so PiLight uses the laser's own connection there.
+    id: "aliencell", version: 1, name: "Aliencell", controller: "grbl", label: "Aliencell", makerApp: "Aliencell Space",
+    motion: ["gantry"], kinds: ["diode"], links: ["usb", "wifi"],
+    profiles: { x1: { base: "diode-10w", family: "aliencell" } },
+    caps: { gcodeJobs: true, buttonStart: true, recorder: "grbl", cameras: true },
+    connect: { kinds: [["aliencell", "Wi-Fi"], ["serial", "USB"]], links: { usb: "serial", wifi: "aliencell" } },
+    layerFields: {
+      default: ["speed", "power", "powerMin", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
+      optional: [...Z],
+      limits: { power: { min: 0, max: 100 }, speed: { min: 0 } },
+    },
+    settings: {
+      sMax: n(1, 100000, "The S value that means full power ($30, USB)"),
+      maxRate: n(1), accel: n(1), baud: n(1200, 4000000),
+      dynamicPower: b("M4: power follows speed"), homeOnConnect: b(),
+      gcode: { type: "object" },
+    },
+  },
+  {
     id: "jcz", version: 1, name: "JCZ (EZCAD) galvo card", controller: "bjjcz", label: "JCZ (EZCAD)", galvoCard: true,
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv"], links: ["usb"],
     baseByKind: GALVO_BASES,
@@ -314,7 +335,7 @@ export const driverById = (id: string): DriverDescriptor | undefined => DRIVERS.
 /** The driver a laser runs on (from its controller and protocol family). */
 export function driverOf(m: { controller?: string; family?: string } | null | undefined): DriverDescriptor | undefined {
   switch (m?.controller) {
-    case "grbl": return driverById("grbl");
+    case "grbl": return driverById(m.family === "aliencell" ? "aliencell" : "grbl");
     case "bjjcz": return driverById("jcz");
     case "bsl": return driverById("bsl");
     case "xtool": return driverById(m.family === "xtool-d" ? "xtool-d" : m.family === "xtool-s1" ? "xtool-s1" : "xtool-v2");

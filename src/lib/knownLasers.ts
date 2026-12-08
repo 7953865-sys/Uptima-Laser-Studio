@@ -9,6 +9,9 @@ const KNOWN: { maker: string; model: RegExp; facts: Partial<Machine> }[] = [
   { maker: "Bambu Lab", model: /^R1\b/i, facts: { kind: "co2" } },
   // a 5 W UV galvo with no power setting: speed, frequency and Q-pulse only (the user, 2026-12-04)
   { maker: "ComMarker", model: /^Omni 1\b/i, facts: { kind: "uv", fixedPower: true } },
+  // every Aliencell X1 (20 / 40 / 60 W) runs on PiLight's Aliencell driver (the user, 2026-12-08): Aliencell's own
+  // connection on Wi-Fi, GRBL on USB. Moves ones made from Aliencell's LightBurn files or saved as plain GRBL before.
+  { maker: "Aliencell", model: /^X1\b/i, facts: { controller: "grbl", family: "aliencell" } },
 ];
 
 /** What's known about this manufacturer and model that its file doesn't say (nothing if it's not listed). */

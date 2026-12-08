@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod aliencell;
 mod connlog;
 mod recorder;
 mod maker_job;
@@ -364,7 +365,8 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, se
     // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
     // lasers on P-series rules (P3) have their own raster rules, applied by the planner (`xtool_p3`)
     let p_series = pilight_core::xtool_p3::p_series_rules(&machine);
-    let capped = !p_series && machine.motion == pilight_core::machine::Motion::Gantry && doc.layers.iter().any(|l| {
+    let xtool = pilight_core::plugin::plugin_for(&machine).id() == "xtool-v2";
+    let capped = xtool && !p_series && machine.motion == pilight_core::machine::Motion::Gantry && doc.layers.iter().any(|l| {
         l.burns() && pilight_core::xtool_v2::x1_layer_for_job(l).speed < l.speed
     });
     if capped {

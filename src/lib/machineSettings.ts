@@ -50,11 +50,18 @@ export function fillMachine(m: Machine): Machine {
 }
 
 /** A saved connection the laser's driver doesn't offer (a galvo once saved as "serial" with a port from long ago, or
- *  the "virtual" filled in for lasers saved without one) becomes the driver's first, with no address: what the Laser
+ *  the "virtual" filled in for lasers saved without one) becomes the driver's first (its network one, keeping the
+ *  address, for a network laser), with no address otherwise: what the Laser
  *  pane showed for it anyway, and it never connects by itself there (`connectionOf`). */
 export function ownConnection(m: Machine): Machine {
   const ks = connKindsFor(m);
-  return ks.some(([k]) => k === m.connKind) ? m : { ...m, connKind: ks[0][0], address: "" };
+  if (ks.some(([k]) => k === m.connKind)) return m;
+  // a network laser moved to a driver with another network connection (an Aliencell X1 saved on GRBL's "tcp", now
+  // on its own "aliencell") keeps its address, less a port the old connection named
+  const onNet = (k?: string) => k === "tcp" || k === "aliencell" || k === "xtool-v2" || k === "xtool-wifi";
+  const net = ks.find(([k]) => onNet(k));
+  if (net && onNet(m.connKind) && m.address) return { ...m, connKind: net[0], address: m.address.replace(/:\d+$/, "") };
+  return { ...m, connKind: ks[0][0], address: "" };
 }
 
 /** JCZ lasers saved on 2026-12-04 before the delays were in µs: the Omni 1's recorded words (polygon 10, end 30,

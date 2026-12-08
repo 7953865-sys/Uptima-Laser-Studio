@@ -366,6 +366,17 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
       const kb = catalog().find((m) => m.id === KIND_BASE[kind]) ?? base;
       return onPick({ ...kb, controller: "grbl", family: "", connKind: "tcp", address: n.address, link: "wifi", name: `${n.model || "GRBL laser"} at ${n.address}` });
     }
+    if (n.connKind === "aliencell") {
+      // it says its model and laser ("Aliencell X1 · X1-PW20-01"): the catalog's Aliencell, at the power its laser code says
+      const models = LASER_CATALOG.find((c) => c.maker === "Aliencell")?.models ?? [];
+      const said = n.model.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const am = models.find((x) => said.includes(x.model.toLowerCase().replace(/[^a-z0-9]/g, ""))) ?? models[0];
+      const w = Number(/PW(\d+)/i.exec(n.model)?.[1]) || undefined;
+      const pick = am && (w && !am.powers.includes(w) ? models.find((x) => x.powers.includes(w)) ?? am : am);
+      const am2 = pick && fromCatalog(catalog(), "Aliencell", pick, w && pick.powers.includes(w) ? w : pick.powers[0]);
+      if (am2) return onPick({ ...am2, connKind: "aliencell", address: n.address, link: "wifi" });
+      return setWhich(n);
+    }
     if (!model) {
       // an older xTool says its model; pick the matching catalog entry, else ask
       const said = n.model.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -378,7 +389,7 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
   };
   const known = (a: string) => machines.find((x) => !x.virtualLaser && (x.address ?? "").split(":")[0] === a);
   const describe = (n: NetLaser) =>
-    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
+    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
 
   if (whichGrbl) {
     const { f, n } = whichGrbl;
@@ -930,7 +941,7 @@ function ConnectStep({ m, up, onTested }: { m: Machine; up: (p: Partial<Machine>
           </div>
           {near && near.filter(fits).map((n) => (
             <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => pickNear(n)}>
-              <b>{n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : "Unknown xTool laser"}</b>
+              <b>{n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : "Unknown xTool laser"}</b>
               <span>At {n.address}</span>
             </button>
           ))}

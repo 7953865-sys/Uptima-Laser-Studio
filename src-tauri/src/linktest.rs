@@ -31,6 +31,11 @@ pub fn test(kind: &str, address: &str, machine: &Machine) -> Result<String, Stri
             drop(sock);
             Ok(format!("An xTool is listening at {address}. {ALLOW}"))
         }
+        "aliencell" => {
+            let mut c = crate::aliencell::Aliencell::connect(address).map_err(|e| format!("No Aliencell answered at {address}: {e}"))?;
+            let i = c.info().map_err(|e| format!("Something at {address} answered but didn't say what it is: {e}"))?;
+            Ok(format!("{} ({}) answered at {address}.", if i.name.is_empty() { "An Aliencell" } else { &i.name }, i.laser_model))
+        }
         _ => Err("This connection has nothing to test.".into()),
     }
 }
@@ -76,6 +81,7 @@ pub fn investigate(address: &str, tried: &str) -> Found {
             let text = match f.conn_kind {
                 "xtool-v2" => format!("An xTool at {host} answered on its newer connection (port {}), the one the X1 and F2 use. {ALLOW}", f.port),
                 "xtool-wifi" => format!("{} at {host} answered on the D1-style connection (port {}).", if model.is_empty() { "An xTool" } else { &model }, f.port),
+                "aliencell" => format!("{model} at {host} answered on Aliencell's own connection (port {}).", f.port),
                 _ => format!("A GRBL laser at {host} answered on port {} ({model}).", f.port),
             };
             return Found { conn_kind: Some(f.conn_kind.into()), text };
@@ -180,6 +186,9 @@ pub fn scan_network() -> Vec<NetLaser> {
     // one entry per laser: an xTool answering on both of its connections is listed once, as the newer one
     out.sort_by(|a, b| a.address.cmp(&b.address).then(a.conn_kind.cmp(&b.conn_kind)));
     out.dedup_by(|b, a| a.address == b.address && a.conn_kind.starts_with("xtool") && b.conn_kind.starts_with("xtool"));
+    // an Aliencell also answers GRBL's port (its "LightBurn Mode"): listed once, on its own connection
+    let aliencells: Vec<String> = out.iter().filter(|l| l.conn_kind == "aliencell").map(|l| l.address.clone()).collect();
+    out.retain(|l| l.conn_kind != "tcp" || !aliencells.contains(&l.address));
     out
 }
 
@@ -198,6 +207,13 @@ fn check(host: &str, port: u16, conn_kind: &str) -> Option<String> {
             Some(c.machine_type().unwrap_or_default())
         }
         "tcp" => grbl_firmware(reach(host, port).ok()?),
+        "aliencell" => {
+            let mut c = crate::aliencell::Aliencell::connect(host).ok()?;
+            let i = c.info().ok()?;
+            // "Aliencell X1 · X1-PW20-01": the wizard reads the model and the power (PW20) from it
+            let name = if i.name.is_empty() { "Aliencell".to_string() } else { i.name };
+            Some(if i.laser_model.is_empty() { name } else { format!("{name} · {}", i.laser_model) })
+        }
         _ => None,
     }
 }
@@ -374,6 +390,7 @@ mod tests {
             vec![
                 NetFind { port: xtool::v2::PORT, conn_kind: "xtool-v2" },
                 NetFind { port: 8080, conn_kind: "xtool-wifi" },
+                NetFind { port: 6688, conn_kind: "aliencell" },
                 NetFind { port: 23, conn_kind: "tcp" },
             ]
         );

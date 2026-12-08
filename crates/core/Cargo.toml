@@ -13,6 +13,8 @@ lopdf = { version = "0.47.0", default-features = false }
 qrcode = { version = "0.14", default-features = false }
 barcoders = { version = "2", default-features = false }
 miniz_oxide = "0.8"
+# the Aliencell job file's description (already in the app through src-tauri)
+serde_json = "1"
 
 [dev-dependencies]
 dxf = "0.6"

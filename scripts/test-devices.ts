@@ -600,6 +600,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   for (const c of LASER_CATALOG)
     for (const model of c.models) {
       const base = fromCatalog(profiles, c.maker, model, model.powers[0])!;
+      if (base.family === "aliencell") continue; // its own driver since 2026-12-08, checked with the Aliencell checks
       for (const autoFocus of [false, true]) {
         const m = { ...base, autoFocus };
         const k = capsFor(m);
@@ -675,7 +676,8 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   for (const c of LASER_CATALOG) for (const model of c.models) ms.push(fromCatalog(profiles, c.maker, model, model.powers[0]));
   for (const p of profiles) ms.push(p, { ...p, virtualLaser: true }, { ...p, fileOnly: true }, { ...p, family: "" }, { ...p, motion: p.motion === "galvo" ? "gantry" : "galvo" });
   ms.push({ controller: "ruida", family: "", motion: "gantry" } as L);
-  const differ = ms.filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
+  // the Aliencell driver (2026-12-08) came after those checks: its own connection is checked below
+  const differ = ms.filter((m) => m?.family !== "aliencell").filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
   ok(differ.length === 0, `connection lists match the checks they replace: ${differ.slice(0, 10).join(", ")}`);
   ok(ms.length > 300, `connection lists checked on ${ms.length} lasers`);
 }
@@ -713,6 +715,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   let pairs = 0;
   for (const m of ms) {
     if (m.controller === "xtool" && !ownDriver(m)) continue;
+    if (m.family === "aliencell") continue; // a driver of its own since 2026-12-08, checked below
     const k = capsFor(m);
     const d = driverOf(m);
     const why = (w: string) => differ.push(`${m.name} (${m.kind}, ${m.motion}): ${w}`);
@@ -745,6 +748,16 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(differ.length === 0, `driver capabilities match the name checks they replace:\n    ${[...new Set(differ)].slice(0, 20).join("\n    ")}`);
   ok(ms.length > 1000 && pairs > 1000, `name checks compared on ${ms.length} lasers, ${pairs} laser × connection pairs`);
   ok(DRIVERS.every((d) => d.label), "every driver names its controller");
+}
+
+// the Aliencell X1: its own protocol on Wi-Fi (jobs start on its button), plain GRBL on USB (2026-12-08)
+{
+  const ac = LASER_CATALOG.find((c) => c.maker === "Aliencell")!.models.map((x) => fromCatalog(profiles, "Aliencell", x, x.powers[0])!);
+  ok(ac.length > 0 && ac.every((m) => driverOf(m)?.id === "aliencell"), "every Aliencell X1 is on the Aliencell driver");
+  ok(ac.every((m) => same(connKindsFor(m), [["aliencell", "Wi-Fi"], ["serial", "USB"]]) && linksFor(m).wifi === "aliencell" && linksFor(m).usb === "serial"), "Aliencell: Wi-Fi is its own connection, USB is serial");
+  ok(ac.every((m) => linkCaps({ machine: m, connKind: "aliencell" }).plannedJob && !linkCaps({ machine: m, connKind: "serial" }).plannedJob), "Aliencell: planned jobs on Wi-Fi only");
+  ok(ac.every((m) => capsFor(m).buttonStart && capsFor(m).makerApp === "Aliencell Space"), "Aliencell: jobs start on its button; its app is Aliencell Space");
+  ok(ac.every((m) => capsFor(m).camera === "field" && capsFor(m).measure === "none" && linkCaps({ machine: m, connKind: "aliencell" }).tools && !linkCaps({ machine: m, connKind: "serial" }).tools), "Aliencell: its bed photo on Wi-Fi (a field photo, no Measure), not on USB");
 }
 
 // Material Test labels: no label runs into another or into a square, for every pair of settings, on galvo and
@@ -817,6 +830,16 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
       if (kept.connKind !== k || kept.address !== "10.0.0.2") bad.push(`${p.id}: its own ${k} was changed`);
     }
   ok(bad.length === 0 && !stale.auto && stale.kind !== "serial", `lasers connect by themselves only on their own connections, where they connected before (a JCZ galvo with a stale serial: ${stale.kind}, auto ${stale.auto}):\n    ${bad.slice(0, 10).join("\n    ")}`);
+  // an Aliencell X1 saved on plain GRBL (from Aliencell's LightBurn files, or before its driver, 2026-12-08) moves to
+  // the Aliencell driver, its network address kept; on USB it stays USB
+  const grbl = profiles.find((p) => p.controller === "grbl" && !p.virtualLaser)!;
+  for (const model of ["X1", "X1 (20 W)", "X1 40W"]) {
+    const old = fillMachine({ ...grbl, maker: "Aliencell", model, family: "", connKind: "tcp", address: "192.168.4.76:23" });
+    ok(driverOf(old)?.id === "aliencell" && old.connKind === "aliencell" && old.address === "192.168.4.76", `Aliencell ${model} on GRBL's tcp → ${driverOf(old)?.id} ${old.connKind} ${old.address}`);
+    const usb = fillMachine({ ...grbl, maker: "Aliencell", model, family: "", connKind: "serial", address: "/dev/cu.usbserial-1" });
+    ok(driverOf(usb)?.id === "aliencell" && usb.connKind === "serial" && usb.address === "/dev/cu.usbserial-1", `Aliencell ${model} on USB stays on USB`);
+  }
+  ok(driverOf(fillMachine({ ...grbl, maker: "Sculpfun", model: "X1", family: "" }))?.id === "grbl", "another maker's X1 stays on GRBL");
 }
 
 // ---- Cut and Score became Line (2026-12-08): an older Score keeps the word in its name; a Cut keeps its name

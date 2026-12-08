@@ -232,10 +232,19 @@ impl<R: Runtime> Session<R> for Grbl {
 }
 
 
+/// The states GRBL 1.1 (and 0.9) begin a status report with.
+const GRBL_STATES: &[&str] = &["Idle", "Run", "Hold", "Jog", "Alarm", "Door", "Check", "Home", "Sleep"];
+
 pub(crate) fn parse_status(line: &str, m: &Machine) -> Option<Status> {
     let body = line.trim_start_matches('<').trim_end_matches('>');
     let mut parts = body.split('|');
     let state = parts.next()?.split(':').next()?.to_string();
+    // A status report starts with GRBL's state. The Aliencell X1's Wi-Fi firmware also sends
+    // "<MPos:x,y,z>" with no state (2026-12-08); read as a state, it made the laser flicker
+    // between Idle and "MPos" at 0, 0. Lines without a known state are skipped.
+    if !GRBL_STATES.contains(&state.as_str()) {
+        return None;
+    }
     let mut st = Status { state, ..Default::default() };
     for p in parts {
         if let Some(v) = p.strip_prefix("MPos:").or_else(|| p.strip_prefix("WPos:")) {
@@ -284,5 +293,25 @@ pub(crate) fn grbl_alarm(l: &str) -> &'static str {
         3 => "Reset while moving — position may be lost, re-home",
         8 | 9 => "Homing failed",
         _ => "Controller alarm",
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+
+    #[test]
+    fn a_status_line_without_a_state_is_skipped() {
+        let m = Machine::default();
+        // The Aliencell X1 over Wi-Fi answers each "?" with both of these.
+        assert!(parse_status("<MPos:-8.00,0.00,0.00>", &m).is_none());
+        let st = parse_status("<Idle|WPos:-8.00,0.00,0.00|FS:0.0,0>", &m).unwrap();
+        assert_eq!(st.state, "Idle");
+        assert_eq!(st.mx, -8.0);
+        // Every GRBL state still reads, sub-states included.
+        for (line, state) in [("<Run|MPos:1,2,0>", "Run"), ("<Hold:0|MPos:1,2,0>", "Hold"), ("<Door:1|MPos:0,0,0>", "Door"), ("<Alarm|MPos:0,0,0>", "Alarm"), ("<Jog|MPos:0,0,0>", "Jog"), ("<Home|MPos:0,0,0>", "Home")] {
+            assert_eq!(parse_status(line, &m).unwrap().state, state, "{line}");
+        }
+        assert!(parse_status("<>", &m).is_none());
     }
 }

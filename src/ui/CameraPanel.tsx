@@ -83,7 +83,7 @@ export function CameraPanel() {
       ) : (
         <>
           <div className="cam-facts">
-            <span>{calib.source === PHOTO ? "📷 " + t("Photo") : calib.source === XTOOL_CAM ? "📷 " + t("xTool X1 camera") : calib.source === XTOOL_FIELD ? "📷 " + t("xTool camera (factory calibrated)") : `🎥 ${calib.label}`}</span>
+            <span>{calib.source === PHOTO ? "📷 " + t("Photo") : calib.source === XTOOL_CAM ? "📷 " + t("xTool X1 camera") : calib.source === XTOOL_FIELD ? "📷 " + t("The laser's camera (factory calibrated)") : `🎥 ${calib.label}`}</span>
             <span className={calib.maxMm < 1.2 ? "ok" : "warn"} title={t("Average {avg}, worst {worst}", { avg: fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2), worst: fmtLenU(calib.maxMm, units, units === "in" ? 4 : 2) })}>±{fmtLenU(calib.rmsMm, units, units === "in" ? 4 : 2)}</span>
             <span>{new Date(calib.created).toLocaleDateString()}</span>
           </div>

@@ -59,8 +59,11 @@ pub fn emit_for<R: Runtime, T: Serialize + Clone>(app: &AppHandle<R>, session: u
 pub fn closed<R: Runtime>(app: &AppHandle<R>) {
     emit(app, "laser-closed", ());
 }
+mod aliencell;
 mod xtool_d;
 mod xtool_v2;
+
+pub use aliencell::ALIENCELL_CONNECT;
 
 pub use grbl::{run_grbl, GRBL_CONNECT};
 pub use xtool_d::{XTOOL_D_CONNECT, XTOOL_S1_CONNECT};

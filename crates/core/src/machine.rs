@@ -58,6 +58,10 @@ pub struct Machine {
     pub bed_w: f64,
     pub bed_h: f64,
     pub origin: Origin,
+    /// scale compensation, % (the user, 2026-12-08: a laser that burns 100 mm as 98 takes +2.04): every job, frame
+    /// and position on a gantry is stretched by it about the machine's origin (galvo cards have their own field scale)
+    pub scale_x_pct: f64,
+    pub scale_y_pct: f64,
     /// GRBL $30 — S value that means 100 %
     pub s_max: f64,
     /// mm/min, used for rapids and time estimates
@@ -441,6 +445,8 @@ pub fn presets() -> Vec<Machine> {
             bed_w: 400.0,
             bed_h: 400.0,
             origin: Origin::FrontLeft,
+            scale_x_pct: 0.0,
+            scale_y_pct: 0.0,
             s_max: 1000.0,
             max_rate: 6000.0,
             accel: 1000.0,
@@ -472,6 +478,8 @@ pub fn presets() -> Vec<Machine> {
             bed_w: 600.0,
             bed_h: 400.0,
             origin: Origin::RearLeft,
+            scale_x_pct: 0.0,
+            scale_y_pct: 0.0,
             s_max: 1000.0,
             max_rate: 24000.0,
             accel: 3000.0,
@@ -513,6 +521,8 @@ pub fn presets() -> Vec<Machine> {
             bed_w: 110.0,
             bed_h: 110.0,
             origin: Origin::Center,
+            scale_x_pct: 0.0,
+            scale_y_pct: 0.0,
             s_max: 1000.0,
             max_rate: 300000.0,
             accel: 100000.0,
@@ -544,6 +554,8 @@ pub fn presets() -> Vec<Machine> {
             bed_w: 150.0,
             bed_h: 150.0,
             origin: Origin::Center,
+            scale_x_pct: 0.0,
+            scale_y_pct: 0.0,
             s_max: 1000.0,
             max_rate: 300000.0,
             accel: 100000.0,
@@ -575,6 +587,8 @@ pub fn presets() -> Vec<Machine> {
             bed_w: 110.0,
             bed_h: 110.0,
             origin: Origin::Center,
+            scale_x_pct: 0.0,
+            scale_y_pct: 0.0,
             s_max: 1000.0,
             max_rate: 200000.0,
             accel: 100000.0,
@@ -608,6 +622,8 @@ pub fn presets() -> Vec<Machine> {
             bed_w: 150.0,
             bed_h: 150.0,
             origin: Origin::Center,
+            scale_x_pct: 0.0,
+            scale_y_pct: 0.0,
             s_max: 1000.0,
             max_rate: 600000.0,
             accel: 100000.0,
@@ -664,6 +680,8 @@ pub fn presets() -> Vec<Machine> {
             bed_w: 140.0,
             bed_h: 140.0,
             origin: Origin::Center,
+            scale_x_pct: 0.0,
+            scale_y_pct: 0.0,
             s_max: 1000.0,
             max_rate: 420000.0,
             accel: 100000.0,
@@ -701,6 +719,8 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         bed_h: h,
         // xTool gantry machines work from the rear-left corner, Y down
         origin: if motion == Motion::Galvo { Origin::Center } else { Origin::RearLeft },
+        scale_x_pct: 0.0,
+        scale_y_pct: 0.0,
         s_max: 1000.0,
         max_rate: if motion == Motion::Galvo { 300000.0 } else { 24000.0 },
         accel: if motion == Motion::Galvo { 100000.0 } else { 3000.0 },
@@ -752,6 +772,10 @@ impl Machine {
 
     /// Design (top-left, Y down) → machine coordinates.
     pub fn to_machine(&self, x: f64, y: f64) -> (f64, f64) {
+        let (x, y) = self.to_machine_unscaled(x, y);
+        (x * (1.0 + self.scale_x_pct / 100.0), y * (1.0 + self.scale_y_pct / 100.0))
+    }
+    fn to_machine_unscaled(&self, x: f64, y: f64) -> (f64, f64) {
         match self.origin {
             Origin::FrontLeft => (x, self.bed_h - y),
             Origin::RearLeft => (x, y),
@@ -761,6 +785,7 @@ impl Machine {
     }
     /// Machine → design coordinates.
     pub fn to_design(&self, x: f64, y: f64) -> (f64, f64) {
+        let (x, y) = (x / (1.0 + self.scale_x_pct / 100.0), y / (1.0 + self.scale_y_pct / 100.0));
         match self.origin {
             Origin::FrontLeft => (x, self.bed_h - y),
             Origin::RearLeft => (x, y),
@@ -801,5 +826,20 @@ mod origin_tests {
         assert_eq!(m.to_machine(1400.0, 0.0), (0.0, 0.0), "the rear-right corner is machine 0,0");
         assert_eq!(m.to_machine(100.0, 50.0), (1300.0, 50.0));
         assert_eq!(m.to_design(1300.0, 50.0), (100.0, 50.0));
+    }
+
+    #[test]
+    fn scale_compensation_stretches_about_the_origin() {
+        let mut m = presets().into_iter().find(|m| m.id == "diode-10w").unwrap();
+        m.origin = Origin::RearLeft;
+        m.scale_x_pct = 10.0;
+        m.scale_y_pct = -20.0;
+        let (x, y) = m.to_machine(100.0, 50.0);
+        assert!((x - 110.0).abs() < 1e-9 && (y - 40.0).abs() < 1e-9);
+        let (dx, dy) = m.to_design(x, y);
+        assert!((dx - 100.0).abs() < 1e-9 && (dy - 50.0).abs() < 1e-9);
+        m.origin = Origin::FrontLeft;
+        let (dx, dy) = m.to_design(m.to_machine(30.0, 70.0).0, m.to_machine(30.0, 70.0).1);
+        assert!((dx - 30.0).abs() < 1e-9 && (dy - 70.0).abs() < 1e-9);
     }
 }

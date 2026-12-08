@@ -273,6 +273,55 @@ impl LaserPlugin for XtoolV2 {
     }
 }
 
+/// Aliencell lasers (the X1): GRBL G-code over USB (and "LightBurn Mode" on the network), Aliencell's own protocol
+/// on Wi-Fi, where a job goes up as an `.al` file (`crate::aliencell`). Shown and saved as plain GRBL G-code.
+struct Aliencell;
+
+/// Today's date and time (UTC) as the `.al` file's header writes them.
+fn now_utc() -> (String, String) {
+    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let (days, rem) = (s.div_euclid(86400), s.rem_euclid(86400));
+    // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    (format!("{y:04}-{m:02}-{d:02}"), format!("{:02}:{:02}:{:02}", rem / 3600, rem / 60 % 60, rem % 60))
+}
+
+impl LaserPlugin for Aliencell {
+    fn id(&self) -> &'static str {
+        "aliencell"
+    }
+    fn name(&self) -> &'static str {
+        "Aliencell"
+    }
+    fn controller(&self) -> Controller {
+        Controller::Grbl
+    }
+    fn file_ext(&self) -> &'static str {
+        "gcode"
+    }
+    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
+        Ok(Payload::Text(crate::gcode::emit_grbl(job, m)))
+    }
+    fn job_file(&self, job: &Job, m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
+        let (date, time) = now_utc();
+        Ok(JobFile::Upload(crate::aliencell::build_al(job, m, (&date, &time), env!("CARGO_PKG_VERSION"))?))
+    }
+    fn network(&self) -> Option<NetFind> {
+        Some(NetFind { port: ALIENCELL_PORT, conn_kind: "aliencell" })
+    }
+}
+
+/// Aliencell's own connection (ZeroMQ requests)
+pub const ALIENCELL_PORT: u16 = 6688;
+
 /// Drivers with no machine code to show: galvo cards (their sessions send `job_file`) and Ruida (not written yet).
 struct Planned {
     id: &'static str,
@@ -314,6 +363,7 @@ impl LaserPlugin for Planned {
 }
 
 static GRBL: Grbl = Grbl;
+static ALIENCELL: Aliencell = Aliencell;
 static XTOOL_V2: XtoolV2 = XtoolV2;
 // the D-series' own Wi-Fi connection (the S1 is USB only)
 static XTOOL_D: XtoolGcode = XtoolGcode { id: "xtool-d", name: "xTool D-series", net: Some(NetFind { port: 8080, conn_kind: "xtool-wifi" }) };
@@ -331,9 +381,9 @@ static BSL: Planned = Planned {
 static RUIDA: Planned = Planned { id: "ruida", name: "Ruida DSP", controller: Controller::Ruida, ext: "rd", usb: &[] };
 
 /// Every plug-in PiLight has. Finding lasers on the network tries them in this order (an xTool that answers on
-/// both its connections is the newer one).
-pub fn plugins() -> [&'static dyn LaserPlugin; 7] {
-    [&XTOOL_V2, &XTOOL_D, &GRBL, &XTOOL_S1, &JCZ, &BSL, &RUIDA]
+/// both its connections is the newer one; an Aliencell answers on its own and on GRBL's).
+pub fn plugins() -> [&'static dyn LaserPlugin; 8] {
+    [&XTOOL_V2, &XTOOL_D, &ALIENCELL, &GRBL, &XTOOL_S1, &JCZ, &BSL, &RUIDA]
 }
 
 /// The plug-in and name for a USB device, if a plug-in drives it.
@@ -353,8 +403,10 @@ pub fn plugin_by_id(id: &str) -> Option<&'static dyn LaserPlugin> {
 }
 
 /// The plug-in that drives a laser: by its controller and protocol family (as `driverOf` in drivers.ts).
+/// An Aliencell is a GRBL laser of protocol family "aliencell".
 pub fn plugin_for(m: &Machine) -> &'static dyn LaserPlugin {
     match m.controller {
+        Controller::Grbl if m.family == "aliencell" => &ALIENCELL,
         Controller::Grbl => &GRBL,
         Controller::Bjjcz => &JCZ,
         Controller::Bsl => &BSL,

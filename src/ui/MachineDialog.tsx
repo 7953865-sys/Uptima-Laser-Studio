@@ -206,6 +206,12 @@ function MachinePage({ m, up }: DeviceTabProps) {
             <span className="field-label">Origin (where X0 Y0 is)</span>
             <Segmented<Machine["origin"]> value={m.origin} onChange={(origin) => up({ origin })} options={[["rearLeft", "Rear left"], ["rearRight", "Rear right"], ["frontLeft", "Front left"], ["center", "Center"]]} />
           </div>
+          {m.motion === "gantry" && (
+            <div className="grid2">
+              <Num label="Scale X" unit="%" value={m.scaleXPct ?? 0} step={0.1} min={-50} max={50} onChange={(scaleXPct) => up({ scaleXPct })} hint="If the laser burns sizes wrong, stretch everything it does: a 100 mm line that burns 98 mm long needs +2.04 %. 0 = as drawn" />
+              <Num label="Scale Y" unit="%" value={m.scaleYPct ?? 0} step={0.1} min={-50} max={50} onChange={(scaleYPct) => up({ scaleYPct })} hint="The same front to back: drawn ÷ burned − 1, in %. Measured from the origin corner" />
+            </div>
+          )}
         </section>
         <section>
           <h3>Z axis</h3>

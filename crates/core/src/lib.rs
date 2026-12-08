@@ -28,6 +28,7 @@ pub mod xtool_p3;
 pub mod bsl;
 pub mod jcz;
 pub mod galvo_cal;
+pub mod aliencell;
 
 use serde::Serialize;
 

@@ -95,7 +95,7 @@ function once<T>(sub: (f: (m: T) => void) => Promise<() => void>, ms: number, ti
 
 function needXtool() {
   const s = getState();
-  if (!s.connected || !linkCaps(s).tools) throw new Error("Connect to the xTool over the network first.");
+  if (!s.connected || !linkCaps(s).tools) throw new Error("Connect to the laser over the network first.");
 }
 
 /** Ask the xTool X1 for a fresh photo and make it the current image. Takes a
@@ -136,7 +136,7 @@ export async function refreshXtoolField(): Promise<string> {
   const ppm = img.naturalWidth / m.bedW; // the photo covers the field exactly
   const old = getState().cameraCalibs[m.id];
   const calib: CameraCalib = {
-    machineId: m.id, source: XTOOL_FIELD, label: "xTool camera",
+    machineId: m.id, source: XTOOL_FIELD, label: "Laser camera",
     imageW: img.naturalWidth, imageH: img.naturalHeight, k1: 0,
     h: [1 / ppm, 0, 0, 0, 1 / ppm, 0, 0, 0, 1], hInv: [ppm, 0, 0, 0, ppm, 0, 0, 0, 1],
     rmsMm: 0, maxMm: 0, created: new Date().toISOString(),

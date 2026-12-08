@@ -316,6 +316,9 @@ export interface Machine {
   bedW: number;
   bedH: number;
   origin: "frontLeft" | "rearLeft" | "rearRight" | "center";
+  /** scale compensation, % (Rust `scale_x_pct`): jobs, frames and positions on a gantry are stretched by it */
+  scaleXPct?: number;
+  scaleYPct?: number;
   sMax: number;
   maxRate: number;
   accel: number;
@@ -386,7 +389,7 @@ export interface Machine {
   /** a virtual laser ("Add a virtual laser"): it shows its jobs burning in the Virtual Laser window, nothing else */
   virtualLaser?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */
-  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "usb-galvo" | "file";
+  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "usb-galvo" | "file";
   /** jobs go to it as a saved G-code file (sent with the manufacturer's app or a card), not a live connection */
   fileOnly?: boolean;
   /** how it is physically connected (Add Laser wizard): USB, Wi-Fi or Ethernet */

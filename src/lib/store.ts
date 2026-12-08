@@ -21,7 +21,7 @@ try {
 export type Tool = "select" | "node" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure";
 export type View = "design" | "sim" | "gcode";
 /** usb-galvo: a galvo card on raw USB (BSL, EZCAD), found by PiLight — no port to pick */
-export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "usb-galvo" | "file";
+export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "usb-galvo" | "file";
 
 /** A workspace page. The active page's design is `AppState.doc`; its `doc` here is only up to date for the other pages. */
 export interface Page {
