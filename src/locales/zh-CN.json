@@ -673,7 +673,7 @@
  "Strong ({len})": "强力（{len}）",
  "Style": "样式",
  "Sub-layer of “{name}”": "“{name}”的子图层",
- "Sub-layer of “{name}”: runs over its objects after it. Click to show its settings": "“{name}”的子图层：在它之后处理其对象。点击查看设置",
+ "Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order": "“{name}”的子图层：在它之后按此顺序处理其对象。点击查看设置；拖动可更改顺序",
  "Subtract": "减去",
  "Suggest a Feature…": "建议新功能…",
  "tab count": "微连接数量",

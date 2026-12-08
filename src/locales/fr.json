@@ -673,7 +673,7 @@
  "Strong ({len})": "Fort ({len})",
  "Style": "Style",
  "Sub-layer of “{name}”": "Sous-couche de « {name} »",
- "Sub-layer of “{name}”: runs over its objects after it. Click to show its settings": "Sous-couche de « {name} » : passe sur ses objets après elle. Cliquez pour voir ses réglages",
+ "Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order": "Sous-couche de « {name} » : passe sur ses objets après elle, dans cet ordre. Cliquez pour voir ses réglages ; faites glisser pour changer l’ordre",
  "Subtract": "Soustraire",
  "Suggest a Feature…": "Suggérer une fonctionnalité…",
  "tab count": "nombre d'attaches",

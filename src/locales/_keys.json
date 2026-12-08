@@ -673,7 +673,7 @@
  "Strong ({len})",
  "Style",
  "Sub-layer of “{name}”",
- "Sub-layer of “{name}”: runs over its objects after it. Click to show its settings",
+ "Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order",
  "Subtract",
  "Suggest a Feature…",
  "tab count",

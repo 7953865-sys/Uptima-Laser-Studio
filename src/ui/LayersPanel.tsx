@@ -144,6 +144,47 @@ export function LayersPanel() {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
+  // drag a sub-layer up or down among its layer's sub-layers (the order they run in); a short press is a click
+  const [subDrop, setSubDrop] = useState<{ parent: string; at: number } | null>(null);
+  const subDown = (e: React.PointerEvent, parentId: string, subId: string) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, input")) return;
+    e.stopPropagation();
+    const y0 = e.clientY;
+    let moved = false, at: number | null = null;
+    const rowsOf = () => [...(listRef.current?.querySelectorAll<HTMLElement>(`.layer-row.sub[data-parent="${CSS.escape(parentId)}"]`) ?? [])];
+    const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientY - y0) < 5) return;
+      moved = true;
+      document.body.classList.add("dragging-layer");
+      const rows = rowsOf();
+      at = rows.length;
+      for (let k = 0; k < rows.length; k++) {
+        const r = rows[k].getBoundingClientRect();
+        if (ev.clientY < r.top + r.height / 2) { at = k; break; }
+      }
+      setSubDrop({ parent: parentId, at });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.classList.remove("dragging-layer");
+      setSubDrop(null);
+      if (!moved || at == null) return;
+      swallowClick.current = true;
+      setTimeout(() => (swallowClick.current = false), 0);
+      const doc = getState().doc;
+      const l = doc.layers.find((x) => x.id === parentId);
+      const subs = [...(l?.subs ?? [])];
+      const from = subs.findIndex((x) => x.id === subId);
+      const to = at > from ? at - 1 : at;
+      if (!l || from < 0 || to === from) return;
+      const [moving] = subs.splice(from, 1);
+      subs.splice(to, 0, moving);
+      commit({ ...doc, layers: doc.layers.map((x) => (x.id === parentId ? { ...x, subs } : x)) });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
   // layers that hold something selected (marked in the list)
   const selLayers = new Set(items.filter((it) => sel.includes(it.id)).map((it) => it.layerId));
   // selecting something brings up its layer's settings (however it was selected)
@@ -285,15 +326,19 @@ export function LayersPanel() {
             {l.mode === "tool" && <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
           </div>
           {/* its sub-layers, as child rows: run after it, in this order */}
-          {l.subs?.map((sl) => {
+          {l.subs?.map((sl, si) => {
             const key = subKey(l.id, sl.id);
+            const n = l.subs!.length;
+            const drop = subDrop?.parent === l.id ? (subDrop.at === si ? "drop-above" : subDrop.at === n && si === n - 1 ? "drop-below" : "") : "";
             return (
               <div
                 key={key}
                 data-key={key}
-                className={`layer-row sub ${key === layer?.id ? "active" : ""} ${sl.enabled ? "" : "off"}`}
-                title={t("Sub-layer of “{name}”: runs over its objects after it. Click to show its settings", { name: l.name })}
-                onClick={() => setState({ activeLayerId: key })}
+                data-parent={l.id}
+                onPointerDown={(e) => subDown(e, l.id, sl.id)}
+                className={`layer-row sub ${drop} ${key === layer?.id ? "active" : ""} ${sl.enabled ? "" : "off"}`}
+                title={t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
+                onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
               >
                 <span className="sub-branch" aria-hidden>↳</span>
                 <div className="layer-main">

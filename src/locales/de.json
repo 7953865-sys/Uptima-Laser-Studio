@@ -673,7 +673,7 @@
  "Strong ({len})": "Stark ({len})",
  "Style": "Stil",
  "Sub-layer of “{name}”": "Unterebene von „{name}“",
- "Sub-layer of “{name}”: runs over its objects after it. Click to show its settings": "Unterebene von „{name}“: läuft danach über deren Objekte. Klicken, um ihre Einstellungen zu zeigen",
+ "Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order": "Unterebene von „{name}“: läuft danach in dieser Reihenfolge über deren Objekte. Klicken, um ihre Einstellungen zu zeigen; ziehen, um die Reihenfolge zu ändern",
  "Subtract": "Subtrahieren",
  "Suggest a Feature…": "Funktion vorschlagen…",
  "tab count": "Steganzahl",

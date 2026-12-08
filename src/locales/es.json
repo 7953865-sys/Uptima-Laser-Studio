@@ -673,7 +673,7 @@
  "Strong ({len})": "Fuerte ({len})",
  "Style": "Estilo",
  "Sub-layer of “{name}”": "Subcapa de «{name}»",
- "Sub-layer of “{name}”: runs over its objects after it. Click to show its settings": "Subcapa de «{name}»: pasa por sus objetos después de ella. Haz clic para ver sus ajustes",
+ "Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order": "Subcapa de «{name}»: pasa por sus objetos después de ella, en este orden. Haz clic para ver sus ajustes; arrastra para cambiar el orden",
  "Subtract": "Restar",
  "Suggest a Feature…": "Sugerir una función…",
  "tab count": "número de pestañas",
