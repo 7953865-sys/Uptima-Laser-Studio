@@ -43,6 +43,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   has a `.deb` (Ubuntu, Debian, Mint) and an AppImage (other distributions); use **Help ▸ Send Feedback…** to tell us.
 - **Confirm your laser.** If your laser is marked **unverified**, try a few jobs with it. If it works, open
   **Laser Settings** and click **Test OK…** in the *Unverified laser* note at the top. You can add comments too.
+- This is a community project, so it you're a developer and want to help, reach out.  This can't be successful as a one-person show.
 
 ## What's new
 
