@@ -990,11 +990,12 @@ export function DesignCanvas() {
         else deleteSelection();
       }
       if (e.key === "Escape") {
-        polyline.current = [];
+        // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
+        if (polyline.current.length) { finishLine(false); return; }
+        if (pen.current.length) { finishPen(false); return; }
         if (getState().heightPicking && !getState().measuring) { setState({ heightPicking: false }); return; }
         if (getState().headCam.picking) { setState((s) => ({ headCam: { ...s.headCam, picking: false } })); return; }
         if (measure.current) { measure.current = null; force((n) => n + 1); return; }
-        if (pen.current.length) { pen.current = []; force((n) => n + 1); return; }
         if (nodeMode) setState({ tool: "select", nodeSel: [] });
         else setState({ selection: [], tool: "select" });
         force((n) => n + 1);
@@ -1075,8 +1076,8 @@ export function DesignCanvas() {
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 
-        {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Enter or double-click to finish · Esc cancels")}</span>}
-        {tool === "line" && <span> · {t("click to add points, double-click or Enter to finish, click the first point to close")}</span>}
+        {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
+        {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}
         {tool === "node" && <span> · {t("drag nodes or orange handles (Alt = break the smooth pair) · Shift-click / box to select several · double-click a segment to add a node · Delete removes · Esc to finish")}</span>}
       </div>

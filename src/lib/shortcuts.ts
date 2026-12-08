@@ -121,7 +121,7 @@ export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: st
   { group: "Canvas", keys: wheelZooms ? "Scroll / pinch" : `${isMac ? "⌘" : "Ctrl"} + scroll / pinch`, what: "Zoom" },
   { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },
   { group: "Canvas", keys: "Arrow keys", what: lightburn ? "Nudge 1 mm, or 0.1 in with inches (Shift ×10; Alt aligns, but still ×0.1 for nodes)" : "Nudge 1 mm, or 0.1 in with inches (Shift ×10, Alt ×0.1)" },
-  { group: "Canvas", keys: "Esc", what: "Cancel / deselect / clear the measurement" },
+  { group: "Canvas", keys: "Esc", what: "Finish the line or curve being drawn / cancel / deselect / clear the measurement" },
   { group: "Canvas", keys: "Enter", what: "Finish a line or pen path" },
   { group: "Canvas", keys: "Double-click a shape", what: "Edit its nodes" },
   { group: "Drawing", keys: "Shift (drawing)", what: "Square / circle / straight lines" },
