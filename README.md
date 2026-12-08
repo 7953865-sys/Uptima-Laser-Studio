@@ -47,6 +47,28 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.15.0
+
+- **Calibrate Laser…:** every calibration in one dialog, from Tools ▸ Calibrate Laser…, the Settings toolbar or the
+  camera's Calibrate… button. It shows a tab for each thing your laser has, and each tab walks you through numbered
+  steps. It's available while the laser is connected.
+  - **Position and scale** (lasers with a bed camera, such as the xTool P3): PiLight burns small squares, takes a new
+    photo and measures where they landed, then sets the laser's offset and scale.
+  - **Scale** (other gantry lasers): burn a square, measure it with a ruler, and PiLight corrects the scale.
+  - **Galvo lens**, **Red dot** and **Laser timing** for galvo lasers, and **Camera** for a camera over the bed.
+- **Offset X / Y:** a laser that burns a little off from where the design is can be corrected in Laser Settings ▸
+  Machine & Work Area.
+- **Camera buttons in the Job pane:** Take photo, Show / Hide photo and Calibrate… sit under Start, next to Focus.
+  The Camera pane is gone.
+- **The connection is set in Laser Settings:** pick USB, Wi-Fi or Ethernet when you add a laser, and change it in
+  Laser Settings ▸ Machine ▸ Connection. The Laser pane shows how the laser connects.
+- **Cut Selected Graphics is gone:** jobs, frames and previews always use the whole design.
+- **Number fields:** hold a ▲ / ▼ button to keep stepping (one undo for the whole hold). The Position & Size fields
+  on the toolbar have them too.
+- **Title bar:** shows PiLight's version.
+- **Ortur lasers:** no longer offer a motorized Z they don't have.
+- **Rotary on galvo lasers** is coming: the Rotary tab says how to help with a recording.
+
 ### 0.14.0
 
 - **Aliencell lasers on Wi-Fi:** the Aliencell X1, X1 Lite and E1 connect over Wi-Fi the way Aliencell Space does.

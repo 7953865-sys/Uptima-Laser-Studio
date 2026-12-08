@@ -320,7 +320,7 @@ export interface Machine {
   scaleXPct?: number;
   scaleYPct?: number;
   /** position compensation, mm (Rust `offset_x`): jobs, frames and positions on a gantry move by it (+X right, +Y
-   *  towards the front), before the scale; set by the Align tool */
+   *  towards the front), before the scale; set by Calibrate Laser… */
   offsetX?: number;
   offsetY?: number;
   sMax: number;
