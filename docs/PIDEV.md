@@ -247,7 +247,7 @@ camera photo, sends jobs in a different format and measures focus differently fr
 The same pattern fits JCZ (whose settings such as `galvo2IsX` and `fpk` already work like options) and GRBL
 variants (grblHAL, FluidNC).
 
-**As built (2026-12-06).** The `xtool-v2` descriptor publishes five options, each with a default. The `p2` and `p3`
+**As built (2026-12-06).** The `xtool-v2` descriptor publishes six options, each with a default. The `p2` and `p3`
 profiles set their own; every other profile takes the defaults.
 
 | Option | Values (default first) | `p2` (P2, P2S) | `p3` | Used by |
@@ -257,6 +257,7 @@ profiles set their own; every other profile takes the defaults.
 | `jobStart` | `liftTable`, `upload` | `upload` | `liftTable` | the session: how a G-code job is sent |
 | `camera` | `auto`, `lidOpen`, `overview` | `overview` | `lidOpen` | the session: which camera a photo comes from |
 | `focus` | `measure`, `bedLift` | `bedLift` | `bedLift` | Measure: the laser's own, or the IR sensor with the bed raised |
+| `passes` | `inJob`, `repeat` | `inJob` | `inJob` | the planner: every pass written into the job, or one pass and the layer's repeat count (the `f2-ultra` and `f2-ultra-uv` profiles: `repeat`, 2026-12-08) |
 
 - A device may choose differently with `driver.settings.options` (checked against the descriptor). The Laser Device
   Editor shows each option on its Driver page and writes only those that differ from the profile.

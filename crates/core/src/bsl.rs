@@ -547,7 +547,7 @@ mod tests {
         let mut moves = vec![Mv { x: 60.0, y: 60.0, power: 0.0, feed: 0.0, rapid: true }];
         moves.extend(pts[1..].iter().map(|&(x, y)| Mv { x, y, power: 0.1, feed: 60000.0, rapid: false }));
         let layer = crate::model::Layer { frequency_khz: 20.0, ..Default::default() };
-        let job = Job { sections: vec![Section { layer, moves, depth: 0.0 }], start: crate::model::Pt::new(70.0, 70.0) };
+        let job = Job { sections: vec![Section { layer, moves, depth: 0.0, repeat: 1 }], start: crate::model::Pt::new(70.0, 70.0) };
         let r = encode_job(&job, &m);
         // 4 sides × 10 pieces of 2 mm (2000 µs) + the jump in
         assert_eq!(r.moves.len(), 41);
@@ -580,7 +580,7 @@ mod tests {
         };
         let plain = crate::model::Layer { frequency_khz: 20.0, ..Default::default() };
         let own = crate::model::Layer { galvo_delays: Some(crate::model::GalvoDelays { polygon: Some(300.0), laser_off: Some(250.0), laser_on: None }), ..plain.clone() };
-        let job = Job { sections: vec![Section { layer: plain, moves: sq(0.0), depth: 0.0 }, Section { layer: own, moves: sq(-30.0), depth: 0.0 }], start: crate::model::Pt::new(70.0, 70.0) };
+        let job = Job { sections: vec![Section { layer: plain, moves: sq(0.0), depth: 0.0, repeat: 1 }, Section { layer: own, moves: sq(-30.0), depth: 0.0, repeat: 1 }], start: crate::model::Pt::new(70.0, 70.0) };
         let r = encode_job(&job, &m);
         let delay = |rec: &Vec<u8>| u16::from_be_bytes([rec[6], rec[7]]);
         let delays: Vec<u16> = r.moves.iter().filter(|rec| rec.len() > 8).map(delay).filter(|&d| d > 0).collect();

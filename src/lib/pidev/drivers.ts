@@ -239,8 +239,8 @@ export const DRIVERS: DriverDescriptor[] = [
       p3: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "liftTable", camera: "lidOpen", focus: "bedLift" } },
       f1: { base: "xtool-f1", family: "xtool-v2" },
       f2: { base: "xtool-f2", family: "xtool-v2" },
-      "f2-ultra": { base: "xtool-f2ultra", family: "xtool-v2" },
-      "f2-ultra-uv": { base: "xtool-f2ultra-uv", family: "xtool-v2" },
+      "f2-ultra": { base: "xtool-f2ultra", family: "xtool-v2", options: { passes: "repeat" } },
+      "f2-ultra-uv": { base: "xtool-f2ultra-uv", family: "xtool-v2", options: { passes: "repeat" } },
       m1: { base: "xtool-m1", family: "xtool-v2" },
       m2: { base: "xtool-m2", family: "xtool-v2" },
     },
@@ -250,6 +250,9 @@ export const DRIVERS: DriverDescriptor[] = [
       jobFormat: { values: ["xf", "gcode"], default: "xf", hint: "Jobs go as an .xf file (F2 Ultra) or one packed G-code file (P-series)" },
       jobStart: { values: ["liftTable", "upload"], default: "liftTable", hint: "G-code jobs: sent with the request that sets the table (P3) or as a plain upload with the lid shut (P2, P2S)" },
       camera: { values: ["auto", "lidOpen", "overview"], default: "auto", hint: "Photos: the laser's usual cameras, the camera in the lid (opened first), or a fixed overview camera above the bed" },
+      // the F2 Ultra's .xf has a repeat count per layer: a 256-pass coin is one pass and the count (2026-12-08;
+      // not yet run on the laser)
+      passes: { values: ["inJob", "repeat"], default: "inJob", hint: "Several passes: each written into the job, or one pass and a repeat count the laser runs itself (F2 Ultra)" },
       focus: {
         values: ["measure", "bedLift"], default: "measure", hint: "Measuring the material: the laser's own measure, or its IR sensor with the bed raised to focus",
         caps: { bedLift: { measure: { gantry: "bedLift" } } },

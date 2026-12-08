@@ -96,6 +96,11 @@ pub trait LaserPlugin: Send + Sync {
     fn job_overhead_s(&self, _m: &Machine) -> f64 {
         0.0
     }
+    /// Whether the laser repeats a layer's passes itself: the job holds one pass and a repeat count
+    /// (`Section::repeat`) instead of every pass, so a 256-pass job is no bigger than one pass.
+    fn repeats_passes(&self, _m: &Machine) -> bool {
+        false
+    }
 
     // discovery (§4.9)
 
@@ -254,6 +259,14 @@ impl LaserPlugin for XtoolV2 {
     fn job_overhead_s(&self, m: &Machine) -> f64 {
         // the X1 also checks its air nozzle, moves its focus and homes
         if Self::gantry(m) { crate::xtool_v2::job_overhead_s(m) } else { 0.0 }
+    }
+    fn repeats_passes(&self, m: &Machine) -> bool {
+        // the F-series' `.xf`: description.json has a repeat count per layer. Untested on the laser (2026-12-08):
+        // Studio was only ever seen writing 1; the user expects the laser to run the loaded layer again rather
+        // than load the picture once per pass. If it doesn't, record LightBurn running the job (memory note).
+        // The device chooses with the `passes` option (the F2 Ultra's profiles: `repeat`); lasers saved before it existed
+        // have no value and keep every pass in the job.
+        !Self::gantry(m) && m.option("jobFormat") != "gcode" && m.option("passes") == "repeat"
     }
     fn network(&self) -> Option<NetFind> {
         Some(NetFind { port: XTOOL_V2_PORT, conn_kind: "xtool-v2" })

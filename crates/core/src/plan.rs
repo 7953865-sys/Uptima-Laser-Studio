@@ -27,6 +27,10 @@ pub struct Section {
     /// focus depth for this section, mm below the focused height (machines
     /// with a Z axis; 0 = in focus)
     pub depth: f64,
+    /// how many times the laser runs these moves: they are one pass, and the laser repeats them itself
+    /// (`LaserPlugin::repeats_passes`: the F2 Ultra's job file has a repeat count per layer, so a 256-pass coin
+    /// holds one pass). 1 everywhere else: there each pass is in the moves.
+    pub repeat: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -132,7 +136,10 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         let z_moves = machine.z_axis && (layer.z_offset != 0.0 || layer.z_step != 0.0);
         let planned = |b: &Builder, sections: &Vec<Section>| b.moves.len() + sections.iter().map(|s: &Section| s.moves.len()).sum::<usize>();
         let before = planned(&b, &sections);
-        for pass in 0..layer.passes.max(1) {
+        // a laser that repeats layers itself gets one pass and the count, when every pass is the same
+        let repeat = if plugin.repeats_passes(machine) && !z_moves && layer.angle_step == 0.0 { layer.passes.max(1) } else { 1 };
+        let passes = layer.passes.max(1) / repeat;
+        for pass in 0..passes {
             match layer.mode {
                 LayerMode::Tool => {} // never burned (filtered out above)
                 LayerMode::Line => plan_lines(&mut b, &paths, layer),
@@ -163,7 +170,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             // too big? known after the first pass (each pass is about the same), not after all of them
             if pass == 0 {
                 let one = planned(&b, &sections) - before;
-                let passes = layer.passes.max(1) as usize;
+                let passes = passes as usize;
                 if before + one.saturating_mul(passes) > MAX_MOVES {
                     let n = one.saturating_mul(passes);
                     let many = if n >= 1_000_000 { format!("{:.0} million", n as f64 / 1e6) } else { n.to_string() };
@@ -179,13 +186,13 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             if z_moves {
                 let moves = std::mem::take(&mut b.moves);
                 if !moves.is_empty() {
-                    sections.push(Section { layer: layer.clone(), moves, depth: layer.z_offset + pass as f64 * layer.z_step });
+                    sections.push(Section { layer: layer.clone(), moves, depth: layer.z_offset + pass as f64 * layer.z_step, repeat: 1 });
                 }
             }
         }
         let moves = std::mem::take(&mut b.moves);
         if !moves.is_empty() {
-            sections.push(Section { layer: layer.clone(), moves, depth: 0.0 });
+            sections.push(Section { layer: layer.clone(), moves, depth: 0.0, repeat });
         }
     }
     let mut job = Job { sections, start };

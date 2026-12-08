@@ -470,6 +470,7 @@ mod tests {
         let sec = crate::plan::Section {
             layer: crate::model::Layer::default(),
             depth: 0.0,
+            repeat: 1,
             moves: vec![
                 crate::plan::Mv { x: 10.0, y: 10.0, power: 0.0, feed: 30000.0, rapid: true },
                 crate::plan::Mv { x: 40.0, y: 10.0, power: 0.2, feed: 6000.0, rapid: false },
@@ -524,8 +525,8 @@ mod tests {
         let low = crate::model::Layer { air_assist: true, air_level: 10.0, ..Default::default() };
         let high = crate::model::Layer { air_assist: false, ..Default::default() };
         let mut job = Job::default();
-        job.sections.push(crate::plan::Section { layer: low, depth: 0.0, moves: sq(10.0, 0.1) });
-        job.sections.push(crate::plan::Section { layer: high, depth: 0.0, moves: sq(40.0, 0.3) });
+        job.sections.push(crate::plan::Section { layer: low, depth: 0.0, repeat: 1, moves: sq(10.0, 0.1) });
+        job.sections.push(crate::plan::Section { layer: high, depth: 0.0, repeat: 1, moves: sq(40.0, 0.3) });
         let gc = x1_motor_gcode(&job, &m, Focus::default()).unwrap();
         assert!(gc.contains("\"max_power\":30"), "{gc}");
         assert_eq!(gc.matches("VECTOR START").count(), 2, "{gc}");

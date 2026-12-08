@@ -279,6 +279,7 @@ mod tests {
                 layer,
                 moves: vec![mv(494.92, 204.95, true), mv(506.383, 204.95, false), mv(506.383, 214.236, false), mv(494.92, 214.236, false), mv(494.92, 204.95, false)],
                 depth: 0.0,
+                repeat: 1,
             }],
             ..Default::default()
         };

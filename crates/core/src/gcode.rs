@@ -193,6 +193,10 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
         if m.motion == Motion::Galvo {
             let _ = writeln!(out, "; galvo: frequency {} kHz, pulse {} ns", num(l.frequency_khz), num(l.pulse_ns));
         }
+        if sec.repeat > 1 {
+            // only lasers that repeat layers themselves get these (their job file holds one pass)
+            let _ = writeln!(out, "; one pass below; the laser runs it {} times", sec.repeat);
+        }
         let _ = writeln!(out, "{}", if l.air_assist { &air_on } else { &air_off });
         let moves = &sec.moves;
         if let Some(r) = &rotary {
@@ -565,19 +569,21 @@ pub fn estimate(job: &Job, m: &Machine) -> Stats {
     let times = move_times(job, m);
     let mut k = 0;
     for sec in &job.sections {
+        // a section the laser repeats itself counts each time it runs (the first move's way in is timed once)
+        let r = sec.repeat.max(1) as f64;
         for mv in &sec.moves {
             let p = Pt::new(mv.x, mv.y);
             let d = p.dist(pos);
-            st.time_s += times[k];
+            st.time_s += times[k] * r;
             k += 1;
             if mv.power > 0.0 {
-                st.cut_mm += d;
+                st.cut_mm += d * r;
                 st.bbox.add(pos);
                 st.bbox.add(p);
             } else {
-                st.travel_mm += d;
+                st.travel_mm += d * r;
             }
-            st.moves += 1;
+            st.moves += sec.repeat.max(1) as usize;
             pos = p;
         }
     }
@@ -593,7 +599,7 @@ mod timing_tests {
         use crate::plan::{Job, Mv, Section};
         // 100 on/off moves of 0.1 mm in one line at 300 mm/s: timed like one 10 mm move
         let moves: Vec<Mv> = (1..=100).map(|i| Mv { x: i as f64 * 0.1, y: 0.0, power: if i % 2 == 0 { 0.5 } else { 0.0 }, feed: 18000.0, rapid: false }).collect();
-        let job = Job { sections: vec![Section { layer: Default::default(), moves, depth: 0.0 }], ..Default::default() };
+        let job = Job { sections: vec![Section { layer: Default::default(), moves, depth: 0.0, repeat: 1 }], ..Default::default() };
         let m = Machine { accel: 3000.0, ..Default::default() };
         let t = estimate(&job, &m).time_s;
         assert!((t - move_time(10.0, 18000.0, 3000.0)).abs() < 1e-9, "{t}");
@@ -635,9 +641,9 @@ mod custom_field_tests {
         // layer a in two sections (passes), then layer b
         let job = Job {
             sections: vec![
-                Section { layer: a.clone(), moves: vec![cut(1.0)], depth: 0.0 },
-                Section { layer: a, moves: vec![cut(2.0)], depth: 0.0 },
-                Section { layer: b, moves: vec![cut(3.0)], depth: 0.0 },
+                Section { layer: a.clone(), moves: vec![cut(1.0)], depth: 0.0, repeat: 1 },
+                Section { layer: a, moves: vec![cut(2.0)], depth: 0.0, repeat: 1 },
+                Section { layer: b, moves: vec![cut(3.0)], depth: 0.0, repeat: 1 },
             ],
             ..Default::default()
         };
@@ -656,7 +662,7 @@ mod custom_field_tests {
             ],
             ..Default::default()
         };
-        let job = Job { sections: vec![Section { layer: Layer::default(), moves: vec![Mv { x: 1.0, y: 0.0, power: 0.5, feed: 600.0, rapid: false }], depth: 0.0 }], ..Default::default() };
+        let job = Job { sections: vec![Section { layer: Layer::default(), moves: vec![Mv { x: 1.0, y: 0.0, power: 0.5, feed: 600.0, rapid: false }], depth: 0.0, repeat: 1 }], ..Default::default() };
         let g = emit_gcode(&job, &m, &Dialect::grbl(&job, &m), &mut 0);
         let (start, setup, cut, end) = (g.find("M8 P1\n").unwrap(), g.find("G90\n").unwrap(), g.find("X1").unwrap(), g.find("G4 P6\n").unwrap());
         assert!(setup < start && start < cut && cut < end, "{g}");

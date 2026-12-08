@@ -136,7 +136,8 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
                 break 'outer;
             }
             let p = if mv.rapid { -1.0 } else { mv.power as f32 };
-            clock += times[k];
+            // a section the laser repeats itself: its one pass shown over the time of all of them
+            clock += times[k] * sec.repeat.max(1) as f64;
             k += 1;
             preview.push([pos.x as f32, pos.y as f32, mv.x as f32, mv.y as f32, p, si as f32, clock as f32]);
             pos = model::Pt::new(mv.x, mv.y);

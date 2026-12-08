@@ -698,7 +698,7 @@ mod tests {
         }
         let mut layer = crate::model::Layer::default();
         layer.frequency_khz = 30.0;
-        let job = Job { sections: vec![Section { layer, moves, depth: 0.0 }], ..Default::default() };
+        let job = Job { sections: vec![Section { layer, moves, depth: 0.0, repeat: 1 }], ..Default::default() };
         let l = encode_job(&job, &m);
         let got: Vec<String> = l.cmds.iter().map(|c| hex(c)).collect();
         let want = [
@@ -749,7 +749,7 @@ mod tests {
         let mut layer = crate::model::Layer::default();
         layer.frequency_khz = 40.0;
         layer.pulse_ns = 100.0;
-        let job = Job { sections: vec![Section { layer, moves, depth: 0.0 }], ..Default::default() };
+        let job = Job { sections: vec![Section { layer, moves, depth: 0.0, repeat: 1 }], ..Default::default() };
         let words = |m: &Machine, op: u16| -> Vec<u16> {
             encode_job(&job, m).cmds.iter().filter(|c| u16::from_le_bytes([c[0], c[1]]) == op).map(|c| u16::from_le_bytes([c[2], c[3]])).collect()
         };
@@ -902,7 +902,7 @@ mod tests {
         let line = |y: f64| vec![Mv { x: 60.0, y, rapid: true, power: 0.0, feed: 0.0 }, Mv { x: 80.0, y, rapid: false, power: 0.5, feed: 500.0 * 60.0 }, Mv { x: 80.0, y: y + 5.0, rapid: false, power: 0.5, feed: 500.0 * 60.0 }];
         let plain = crate::model::Layer { frequency_khz: 30.0, ..Default::default() };
         let own = crate::model::Layer { galvo_delays: Some(crate::model::GalvoDelays { laser_on: Some(150.0), laser_off: None, polygon: Some(250.0) }), ..plain.clone() };
-        let job = Job { sections: vec![Section { layer: plain.clone(), moves: line(60.0), depth: 0.0 }, Section { layer: own, moves: line(70.0), depth: 0.0 }, Section { layer: plain, moves: line(80.0), depth: 0.0 }], ..Default::default() };
+        let job = Job { sections: vec![Section { layer: plain.clone(), moves: line(60.0), depth: 0.0, repeat: 1 }, Section { layer: own, moves: line(70.0), depth: 0.0, repeat: 1 }, Section { layer: plain, moves: line(80.0), depth: 0.0, repeat: 1 }], ..Default::default() };
         let words = |op: u16| -> Vec<u16> { encode_job(&job, &m).cmds.iter().filter(|c| u16::from_le_bytes([c[0], c[1]]) == op).map(|c| u16::from_le_bytes([c[2], c[3]])).collect() };
         let t = Timing::of(&m);
         // a settings block per change: the laser's, the layer's (on 150 µs, corner 25 tens), the laser's again

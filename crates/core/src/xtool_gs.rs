@@ -209,10 +209,11 @@ fn description(job: &Job, m: &Machine) -> String {
         }
         if uv(m) {
             params.push(format!(
-                "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"power\":{},\"repeat\":1,\"frequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
+                "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"power\":{},\"repeat\":{},\"frequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
                 s.layer.mode != crate::model::LayerMode::Line,
                 num(s.layer.speed),
                 num((max * 100.0 * 10.0).round() / 10.0),
+                s.repeat.max(1),
                 num(uv_khz(&s.layer)),
                 i + 1,
                 (i + 1) * 10 + 1
@@ -222,10 +223,11 @@ fn description(job: &Job, m: &Machine) -> String {
         let src = if diode(&s.layer) { "blue" } else { "red" };
         if src == "red" { red = true } else { blue = true }
         params.push(format!(
-            "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"processingLightSource\":\"{src}\",\"power\":{},\"repeat\":1,\"pulseWidth\":{},\"mopaFrequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
+            "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"processingLightSource\":\"{src}\",\"power\":{},\"repeat\":{},\"pulseWidth\":{},\"mopaFrequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
             s.layer.mode != crate::model::LayerMode::Line,
             num(s.layer.speed),
             num((max * 100.0 * 10.0).round() / 10.0),
+            s.repeat.max(1),
             num(s.layer.pulse_ns.round()),
             num(s.layer.frequency_khz.round()),
             i + 1,
@@ -247,7 +249,8 @@ fn estimate_seconds_raw(job: &Job) -> i64 {
         for mv in &s.moves {
             if let Some((x, y)) = at {
                 let d = ((mv.x - x).powi(2) + (mv.y - y).powi(2)).sqrt();
-                t += d / mv.feed.max(1.0) * 60.0;
+                // the laser runs a repeated layer's pass that many times
+                t += d / mv.feed.max(1.0) * 60.0 * s.repeat.max(1) as f64;
             }
             at = Some((mv.x, mv.y));
         }
@@ -346,6 +349,7 @@ mod tests {
         job.sections.push(crate::plan::Section {
             layer,
             depth: 0.0,
+            repeat: 1,
             moves: vec![
                 crate::plan::Mv { x: 80.0, y: 94.0, power: 0.0, feed: 30000.0, rapid: true },
                 crate::plan::Mv { x: 90.0, y: 94.0, power: 0.01, feed: 1200.0, rapid: false },
@@ -373,6 +377,7 @@ mod tests {
         job.sections.push(crate::plan::Section {
             layer,
             depth: 0.0,
+            repeat: 1,
             moves: vec![
                 crate::plan::Mv { x: 99.379, y: 79.577, power: 0.0, feed: 30000.0, rapid: true },
                 crate::plan::Mv { x: 106.586, y: 79.577, power: 0.17, feed: 6000.0, rapid: false },
@@ -399,5 +404,44 @@ mod tests {
         assert_eq!(c.matches("G0X100Y100").count(), 1, "{c}");
         let f = gs_frame_gcode(&[(99.379, 79.577), (106.586, 79.577)], &m);
         assert!(f.contains("# GS009-4 HEAD") && f.contains("G21\nG90") && f.contains("S117F1440000") && f.contains("\"powerFactor\":0.117"), "{f}");
+    }
+
+    #[test]
+    fn many_passes_are_one_pass_and_a_repeat_count() {
+        use crate::model::*;
+        let mut m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-f2ultra").unwrap();
+        // as its device sets it (src/lib/pidev/drivers.ts, profile f2-ultra)
+        m.options.insert("passes".into(), "repeat".into());
+        let sq = Path::new(vec![Pt::new(100.0, 100.0), Pt::new(110.0, 100.0), Pt::new(110.0, 110.0), Pt::new(100.0, 110.0)], true);
+        let doc_with = |passes: u32| {
+            let mut doc = Doc::default();
+            doc.layers.push(Layer { id: "a".into(), mode: LayerMode::Fill, interval: 0.1, speed: 1000.0, passes, ..Default::default() });
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![sq.clone()] }));
+            doc
+        };
+        let store = crate::raster::ImageStore::new();
+        let one = crate::plan::plan(&doc_with(1), &m, &store).unwrap();
+        let many = crate::plan::plan(&doc_with(256), &m, &store).unwrap();
+        assert_eq!(many.sections.len(), 1);
+        assert_eq!(many.sections[0].repeat, 256);
+        assert_eq!(many.sections[0].moves.len(), one.sections[0].moves.len(), "the job holds one pass");
+        assert_eq!(gs_motion_gcode(&many, &m), gs_motion_gcode(&one, &m));
+        assert!(description(&many, &m).contains("\"repeat\":256,"), "{}", description(&many, &m));
+        assert!(description(&one, &m).contains("\"repeat\":1,"));
+        // the estimate counts every pass
+        let (t1, t256) = (crate::gcode::estimate(&one, &m).time_s, crate::gcode::estimate(&many, &m).time_s);
+        assert!((t256 - 256.0 * t1).abs() < 1e-6 * t256, "{t1} {t256}");
+        let out = crate::generate(&doc_with(256), &m, &store).unwrap();
+        assert!((out.preview.last().unwrap()[6] as f64 - out.stats.time_s).abs() < 1e-3 * out.stats.time_s);
+        // an F2 Ultra saved before the option existed keeps every pass in the job
+        let mut before = m.clone();
+        before.options.remove("passes");
+        assert!(crate::plan::plan(&doc_with(3), &before, &store).unwrap().sections.iter().all(|s| s.repeat == 1));
+        // a laser that doesn't repeat layers itself still gets every pass
+        let grbl = crate::machine::presets().remove(0);
+        let g = crate::plan::plan(&doc_with(3), &grbl, &store).unwrap();
+        assert!(g.sections.iter().all(|s| s.repeat == 1));
+        let g1 = crate::plan::plan(&doc_with(1), &grbl, &store).unwrap();
+        assert_eq!(g.sections[0].moves.len(), 3 * g1.sections[0].moves.len());
     }
 }
