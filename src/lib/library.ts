@@ -12,7 +12,7 @@ export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled">;
 export const SETTING_KEYS: (keyof CutSettings)[] = [
   "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanPct", "overscanAuto",
   "airAssist", "airLevel", "frequencyKhz", "pulseNs", "laserSource", "wobble", "wobbleSize", "wobbleStep",
-  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "score", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
+  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
 ];
 
 export interface MaterialEntry {
@@ -92,22 +92,24 @@ export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
   });
 }
 
-/** "Score", "Fill · Blue": the type and, when there is one, the short name. */
+/** "Line", "Fill · Blue": the type and, when there is one, the short name. */
 export const typeAndName = (e: Pick<MaterialEntry, "name" | "settings">) => `${modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`;
 
 export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings">, u: Units = "mm") =>
   `${e.material}${e.thickness != null ? ` · ${thicknessLabel(e.thickness, u)}` : ""} · ${typeAndName(e)}`;
 
-/** An entry from an older library, file or share (free-text operation, no name) in today's shape: a line setting
- *  whose operation says score becomes a Score, and words beyond the type ("Deep engrave", "color blue") become its
- *  name. Entries already in today's shape pass through unchanged. */
+/** An entry from an older library, file or share in today's shape: a free-text operation becomes its short name
+ *  ("Deep engrave" → "Deep"), and a Score from before Cut and Score became Line keeps "Score" in its name. */
 export function normalizeEntry<T extends Partial<MaterialEntry> & { settings: CutSettings }>(e: T): T & { name: string } {
-  if (typeof e.name === "string") return e as T & { name: string };
-  const { score, name } = fromOperation(e.operation, e.settings.mode);
+  const settings: CutSettings & { score?: boolean } = { ...e.settings };
+  const wasScore = settings.score === true && settings.mode === "line";
+  delete settings.score;
+  let name = typeof e.name === "string" ? e.name : fromOperation(e.operation).name;
+  // a Score from before Cut and Score became Line (2026-12-08) keeps the word in its name
+  if (wasScore && !/\bscor/i.test(name)) name = name ? `Score, ${name[0].toLowerCase()}${name.slice(1)}` : "Score";
   const rest = { ...e };
   delete rest.operation;
-  // older entries never had `score` (any value there is a default filled in on load): the operation decides
-  return { ...rest, name, settings: { ...e.settings, score } };
+  return { ...rest, name, settings };
 }
 
 /** What older PiLight versions read as the operation. */
@@ -156,8 +158,7 @@ export function starters(m: Machine | null): MaterialEntry[] {
     const [mat, op] = p.name.split(" — ");
     const th = mat.match(/(\d+(?:\.\d+)?)\s*mm/);
     const settings = { ...DEFAULT_SETTINGS, ...p.settings } as CutSettings;
-    const t = fromOperation(op?.replace(/\s*\(.*\)\s*$/, ""), settings.mode);
-    settings.score = t.score;
+    const t = fromOperation(op?.replace(/\s*\(.*\)\s*$/, ""));
     return {
       id: `starter-${i}`,
       material: mat.replace(/\s*\d+(?:\.\d+)?\s*mm/, "").trim(),
@@ -178,7 +179,7 @@ export function starters(m: Machine | null): MaterialEntry[] {
 export const DEFAULT_SETTINGS: CutSettings = {
   mode: "line", speed: 10, powerMax: 50, powerMin: 0, passes: 1, interval: 0.1, scanAngle: 0, dither: "jarvis",
   bidir: true, overscan: 2.5, overscanPct: 2.5, airAssist: true, airLevel: 100, frequencyKhz: 30, pulseNs: 200, laserSource: "", wobble: false, wobbleSize: 0.3, wobbleStep: 0.1,
-  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, score: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
+  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
 };
 
 // ---------------------------------------------------------------- import / export
@@ -256,8 +257,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         frequencyKhz: v["frequency"] ? num("frequency", 30000) / 1000 : 30,
         pulseNs: num("qpulsewidth", 200),
       };
-      const t = fromOperation(desc, settings.mode);
-      settings.score = t.score;
+      const t = fromOperation(desc);
       out.push({
         id: entryId(),
         material,

@@ -110,7 +110,7 @@ function findLayer(id: unknown): Layer {
 function layerForNew(id: unknown, mode: "line" | "fill"): string {
   if (id == null) return layerFor(mode);
   const l = findLayer(id);
-  if (l.mode === "image") throw new Error(`Layer ${l.name} is for pictures; pick a score, cut or engrave layer.`);
+  if (l.mode === "image") throw new Error(`Layer ${l.name} is for pictures; pick a line or engrave layer.`);
   return l.id;
 }
 
@@ -161,9 +161,9 @@ const LAYER_KEYS: Record<string, keyof Layer> = {
   air_assist: "airAssist", offset_pattern: "offsetFill", enabled: "enabled", hidden: "hidden", locked: "locked",
 };
 
-/** The layer types as the assistant names them (score, cut, engrave, offset_engrave, image), and the app's. */
-const TYPES: Record<string, ModeChoice> = { score: "score", cut: "cut", engrave: "fill", image: "image", line: "cut", fill: "fill" };
-const typeName = (l: Pick<Layer, "mode" | "score">) => Object.keys(TYPES).find((k) => TYPES[k] === modeChoice(l)) ?? l.mode;
+/** The layer types as the assistant names them (line, engrave, image), the app's (fill), and the old cut / score. */
+const TYPES: Record<string, ModeChoice> = { line: "line", engrave: "fill", image: "image", fill: "fill", cut: "line", score: "line" };
+const typeName = (l: Pick<Layer, "mode">) => Object.keys(TYPES).find((k) => TYPES[k] === modeChoice(l)) ?? l.mode;
 
 function layerPatch(a: Args): Partial<Layer> {
   const p: Record<string, unknown> = {};
@@ -171,7 +171,7 @@ function layerPatch(a: Args): Partial<Layer> {
   const t = a.type ?? a.mode;
   if (t !== undefined) {
     const c = TYPES[String(t)];
-    if (!c) throw new Error("type must be score, cut, engrave or image.");
+    if (!c) throw new Error("type must be line, engrave or image.");
     Object.assign(p, modePatch(c));
   }
   if (p.speed !== undefined && !(num(p.speed, "speed") > 0)) throw new Error("speed must be above 0 mm/s.");
@@ -434,7 +434,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (a.layer_id) {
       const l = findLayer(a.layer_id);
       const bad = list.find((it) => !fitsLayer(it, l));
-      if (bad) throw new Error(`${bad.name} can't go on layer ${l.name} (pictures go on image layers, outlines on score, cut or engrave layers).`);
+      if (bad) throw new Error(`${bad.name} can't go on layer ${l.name} (pictures go on image layers, outlines on line or engrave layers).`);
       list = list.map((it) => ({ ...it, layerId: l.id }));
     }
     if (a.name !== undefined) {

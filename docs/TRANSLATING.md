@@ -42,8 +42,8 @@ Each file lists every piece of English text with a place for its translation:
 - Keyboard keys (⌘, Ctrl, Shift), units (mm, %, mm/s) and names (PiLight,
   LightBurn, xTool, GRBL) aren't in the files: they stay as they are.
 - Don't change the left-hand side: it's how PiLight finds the text.
-- Some keys end in a note after `||`, such as `"Cut||layer type"`: the same English
-  word used with another meaning (here the layer type, not the Edit menu's Cut).
+- Some keys end in a note after `||`, such as `"Line||layer type"`: the same English
+  word used with another meaning (here the layer type, not a drawn line).
   Translate only the part before `||`; the note is never shown.
 
 ### See your work
@@ -60,7 +60,7 @@ English isn't in the files yet: please report it.
 - Only a plain string literal inside `t(…)`: not `t(someVariable)`, not
   `` t(`…${x}…`) ``. Use placeholders: `t("Saved {name}", { name })`, and keep the
   whole sentence in one piece. The same English with two meanings (Cut: the Edit
-  menu command and the layer type) gets a note after `||`: `t("Cut||layer type")`. Plurals: `n === 1 ? t("{n} layer", { n }) : t("{n} layers", { n })`.
+  menu command and the layer type) gets a note after `||`: `t("Fill||layer type")`. Plurals: `n === 1 ? t("{n} layer", { n }) : t("{n} layers", { n })`.
 - Run `npm run i18n` after adding or changing text: it collects every `t("…")`
   and `tr("…")` into the language files (keeping what's translated, dropping
   what's gone) and writes how much of each language is done.

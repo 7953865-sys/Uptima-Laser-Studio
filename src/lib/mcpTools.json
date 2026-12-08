@@ -596,12 +596,11 @@
         "type": {
           "type": "string",
           "enum": [
-            "score",
-            "cut",
+            "line",
             "engrave",
             "image"
           ],
-          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside; image = engrave pictures"
+          "description": "line = burn along the outlines (cut through or mark, set by power, speed and passes); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -685,12 +684,11 @@
         "type": {
           "type": "string",
           "enum": [
-            "score",
-            "cut",
+            "line",
             "engrave",
             "image"
           ],
-          "description": "score = mark along the outlines without cutting through; cut = cut through along the outlines; engrave = fill the inside; image = engrave pictures"
+          "description": "line = burn along the outlines (cut through or mark, set by power, speed and passes); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",

@@ -26,6 +26,7 @@ import { fillMachine, ownConnection } from "../src/lib/machineSettings";
 import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
+import { DEFAULT_SETTINGS, normalizeEntry } from "../src/lib/library";
 import { PARAM_INFO, defaultAxis, labelWidth, planTest, type TestParam } from "../src/lib/materialTest";
 
 let failed = 0;
@@ -814,6 +815,20 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
       if (kept.connKind !== k || kept.address !== "10.0.0.2") bad.push(`${p.id}: its own ${k} was changed`);
     }
   ok(bad.length === 0 && !stale.auto && stale.kind !== "serial", `lasers connect by themselves only on their own connections, where they connected before (a JCZ galvo with a stale serial: ${stale.kind}, auto ${stale.auto}):\n    ${bad.slice(0, 10).join("\n    ")}`);
+}
+
+// ---- Cut and Score became Line (2026-12-08): an older Score keeps the word in its name; a Cut keeps its name
+{
+  const line = { ...DEFAULT_SETTINGS, mode: "line" as const };
+  const n = (e: object) => normalizeEntry({ material: "Plywood", thickness: 3, ...e } as Parameters<typeof normalizeEntry>[0]);
+  const a = n({ name: "", settings: { ...line, score: true } });
+  ok(a.name === "Score" && !("score" in a.settings), `old Score, no name → "Score" (${a.name})`);
+  ok(n({ name: "Deep", settings: { ...line, score: true } }).name === "Score, deep", "old Score with a name keeps both");
+  ok(n({ name: "Deep", settings: { ...line, score: false } }).name === "Deep", "old Cut keeps its name");
+  ok(n({ operation: "Score", settings: line }).name === "Score", "free-text Score operation");
+  ok(n({ operation: "Cut", settings: line }).name === "", "free-text Cut operation");
+  ok(n({ operation: "Line · Deep", settings: line }).name === "Deep", "a share's Line · name");
+  ok(n({ name: "Score", settings: { ...line, score: true } }).name === "Score", "not Score twice");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

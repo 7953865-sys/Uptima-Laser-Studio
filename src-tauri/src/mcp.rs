@@ -30,7 +30,7 @@ const PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS: &str = "PiLight is a laser cutter and engraver app. These tools work on the design open in PiLight; \
 the user sees every change on the canvas and can undo it. Units are mm. Design coordinates: (0, 0) is the top-left of \
 the work area, x goes right, y goes down (towards the front of the machine). Each layer has a color and its own laser \
-settings and a type (score or cut = along the outlines, engrave = fill areas, image = pictures); objects belong to one layer. \
+settings and a type (line = along the outlines, cutting or marking, engrave = fill areas, image = pictures); objects belong to one layer. \
 Start with get_overview, and check your work with render_design. You can prepare the job and, if the user allows it, \
 move the laser head, but you can never start the laser: when the job is ready, tell the user to check it and press Start in PiLight.";
 

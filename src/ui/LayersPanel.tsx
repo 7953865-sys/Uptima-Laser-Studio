@@ -514,7 +514,7 @@ const LABELS: Record<string, string> = {
   dither: t("image mode"), bidir: t("bi-directional"), overscan: t("overscan"), airAssist: t("air"), frequencyKhz: t("frequency"), pulseNs: t("pulse"),
   wobble: t("wobble"), wobbleSize: t("wobble size"), wobbleStep: t("wobble step"),
   tabs: t("tabs"), tabCount: t("tab count"), tabSize: t("tab width"), tabsSkipInner: t("skip inner tabs"), crosshatch: t("crosshatch"),
-  startAtCorners: t("start at corners"), cutDirection: t("cut direction"), leadIn: t("lead-in"), leadOut: t("lead-out"), score: t("type"), angleStep: t("angle per pass"), fillIndividually: t("fill individually"), zOffset: t("focus offset"), zStep: t("Z step"), outline: t("outline"), outlineSpeed: t("outline speed"), outlinePower: t("outline power"), ramp: t("ramp"), rampLength: t("ramp length"), rampMin: t("ramp start power"), dotWidth: t("dot width"), halftoneCell: t("dot size"), halftoneAngle: t("screen angle"), overcut: t("overcut"), perforate: t("perforation"), perfCut: t("dash"), perfSkip: t("dash gap"),
+  startAtCorners: t("start at corners"), cutDirection: t("cut direction"), leadIn: t("lead-in"), leadOut: t("lead-out"), angleStep: t("angle per pass"), fillIndividually: t("fill individually"), zOffset: t("focus offset"), zStep: t("Z step"), outline: t("outline"), outlineSpeed: t("outline speed"), outlinePower: t("outline power"), ramp: t("ramp"), rampLength: t("ramp length"), rampMin: t("ramp start power"), dotWidth: t("dot width"), halftoneCell: t("dot size"), halftoneAngle: t("screen angle"), overcut: t("overcut"), perforate: t("perforation"), perfCut: t("dash"), perfSkip: t("dash gap"),
 };
 
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */
@@ -583,7 +583,7 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
   const layer = useStore((s) => s.doc.layers.find((l) => l.id === layerId))!;
   const machine = useStore((s) => s.machine);
   const [material, setMaterial] = useState("");
-  const [thickness, setThickness] = useState(layer.mode === "line" && !layer.score ? 3 : 0);
+  const [thickness, setThickness] = useState(layer.mode === "line" ? 3 : 0);
   const [name, setName] = useState("");
   const [tested, setTested] = useState(true);
   const [notes, setNotes] = useState("");

@@ -202,7 +202,6 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
     tabsSkipInner: true,
     crosshatch: false,
     offsetFill: false,
-    score: false,
     angleStep: 0,
     fillIndividually: false,
     zOffset: 0,
