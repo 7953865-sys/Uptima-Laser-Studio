@@ -41,6 +41,9 @@ same laser as before, for every power. Where the data came from:
   work areas, and its macros (Detect, IR offset, focal length) and end G-code come from the 2026-01-30 files.
   Checked against those files on 2026-12-06: the first version had guessed G-code and macros, so the three are at
   version 1.1.0 (Vision Pro new at 1.0.0).
+- Aliencell E1 and X1 Lite (2026-12-08): no LightBurn files for them; built from the X1 (same driver and protocol,
+  the user) with Aliencell's published work areas and powers (E1 305 × 305 mm, 10 / 20 W; X1 Lite 610 × 465 mm,
+  20 / 40 / 60 W, 60 W 595 × 455). Not yet seen by PiLight.
 - WeCreat Lumos Fiber 50W and Lumos Flex (2026-12-06, from WeCreat's LightBurn bundles in `~/Developer/lbdevs`): galvos
   whose controller moves its own mirrors and takes G-code, so they're on the GRBL driver (1000000 baud, 116 mm field from
   the rear-left corner, as LightBurn lays it out). Start / end G-code from the files; the Flex's macros pick the 455 nm or

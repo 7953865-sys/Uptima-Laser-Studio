@@ -1,4 +1,4 @@
-//! Aliencell lasers (the X1). Wi-Fi: Aliencell's own protocol (`crate::aliencell`), as Aliencell Space uses it:
+//! Aliencell lasers (X1, X1 Lite, E1: one protocol). Wi-Fi: Aliencell's own protocol (`crate::aliencell`), as Aliencell Space uses it:
 //! a frame or job goes up as a file, the laser is told to run it and waits for its own button. Its reports come on
 //! their own connection (position about 8 times a second, state on change). USB, and the network's "LightBurn
 //! Mode": plain GRBL G-code (`stream`).
@@ -34,9 +34,10 @@ impl Connect for AliencellConnect {
         let mut client = Aliencell::connect(address).map_err(|e| format!("No Aliencell answered at {}: {e}", address.trim()))?;
         let info = client.info().map_err(|e| format!("The Aliencell at {} didn't answer: {e}", address.trim()))?;
         let feed = Feed::connect(&client.host).map_err(|e| format!("The Aliencell's reports didn't connect: {e}"))?;
+        let bed = (machine.bed_w, machine.bed_h);
         cx.start(move |app, rx| {
             let state = info.state;
-            let mut s = Session_ { client, feed, info, state, job: Job::None, last_report: Instant::now(), last_status: Instant::now(), pos: None };
+            let mut s = Session_ { client, feed, info, state, job: Job::None, last_report: Instant::now(), last_status: Instant::now(), pos: None, bed };
             crate::session::emit(&app, "laser-console", ConsoleMsg {
                 dir: "info",
                 text: format!(
@@ -77,6 +78,8 @@ struct Session_ {
     last_status: Instant,
     /// the beam's position, machine mm
     pos: Option<(f64, f64)>,
+    /// its work area, mm (each model has its own; the bed photo is cut to it)
+    bed: (f64, f64),
 }
 
 /// What PiLight calls each of the laser's states.
@@ -118,8 +121,17 @@ impl Session_ {
                 None => {}
             }
         }
-        let (left, right) = (self.client.photo("left_out.jpg")?, self.client.photo("right_out.jpg")?);
-        let bed = pilight_core::aliencell::photos_to_bed(&left, &right, 610.0, 465.0, 4.0)?;
+        // the X1's two cameras (X1 and X1 Lite beds): their straightened pictures joined, fitted to burned squares;
+        // otherwise (the E1's one front camera, not yet seen) the laser's own picture, laid over the whole bed
+        let (bw, bh) = self.bed;
+        let two = if bw >= 500.0 { self.client.photo("left_out.jpg").and_then(|l| Ok((l, self.client.photo("right_out.jpg")?))).ok() } else { None };
+        let bed = match two {
+            Some((left, right)) => pilight_core::aliencell::photos_to_bed(&left, &right, bw, bh, 4.0)?,
+            None => {
+                let one = self.client.photo("combined.jpg").or_else(|_| self.client.photo("out.jpg"))?;
+                pilight_core::aliencell::photo_over_bed(&one, bw, bh, 4.0)?
+            }
+        };
         let path = h.app.path().app_data_dir().map_err(|e| e.to_string())?.join("aliencell-camera.jpg");
         std::fs::write(&path, &bed).map_err(|e| format!("Could not save the photo: {e}"))?;
         Ok(path.to_string_lossy().into_owned())

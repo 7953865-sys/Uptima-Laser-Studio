@@ -1,0 +1,97 @@
+{
+  "pidev": 1,
+  "id": "com.aliencell.x1-lite",
+  "version": "1.0.0",
+  "manufacturer": "Aliencell",
+  "model": "X1 Lite",
+  "author": "PiLight",
+  "about": "Enclosed diode laser, the X1's work area with simpler controls. On Wi-Fi PiLight uses Aliencell's own connection, as Aliencell Space does: jobs and frames go to the laser as files and start on its button, which also stops a job. On USB it takes GRBL G-code. It runs on the same driver as the X1 (Aliencell's lasers share one protocol); its work area and laser powers are Aliencell's published figures. Not tried with PiLight yet.",
+  "laser": {
+    "kind": "diode",
+    "motion": "gantry",
+    "watts": [],
+    "workArea": {
+      "x": 610,
+      "y": 465,
+      "origin": "rearLeft"
+    }
+  },
+  "driver": {
+    "id": "aliencell",
+    "settings": {
+      "gcode": {
+        "header": "",
+        "start": "",
+        "end": "G90\nG28 Z0\nG0 Z1\nG28\nM84",
+        "fireCodes": true,
+        "airOn": "",
+        "airOff": ""
+      },
+      "profile": "x1"
+    }
+  },
+  "connect": {
+    "start": "wifi",
+    "wifi": {},
+    "usb": {}
+  },
+  "variants": [
+    {
+      "id": "20w",
+      "label": "20 W",
+      "set": {
+        "laser.watts": [
+          20
+        ],
+        "laser.workArea": {
+          "x": 610,
+          "y": 465
+        }
+      }
+    },
+    {
+      "id": "40w",
+      "label": "40 W",
+      "default": true,
+      "set": {
+        "laser.watts": [
+          40
+        ],
+        "laser.workArea": {
+          "x": 610,
+          "y": 465
+        }
+      }
+    },
+    {
+      "id": "60w",
+      "label": "60 W",
+      "set": {
+        "laser.watts": [
+          60
+        ],
+        "laser.workArea": {
+          "x": 595,
+          "y": 455
+        }
+      }
+    }
+  ],
+  "macros": [
+    {
+      "id": "aliencell-detect",
+      "name": "Detect",
+      "gcode": "M368"
+    },
+    {
+      "id": "aliencell-ir-offset",
+      "name": "IR offset detect",
+      "gcode": "M1111"
+    },
+    {
+      "id": "aliencell-focal-length",
+      "name": "Laser focal length",
+      "gcode": "M1112"
+    }
+  ]
+}

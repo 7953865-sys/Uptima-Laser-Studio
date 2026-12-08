@@ -254,6 +254,19 @@ pub fn bed_to_photo(x: f64, y: f64) -> (bool, (f64, f64)) {
     (right, (f(&c.0), f(&c.1)))
 }
 
+/// One picture from the laser laid over the whole work area (bed_w × bed_h mm at `ppm` pixels per mm), as a JPEG: for
+/// an Aliencell with one camera (the E1), whose picture hasn't been fitted to burned squares yet.
+pub fn photo_over_bed(one: &[u8], bed_w: f64, bed_h: f64, ppm: f64) -> Result<Vec<u8>, String> {
+    let img = image::load_from_memory(one).map_err(|e| format!("couldn't read the photo: {e}"))?.to_rgb8();
+    let (ow, oh) = ((bed_w * ppm).round().max(1.0) as u32, (bed_h * ppm).round().max(1.0) as u32);
+    let out = image::imageops::resize(&img, ow, oh, image::imageops::FilterType::Triangle);
+    let mut buf = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 88)
+        .encode_image(&out)
+        .map_err(|e| format!("couldn't save the photo: {e}"))?;
+    Ok(buf)
+}
+
 /// The laser's two camera pictures joined, cut and scaled to the work area (bed_w × bed_h mm at `ppm` pixels per
 /// mm), as a JPEG: what the Camera panel lays over the bed.
 pub fn photos_to_bed(left: &[u8], right: &[u8], bed_w: f64, bed_h: f64, ppm: f64) -> Result<Vec<u8>, String> {
@@ -291,6 +304,14 @@ pub fn photos_to_bed(left: &[u8], right: &[u8], bed_w: f64, bed_h: f64, ppm: f64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_photo_covers_the_e1_bed() {
+        let mut src = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut src).encode_image(&image::RgbImage::from_pixel(64, 48, image::Rgb([200, 100, 50]))).unwrap();
+        let out = image::load_from_memory(&photo_over_bed(&src, 305.0, 305.0, 4.0).unwrap()).unwrap();
+        assert_eq!((out.width(), out.height()), (1220, 1220));
+    }
     use crate::machine::Origin;
     use crate::plan::{Mv, Section};
 

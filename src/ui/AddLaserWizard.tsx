@@ -367,12 +367,16 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
       return onPick({ ...kb, controller: "grbl", family: "", connKind: "tcp", address: n.address, link: "wifi", name: `${n.model || "GRBL laser"} at ${n.address}` });
     }
     if (n.connKind === "aliencell") {
-      // it says its model and laser ("Aliencell X1 · X1-PW20-01"): the catalog's Aliencell, at the power its laser code says
+      // it says its model and laser ("Aliencell X1 · X1-PW20-01"): that Aliencell model, at the power its laser code says
       const models = LASER_CATALOG.find((c) => c.maker === "Aliencell")?.models ?? [];
+      // its model is the longest catalog name (less the power) in what it says: "Aliencell X1 Lite" is the X1 Lite,
+      // not the X1; then the entry at the power its laser code says ("PW20": 20 W)
       const said = n.model.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const am = models.find((x) => said.includes(x.model.toLowerCase().replace(/[^a-z0-9]/g, ""))) ?? models[0];
+      const key = (x: CatalogModel) => x.model.replace(/\s*\(\d+\s*W\)\s*$/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const best = Math.max(0, ...models.filter((x) => said.includes(key(x))).map((x) => key(x).length));
+      const same = models.filter((x) => key(x).length === best && said.includes(key(x)));
       const w = Number(/PW(\d+)/i.exec(n.model)?.[1]) || undefined;
-      const pick = am && (w && !am.powers.includes(w) ? models.find((x) => x.powers.includes(w)) ?? am : am);
+      const pick = same.find((x) => w && x.powers.includes(w)) ?? same[0];
       const am2 = pick && fromCatalog(catalog(), "Aliencell", pick, w && pick.powers.includes(w) ? w : pick.powers[0]);
       if (am2) return onPick({ ...am2, connKind: "aliencell", address: n.address, link: "wifi" });
       return setWhich(n);

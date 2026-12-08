@@ -750,14 +750,26 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(DRIVERS.every((d) => d.label), "every driver names its controller");
 }
 
-// the Aliencell X1: its own protocol on Wi-Fi (jobs start on its button), plain GRBL on USB (2026-12-08)
+// Aliencell's lasers (X1, X1 Lite, E1): its own protocol on Wi-Fi (jobs start on its button), plain GRBL on USB, a
+// bed camera on every one (2026-12-08); each model keeps its own work area and powers
 {
   const ac = LASER_CATALOG.find((c) => c.maker === "Aliencell")!.models.map((x) => fromCatalog(profiles, "Aliencell", x, x.powers[0])!);
-  ok(ac.length > 0 && ac.every((m) => driverOf(m)?.id === "aliencell"), "every Aliencell X1 is on the Aliencell driver");
+  ok(ac.length > 0 && ac.every((m) => driverOf(m)?.id === "aliencell"), "every Aliencell is on the Aliencell driver");
   ok(ac.every((m) => same(connKindsFor(m), [["aliencell", "Wi-Fi"], ["serial", "USB"]]) && linksFor(m).wifi === "aliencell" && linksFor(m).usb === "serial"), "Aliencell: Wi-Fi is its own connection, USB is serial");
   ok(ac.every((m) => linkCaps({ machine: m, connKind: "aliencell" }).plannedJob && !linkCaps({ machine: m, connKind: "serial" }).plannedJob), "Aliencell: planned jobs on Wi-Fi only");
   ok(ac.every((m) => capsFor(m).buttonStart && capsFor(m).makerApp === "Aliencell Space"), "Aliencell: jobs start on its button; its app is Aliencell Space");
   ok(ac.every((m) => capsFor(m).camera === "field" && capsFor(m).measure === "none" && linkCaps({ machine: m, connKind: "aliencell" }).tools && !linkCaps({ machine: m, connKind: "serial" }).tools), "Aliencell: its bed photo on Wi-Fi (a field photo, no Measure), not on USB");
+  const acModels = LASER_CATALOG.find((c) => c.maker === "Aliencell")!.models;
+  const names = acModels.map((x) => x.model).sort().join(", ");
+  ok(names === "E1 (10 W), E1 (20 W), X1 (20 W), X1 (40 W), X1 (60 W), X1 Lite (20 W), X1 Lite (40 W), X1 Lite (60 W)", `Aliencell models: ${names}`);
+  const sized = (name: string, w: number, x: number, y: number) => {
+    const spec = acModels.find((c) => c.model === `${name} (${w} W)`);
+    const m = spec && fromCatalog(profiles, "Aliencell", spec, spec.powers[0] ?? w);
+    return !!m && m.watts === w && m.bedW === x && m.bedH === y && driverOf(m)?.id === "aliencell" && capsFor(m).camera === "field";
+  };
+  ok(sized("E1", 10, 305, 305) && sized("E1", 20, 305, 305), "Aliencell E1: 305 × 305 mm, 10 / 20 W, a camera");
+  ok(sized("X1 Lite", 20, 610, 465) && sized("X1 Lite", 40, 610, 465) && sized("X1 Lite", 60, 595, 455), "Aliencell X1 Lite: 610 × 465 mm (60 W: 595 × 455), a camera");
+  ok(sized("X1", 20, 610, 465) && sized("X1", 40, 610, 465) && sized("X1", 60, 595, 455), "Aliencell X1: 610 × 465 mm (60 W: 595 × 455), a camera");
 }
 
 // Material Test labels: no label runs into another or into a square, for every pair of settings, on galvo and
@@ -833,7 +845,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   // an Aliencell X1 saved on plain GRBL (from Aliencell's LightBurn files, or before its driver, 2026-12-08) moves to
   // the Aliencell driver, its network address kept; on USB it stays USB
   const grbl = profiles.find((p) => p.controller === "grbl" && !p.virtualLaser)!;
-  for (const model of ["X1", "X1 (20 W)", "X1 40W"]) {
+  for (const model of ["X1", "X1 (20 W)", "X1 40W", "X1 Lite", "E1"]) {
     const old = fillMachine({ ...grbl, maker: "Aliencell", model, family: "", connKind: "tcp", address: "192.168.4.76:23" });
     ok(driverOf(old)?.id === "aliencell" && old.connKind === "aliencell" && old.address === "192.168.4.76", `Aliencell ${model} on GRBL's tcp → ${driverOf(old)?.id} ${old.connKind} ${old.address}`);
     const usb = fillMachine({ ...grbl, maker: "Aliencell", model, family: "", connKind: "serial", address: "/dev/cu.usbserial-1" });
