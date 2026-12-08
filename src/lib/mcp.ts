@@ -335,7 +335,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     return {
       count: list.length,
       entries: list.slice(0, 200).map((e) => ({
-        id: e.id, label: entryLabel(e), machine: e.machineName || "any", tested: e.tested,
+        id: e.id, label: entryLabel(e), machine: e.machineName || "any",
         type: typeName(e.settings), speed_mm_s: e.settings.speed, power_max: e.settings.powerMax, passes: e.settings.passes,
         summary: summary(e.settings, u, speedUnitFor(u, getPrefs().speedTime)),
       })),

@@ -427,7 +427,6 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .lib-row:hover { background: var(--panel-2); }
 .lib-row.on { background: var(--panel-2); border-color: var(--accent); }
 .lib-op { font-size: 12px; }
-.lib-op .tested { font-style: normal; color: var(--go); margin-left: 8px; font-size: 11px; }
 .lib-sum, .lib-mach { font-size: 11px; color: var(--muted); }
 .lib-detail { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .lib-title { font-size: 15px; font-weight: 700; }

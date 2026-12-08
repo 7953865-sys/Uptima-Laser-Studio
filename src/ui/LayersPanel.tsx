@@ -549,7 +549,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           placeholder={t("Favorite Materials")}
           hint={favs.length ? t("Apply one of this laser's favorite settings to the layer") : t("No favorites for this laser yet: star materials in the material library to list them here")}
           onChange={pick}
-          options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}${e.tested ? " ✓" : ""}` })))}
+          options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}` })))}
         />
         <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} onClick={() => setState({ libraryOpen: true })}><MenuIcon id="tools.library" size={16} /></button>
       </div>
@@ -585,7 +585,6 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
   const [material, setMaterial] = useState("");
   const [thickness, setThickness] = useState(layer.mode === "line" ? 3 : 0);
   const [name, setName] = useState("");
-  const [tested, setTested] = useState(true);
   const [notes, setNotes] = useState("");
   const materials = [...new Set(entries.map((e) => e.material))].sort();
   return (
@@ -595,7 +594,6 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
         <label className="field"><span className="field-label">{t("Material")}</span><input list="lib-mats" autoFocus value={material} placeholder={t("e.g. Birch plywood")} onChange={(e) => setMaterial(e.target.value)} /></label>
         <label className="field"><span className="field-label">{t("Name (optional)")}</span><input value={name} placeholder={t("e.g. Deep, Blue")} onChange={(e) => setName(e.target.value)} /></label>
         <Num label={t("Thickness")} unit="mm" value={thickness} min={0} step={0.5} onChange={setThickness} hint={t("0 = doesn't matter (engraving)")} />
-        <div style={{ paddingTop: 18 }}><Toggle label={t("Tested on a real cut")} value={tested} onChange={setTested} /></div>
       </div>
       <input placeholder={t("Notes (optional) — focus, air, supplier…")} value={notes} onChange={(e) => setNotes(e.target.value)} />
       <datalist id="lib-mats">{materials.map((m) => <option key={m} value={m} />)}</datalist>
@@ -606,7 +604,7 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
           className="btn small primary"
           disabled={!material.trim()}
           onClick={() => {
-            saveLayerAsEntry(layerId, { material: material.trim(), thickness: thickness > 0 ? thickness : null, name: name.trim(), notes, tested });
+            saveLayerAsEntry(layerId, { material: material.trim(), thickness: thickness > 0 ? thickness : null, name: name.trim(), notes });
             onDone();
           }}
         >

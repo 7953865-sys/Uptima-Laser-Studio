@@ -98,7 +98,7 @@ export function AddLaserWizard() {
       addEntries(list.map((e) => ({
         ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings }, id: entryId(), machineId: lm.id, machineName: lm.name, tested: false,
         source: "shared" as const, created: now, updated: now,
-        notes: [e.notes, `Came with the shared ${draft.maker} ${lm.model}${e.tested ? " (tested on the sender's laser)" : ""}.`].filter(Boolean).join(" "),
+        notes: [e.notes, `Came with the shared ${draft.maker} ${lm.model}. Check it on a scrap first.`].filter(Boolean).join(" "),
       })));
       return list.length;
     };

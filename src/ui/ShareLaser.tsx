@@ -102,7 +102,7 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
                 label={`Include my material settings for this laser (${materials.length})`}
                 value={withMaterials}
                 onChange={setWithMaterials}
-                hint="Speeds, powers and frequencies you've saved in the Material Library for this laser. They come with it for the next person, marked as not yet tested on their laser"
+                hint="Speeds, powers and frequencies you've saved in the Material Library for this laser. They come with it for the next person, with a note to check them on a scrap first"
               />
             )}
             <div className="share-what muted-text">

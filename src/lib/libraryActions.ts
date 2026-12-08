@@ -78,7 +78,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
 }
 
 /** Save a layer's current settings as a new library entry. */
-export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string; tested: boolean }) {
+export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string }) {
   const l = getState().doc.layers.find((x) => x.id === layerId);
   const m = getState().machine;
   if (!l) return;
@@ -86,6 +86,8 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
   const e: MaterialEntry = {
     id: entryId(),
     ...meta,
+    // saved from a layer the user worked out (the Tested switch is gone, 2026-12-08; the setup checklist still counts these)
+    tested: true,
     machineId: m?.id ?? "",
     machineName: m?.name ?? "",
     settings: settingsOf(l),

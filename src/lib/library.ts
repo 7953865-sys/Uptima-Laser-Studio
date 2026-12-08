@@ -36,6 +36,8 @@ export interface MaterialEntry {
   settings: CutSettings;
   notes: string;
   /** confirmed on a real cut */
+  /** no longer shown or set by hand (the user, 2026-12-08); kept so older files and shares load. True for the
+   *  user's own saves, false for imported and manufacturer's settings */
   tested: boolean;
   /** machines (ids) that list this entry in their Favorite Materials pulldown */
   favoriteFor?: string[];

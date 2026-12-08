@@ -93,7 +93,7 @@ export function MaterialLibrary() {
   const finishImport = (maker: string, model: string) => {
     if (!pending) return;
     addEntries(forModel(pending.entries, maker, model));
-    toast(`Imported ${pending.entries.length} setting${pending.entries.length === 1 ? "" : "s"} for ${maker} ${model}${pending.lightburn ? " from LightBurn — marked untested; check speeds before use" : ""}.`);
+    toast(`Imported ${pending.entries.length} setting${pending.entries.length === 1 ? "" : "s"} for ${maker} ${model}${pending.lightburn ? " from LightBurn; check speeds before use" : ""}.`);
     setPending(null);
   };
 
@@ -114,7 +114,7 @@ export function MaterialLibrary() {
     if (!r) return;
     if (!r.added) return toast(`“${machine.name}” already has all ${r.had} of the manufacturer's settings.`);
     setScope("machine");
-    toast(`Added ${r.added} of the manufacturer's setting${r.added === 1 ? "" : "s"} for “${machine.name}”${r.had ? ` (it had the other ${r.had})` : ""}: untested, so check each on a scrap first.`);
+    toast(`Added ${r.added} of the manufacturer's setting${r.added === 1 ? "" : "s"} for “${machine.name}”${r.had ? ` (it had the other ${r.had})` : ""}. Check each on a scrap first.`);
   };
 
   /** A blank setting for this laser, selected and ready to name. */
@@ -198,7 +198,6 @@ export function MaterialLibrary() {
                               </button>
                               <span className="lib-op">
                                 {[e.thickness != null ? thicknessLabel(e.thickness, units) : "", e.name].filter(Boolean).join(" · ") || "Any thickness"}
-                                {e.tested && <em className="tested" title="Confirmed on a real cut">✓ tested</em>}
                               </span>
                               <span className="lib-sum">{summary(e.settings, units, su)}</span>
                             </div>
@@ -281,7 +280,6 @@ export function MaterialLibrary() {
                   </div>
                   <div className="toggles">
                     <Toggle label="Air assist" value={current.settings.airAssist} onChange={(airAssist) => upS({ airAssist })} />
-                    <Toggle label="Tested on a real cut" value={current.tested} onChange={(tested) => up({ tested })} />
                   </div>
                   <label className="field"><span className="field-label">Notes</span>
                     <textarea rows={2} value={current.notes} onChange={(e) => up({ notes: e.target.value })} placeholder="Focus, air, supplier, what to watch for…" />
