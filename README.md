@@ -46,6 +46,27 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.13.0
+
+- **Sub-layers (as in LightBurn):** another pass over a layer's objects with its own type and settings, run right
+  after the layer. Engrave a shape on a Fill layer, then cut round it with a Line sub-layer. Add one with the
+  sub-layer button above the layer list. Sub-layers show as rows under their layer; drag them to change the order,
+  and remove one with the − button at the start of its row. Turning off a layer's output turns off its sub-layers.
+- **Cleanup passes over pictures:** a Fill sub-layer on an Image layer goes over the area the picture burns (a round
+  coin gets a round cleanup, not a square one); a Line sub-layer traces round it. LightBurn projects bring their
+  sub-layers with them, cleanup passes included.
+- **One Line type:** Cut and Score are now one layer type, Line, as in LightBurn. Power, speed and passes decide
+  whether it cuts through or marks. Saved Score settings in the material library keep "Score" in their name.
+- **Your manufacturer's material settings:** add a ComMarker B4, B4 MOPA, B6, B6 MOPA, Omni 1, Omni X or COX, and
+  its Material Library fills with ComMarker's settings for that lens and power. For a laser set up earlier, use
+  Material Library ▸ Manufacturer's Settings. They come in untested: check each on a scrap first.
+- **The material library is simpler:** the "Tested on a real cut" switch is gone.
+- **Rear-right origin:** for lasers whose home is at the back right (Ruida CO2 lasers, for example), in Laser
+  Settings. LightBurn device files with mirrored X and Y now set it. Galvo device imports no longer say their
+  driver is planned.
+- **Tabs:** drag a laser tab left or right to rearrange them; the selected tab now joins the canvas below it.
+- **Themes:** the PiLight themes are now called Slate and Slate Dark, and themes are listed A to Z.
+
 ### 0.12.0
 
 - **Laser tabs: several lasers at once, in one window.** Each tab holds its own design, laser, connection, job,
