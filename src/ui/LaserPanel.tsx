@@ -498,6 +498,8 @@ export function JobPane() {
   const pct = progress && progress.total ? (progress.acked / progress.total) * 100 : 0;
   // xTool network lasers pause from PiLight but only go on from their own button
   const buttonResumes = useStore((s) => linkCaps(s).buttonResumes);
+  // Aliencell: only the laser's button pauses, carries on and stops
+  const onLaser = useStore((s) => linkCaps(s).controlsOnLaser);
   const uploading = useStore((s) => !!s.upload);
   const autoFocus = useStore((s) => canAutoFocus(s));
   const focusing = useStore((s) => s.measuring);
@@ -548,13 +550,19 @@ export function JobPane() {
             </button>
           </span>
           <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : t("Start")}</button>
-          {buttonResumes ? (
+          {onLaser ? (
+            <>
+              <button className="btn" disabled title={t("Use the button on the laser to pause and carry on")}>{held && running ? t("Paused") : t("Pause")}</button>
+              <button className="btn danger" disabled title={t("Use the button on the laser to stop")}>{t("Stop")}</button>
+            </>
+          ) : buttonResumes ? (
             <button className="btn" disabled={!running || held} onClick={() => void api.realtime(getState().session, 0x21)} title={held ? t("Press the button on the laser to carry on (lid closed)") : t("Pause the job; carry on with the laser's button")}>{held ? t("Paused") : t("Pause")}</button>
           ) : (
             <button className="btn" disabled={!running} onClick={() => { setPaused(!paused); pauseResume(); }}>{paused ? t("Resume") : t("Pause")}</button>
           )}
-          <button className="btn danger" disabled={!connected} onClick={() => { setPaused(false); stopLaser(); }}>{t("Stop")}</button>
+          {!onLaser && <button className="btn danger" disabled={!connected} onClick={() => { setPaused(false); stopLaser(); }}>{t("Stop")}</button>}
         </div>}
+        {!toFile && onLaser && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
         {progress && (
           <div className="progress">
             <div className="bar"><div style={{ width: `${pct}%` }} /></div>

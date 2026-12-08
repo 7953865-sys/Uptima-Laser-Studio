@@ -3,10 +3,11 @@
 //! their own connection (position about 8 times a second, state on change). USB, and the network's "LightBurn
 //! Mode": plain GRBL G-code (`stream`).
 //!
-//! Not known yet (not in the recordings, 2026-12-08): a stop or pause PiLight can send (the button on the laser
-//! stops a job), jogging, the camera. The laser's states, as seen: 2 idle, 16 taking a file, 11 framing, 4 job
-//! ready (waiting for the button), 3 and 5 getting ready after the press, 6 running, 7 then 9 stopped by the
-//! button.
+//! Not known (2026-12-08): a stop or pause PiLight can send. Aliencell Space sends none: in a recording of it, the
+//! laser's button paused the job and another press carried on, with nothing sent over the network. Nor jogging.
+//! The laser's states, as seen: 2 idle, 16 taking a file, 11 framing, 10 taking a photo, 4 job ready (waiting for
+//! the button), 3 and 5 getting ready after the press, 6 running, 7 then 9 paused by the button (a press goes back
+//! to 6), 8 seen near a job's end after a pause.
 
 use super::*;
 use crate::aliencell::{Aliencell, Feed, Fields};
@@ -82,8 +83,9 @@ struct Session_ {
 fn state_name(state: i32) -> &'static str {
     match state {
         // -1: no state reported yet (it reports only on change)
-        -1 | 2 | 9 | 16 => "Idle",
-        4 => "Hold",
+        -1 | 2 | 16 => "Idle",
+        // 4: armed, waiting for the button; 7 → 9: paused with the button (it carries on with another press)
+        4 | 7 | 9 => "Hold",
         _ => "Run",
     }
 }
@@ -130,7 +132,7 @@ impl Session_ {
             -1 | 2 => None,
             4 => Some("A job is waiting on the laser for its button. Press the button to run it, or clear it on the laser.".into()),
             6 | 3 | 5 | 11 | 16 => Some("The laser is busy. Wait until it's idle.".into()),
-            9 | 7 => Some("The laser still shows the last job as stopped, and takes nothing new until that's cleared. Clear it on the laser (its button or screen), or turn the laser off and on.".into()),
+            9 | 7 => Some("A job is paused on the laser, and it takes nothing new until that job is done. Press the laser's button to carry on with it, or turn the laser off and on to drop it.".into()),
             s => Some(format!("The laser isn't idle (state {s}), so it would ignore this. Clear it on the laser, or turn the laser off and on.")),
         }
     }
@@ -188,17 +190,21 @@ impl Session_ {
                 self.job = Job::Running { since: Instant::now(), est_ms: est };
                 self.progress(h, true, est, 0, Instant::now());
             }
-            (Job::Running { since, est_ms }, 2 | 9) => {
+            // the laser's button pauses a running job (6 → 7 → 9) and another press carries on (9 → 6): seen
+            // 2026-12-08 in a recording of Aliencell Space, which sends nothing for either
+            (Job::Running { .. }, 9) if was != 9 => {
+                h.console("info", "Paused on the laser. Press its button to carry on.".into());
+            }
+            (Job::Running { .. }, 6) if was == 9 => {
+                h.console("info", "The job is running again.".into());
+            }
+            (Job::Running { since, est_ms }, 2) => {
                 let (since, est) = (*since, *est_ms);
-                if state == 9 || was == 7 {
-                    h.console("info", "The job was stopped on the laser.".into());
-                } else {
-                    h.console("info", format!("Job complete in {:.1} s.", since.elapsed().as_secs_f64()));
-                }
-                self.progress(h, false, est, if state == 2 && was != 7 { est } else { 0 }, since);
+                h.console("info", format!("Job complete in {:.1} s.", since.elapsed().as_secs_f64()));
+                self.progress(h, false, est, est, since);
                 self.job = Job::None;
             }
-            (Job::Ready { .. } | Job::Preparing { .. }, 2 | 9) if was != 16 => {
+            (Job::Ready { .. } | Job::Preparing { .. }, 2) if was != 16 => {
                 h.console("info", "The laser went back to idle without running the job.".into());
                 self.progress(h, false, 0, 0, Instant::now());
                 self.job = Job::None;
@@ -308,7 +314,7 @@ impl Session for Session_ {
         upload_event(h.app, if sent.is_ok() { "done" } else { "failed" }, 0);
         match sent {
             Ok(()) => {
-                h.console("info", "Ready ✓ — press the button on the laser to start. Its button also stops the job.".into());
+                h.console("info", "Ready ✓ — press the button on the laser to start. Pressing it again pauses the job.".into());
                 self.job = Job::Ready { sent: Instant::now(), est_ms };
             }
             Err(e) => h.console("error", format!("Could not send the job: {e}")),
@@ -336,12 +342,12 @@ impl Session for Session_ {
 
     fn realtime(&mut self, h: &Host, b: u8) {
         if matches!(b, b'!' | b'~') {
-            h.console("error", "PiLight can't pause this laser yet: use the button on the laser.".into());
+            h.console("error", "PiLight can't pause this laser: press the button on the laser to pause or carry on.".into());
         }
     }
 
     fn stop(&mut self, h: &Host) {
-        h.console("error", "PiLight can't stop this laser yet: press the button on the laser to stop the job.".into());
+        h.console("error", "PiLight can't stop this laser: press the button on the laser to pause the job (turning the laser off and on drops it).".into());
     }
 
     fn poll(&mut self, h: &Host) -> Next {
