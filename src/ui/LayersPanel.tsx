@@ -329,6 +329,8 @@ export function LayersPanel() {
           {l.subs?.map((sl, si) => {
             const key = subKey(l.id, sl.id);
             const n = l.subs!.length;
+            // off with its layer too: its own setting stays for when the layer is back on
+            const out = l.enabled && sl.enabled;
             const drop = subDrop?.parent === l.id ? (subDrop.at === si ? "drop-above" : subDrop.at === n && si === n - 1 ? "drop-below" : "") : "";
             return (
               <div
@@ -336,7 +338,7 @@ export function LayersPanel() {
                 data-key={key}
                 data-parent={l.id}
                 onPointerDown={(e) => subDown(e, l.id, sl.id)}
-                className={`layer-row sub ${drop} ${key === layer?.id ? "active" : ""} ${sl.enabled ? "" : "off"}`}
+                className={`layer-row sub ${drop} ${key === layer?.id ? "active" : ""} ${out ? "" : "off"}`}
                 title={t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
                 onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
               >
@@ -351,11 +353,12 @@ export function LayersPanel() {
                 <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>◉</button>
                 <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>🔓</button>
                 <button
-                  className={`eye ${sl.enabled ? "on" : ""}`}
-                  title={sl.enabled ? t("Output on — click to skip this sub-layer") : t("Output off")}
+                  className={`eye ${out ? "on" : ""}`}
+                  disabled={!l.enabled}
+                  title={!l.enabled ? t("Output off with its layer “{name}”", { name: l.name }) : sl.enabled ? t("Output on — click to skip this sub-layer") : t("Output off")}
                   onClick={(e) => { e.stopPropagation(); updateLayer(key, { enabled: !sl.enabled }); }}
                 >
-                  {sl.enabled ? "●" : "○"}
+                  {out ? "●" : "○"}
                 </button>
                 {sl.mode !== "tool" ? (
                   <button

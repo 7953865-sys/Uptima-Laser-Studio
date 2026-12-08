@@ -27,7 +27,7 @@ import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
 import { parseLbrn } from "../src/lib/lbrn";
-import { expandSubLayers, findLayer, fullName } from "../src/lib/subLayers";
+import { expandSubLayers, findLayer, fullName, pictureOutline } from "../src/lib/subLayers";
 import { DEFAULT_SETTINGS, normalizeEntry } from "../src/lib/library";
 import { PARAM_INFO, defaultAxis, labelWidth, planTest, type TestParam } from "../src/lib/materialTest";
 
@@ -838,7 +838,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const base = { ...DEFAULT_SETTINGS, enabled: true } as never as import("../src/lib/types").Layer;
   const L = (id: string, mode: "line" | "fill" | "image", subs?: object[]) => ({ ...base, id, name: id, color: "#f00", mode, ...(subs ? { subs } : {}) }) as import("../src/lib/types").Layer;
   const vec = (id: string, layerId: string) => ({ kind: "vector", id, layerId, name: id, paths: [] }) as never as import("../src/lib/types").Item;
-  const img = (id: string, layerId: string) => ({ kind: "image", id, layerId, name: id }) as never as import("../src/lib/types").Item;
+  const img = (id: string, layerId: string) => ({ kind: "image", id, layerId, name: id, x: 10, y: 20, w: 30, h: 40, rotation: 90 }) as never as import("../src/lib/types").Item;
   const doc = {
     layers: [L("A", "fill", [{ ...base, id: "s1", name: "Cut round", mode: "line" }, { ...base, id: "s2", name: "Pic", mode: "image" }]), L("B", "line")],
     items: [vec("v1", "A"), img("p1", "A"), vec("v2", "B")],
@@ -848,12 +848,25 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(x.layers.every((l) => !l.subs), "expanded layers carry no sub-layers");
   ok(x.layers[1].color === "#f00" && x.layers[1].name === "A ▸ Cut round", "a sub-layer pass has its layer's color and a full name");
   const on = (id: string) => x.items.filter((i) => i.layerId === id).map((i) => i.id).join(",");
-  ok(on("A~s1") === "v1~s1", `a Line sub-layer goes over the layer's shapes only (${on("A~s1")})`);
+  ok(on("A~s1") === "v1~s1,p1~s1", `a Line sub-layer goes over the layer's shapes and round its pictures (${on("A~s1")})`);
+  const round = x.items.find((i) => i.id === "p1~s1");
+  ok(round?.kind === "vector" && round.paths[0].closed && round.paths[0].pts.length === 4, "a picture's stand-in outline is its rectangle");
+  const traced = (x as { pictureOutlines?: Record<string, { id: string }> }).pictureOutlines ?? {};
+  ok(Object.keys(traced).join(",") === "p1~s1" && traced["p1~s1"].id === "p1", "the planner is told which outline to trace from which picture");
   ok(on("A~s2") === "p1~s2", `an Image sub-layer goes over its pictures only (${on("A~s2")})`);
   ok(on("B") === "v2" && on("A") === "v1,p1", "the layers' own objects are unchanged");
   ok(expandSubLayers({ layers: [L("B", "line")], items: [] }).layers.length === 1, "no sub-layers: as it was");
+  const offParent = expandSubLayers({ ...doc, layers: doc.layers.map((l) => (l.id === "A" ? { ...l, enabled: false } : l)) });
+  ok(offParent.layers.filter((l) => l.id.startsWith("A")).every((l) => !l.enabled), "a layer's output off turns off its sub-layers");
+  ok(doc.layers[0].subs!.every((s) => s.enabled), "…without changing their own output setting");
   ok(findLayer(doc.layers, "A~s1")?.mode === "line" && findLayer(doc.layers, "A~s1")?.color === "#f00", "findLayer by key");
   ok(fullName(doc.layers, "A~s2") === "A ▸ Pic" && fullName(doc.layers, "B") === "B", "fullName");
+  // a turned picture's outline: a 30 × 40 picture turned 90° covers 40 × 30 round the same center (25, 40)
+  const o = pictureOutline({ x: 10, y: 20, w: 30, h: 40, rotation: 90 } as never)[0].pts;
+  const xs = o.map((p) => p.x), ys = o.map((p) => p.y);
+  ok(Math.abs(Math.min(...xs) - 5) < 1e-9 && Math.abs(Math.max(...xs) - 45) < 1e-9 && Math.abs(Math.min(...ys) - 25) < 1e-9 && Math.abs(Math.max(...ys) - 55) < 1e-9, `turned picture outline (${JSON.stringify(o)})`);
+  const masked = pictureOutline({ x: 0, y: 0, w: 9, h: 9, mask: [{ pts: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 2 }], closed: true }] } as never);
+  ok(masked.length === 1 && masked[0].pts.length === 3, "a masked picture's outline is its mask");
   // LightBurn: <SubLayer> inside a <CutSetting>, settings it leaves out are LightBurn's defaults
   const p = parseLbrn(`<?xml version="1.0"?><LightBurnProject AppVersion="1.7" FormatVersion="1">
     <CutSetting type="Scan"><index Value="1"/><name Value="Engrave"/><speed Value="400"/><maxPower Value="20"/>

@@ -491,6 +491,7 @@
  "outline speed": "轮廓速度",
  "Outline speed": "轮廓速度",
  "Output off": "输出已关闭",
+ "Output off with its layer “{name}”": "随其图层“{name}”关闭输出",
  "Output on — click to skip this layer": "输出已打开——点按以跳过此图层",
  "Output on — click to skip this sub-layer": "输出开启——点击跳过此子图层",
  "overcut": "过切",

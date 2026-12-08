@@ -76,6 +76,14 @@ const CURVE_TOL: f64 = 0.01;
 pub const MAX_MOVES: usize = 20_000_000;
 
 pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, String> {
+    // sub-layer outlines of pictures follow what each picture burns
+    let traced;
+    let doc = if doc.picture_outlines.is_empty() {
+        doc
+    } else {
+        traced = crate::picture_outline::resolve(doc, images);
+        &traced
+    };
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
     // the laser's plug-in sets its rules: travel speed, speed caps and run-ups (docs/PLUGINS.md §4.3)

@@ -406,4 +406,8 @@ impl Item {
 pub struct Doc {
     pub layers: Vec<Layer>,
     pub items: Vec<Item>,
+    /// Sub-layer outlines of pictures (src/lib/subLayers.ts): outline item id → its picture; the planner traces
+    /// what the picture burns into that item (`picture_outline`). Only in a job's design, never saved.
+    #[serde(default, rename = "pictureOutlines", skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub picture_outlines: std::collections::HashMap<String, ImageItem>,
 }

@@ -491,6 +491,7 @@
  "outline speed",
  "Outline speed",
  "Output off",
+ "Output off with its layer “{name}”",
  "Output on — click to skip this layer",
  "Output on — click to skip this sub-layer",
  "overcut",

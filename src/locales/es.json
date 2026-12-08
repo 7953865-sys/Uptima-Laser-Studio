@@ -491,6 +491,7 @@
  "outline speed": "velocidad de contorno",
  "Outline speed": "Velocidad de contorno",
  "Output off": "Salida desactivada",
+ "Output off with its layer “{name}”": "Salida desactivada con su capa «{name}»",
  "Output on — click to skip this layer": "Salida activada — clic para omitir esta capa",
  "Output on — click to skip this sub-layer": "Salida activada — haz clic para omitir esta subcapa",
  "overcut": "sobrecorte",

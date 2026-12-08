@@ -491,6 +491,7 @@
  "outline speed": "vitesse du contour",
  "Outline speed": "Vitesse du contour",
  "Output off": "Sortie désactivée",
+ "Output off with its layer “{name}”": "Sortie désactivée avec son calque « {name} »",
  "Output on — click to skip this layer": "Sortie activée — cliquez pour ignorer ce calque",
  "Output on — click to skip this sub-layer": "Sortie activée — cliquez pour ignorer cette sous-couche",
  "overcut": "surcoupe",

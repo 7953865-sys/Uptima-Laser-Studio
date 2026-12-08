@@ -388,12 +388,6 @@ export function parseLbrn(text: string): LbProject {
     const w = what.includes("{s}") ? what : `${what}{s}`;
     return `${n} ${w.replace("{s}", n > 1 ? "s" : "")} skipped`;
   });
-  // a picture's Line or Fill sub-layer (LightBurn's cleanup pass after a 3D slice) has nothing to go over in PiLight:
-  // its sub-layers burn the layer's shapes, and an Image layer only holds pictures
-  for (const l of layers)
-    for (const s of l.subs)
-      if (l.settings.mode === "image" && s.mode !== "image")
-        warnings.push(`Layer ${l.settings.name}'s sub-layer “${s.name}” goes over pictures, which PiLight doesn't do yet: it burns nothing`);
   return { layers, items, warnings, mirrorX, mirrorY, texts };
 }
 

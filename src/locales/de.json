@@ -491,6 +491,7 @@
  "outline speed": "Konturgeschwindigkeit",
  "Outline speed": "Konturgeschwindigkeit",
  "Output off": "Ausgabe aus",
+ "Output off with its layer “{name}”": "Ausgabe aus mit ihrer Ebene „{name}“",
  "Output on — click to skip this layer": "Ausgabe an — klicken, um diese Ebene zu überspringen",
  "Output on — click to skip this sub-layer": "Ausgabe an — klicken, um diese Unterebene auszulassen",
  "overcut": "Überschnitt",

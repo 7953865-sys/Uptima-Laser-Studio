@@ -14,6 +14,7 @@ pub mod machine;
 pub mod model;
 pub mod nest;
 pub mod output;
+pub mod picture_outline;
 pub mod plan;
 pub mod plugin;
 pub mod raster;
