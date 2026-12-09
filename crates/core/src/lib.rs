@@ -111,7 +111,7 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
         if galvo_rotary::applies(machine) {
             // burned in strips across the field's middle, with the object turned between them
             let strips = galvo_rotary::strips(&job, machine);
-            stats.time_s += galvo_rotary::turn_time_s(&strips);
+            stats.time_s += galvo_rotary::turn_time_s(&strips, machine.rotary.steps_per_rotation);
         }
         if !stats.bbox.is_empty() {
             // the design's extent round the object (its width when a galvo's object lies front to back)

@@ -525,10 +525,11 @@ export function rotaryTest() {
   if (!s.machine || !s.connected) return toast("Connect to the laser first.", "error");
   // galvo cards turn the motor by steps: one turn of the roller / chuck, then back
   if (s.machine.motion === "galvo") {
-    const steps = s.machine.rotary.stepsPerRotation * (s.machine.rotary.reverse ? -1 : 1);
+    const per = s.machine.rotary.stepsPerRotation;
+    const steps = per * (s.machine.rotary.reverse ? -1 : 1);
     (async () => {
-      await api.rotaryTurn(s.session, steps);
-      await api.rotaryTurn(s.session, -steps);
+      await api.rotaryTurn(s.session, steps, per);
+      await api.rotaryTurn(s.session, -steps, per);
     })().catch((e) => toast(String(e), "error"));
     return;
   }

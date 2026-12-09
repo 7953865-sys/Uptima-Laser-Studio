@@ -58,6 +58,8 @@ struct RotaryRun {
     rest: VecDeque<(bsl::JobRecords, i64)>,
     /// steps turned since the job began (turned back at the end)
     turned: i64,
+    /// the rotary's steps per rotation (its speed: a turn in about 1.5 s)
+    per_rotation: f64,
     strips: usize,
 }
 
@@ -146,7 +148,7 @@ impl Session for Bsl {
                 h.console("error", "Nothing to burn.".into());
                 return Next::Go;
             };
-            rotary = Some(RotaryRun { strips: rest.len() + 1, rest, turned: 0 });
+            rotary = Some(RotaryRun { strips: rest.len() + 1, rest, turned: 0, per_rotation: machine.rotary.steps_per_rotation });
             first
         } else {
             match records(&job, &machine) {
@@ -171,7 +173,8 @@ impl Session for Bsl {
         let mut total_us: u64 = recs.moves_us.iter().map(|&t| t as u64).sum();
         if let Some(rot) = &rotary {
             let more: u64 = rot.rest.iter().flat_map(|(r, _)| r.moves_us.iter()).map(|&t| t as u64).sum();
-            let turns: u64 = rot.rest.iter().map(|(_, t)| t.unsigned_abs() * 2 * 1_000_000 / 2700 + 400_000).sum();
+            let per = rot.per_rotation.max(1.0);
+            let turns: u64 = rot.rest.iter().map(|(_, t)| (t.unsigned_abs() as f64 * 2.0 * 1.5e6 / per) as u64 + 400_000).sum();
             total_us += more + turns;
             h.console("info", format!("Rotary: {} strips, turning the object between them.", rot.strips));
         }
@@ -240,12 +243,12 @@ impl Session for Bsl {
     }
 
     /// Test rotation and the like: turn the rotary, laser off.
-    fn rotary_turn(&mut self, h: &Host, steps: i64) {
+    fn rotary_turn(&mut self, h: &Host, steps: i64, per_rotation: f64) {
         if self.run.is_some() {
             h.console("error", "The laser is busy; stop it first.".into());
             return;
         }
-        match turn(&mut self.link, &mut self.seq, steps) {
+        match turn(&mut self.link, &mut self.seq, steps, per_rotation) {
             Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
             Err(e) => h.console("error", e),
         }
@@ -314,10 +317,10 @@ impl Session for Bsl {
                             }
                             self.screen = self.screen.wrapping_add(2);
                             // a rotary job: back to where it began
-                            let back = r.rotary.as_ref().map_or(0, |x| -x.turned);
+                            let (back, per) = r.rotary.as_ref().map_or((0, 1.0), |x| (-x.turned, x.per_rotation));
                             if back != 0 {
                                 h.console("info", "Turning the rotary back to where the job began…".into());
-                                if let Err(e) = turn(&mut self.link, &mut self.seq, back) {
+                                if let Err(e) = turn(&mut self.link, &mut self.seq, back, per) {
                                     h.console("error", e);
                                 }
                             }
@@ -366,16 +369,17 @@ fn records(job: &pilight_core::plan::Job, m: &pilight_core::machine::Machine) ->
 }
 
 /// Turn the rotary by motor steps and wait until it has stopped.
-fn turn(link: &mut BslLink, seq: &mut u8, steps: i64) -> Result<(), String> {
+fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64) -> Result<(), String> {
     if steps == 0 {
         return Ok(());
     }
     for p in bsl::before_motor() {
         link.status(&p)?;
     }
-    link.command(&bsl::packet(bump(seq), &bsl::rotary_turn(steps)))?;
-    // ~2700 steps a second
-    wait_idle(link, Duration::from_secs(5 + steps.unsigned_abs() / 1000)).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
+    link.command(&bsl::packet(bump(seq), &bsl::rotary_turn(steps, per_rotation)))?;
+    // a full turn in about 1.5 s
+    let turns = steps.unsigned_abs() as f64 / per_rotation.max(1.0);
+    wait_idle(link, Duration::from_secs_f64(5.0 + turns * 3.0)).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
 }
 
 /// A rotary job's strip has run out: end it as Studio ends a job, turn the object, and queue the next strip; after
@@ -394,7 +398,7 @@ fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, co
     }
     *screen = screen.wrapping_add(2);
     let (recs, steps) = rot.rest.pop_front().unwrap();
-    turn(link, seq, steps)?;
+    turn(link, seq, steps, rot.per_rotation)?;
     rot.turned += steps;
     let n = rot.strips - rot.rest.len();
     console("info", format!("Strip {n} of {}…", rot.strips));

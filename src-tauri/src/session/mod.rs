@@ -88,8 +88,8 @@ pub enum Cmd {
     CameraSnap(String, f64),
     /// the user answered PiLight's prompt on the laser ("the lid is open")
     PromptOk,
-    /// turn the rotary by this many motor steps (negative: the other way); laser off
-    RotaryTurn(i64),
+    /// turn the rotary by this many motor steps (negative: the other way), and its steps per rotation; laser off
+    RotaryTurn(i64, f64),
     /// xTool V2: move the head (laser off) so the beam is over this point (machine mm,
     /// bed size for limits), then take a close-up with the head camera
     LookAt { x: f64, y: f64, bed_w: f64, bed_h: f64 },
@@ -155,7 +155,7 @@ pub trait Session<R: Runtime = Wry> {
     /// the user answered PiLight's prompt on the laser ("the lid is open")
     fn prompt_ok(&mut self, _h: &Host<R>) {}
     /// turn the rotary by motor steps (galvo cards; gantry rotaries turn with G-code)
-    fn rotary_turn(&mut self, h: &Host<R>, _steps: i64) {
+    fn rotary_turn(&mut self, h: &Host<R>, _steps: i64, _per_rotation: f64) {
         h.console("error", "PiLight can't turn this laser's rotary by itself.".into());
     }
     fn stop(&mut self, _h: &Host<R>) {}
@@ -185,7 +185,7 @@ pub fn run<R: Runtime>(app: &AppHandle<R>, rx: &Receiver<Cmd>, s: &mut dyn Sessi
                 Ok(Cmd::LookAt { x, y, bed_w, bed_h }) => { s.look_at(&h, x, y, bed_w, bed_h); Next::Go }
                 Ok(Cmd::LearnCamera(m, points)) => { s.learn_camera(&h, m, points); Next::Go }
                 Ok(Cmd::PromptOk) => { s.prompt_ok(&h); Next::Go }
-                Ok(Cmd::RotaryTurn(steps)) => { s.rotary_turn(&h, steps); Next::Go }
+                Ok(Cmd::RotaryTurn(steps, per)) => { s.rotary_turn(&h, steps, per); Next::Go }
                 Ok(Cmd::Stop) => { s.stop(&h); Next::Go }
             };
             if next == Next::Quit {

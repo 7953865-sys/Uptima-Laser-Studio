@@ -449,23 +449,30 @@ pub fn z_closer(mm: f64) -> Vec<u8> {
 ///
 /// The speed bytes, timed on the same card (one turn each): 10–11 the start speed, steps/s (Studio's Z: 2000);
 /// 12–13 the top speed, steps/s (10000; at 3000 a turn took 1.2 s, not 0.6 s); 14 the acceleration time (255, the
-/// longest: any lower turned faster). Studio's Z values were too harsh for a rotary (the user), so a turn starts at
-/// `ROTARY_START` and runs up to `ROTARY_TOP` with the gentlest acceleration (LightBurn's rotary defaults are 500 /
-/// 3000). Bytes 15–23 as Studio sent them (changing 15–19, 20–21, 22–23 changed nothing seen).
-pub fn rotary_turn(steps: i64) -> Vec<u8> {
+/// longest: any lower turned faster). Studio's Z values were too harsh for a rotary (the user), so a turn runs up to
+/// `rotary_top` (a full turn of the roller / chuck in about 1.5 s, the user's choice) with the gentlest acceleration,
+/// starting at `rotary_start`. Bytes 15–23 as Studio sent them (changing 15–19, 20–21, 22–23 changed nothing seen).
+pub fn rotary_turn(steps: i64, steps_per_rotation: f64) -> Vec<u8> {
     let mut d = vec![0u8; 24];
     d[0] = (steps > 0) as u8;
     let n = steps.unsigned_abs().min(u32::MAX as u64) as u32;
     d[2..6].copy_from_slice(&n.to_be_bytes());
     d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x00, 0x00, 0x19, 0x00, 0xff, 0x12, 0xc0, 0x14, 0x00]);
-    d[10..12].copy_from_slice(&ROTARY_START.to_be_bytes());
-    d[12..14].copy_from_slice(&ROTARY_TOP.to_be_bytes());
+    let top = rotary_top(steps_per_rotation);
+    d[10..12].copy_from_slice(&rotary_start(top).to_be_bytes());
+    d[12..14].copy_from_slice(&top.to_be_bytes());
     [record(3, 0xa0, &d), record(0x0a, 0, &[0, 0, 0x07, 0xd0])].concat()
 }
 
-/// The rotary's start and top speeds, motor steps a second.
-pub const ROTARY_START: u16 = 500;
-pub const ROTARY_TOP: u16 = 3000;
+/// The rotary's top speed, steps a second, for one turn in about 1.5 s: timed on the COX's card, a 3200-step turn up
+/// to 2370 steps/s from 500 took 1.5 s with its acceleration.
+pub fn rotary_top(steps_per_rotation: f64) -> u16 {
+    (steps_per_rotation / 1.35).round().clamp(100.0, 10000.0) as u16
+}
+/// The speed a turn starts at, steps a second (500, as LightBurn's rotary default, or less on a slow rotary).
+pub fn rotary_start(top: u16) -> u16 {
+    500.min(top / 2)
+}
 
 /// The status commands sent before a motor record.
 pub fn before_motor() -> [Vec<u8>; 2] {
@@ -523,10 +530,12 @@ mod tests {
 
     #[test]
     fn rotary_turns_as_tried_on_the_card() {
-        // what turned the COX's rotary one turn clockwise, then counterclockwise, gently (500 → 3000 steps/s,
-        // 1.2 s a turn; 2026-12-09)
-        assert_eq!(packet(1, &rotary_turn(3200)), hex("fe ff 00 2c 01 00 03 a0 1c 00 01 00 00 00 0c 80 00 00 00 00 01 f4 0b b8 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
-        assert_eq!(packet(1, &rotary_turn(-3200)), hex("fe ff 00 2c 01 00 03 a0 1c 00 00 00 00 00 0c 80 00 00 00 00 01 f4 0b b8 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
+        // what turned the COX's rotary one turn clockwise, then counterclockwise, gently (500 → 2370 steps/s,
+        // 1.5 s a turn of a 3200-step motor; 2026-12-09)
+        assert_eq!(packet(1, &rotary_turn(3200, 3200.0)), hex("fe ff 00 2c 01 00 03 a0 1c 00 01 00 00 00 0c 80 00 00 00 00 01 f4 09 42 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
+        assert_eq!(packet(1, &rotary_turn(-3200, 3200.0)), hex("fe ff 00 2c 01 00 03 a0 1c 00 00 00 00 00 0c 80 00 00 00 00 01 f4 09 42 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
+        // a slow rotary starts slower than it runs
+        assert_eq!((rotary_top(400.0), rotary_start(rotary_top(400.0))), (296, 148));
     }
 
     #[test]
