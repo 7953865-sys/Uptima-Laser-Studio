@@ -400,12 +400,13 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .lid-pick .segmented button { padding: 5px 2px; font-size: 11px; }
 
 /* material library */
-.mat-picker { display: flex; flex-direction: column; gap: 5px; }
+.mat-picker { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
 .mat-link { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 11px; background: color-mix(in srgb, var(--go) 8%, transparent); border: 1px solid color-mix(in srgb, var(--go) 35%, transparent); border-radius: 6px; padding: 4px 7px; }
 .mat-link.changed { background: color-mix(in srgb, var(--accent-2) 10%, transparent); border-color: color-mix(in srgb, var(--accent-2) 45%, transparent); }
 .mat-link em { font-style: normal; color: var(--muted); }
 .mat-link-label { display: inline-flex; align-items: center; gap: 4px; }
 .mat-link-label svg { flex: none; }
+.mat-link .mat-unlink { margin-left: auto; min-width: 20px; min-height: 20px; padding: 0 3px; }
 .modal.library { width: min(1040px, calc(100vw - 40px)); height: min(680px, calc(100vh - 40px)); }
 .modal.library > header { flex-wrap: wrap; }
 .lib-search { flex: 1; min-width: 160px; }

@@ -398,6 +398,8 @@ export function LayersPanel() {
               <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
             </div>
           </div>
+          {/* Passes beside Mode, to keep the panel short (the user, 2026-12-09); tool layers have no passes */}
+          <div className={layer.mode !== "tool" ? "grid2" : undefined}>
           <Select<ModeChoice>
             label={t("Mode")}
             value={modeChoice(layer)}
@@ -412,13 +414,13 @@ export function LayersPanel() {
               up(modePatch(c));
             }}
           />
+          {layer.mode !== "tool" && <Num label={t("Passes")} value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />}
+          </div>
           {layer.mode !== "tool" ? (
           <>
-          <MaterialPicker layerId={layer.id} />
           <div className="grid2">
             <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
             {has("power") && <Num label={t("Power")} unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
-            <Num label={t("Passes")} value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
               <div className="grid2 grid-row">
@@ -621,6 +623,8 @@ export function LayersPanel() {
               )}
             </>
           )}
+          {/* favorites, the material library and saving to it, under the settings (the user, 2026-12-09) */}
+          <MaterialPicker layerId={layer.id} />
           </>
           ) : (
             <div className="muted-text layer-tool-note">
@@ -675,7 +679,8 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           onChange={pick}
           options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}` })))}
         />
-        <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} onClick={() => setState({ libraryOpen: true })}><MenuIcon id="tools.library" size={16} /></button>
+        <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} onClick={() => setState({ libraryOpen: true })}><MenuIcon id="tools.library" size={22} /></button>
+        <button className={`icon-btn ${saving ? "on" : ""}`} title={t("Save these settings to the library…")} onClick={() => setSaving(!saving)}><MenuIcon id="file.save" size={22} /></button>
       </div>
       {layer.material && (
         <div className={`mat-link ${diff.length ? "changed" : ""}`}>
@@ -691,13 +696,12 @@ function MaterialPicker({ layerId }: { layerId: string }) {
           ) : (
             <em>{t("✓ matches")}</em>
           )}
+          <button className="icon-btn mat-unlink" title={t("Remove the link to this library entry (the layer keeps its settings)")} aria-label={t("Remove link")} onClick={() => updateLayer(layerId, { material: undefined })}>
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
+          </button>
         </div>
       )}
-      {saving ? (
-        <SaveForm layerId={layerId} onDone={() => setSaving(false)} />
-      ) : (
-        <button className="link-btn" onClick={() => setSaving(true)}>{t("＋ Save these settings to the library…")}</button>
-      )}
+      {saving && <SaveForm layerId={layerId} onDone={() => setSaving(false)} />}
     </div>
   );
 }
