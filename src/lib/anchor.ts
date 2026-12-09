@@ -1,5 +1,5 @@
 // The Position & Size toolbar's anchor (its 3 × 3 grid): the point X / Y refer to, and that stays put when
-// resizing, with the fields or by dragging a handle. Each item keeps its own (`Item.anchor`, saved in the
+// resizing (fields or handles) and turning (the Rotate field, the rotate handle, Rotate 90°; since 2026-12-08). Each item keeps its own (`Item.anchor`, saved in the
 // project); the last one picked is the default for new items and for items saved before anchors were per item,
 // kept per computer in localStorage.
 import type { Item } from "./types";
@@ -45,4 +45,11 @@ export function anchorOf(items: Item[], fallback: Anchor = loadAnchor()): Anchor
 export function fixedAlong(lo: number, hi: number, frac: number, dragging: "lo" | "hi"): number {
   if (dragging === "hi") return frac < 1 ? lo + (hi - lo) * frac : lo;
   return frac > 0 ? lo + (hi - lo) * frac : hi;
+}
+
+/** The anchor's point on box `b` for these items (their shared anchor, else the default): what rotation turns
+ *  about (the user, 2026-12-08: not the middle). */
+export function anchorPoint(items: Item[], b: { minX: number; minY: number; maxX: number; maxY: number }): { x: number; y: number } {
+  const a = anchorOf(items) ?? loadAnchor();
+  return { x: b.minX + (b.maxX - b.minX) * a[0], y: b.minY + (b.maxY - b.minY) * a[1] };
 }

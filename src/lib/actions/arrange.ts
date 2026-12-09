@@ -2,6 +2,7 @@
 import { fmtLen } from "../units";
 import { api } from "../api";
 import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
+import { anchorPoint } from "../anchor";
 import { addItems, commit, getState, layerFor, newId, selectedItems, toast, updateItems } from "../store";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
@@ -121,7 +122,8 @@ export function rotateSelection(deg: number) {
   const items = selectedItems();
   const b = unionBox(items);
   if (!b) return;
-  updateItems(items.map((i) => i.id), (it) => rotateAbout(it, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, deg));
+  const c = anchorPoint(items, b); // about the anchor (the Position & Size grid), not the middle
+  updateItems(items.map((i) => i.id), (it) => rotateAbout(it, c.x, c.y, deg));
 }
 
 export async function traceSelection(smooth = true, centerline = false) {

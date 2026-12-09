@@ -408,8 +408,6 @@ function PropsBar() {
   const scale = (sx: number, sy: number) => updateItems(ids, (it) => scaleAbout(it, ax, ay, sx, sy));
   const setW = (nw: number) => { const s = nw / (w || 1); scale(s, lock ? s : 1); };
   const setH = (nh: number) => { const s = nh / (h || 1); scale(lock ? s : 1, s); };
-  const setPctW = (p: number) => { const s = p / 100; scale(s, lock ? s : 1); };
-  const setPctH = (p: number) => { const s = p / 100; scale(lock ? s : 1, s); };
   return (
     <div className={`tb-fields ${none ? "off" : ""}`}>
       <div className="tb-col">
@@ -423,10 +421,6 @@ function PropsBar() {
         <Num label={t("Width")} unit="mm" value={w} min={0.01} step={1} onChange={setW} />
         <Num label={t("Height")} unit="mm" value={h} min={0.01} step={1} onChange={setH} />
       </div>
-      <div className="tb-col tb-pct">
-        <Num key={`pw${w}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctW} hint={t("Scale the width by a percentage")} />
-        <Num key={`ph${h}`} label="" unit="%" value={100} min={0.1} step={10} onChange={setPctH} hint={t("Scale the height by a percentage")} />
-      </div>
       <div className="tb-anchor" title={t("Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ")}>
         {[0, 0.5, 1].map((yy) =>
           [0, 0.5, 1].map((xx) => (
@@ -434,7 +428,7 @@ function PropsBar() {
           )),
         )}
       </div>
-      <label className="field tb-rotate" title={t("Rotate the selection about its center — positive turns counterclockwise. Press Enter")}>
+      <label className="field tb-rotate" title={t("Rotate the selection about its anchor point (the 3 × 3 grid) — positive turns counterclockwise. Press Enter")}>
         <span className="field-label">{t("Rotate")}</span>
         <span className="field-input">
           <input

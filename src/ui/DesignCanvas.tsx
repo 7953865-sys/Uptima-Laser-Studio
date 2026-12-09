@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { rulerSteps, snapPitch, type Units } from "../lib/units";
 import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
-import { anchorOf, fixedAlong, loadAnchor } from "../lib/anchor";
+import { anchorOf, anchorPoint, fixedAlong, loadAnchor } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
@@ -759,8 +759,8 @@ export function DesignCanvas() {
     const r = ref.current!.getBoundingClientRect();
     const h = handleAt({ x: e.clientX - r.left, y: e.clientY - r.top });
     if (h === 8) {
-      const b = unionBox(doc.items.filter((i) => sel.includes(i.id)))!;
-      const center = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+      const its = doc.items.filter((i) => sel.includes(i.id));
+      const center = anchorPoint(its, unionBox(its)!); // turns about the anchor, not the middle
       drag.current = { kind: "rotate", center, a0: Math.atan2(p.y - center.y, p.x - center.x), before: doc, ids: sel, deg: 0 };
       return;
     }

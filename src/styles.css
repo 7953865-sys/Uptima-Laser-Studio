@@ -823,7 +823,6 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .tb .field-label:empty { display: none; }
 .tb .field-input { width: 104px; }
 .tb .field-input input { padding: 2px 6px; font-size: 12px; }
-.tb-pct .field-input { width: 72px; }
 .tb-rotate .field-input { width: 70px; }
 .tb-lock { width: 26px; height: 50px; padding: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); cursor: pointer; }
 .tb-lock.on { color: var(--text); border-color: var(--sel-line); }
