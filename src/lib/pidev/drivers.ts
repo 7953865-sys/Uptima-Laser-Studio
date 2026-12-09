@@ -229,7 +229,7 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv"], links: ["usb"],
     baseByKind: GALVO_BASES,
     // UV as recorded, fiber / MOPA from the published command list
-    caps: { powerKnown: ["uv", "fiber", "mopa"], corFile: true },
+    caps: { powerKnown: ["uv", "fiber", "mopa"], corFile: true, galvoRotary: true },
     // galvo cards on raw USB: PiLight finds the card itself, no port to pick (as LightBurn)
     connect: { kinds: [["usb-galvo", "USB"]], links: { usb: "usb-galvo" } },
     layerFields: {
