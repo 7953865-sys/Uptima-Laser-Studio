@@ -247,9 +247,9 @@ function MachinePage({ m, up }: DeviceTabProps) {
             <div className="feature-note muted-text">Measures the material and focuses itself (Measure, in the Laser pane)</div>
           ) : null}
           {capsFor(m).camera !== "none" ? (
-            <div className="feature-note muted-text">Camera: the laser's own, used from the Camera pane</div>
+            <div className="feature-note muted-text">Camera: Internal</div>
           ) : (
-            <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera (a webcam) for placing designs: turns on the Camera pane" />
+            <Toggle label="Camera" value={!!m.camera} onChange={(camera) => up({ camera })} hint="It has a built-in or add-on camera (a webcam) for placing designs: turns on the camera buttons in the Job pane" />
           )}
           <Toggle label="Home when connected" value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect, homeChosen: true })} hint="PiLight homes the head as soon as it connects (needs limit switches)" />
           <Toggle label="Laser automatically connects" value={prefs.autoConnect} onChange={(autoConnect) => setPrefs({ ...getPrefs(), autoConnect })} hint="When PiLight opens and when you switch lasers in the Laser pane. One setting for all your lasers" />
