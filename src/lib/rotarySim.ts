@@ -4,6 +4,7 @@
 // design's Y on a rotary job. The cylinder's axis runs along the bed's X; the
 // laser sits over its top. When the surface position under the laser is s,
 // the cylinder has turned by φ = s / r.
+import { rotarySteps } from "./rotarySteps";
 import type { Machine } from "./types";
 
 export const rotaryOn = (m: Machine | null): boolean => !!m && m.motion === "gantry" && !!m.rotary?.enabled;
@@ -12,7 +13,7 @@ export const rotaryOn = (m: Machine | null): boolean => !!m && m.motion === "gan
 export function unitsPerSurfaceMm(m: Machine): number {
   const r = m.rotary;
   const surf = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);
-  const perTurn = r.axis === "y" ? r.stepsPerRotation / Math.max(r.yStepsPerMm, 1e-9) : 360;
+  const perTurn = r.axis === "y" ? rotarySteps(r) / Math.max(r.yStepsPerMm, 1e-9) : 360;
   return perTurn / Math.max(surf, 1e-9);
 }
 

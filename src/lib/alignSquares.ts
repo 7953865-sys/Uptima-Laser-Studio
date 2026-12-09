@@ -1,5 +1,6 @@
 // The Align / Calibrate burn: nine filled squares and the small marker (camSquares.ts) on a layer of their own, with a
 // first setting for black scratch paper; on the Calibrate dialog's own page, removed again when it closes.
+import { rotarySteps } from "./rotarySteps";
 import { commit, getState, makeLayer, newId } from "./store";
 import { squareBurn, squareLayout, squarePaths } from "./camSquares";
 import type { Doc, Item, Layer, Machine } from "./types";
@@ -109,5 +110,5 @@ export function rotaryCorrected(m: Machine, asked: number, burned: number): numb
   const r = m.rotary;
   return rotaryFix(m) === "roller"
     ? Math.round(r.rollerDiameter * (burned / asked) * 100) / 100
-    : Math.round(r.stepsPerRotation * (asked / burned));
+    : Math.round(rotarySteps(r) * (asked / burned));
 }

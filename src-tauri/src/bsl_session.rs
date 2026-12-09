@@ -148,7 +148,7 @@ impl Session for Bsl {
                 h.console("error", "Nothing to burn.".into());
                 return Next::Go;
             };
-            rotary = Some(RotaryRun { strips: rest.len() + 1, rest, turned: 0, per_rotation: machine.rotary.steps_per_rotation });
+            rotary = Some(RotaryRun { strips: rest.len() + 1, rest, turned: 0, per_rotation: machine.rotary.steps() });
             first
         } else {
             match records(&job, &machine) {

@@ -1,5 +1,6 @@
 import { rotaryTest } from "../lib/actions";
 import { openCalibrate } from "./CalibrateDialog";
+import { rotarySteps, rotaryStepsPatch } from "../lib/rotarySteps";
 import { patchMachine } from "../lib/machineSettings";
 import { useStore } from "../lib/store";
 import { fmtLenU } from "../lib/units";
@@ -16,7 +17,7 @@ export function RotaryPanel() {
   const galvo = m.motion === "galvo";
   const set = (p: Partial<Rotary>) => patchMachine({ rotary: { ...r, ...p } });
   const surfacePerTurn = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);
-  const perTurn = galvo ? r.stepsPerRotation : r.axis === "y" ? r.stepsPerRotation / Math.max(r.yStepsPerMm, 1e-9) : 360;
+  const perTurn = galvo ? rotarySteps(r) : r.axis === "y" ? rotarySteps(r) / Math.max(r.yStepsPerMm, 1e-9) : 360;
   const k = perTurn / Math.max(surfacePerTurn, 1e-9);
   const circ = Math.PI * r.objectDiameter;
   return (
@@ -47,13 +48,13 @@ export function RotaryPanel() {
             )}
             {galvo && (
               <>
-                <Num label={t("Steps per rotation")} value={r.stepsPerRotation} min={1} step={100} onChange={(stepsPerRotation) => set({ stepsPerRotation })} hint={t("Motor steps for one turn of the roller/chuck, incl. microstepping and gearing (from the rotary's manual)")} />
+                <Num label={r.kind === "chuck" ? t("Chuck steps per rotation") : t("Roller steps per rotation")} value={rotarySteps(r)} min={1} step={100} onChange={(v) => set(rotaryStepsPatch(r, v))} hint={t("Motor steps for one turn of the roller/chuck, incl. microstepping and gearing (from the rotary's manual)")} />
                 <Num label={t("Split size")} unit="mm" value={r.stripWidth ?? 5} min={0.5} step={1} onChange={(stripWidth) => set({ stripWidth })} hint={t("The design is burned in slices this tall across the middle of the field, turning the object between them. Smaller follows the curve more closely.")} />
               </>
             )}
             {!galvo && r.axis === "y" && (
               <>
-                <Num label={t("Steps per rotation")} value={r.stepsPerRotation} min={1} step={100} onChange={(stepsPerRotation) => set({ stepsPerRotation })} hint={t("Motor steps for one turn of the roller/chuck, incl. microstepping and gearing (from the rotary's manual)")} />
+                <Num label={r.kind === "chuck" ? t("Chuck steps per rotation") : t("Roller steps per rotation")} value={rotarySteps(r)} min={1} step={100} onChange={(v) => set(rotaryStepsPatch(r, v))} hint={t("Motor steps for one turn of the roller/chuck, incl. microstepping and gearing (from the rotary's manual)")} />
                 <Num label={t("Y steps per mm")} value={r.yStepsPerMm} min={1} step={1} onChange={(yStepsPerMm) => set({ yStepsPerMm })} hint={t("Your controller's Y setting ($101 on GRBL) — leave it as it is for flat work")} />
               </>
             )}

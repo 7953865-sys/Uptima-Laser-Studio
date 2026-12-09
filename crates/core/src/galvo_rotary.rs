@@ -46,7 +46,7 @@ fn swapped(job: &Job) -> Job {
 /// the strips burn in reverse order, the design's top lowest). Reverse flips either.
 pub fn steps_per_mm(m: &Machine) -> f64 {
     let r = &m.rotary;
-    let k = r.steps_per_rotation / r.surface_per_rotation().max(1e-9);
+    let k = r.steps() / r.surface_per_rotation().max(1e-9);
     let roller = matches!(r.kind, crate::machine::RotaryKind::Roller);
     if r.reverse != roller {
         -k
@@ -242,5 +242,10 @@ mod tests {
         m.rotary.roller_diameter = 50.0 / std::f64::consts::PI; // 50 mm round: 64 steps a mm
         let s = strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m);
         assert_eq!(s[1].turn, -640); // rollers turn the object the other way, so they start opposite a chuck
+        // the chuck's own steps don't change the rollers'
+        m.rotary.chuck_steps_per_rotation = Some(6400.0);
+        assert_eq!(strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m)[1].turn, -640);
+        m.rotary.kind = RotaryKind::Chuck;
+        assert_eq!(strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m)[1].turn, 640); // 100 mm round, 6400 steps
     }
 }

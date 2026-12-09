@@ -9,6 +9,7 @@
 //     draft when it closes, so OK there doesn't undo it).
 //   • Camera: a camera over the bed (CameraAlign.tsx) is lined up with the burn itself.
 // A small picture of the bed (the photo, where the sheet goes, the squares and where they landed) follows the steps.
+import { rotarySteps, rotaryStepsPatch } from "../lib/rotarySteps";
 import { useEffect, useRef, useState } from "react";
 import { addPage, allPages, commit, getState, removePage, setState, switchPage, toast, useStore } from "../lib/store";
 import { capsFor, galvoCard, linkCaps } from "../lib/caps";
@@ -344,7 +345,6 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
   const units = useStore((s) => s.units);
   const layer = useStore((s) => (page.current && s.pageId === page.current.mine ? s.doc.layers.find((l) => l.name === RULER_LAYER) : undefined));
   const onPage = useStore((s) => !!page.current && s.pageId === page.current.mine);
-  const [added, setAdded] = useState(false);
   const [ran, setRan] = useState(false);
   const [w, setW] = useState(0);
   const [h, setH] = useState(0);
@@ -352,17 +352,14 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
   const side = rulerSide(m);
   const len = (mm: number) => fmtLenU(mm, units, units === "in" ? 3 : 1);
   useCalibrationPage(page, () => rulerLayer(m));
+  // the square goes on the tab's page as it opens: the first step is only checking its settings (the user, 2026-12-09)
+  useEffect(() => { toMine(); commit(withRulerSquare(m), { selection: [] }); }, []);
   const wasRunning = useRef(false);
   useEffect(() => {
     if (running) wasRunning.current = true;
     else if (wasRunning.current) { wasRunning.current = false; setRan(true); }
   }, [running]);
   const toMine = () => { if (page.current && getState().pageId !== page.current.mine) switchPage(page.current.mine); };
-  const add = () => {
-    toMine();
-    commit(withRulerSquare(m), { selection: [] });
-    setAdded(true); setRan(false); setSaved(false);
-  };
   const setLayer = (patch: Partial<Layer>) => {
     toMine();
     const doc = getState().doc;
@@ -383,11 +380,10 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
 
   const steps: CalStep[] = [
     {
-      done: added,
-      title: t("Add a {size} square in the middle of the bed (change the settings if they don't suit your laser)", { size: len(side) }),
+      done: ran,
+      title: t("Check the speed and power for a {size} square in the middle of the bed", { size: len(side) }),
       body: (
         <>
-          <button className="btn small" disabled={running} onClick={add}>{added ? t("Add It Again") : t("Add the Square")}</button>
           {layer && (
             <div className="calibrate-settings">
               <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
@@ -403,7 +399,7 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
       body: running && onPage ? (
         <button className="btn small" onClick={() => stopLaser()}>{t("Stop")}</button>
       ) : (
-        <button className="btn small go" disabled={!added || !connected || running} onClick={run}>{t("Run")}</button>
+        <button className="btn small go" disabled={!connected || running} onClick={run}>{t("Run")}</button>
       ),
     },
     {
@@ -437,7 +433,7 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
   ];
   return (
     <div className="calibrate-position">
-      <RulerPicture m={m} side={side} added={added} />
+      <RulerPicture m={m} side={side} added />
       <CalSteps steps={steps}>
         {!connected && <p className="muted-text">{t("Connect to the laser to burn the square.")}</p>}
         <p className="muted-text">{t("A ruler measures the laser's size, not where it burns on the bed: the offset needs a camera.")}</p>
@@ -456,7 +452,6 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
   const units = useStore((s) => s.units);
   const layer = useStore((s) => (page.current && s.pageId === page.current.mine ? s.doc.layers.find((l) => l.name === ROTARY_LAYER) : undefined));
   const onPage = useStore((s) => !!page.current && s.pageId === page.current.mine);
-  const [added, setAdded] = useState(false);
   const [ran, setRan] = useState(false);
   const [burned, setBurned] = useState(0);
   const [saved, setSaved] = useState("");
@@ -464,17 +459,14 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
   const fix = rotaryFix(m);
   const len = (mm: number) => fmtLenU(mm, units, units === "in" ? 3 : 1);
   useCalibrationPage(page, () => rotaryLayer(m));
+  // the square goes on the tab's page as it opens: the first step is only checking its settings (the user, 2026-12-09)
+  useEffect(() => { toMine(); commit(withRotarySquare(m), { selection: [] }); }, []);
   const wasRunning = useRef(false);
   useEffect(() => {
     if (running) wasRunning.current = true;
     else if (wasRunning.current) { wasRunning.current = false; setRan(true); }
   }, [running]);
   const toMine = () => { if (page.current && getState().pageId !== page.current.mine) switchPage(page.current.mine); };
-  const add = () => {
-    toMine();
-    commit(withRotarySquare(m), { selection: [] });
-    setAdded(true); setRan(false); setSaved("");
-  };
   const setLayer = (patch: Partial<Layer>) => {
     toMine();
     const doc = getState().doc;
@@ -485,12 +477,12 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
   const misread = burned > 0 && (burned < side / 2 || burned > side * 2);
   const ok = burned > 0 && !misread;
   const value = ok ? rotaryCorrected(m, side, burned) : 0;
-  const now = fix === "roller" ? m.rotary.rollerDiameter : m.rotary.stepsPerRotation;
-  const what = fix === "roller" ? t("Roller diameter") : t("Steps per rotation");
+  const now = fix === "roller" ? m.rotary.rollerDiameter : rotarySteps(m.rotary);
+  const what = fix === "roller" ? t("Roller diameter") : m.rotary.kind === "chuck" ? t("Chuck steps per rotation") : t("Roller steps per rotation");
   const show = (v: number) => (fix === "roller" ? `${v} mm` : String(v));
   const save = () => {
     const mm = getState().machine!;
-    const rotary = fix === "roller" ? { ...mm.rotary, rollerDiameter: value } : { ...mm.rotary, stepsPerRotation: value };
+    const rotary = fix === "roller" ? { ...mm.rotary, rollerDiameter: value } : { ...mm.rotary, ...rotaryStepsPatch(mm.rotary, value) };
     saveMachine({ ...mm, rotary });
     const text = t("{what} {old} → {new}.", { what, old: show(now), new: show(value) });
     setSaved(text);
@@ -499,11 +491,10 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
 
   const steps: CalStep[] = [
     {
-      done: added,
-      title: t("Add a {size} square (change the settings if they don't suit your laser)", { size: len(side) }),
+      done: ran,
+      title: t("Check the speed and power for a {size} square", { size: len(side) }),
       body: (
         <>
-          <button className="btn small" disabled={running} onClick={add}>{added ? t("Add It Again") : t("Add the Square")}</button>
           {layer && (
             <div className="calibrate-settings">
               <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
@@ -519,7 +510,7 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
       body: running && onPage ? (
         <button className="btn small" onClick={() => stopLaser()}>{t("Stop")}</button>
       ) : (
-        <button className="btn small go" disabled={!added || !connected || running} onClick={run}>{t("Run")}</button>
+        <button className="btn small go" disabled={!connected || running} onClick={run}>{t("Run")}</button>
       ),
     },
     {
@@ -551,7 +542,7 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
   ];
   return (
     <div className="calibrate-position">
-      <RotaryPicture side={side} frontToBack={!!m.rotary.frontToBack} added={added} />
+      <RotaryPicture side={side} frontToBack={!!m.rotary.frontToBack} added />
       <CalSteps steps={steps}>
         {!connected && <p className="muted-text">{t("Connect to the laser to burn the square.")}</p>}
         <p className="muted-text">{t("Only the size round the object is measured: the size along it is the laser's own (Scale, or for a galvo, focus on the object).")}</p>
