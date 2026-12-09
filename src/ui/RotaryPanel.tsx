@@ -19,7 +19,7 @@ export function RotaryPanel() {
   return (
     <Section title={t("Rotary")} right={<Toggle label={t("On")} value={r.enabled} onChange={(enabled) => set({ enabled })} />}>
       {!r.enabled ? (
-        <div className="muted-text">{t("Engrave round things — tumblers, glasses, rolling pins. Turn on when the rotary attachment is fitted.")}</div>
+        <div className="muted-text">{t("Engrave cylindrical objects — tumblers, glasses, rolling pins. Turn on when the rotary attachment is fitted.")}</div>
       ) : (
         <>
           <div className="grid2">
