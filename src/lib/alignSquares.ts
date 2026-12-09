@@ -71,3 +71,43 @@ export function withRulerSquare(m: Machine): Doc {
 
 /** Scale X or Y (%) after a square asked `asked` mm measured `measured` mm, from the scale it was burned with. */
 export const rulerScale = (pct: number, asked: number, measured: number) => Math.round(((1 + pct / 100) * (asked / measured) - 1) * 100 * 1000) / 1000;
+
+// ---- rotary scale (Calibrate Laser… ▸ Rotary, the user, 2026-12-09)
+
+export const ROTARY_LAYER = "Rotary square";
+
+/** The rotary square's side: 20 mm, less on a thin object (a third of the way round it), at least 5. */
+export const rotarySide = (m: Pick<Machine, "rotary">) =>
+  Math.max(5, Math.min(20, Math.floor((Math.PI * m.rotary.objectDiameter) / 3)));
+
+export const rotaryLayer = (m: Machine, at = 0): Layer =>
+  makeLayer(at, { name: ROTARY_LAYER, color: "#ff00aa", passes: 1, ...squareBurn(m), mode: "line", fillIndividually: false });
+
+/** The calibration page with just the rotary square, in the middle of the work area (where a galvo burns its
+ *  splits, and where a gantry's rotary starts). */
+export function withRotarySquare(m: Machine): Doc {
+  const doc = getState().doc;
+  const layer = doc.layers.find((l) => l.name === ROTARY_LAYER) ?? rotaryLayer(m, doc.layers.length);
+  const s = rotarySide(m), x = m.bedW / 2 - s / 2, y = m.bedH / 2 - s / 2;
+  const square: Item = {
+    kind: "vector", id: newId(), layerId: layer.id, name: "Rotary square",
+    paths: [{ closed: true, pts: [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }] }],
+  };
+  return { ...doc, layers: [layer], items: [square] };
+}
+
+/** What a rotary's scale is corrected with: the rotary's steps per turn (its gearing: the roller and the object were
+ *  measured), or on a gantry's A axis, which has no steps here, a roller's diameter; nothing for a chuck there. */
+export function rotaryFix(m: Machine): "steps" | "roller" | null {
+  const r = m.rotary;
+  if (m.motion === "galvo" || r.axis === "y") return "steps";
+  return r.kind === "roller" ? "roller" : null;
+}
+
+/** The corrected value after a square `asked` mm round the object burned `burned` mm. */
+export function rotaryCorrected(m: Machine, asked: number, burned: number): number {
+  const r = m.rotary;
+  return rotaryFix(m) === "roller"
+    ? Math.round(r.rollerDiameter * (burned / asked) * 100) / 100
+    : Math.round(r.stepsPerRotation * (asked / burned));
+}

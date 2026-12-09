@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { addPage, allPages, commit, getState, removePage, setState, switchPage, toast, useStore } from "../lib/store";
 import { capsFor, galvoCard, linkCaps } from "../lib/caps";
 import { findSquares, laserCorrection, squareLayout } from "../lib/camSquares";
-import { RULER_LAYER, SQUARES_LAYER, rulerLayer, rulerScale, rulerSide, squaresLayer, withRulerSquare, withSquares } from "../lib/alignSquares";
+import { ROTARY_LAYER, RULER_LAYER, SQUARES_LAYER, rotaryCorrected, rotaryFix, rotaryLayer, rotarySide, rulerLayer, rulerScale, rulerSide, squaresLayer, withRotarySquare, withRulerSquare, withSquares } from "../lib/alignSquares";
 import * as cam from "../lib/cameraRuntime";
 import { saveMachine } from "../lib/machineSettings";
 import { startJob, stopLaser } from "../lib/actions";
@@ -29,7 +29,7 @@ import { DEFAULT_GALVO } from "./MachineDialog";
 import type { GalvoSettings, Layer, Machine, Pt } from "../lib/types";
 
 type Measured = NonNullable<ReturnType<typeof laserCorrection>>;
-export type CalibrateTab = "position" | "ruler" | "lens" | "redDot" | "timing" | "camera";
+export type CalibrateTab = "position" | "ruler" | "lens" | "redDot" | "timing" | "camera" | "rotary";
 type Tab = CalibrateTab;
 
 /** What kind of camera a laser has, for calibrating. */
@@ -49,6 +49,8 @@ function tabsFor(m: Machine, hasCalib: boolean): Tab[] {
   // a laser-timing test needs a card PiLight sends delays to
   if (m.controller === "bjjcz" || m.controller === "bsl") tabs.push("timing");
   if (c === "other") tabs.push("camera");
+  // the rotary's scale round the object, while the rotary is on (galvos only where the driver turns one)
+  if (m.rotary.enabled && rotaryFix(m) && (m.motion !== "galvo" || capsFor(m).galvoRotary)) tabs.push("rotary");
   return tabs;
 }
 
@@ -68,6 +70,7 @@ const TAB_ABOUT: Record<Tab, () => string> = {
   redDot: () => t("Lines the red pointer up with the beam, so a frame shows exactly where the job will burn."),
   timing: () => t("Burns small squares at different delays, so lines start and stop cleanly and corners stay sharp."),
   camera: () => t("Lines a camera over the bed up with the laser, so its photos show exactly where things will burn."),
+  rotary: () => t("Burns a square round the object for you to measure, so designs come out the right size around it (the rotary's steps per rotation)."),
 };
 
 const TAB_LABEL: Record<Tab, () => string> = {
@@ -77,6 +80,7 @@ const TAB_LABEL: Record<Tab, () => string> = {
   redDot: () => t("Red dot"),
   timing: () => t("Laser timing"),
   camera: () => t("Camera"),
+  rotary: () => t("Rotary"),
 };
 
 export function CalibrateDialog() {
@@ -125,6 +129,7 @@ export function CalibrateDialog() {
           {cur === "redDot" && <RedDotAlign m={m} set={saveGalvo} />}
           {cur === "timing" && <DelayTest m={m} set={saveGalvo} />}
           {cur === "camera" && <CameraTab hasCalib={!!calib} rms={calib?.rmsMm} />}
+          {cur === "rotary" && <RotaryTab m={m} page={page} />}
         </div>
         <footer>
           <span className="calibrate-about">{cur ? TAB_ABOUT[cur]() : ""}</span>
@@ -148,7 +153,7 @@ function useCalibrationPage(page: PageRef, firstLayer: () => Layer) {
     }
     // one left over from a calibration PiLight was closed during (autosave brought it back): use it again
     const s0 = getState();
-    const left = allPages().find((p) => p.name === t("Calibration") && p.doc.layers.every((l) => l.name === SQUARES_LAYER || l.name === RULER_LAYER));
+    const left = allPages().find((p) => p.name === t("Calibration") && p.doc.layers.every((l) => l.name === SQUARES_LAYER || l.name === RULER_LAYER || l.name === ROTARY_LAYER));
     const back = left && left.id === s0.pageId ? (s0.pages.find((p) => p.id !== left.id)?.id ?? s0.pageId) : s0.pageId;
     if (left) switchPage(left.id);
     else addPage(t("Calibration"), { layers: [firstLayer()], items: [] });
@@ -383,7 +388,7 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
       body: (
         <>
           <button className="btn small" disabled={running} onClick={add}>{added ? t("Add It Again") : t("Add the Square")}</button>
-          {layer && added && (
+          {layer && (
             <div className="calibrate-settings">
               <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
               <Num label={t("Power")} unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(p) => setLayer({ powerMax: p, powerMin: p })} />
@@ -438,6 +443,139 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
         <p className="muted-text">{t("A ruler measures the laser's size, not where it burns on the bed: the offset needs a camera.")}</p>
       </CalSteps>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- rotary scale
+
+/** Burn a square round the object on the rotary, measure it round the object, save the rotary's steps per rotation
+ *  (its gearing; the roller and object sizes were measured). Moved here from the Rotary tab (the user, 2026-12-09). */
+function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
+  const connected = useStore((s) => s.connected);
+  const running = useStore((s) => !!s.progress?.running);
+  const units = useStore((s) => s.units);
+  const layer = useStore((s) => (page.current && s.pageId === page.current.mine ? s.doc.layers.find((l) => l.name === ROTARY_LAYER) : undefined));
+  const onPage = useStore((s) => !!page.current && s.pageId === page.current.mine);
+  const [added, setAdded] = useState(false);
+  const [ran, setRan] = useState(false);
+  const [burned, setBurned] = useState(0);
+  const [saved, setSaved] = useState("");
+  const side = rotarySide(m);
+  const fix = rotaryFix(m);
+  const len = (mm: number) => fmtLenU(mm, units, units === "in" ? 3 : 1);
+  useCalibrationPage(page, () => rotaryLayer(m));
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (running) wasRunning.current = true;
+    else if (wasRunning.current) { wasRunning.current = false; setRan(true); }
+  }, [running]);
+  const toMine = () => { if (page.current && getState().pageId !== page.current.mine) switchPage(page.current.mine); };
+  const add = () => {
+    toMine();
+    commit(withRotarySquare(m), { selection: [] });
+    setAdded(true); setRan(false); setSaved("");
+  };
+  const setLayer = (patch: Partial<Layer>) => {
+    toMine();
+    const doc = getState().doc;
+    commit({ ...doc, layers: doc.layers.map((l) => (l.name === ROTARY_LAYER ? { ...l, ...patch } : l)) });
+  };
+  const run = async () => { toMine(); setRan(false); setSaved(""); await startJob(); };
+  // more than twice off is more likely a misread than the rotary
+  const misread = burned > 0 && (burned < side / 2 || burned > side * 2);
+  const ok = burned > 0 && !misread;
+  const value = ok ? rotaryCorrected(m, side, burned) : 0;
+  const now = fix === "roller" ? m.rotary.rollerDiameter : m.rotary.stepsPerRotation;
+  const what = fix === "roller" ? t("Roller diameter") : t("Steps per rotation");
+  const show = (v: number) => (fix === "roller" ? `${v} mm` : String(v));
+  const save = () => {
+    const mm = getState().machine!;
+    const rotary = fix === "roller" ? { ...mm.rotary, rollerDiameter: value } : { ...mm.rotary, stepsPerRotation: value };
+    saveMachine({ ...mm, rotary });
+    const text = t("{what} {old} → {new}.", { what, old: show(now), new: show(value) });
+    setSaved(text);
+    toast(t("Rotary scale saved: {text}", { text }));
+  };
+
+  const steps: CalStep[] = [
+    {
+      done: added,
+      title: t("Add a {size} square (change the settings if they don't suit your laser)", { size: len(side) }),
+      body: (
+        <>
+          <button className="btn small" disabled={running} onClick={add}>{added ? t("Add It Again") : t("Add the Square")}</button>
+          {layer && (
+            <div className="calibrate-settings">
+              <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
+              <Num label={t("Power")} unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(p) => setLayer({ powerMax: p, powerMin: p })} />
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      done: ran,
+      title: t("Put scrap on the rotary (masking tape round the object works), focus on it, and burn the square"),
+      body: running && onPage ? (
+        <button className="btn small" onClick={() => stopLaser()}>{t("Stop")}</button>
+      ) : (
+        <button className="btn small go" disabled={!added || !connected || running} onClick={run}>{t("Run")}</button>
+      ),
+    },
+    {
+      done: ok,
+      title: t("Measure the square round the object, from the middle of one line to the middle of the other"),
+      body: (
+        <div className="calibrate-settings">
+          <Num label={t("Round the object")} unit="mm" value={burned} min={0} step={0.1} blank={0} placeholder={t("about {size}", { size: len(side) })} onChange={(v) => { setBurned(v); setSaved(""); }} />
+        </div>
+      ),
+    },
+    {
+      done: !!saved,
+      title: t("Save the calibration"),
+      body: misread ? (
+        <div className="warning">{t("That's more than twice off {size}: measure again (round the object, in mm).", { size: len(side) })}</div>
+      ) : ok && (
+        <div className="align-result">
+          <table>
+            <thead><tr><th /><th>{t("Now")}</th><th>{t("Measured")}</th></tr></thead>
+            <tbody>
+              <tr><td>{what}</td><td>{show(now)}</td><td><b>{show(value)}</b></td></tr>
+            </tbody>
+          </table>
+          <button className="btn small primary" disabled={!!saved} onClick={save}>{saved ? t("Saved ✓") : t("Save Calibration")}</button>
+        </div>
+      ),
+    },
+  ];
+  return (
+    <div className="calibrate-position">
+      <RotaryPicture side={side} frontToBack={!!m.rotary.frontToBack} added={added} />
+      <CalSteps steps={steps}>
+        {!connected && <p className="muted-text">{t("Connect to the laser to burn the square.")}</p>}
+        <p className="muted-text">{t("Only the size round the object is measured: the size along it is the laser's own (Scale, or for a galvo, focus on the object).")}</p>
+      </CalSteps>
+    </div>
+  );
+}
+
+/** An object on the rotary with the square on it, and the way round it to measure. */
+function RotaryPicture({ side, frontToBack, added }: { side: number; frontToBack: boolean; added: boolean }) {
+  // a tube lying left to right (or front to back), the square on its top, an arrow round it
+  const W = 100, H = 70, s = 22;
+  const x = W / 2 - s / 2, y = H / 2 - s / 2;
+  return (
+    <svg className="calibrate-bed" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet">
+      <g transform={frontToBack ? `rotate(90 ${W / 2} ${H / 2})` : undefined}>
+        <rect x={6} y={y - 8} width={W - 12} height={s + 16} rx={4} className="bed" />
+        <rect x={x} y={y} width={s} height={s} className={added ? "target" : "sheet"} />
+        <g className="ruler-arrows">
+          <line x1={x - 4} y1={y} x2={x - 4} y2={y + s} />
+        </g>
+      </g>
+      <text x={W / 2} y={H - 3} textAnchor="middle" className="rotary-size">{Math.round(side)} mm</text>
+    </svg>
   );
 }
 
