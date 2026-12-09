@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { rotaryTest } from "../lib/actions";
 import { patchMachine } from "../lib/machineSettings";
 import { useStore } from "../lib/store";
@@ -18,6 +19,29 @@ export function RotaryPanel() {
   const perTurn = galvo ? r.stepsPerRotation : r.axis === "y" ? r.stepsPerRotation / Math.max(r.yStepsPerMm, 1e-9) : 360;
   const k = perTurn / Math.max(surfacePerTurn, 1e-9);
   const circ = Math.PI * r.objectDiameter;
+  // scale check: what was asked for round the object, and what burned
+  const [asked, setAsked] = useState(0);
+  const [burned, setBurned] = useState(0);
+  const [fixed, setFixed] = useState("");
+  // the sizes were measured, so the motor's steps per turn (its gearing) is what's off; an A axis has no steps
+  // here, so a roller's size takes the correction there
+  const fixWhat = galvo || r.axis === "y" ? "steps" : r.kind === "roller" ? "roller" : null;
+  const ratio = asked > 0 && burned > 0 ? burned / asked : 0;
+  const misread = ratio > 0 && (ratio < 0.5 || ratio > 2);
+  const fixScale = () => {
+    if (!ratio || misread) return;
+    if (fixWhat === "roller") {
+      const d = Math.round(r.rollerDiameter * ratio * 100) / 100;
+      set({ rollerDiameter: d });
+      setFixed(t("Roller diameter {old} → {new} mm.", { old: String(r.rollerDiameter), new: String(d) }));
+    } else if (fixWhat === "steps") {
+      const st = Math.round(r.stepsPerRotation / ratio);
+      set({ stepsPerRotation: st });
+      setFixed(t("Steps per rotation {old} → {new}.", { old: String(r.stepsPerRotation), new: String(st) }));
+    }
+    setAsked(0);
+    setBurned(0);
+  };
   return (
     <Section title={t("Rotary")} right={<Toggle label={t("On")} value={r.enabled} onChange={(enabled) => set({ enabled })} />}>
       {!r.enabled ? (
@@ -64,6 +88,22 @@ export function RotaryPanel() {
             </button>
             <span className="muted-text">{t("One full turn, then back")}</span>
           </div>
+          {fixWhat && (
+            <>
+              <span className="field-label">{t("Check the scale")}</span>
+              <div className="muted-text">{t("Burn something with a known height round the object, measure it, and PiLight corrects the scale.")}</div>
+              <div className="grid2">
+                <Num label={t("Height in the design")} unit="mm" value={asked} blank={0} placeholder={t("e.g. 50")} min={0} step={1} spin={false} onChange={(v) => { setAsked(v); setFixed(""); }} />
+                <Num label={t("Height that burned")} unit="mm" value={burned} blank={0} placeholder={t("measured")} min={0} step={0.1} spin={false} onChange={(v) => { setBurned(v); setFixed(""); }} />
+              </div>
+              <div className="row">
+                <button className="btn small" disabled={!ratio || misread} onClick={fixScale}>{t("Correct the scale")}</button>
+                <span className="muted-text">
+                  {misread ? t("These are more than twice apart; measure again.") : fixed}
+                </span>
+              </div>
+            </>
+          )}
           <div className="muted-text">
             {t("Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.", {
               len: fmtLenU(circ, units, units === "in" ? 2 : 1),
