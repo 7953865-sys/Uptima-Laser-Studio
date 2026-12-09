@@ -47,6 +47,8 @@ export type MeasureKind = "none" | "atPoint" | "center" | "bedLift";
 /** What a driver's lasers can do beyond running a job (docs/PLUGINS.md, capabilities). The UI asks `capsFor`
  *  (src/lib/caps.ts), never the laser's name. */
 export interface DriverCaps {
+  /** a galvo card that turns a rotary itself: rotary jobs burn in strips with the object turned between them */
+  galvoRotary?: boolean;
   /** the laser sets its own focus from the material height (the Material height box) */
   ownFocus?: boolean;
   /** how it measures the material, by motion */
@@ -242,7 +244,7 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv", "co2"], links: ["usb"],
     baseByKind: { ...GALVO_BASES, co2: "commarker-cox" },
     // power: the COX's RF CO2 mapping
-    caps: { autoFocus: true, powerKnown: ["co2"] },
+    caps: { autoFocus: true, powerKnown: ["co2"], galvoRotary: true },
     connect: { kinds: [["usb-galvo", "USB"]], links: { usb: "usb-galvo" } },
     layerFields: {
       default: GALVO_FIELDS, optional: ["qPulse", ...Z],

@@ -450,6 +450,11 @@ export interface Rotary {
   /** controller Y steps per mm ($101) */
   yStepsPerMm: number;
   reverse: boolean;
+  /** galvo lasers: each strip burned across the field's middle before the object turns, mm along the surface
+   *  (5 when not set) */
+  stripWidth?: number;
+  /** galvo lasers: the object lies front to back in the field (the design's X runs round it) */
+  frontToBack?: boolean;
 }
 
 export interface BBox {

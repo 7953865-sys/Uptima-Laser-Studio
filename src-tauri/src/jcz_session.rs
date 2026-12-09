@@ -107,6 +107,10 @@ impl Session for Jcz {
             h.console("error", why);
             return Next::Go;
         }
+        if pilight_core::galvo_rotary::applies(&machine) {
+            h.console("error", "PiLight can't turn a rotary on JCZ (EZCAD) cards yet. Turn Rotary off in the Rotary tab to burn flat.".into());
+            return Next::Go;
+        }
         // the card's list commands, from the laser's plug-in
         let lists = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
             Ok(pilight_core::plugin::JobFile::Jcz(l)) => l,

@@ -387,6 +387,12 @@ pub struct Rotary {
     pub y_steps_per_mm: f64,
     /// turn the other way
     pub reverse: bool,
+    /// galvo lasers: the height of each strip burned flat across the field's middle before the object turns, mm
+    /// along the surface (narrower strips follow the curve more closely)
+    pub strip_width: f64,
+    /// galvo lasers: the object lies front to back in the field (its surface runs along the design's X), not left
+    /// to right (along the design's Y)
+    pub front_to_back: bool,
 }
 
 impl Default for Rotary {
@@ -400,6 +406,8 @@ impl Default for Rotary {
             steps_per_rotation: 3200.0,
             y_steps_per_mm: 80.0,
             reverse: false,
+            strip_width: 5.0,
+            front_to_back: false,
         }
     }
 }

@@ -523,6 +523,15 @@ export function rotaryJog(dir: 1 | -1, step: number, feed: number) {
 export function rotaryTest() {
   const s = getState();
   if (!s.machine || !s.connected) return toast("Connect to the laser first.", "error");
+  // galvo cards turn the motor by steps: one turn of the roller / chuck, then back
+  if (s.machine.motion === "galvo") {
+    const steps = s.machine.rotary.stepsPerRotation * (s.machine.rotary.reverse ? -1 : 1);
+    (async () => {
+      await api.rotaryTurn(s.session, steps);
+      await api.rotaryTurn(s.session, -steps);
+    })().catch((e) => toast(String(e), "error"));
+    return;
+  }
   const circ = Math.PI * s.machine.rotary.objectDiameter;
   // about 3 s each way
   const feed = (circ / 3) * 60;
