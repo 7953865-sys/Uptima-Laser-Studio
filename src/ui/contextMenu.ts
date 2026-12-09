@@ -130,8 +130,9 @@ export async function showCanvasMenu(hit: Item | null) {
     // plain text: typed by double-clicking it, settings on its "Aa" badge; not node-edited
     const isText = one?.kind === "vector" && !!one.text;
     const onPath = one?.kind === "vector" && !!one.text?.onPath;
-    if (ek && one && (!isText || onPath)) {
-      const label = ek === "barcode" ? t("Edit Barcode…") : ek === "shape" ? t("Shape Settings…") : t("Edit Text on Path…");
+    // no Shape Settings… here (the user, 2026-12-08)
+    if (ek && ek !== "shape" && one && (!isText || onPath)) {
+      const label = ek === "barcode" ? t("Edit Barcode…") : t("Edit Text on Path…");
       items.push({ text: label, action: () => setState({ editItemId: one.id }) });
     }
     if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }) });

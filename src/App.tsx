@@ -103,14 +103,31 @@ const LINE_ICON = (
   </svg>
 );
 
+// a large serif T
+const TEXT_ICON = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M3 2.5H21V8H19.7Q19.3 5.3 16.8 5.3H13.5V19H16.2V21.5H7.8V19H10.5V5.3H7.2Q4.7 5.3 4.3 8H3Z" />
+  </svg>
+);
+
+// a ruler, tilted, with tick marks along one edge
+const MEASURE_ICON = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <g transform="rotate(-45 12 12)">
+      <rect x="1.5" y="8" width="21" height="8" rx="1" />
+      <path d="M5 8v3M8 8v2M11 8v3M14 8v2M17 8v3M20 8v2" />
+    </g>
+  </svg>
+);
+
 // Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES)
 const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "select", icon: POINTER_ICON, label: t("Select & move") },
   { id: "node", icon: NODE_ICON, label: t("Edit nodes (or double-click a shape)") },
   { id: "pen", icon: PEN_ICON, label: t("Pen — click for corners, drag for curves") },
   { id: "line", icon: LINE_ICON, label: t("Line / polyline") },
-  { id: "text", icon: "T", label: t("Text") },
-  { id: "measure", icon: "⟷", label: t("Measure — drag between two points") },
+  { id: "text", icon: TEXT_ICON, label: t("Text") },
+  { id: "measure", icon: MEASURE_ICON, label: t("Measure — drag between two points") },
   { id: "pan", icon: PAN_ICON, label: t("Pan") },
 ];
 

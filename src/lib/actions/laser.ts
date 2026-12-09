@@ -318,7 +318,7 @@ async function startJobNow() {
   }
   const st = getState();
   // the next Start asks about the material height again
-  setState({ series: onStart(st.series, st.seriesCfg), heightOk: false });
+  setState({ series: onStart(st.series, st.seriesCfg), heightOk: false, jobPageId: st.pageId });
   jobStarted({
     project: st.projectPath ? st.projectPath.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/, "") : "Untitled",
     machine: st.machine?.name ?? "",

@@ -59,6 +59,8 @@ export interface AppState {
   address: string;
   status: LaserStatus | null;
   progress: Progress | null;
+  /** the page whose job was last started (the head marker shows only on it, while the job runs) */
+  jobPageId: string | null;
   console: ConsoleMsg[];
   simSpeed: number;
   /** run / frame / preview only the selected graphics */
@@ -267,6 +269,7 @@ let state: AppState = {
   address: "",
   status: null,
   progress: null,
+  jobPageId: null,
   console: [],
   simSpeed: 10,
   frameMode: "box",
@@ -497,7 +500,7 @@ export function setPages(pages: Page[], activeId: string) {
  *  app's, whichever tab is in front. */
 export const TAB_KEYS = [
   "doc", "pages", "pageId", "selection", "activeLayerId", "view", "machine", "output", "outputFor", "generating", "genError",
-  "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "console", "simSpeed",
+  "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "jobPageId", "console", "simSpeed",
   "frameMode", "framing", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "headCam",
   "heightTarget", "laserModel", "upload", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",
   "editItemId", "pdfPicker", "cameraDevice",

@@ -102,14 +102,15 @@ textarea { width: 100%; resize: vertical; }
 }
 .laser-tabs::-webkit-scrollbar { display: none; }
 .laser-tab {
-  display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 300px; height: 26px; padding: 0 8px 0 10px;
+  display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 480px; height: 26px; padding: 0 8px 0 10px;
   border: 1px solid transparent; border-bottom: none; border-radius: 7px 7px 0 0; background: none;
   color: var(--muted); font-size: 12px; cursor: default; user-select: none; white-space: nowrap; position: relative;
 }
 .laser-tab:hover { color: var(--text); background: var(--inset); }
 /* the selected tab joins the work area below it: no line between them */
 .laser-tab.on { background: var(--canvas-bg); color: var(--text); border-color: var(--line); font-weight: 600; }
-.laser-tab .tab-file { overflow: hidden; text-overflow: ellipsis; }
+/* the file name keeps its room (up to 200 px); the laser name is cut short first (the user, 2026-12-08) */
+.laser-tab .tab-file { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .laser-tab .tab-laser { overflow: hidden; text-overflow: ellipsis; font-weight: 400; opacity: 0.8; }
 .laser-tab .tab-laser::before { content: "· "; }
 .laser-tab .tab-pct { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
@@ -603,6 +604,8 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .test-size.muted-text { border-color: transparent; }
 .test-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; }
 .test-axis { display: flex; flex-direction: column; gap: 6px; }
+.test-axis { min-width: 0; }
+.test-values { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .test-name-row { display: flex; gap: 8px; align-items: flex-end; }
 .test-name-row .test-name { flex: 1.2; min-width: 0; }
 .test-name-row .test-preset { flex: 1; min-width: 0; }

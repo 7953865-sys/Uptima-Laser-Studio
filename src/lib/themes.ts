@@ -54,7 +54,7 @@ export interface Theme {
 
 /** The "Pi" of the PiLight word mark: the app icon's blue (its tile, app-icon.svg), the same in every built-in
  *  theme so the toolbar's name matches the icon and the About box; a lighter blue where the background is dark. */
-const ICON_BLUE = "#1f4f99";
+export const ICON_BLUE = "#1f4f99";
 const ICON_BLUE_ON_DARK = "#6a9fe8";
 
 const PILIGHT: Theme = {

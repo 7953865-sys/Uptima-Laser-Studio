@@ -47,7 +47,11 @@ function AxisFields({ title, axis, onChange, exclude, galvo, shows }: { title: s
         <Num label="To" unit={unit} value={axis.to} min={0} step={info.integer ? 1 : undefined} onChange={(to) => onChange({ ...axis, to })} />
         <Num label="Count" value={axis.count} min={1} max={20} step={1} onChange={(count) => onChange({ ...axis, count: Math.round(count) })} />
       </div>
-      <div className="muted-text">{axisValues(axis).map((v) => fmtValue(axis.param, v, su)).join(" · ")}{info.unit === "mm/s" ? ` ${su}` : info.unit && !["%", "×"].includes(info.unit) ? ` ${info.unit}` : ""}</div>
+      {(() => {
+        // one line whatever the count, so the dialog keeps its size (the user, 2026-12-08); all of them on hover
+        const text = axisValues(axis).map((v) => fmtValue(axis.param, v, su)).join(" · ") + (info.unit === "mm/s" ? ` ${su}` : info.unit && !["%", "×"].includes(info.unit) ? ` ${info.unit}` : "");
+        return <div className="muted-text test-values" title={text}>{text}</div>;
+      })()}
     </div>
   );
 }

@@ -58,6 +58,8 @@ export function DesignCanvas() {
   const machine = useStore((s) => s.machine);
   const status = useStore((s) => s.status);
   const connected = useStore((s) => s.connected);
+  // the head marker shows only while a job started from this page runs (the user, 2026-12-08)
+  const jobHere = useStore((s) => !!s.progress?.running && s.jobPageId === s.pageId);
   const ownFocus = useStore((s) => canMeasureHeight(s));
   const heightTarget = useStore((s) => s.heightTarget);
   const measuring = useStore((s) => s.measuring);
@@ -555,7 +557,7 @@ export function DesignCanvas() {
     }
 
     // laser head
-    if (connected && status?.hasPos) {
+    if (connected && jobHere && status?.hasPos) {
       const p = toPx({ x: status.x, y: status.y });
       ctx.strokeStyle = "#ff3d1a"; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke();

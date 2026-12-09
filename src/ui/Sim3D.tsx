@@ -9,7 +9,8 @@ import { isSimWindow, requestPreview } from "../lib/simLink";
 import { angleFor, aroundFraction, circumference, rotaryOn, surfaceFrom } from "../lib/rotarySim";
 import { themeColor, useThemeSeq } from "../lib/themes";
 import type { Machine } from "../lib/types";
-import { WORDMARK_EM, WORDMARK_LEFT, WORDMARK_RIGHT } from "./wordmark";
+import appIcon from "../assets/app-icon.svg";
+import { ICON_BLUE } from "../lib/themes";
 
 interface Mat {
   name: string;
@@ -239,8 +240,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   const wx = (x: number) => x - W / 2;
   const wz = (y: number) => y - H / 2;
 
-  // ---- SlicedPi Design badge, lying flat on a top surface.
-  // Uses public/brand/slicedpi-logo.png when present, otherwise draws the logo.
+  // ---- PiLight badge (the app icon and the name on white), lying flat on a top surface.
   function addLogo(width: number, y: number, z: number) {
     const ASPECT = 7.4;
     const h = width / ASPECT;
@@ -251,21 +251,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     const g = c.getContext("2d")!;
-    const plate = () => {
-      g.fillStyle = "#f3f2ee";
-      g.beginPath();
-      g.roundRect(0, 0, c.width, c.height, 36);
-      g.fill();
-    };
-    const img = new Image();
-    img.onload = () => {
-      plate();
-      const k = Math.min((c.width - 80) / img.width, (c.height - 40) / img.height);
-      g.drawImage(img, (c.width - img.width * k) / 2, (c.height - img.height * k) / 2, img.width * k, img.height * k);
-      t.needsUpdate = true;
-    };
-    img.onerror = () => drawLogo(g, c.width, c.height, plate).then(() => (t.needsUpdate = true));
-    img.src = "/brand/slicedpi-logo.png";
+    drawLogo(g, c.width, c.height).then(() => (t.needsUpdate = true));
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(width, h),
       new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.05, transparent: true }),
@@ -617,42 +603,29 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   };
 }
 
-/** Letters of the wordmark (Montserrat outlines, wordmark.ts) at `size` px, starting at (x, base). */
-function drawWord(g: CanvasRenderingContext2D, word: { path: string }, x: number, base: number, size: number) {
-  g.save();
-  g.translate(x, base);
-  g.scale(size / WORDMARK_EM, size / WORDMARK_EM);
-  g.fill(new Path2D(word.path));
-  g.restore();
-}
-
-/** SlicedPi Design wordmark: "SlicedPi" · π pizza slice · "Design" in Montserrat. */
-async function drawLogo(g: CanvasRenderingContext2D, w: number, h: number, plate: () => void) {
-  plate();
-  const size = h * 0.74;
-  g.textBaseline = "alphabetic";
-  const lw = (WORDMARK_LEFT.advance * size) / WORDMARK_EM, rw = (WORDMARK_RIGHT.advance * size) / WORDMARK_EM;
-  const slice = size * 1.18, gap = size * 0.12;
-  const total = lw + gap + slice + gap + rw;
-  let x = (w - total) / 2;
-  const base = h * 0.76;
-  g.fillStyle = "#0d0d0d";
-  drawWord(g, WORDMARK_LEFT, x, base, size);
-  x += lw + gap;
-  // pizza-slice wedge: apex at the bottom, arc across the top
-  const cx = x + slice / 2, apexY = h * 0.98, r = h * 0.93, spread = (27 * Math.PI) / 180;
-  g.fillStyle = "#fcd982";
+/** PiLight badge: the app icon, then "PiLight" ("Pi" in the icon's blue, "Light" yellow outlined dark, as the
+ *  toolbar's word mark in the light theme), on a white plate. */
+async function drawLogo(g: CanvasRenderingContext2D, w: number, h: number) {
+  g.fillStyle = "#ffffff";
   g.beginPath();
-  g.moveTo(cx, apexY);
-  g.arc(cx, apexY, r, -Math.PI / 2 - spread, -Math.PI / 2 + spread);
-  g.closePath();
+  g.roundRect(0, 0, w, h, 36);
   g.fill();
-  g.fillStyle = "#627a86";
-  g.font = `${size * 1.05}px "Times New Roman", Times, "Liberation Serif", serif`;
-  g.textAlign = "center";
-  g.fillText("π", cx, h * 0.74);
-  g.textAlign = "left";
-  x += slice + gap;
-  g.fillStyle = "#0d0d0d";
-  drawWord(g, WORDMARK_RIGHT, x, base, size);
+  const icon = new Image();
+  icon.src = appIcon;
+  await icon.decode().catch(() => {});
+  const side = h * 0.82, size = h * 0.62, gap = h * 0.16;
+  g.font = `800 ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif`;
+  const pw = g.measureText("Pi").width, lw = g.measureText("Light").width;
+  let x = (w - (side + gap + pw + lw)) / 2;
+  if (icon.naturalWidth) g.drawImage(icon, x, (h - side) / 2, side, side);
+  x += side + gap;
+  const base = h / 2 + size * 0.36;
+  g.fillStyle = ICON_BLUE;
+  g.fillText("Pi", x, base);
+  g.lineJoin = "round";
+  g.lineWidth = size * 0.045;
+  g.strokeStyle = "#1c2226";
+  g.strokeText("Light", x + pw, base);
+  g.fillStyle = "#ffd97d";
+  g.fillText("Light", x + pw, base);
 }
