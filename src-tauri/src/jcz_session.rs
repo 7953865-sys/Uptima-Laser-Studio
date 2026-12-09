@@ -464,7 +464,9 @@ fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotat
         link.command(&c)?;
     }
     // wait while the card says the axis moves (bit 0x40); a full turn takes about 1.5 s
-    let turns = steps.unsigned_abs() as f64 / per_rotation.max(1.0);
+    // the time at the card's top speed, which is capped (10,000 steps a second), so a rotary geared very finely
+    // takes longer than 1.5 s a turn
+    let turns = steps.unsigned_abs() as f64 / pilight_core::bsl::rotary_top(per_rotation) as f64 / 1.5;
     let end = Instant::now() + Duration::from_secs_f64(5.0 + turns * 3.0);
     let began = Instant::now();
     let mut seen = false;

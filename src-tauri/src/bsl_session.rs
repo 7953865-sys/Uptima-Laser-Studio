@@ -378,7 +378,9 @@ fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64) -> Resu
     }
     link.command(&bsl::packet(bump(seq), &bsl::rotary_turn(steps, per_rotation)))?;
     // a full turn in about 1.5 s
-    let turns = steps.unsigned_abs() as f64 / per_rotation.max(1.0);
+    // the time at the card's top speed, which is capped (10,000 steps a second), so a rotary geared very finely
+    // takes longer than 1.5 s a turn
+    let turns = steps.unsigned_abs() as f64 / pilight_core::bsl::rotary_top(per_rotation) as f64 / 1.5;
     wait_idle(link, Duration::from_secs_f64(5.0 + turns * 3.0)).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
 }
 
