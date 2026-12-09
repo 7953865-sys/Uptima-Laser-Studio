@@ -30,11 +30,11 @@ setState({ machine: laser("acmer", "Acmer S1"), connected: true, session: 101 })
 commit({ ...getState().doc, items: [square("a")] });
 check(getState().dirty && getState().doc.items.length === 1, "tab 1 has its shape");
 
-// tab 2: a new tab, same laser, empty, not connected
+// tab 2: a new tab, no laser picked, empty, not connected
 const t2 = newLaserTab()!;
 check(t2 && getState().tabId === t2 && getState().tabs.join() === [t1, t2].join(), "a new tab comes to the front, after the first");
 let s = getState();
-check(s.doc.items.length === 0 && !s.dirty && !s.connected && s.session === 0 && s.machine?.id === "acmer", "a new tab: empty, same laser, not connected");
+check(s.doc.items.length === 0 && !s.dirty && !s.connected && s.session === 0 && s.machine === null, "a new tab: empty, no laser picked, not connected");
 check(mine === "fresh", "a module's per-tab state starts afresh in a new tab");
 undo();
 check(getState().doc.items.length === 0, "undo in the new tab doesn't bring back the first tab's design");

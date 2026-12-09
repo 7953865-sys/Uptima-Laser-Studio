@@ -253,7 +253,7 @@ export function LaserPane() {
               className="machine-select"
               value={machine?.id ?? ""}
               disabled={connected && !autoConnect}
-              placeholder={t("No lasers yet")}
+              placeholder={machines.length ? t("Choose a laser") : t("No lasers yet")}
               onChange={(v) => void pickLaser(machines.find((m) => m.id === v) ?? null)}
               hint={t("Your lasers (add one with the + button below)")}
               // A–Z by name, numbers in order ("Omni 1" before "Omni 10")

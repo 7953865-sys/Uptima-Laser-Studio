@@ -9,11 +9,9 @@ import { resumeSeriesIfDue } from "./actions/production";
 
 const busy = () => t("Wait until the job has gone to the laser, then switch tabs.");
 
-/** File ▸ New Tab: an empty design for the same laser as the tab in front, not connected (pick another laser in the
- *  Laser pane). */
+/** File ▸ New Tab: an empty design with no laser picked yet (pick one in the Laser pane; the user, 2026-12-08). */
 export function newLaserTab(): string | null {
-  const s = getState();
-  const id = addTab(freshTab(s.machine, s.connKind, s.address));
+  const id = addTab(freshTab(null, "virtual", ""));
   if (!id) toast(busy(), "info");
   return id;
 }
