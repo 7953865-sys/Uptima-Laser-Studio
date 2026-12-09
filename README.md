@@ -47,6 +47,28 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.16.0
+
+- **Rotary on galvo lasers:** galvo lasers with a BSL card (such as the COX) can now engrave cylindrical objects on
+  a rotary. The job burns in splits across the middle of the field, and the rotary turns the object between them
+  and back at the end. The Rotary tab sets which way the object lies, the split size and Reverse, and Test
+  rotation turns it once. JCZ (EZCAD) cards have the same support, not yet tried on a laser.
+- **Calibrate Laser… ▸ Rotary:** burn a square round the object, measure it, and PiLight corrects the rotary's steps
+  per rotation. The chuck and the rollers each keep their own steps per rotation.
+- **Nested groups:** group a group with something else, and Ungroup gives you back the inner group. Copies, arrays
+  and art keep their groups inside.
+- **New shapes:** Trapezoid, Gift tag and Scalloped circle in the Shapes flyout. Tools with a flyout show a solid
+  triangle in their corner.
+- **Rotate about the anchor:** Rotate (and dragging the rotate handle) turns the selection about the anchor point
+  picked in the Position & Size toolbar. The toolbar's two % fields are gone.
+- **Layer pane:** Passes sits beside Mode. Favorite Materials is at the bottom, with a save button next to the
+  material library button, and the line showing a layer's library entry has an × to unlink it.
+- **New Tab** starts with no laser picked.
+- **Smaller things:** a ruler icon for Measure and a serif T for Text, the PiLight badge on the 3D virtual laser,
+  the laser head shows on the page only while that page's job runs, the Material Test window keeps its size, laser
+  tabs are wider, and Shape Settings… is gone from the right-click menu.
+- **Aliencell X1** is marked verified, and Laser Settings shows its camera as Internal.
+
 ### 0.15.0
 
 - **Calibrate Laser…:** every calibration in one dialog, from Tools ▸ Calibrate Laser…, the Settings toolbar or the
