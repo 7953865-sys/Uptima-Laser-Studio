@@ -415,6 +415,12 @@ fn laser_prompt_ok(state: State<'_, AppState>, session: u64) -> R<()> {
     send(&state, session, Cmd::PromptOk)
 }
 
+/// Turn the rotary by motor steps (galvo cards: Test rotation), laser off.
+#[tauri::command]
+fn rotary_turn(state: State<'_, AppState>, session: u64, steps: i64, per_rotation: f64) -> R<()> {
+    send(&state, session, Cmd::RotaryTurn(steps, per_rotation))
+}
+
 /// xTool V2: move the head over a design point (laser off) and take a close-up with the
 /// head camera; the result arrives as an `xtool-photo` event with camera "near".
 #[tauri::command]
@@ -1271,6 +1277,7 @@ fn main() {
             test_link,
             find_link,
             laser_prompt_ok,
+            rotary_turn,
             find_network_lasers,
             recorder_start,
             recorder_stop,

@@ -1,4 +1,5 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
+import { rotarySteps } from "../rotarySteps";
 import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
 import { fmtLen, speedUnitFor } from "../units";
@@ -398,7 +399,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
         ? [...hull, hull[0]]
         : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY], [b.minX, b.minY]];
     const surf = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);
-    const k = (r.axis === "y" ? r.stepsPerRotation / r.yStepsPerMm : 360) / surf;
+    const k = (r.axis === "y" ? rotarySteps(r) / r.yStepsPerMm : 360) / surf;
     const sign = r.reverse ? -1 : 1;
     moves = corners.map(([x, y]) => {
       const d = sign * k * (y - b.minY);
@@ -502,7 +503,7 @@ export function rotaryLine(surface: number, feed: number) {
   const m = getState().machine!;
   const r = m.rotary;
   const turn = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);
-  const k = (r.axis === "y" ? r.stepsPerRotation / Math.max(r.yStepsPerMm, 1e-9) : 360) / Math.max(turn, 1e-9);
+  const k = (r.axis === "y" ? rotarySteps(r) / Math.max(r.yStepsPerMm, 1e-9) : 360) / Math.max(turn, 1e-9);
   let d = (r.reverse ? -1 : 1) * k * surface;
   // design Y is down; on the Y port the machine Y direction depends on the origin (as jog)
   if (r.axis === "y" && m.origin !== "rearLeft" && m.origin !== "rearRight") d = -d;
@@ -523,6 +524,16 @@ export function rotaryJog(dir: 1 | -1, step: number, feed: number) {
 export function rotaryTest() {
   const s = getState();
   if (!s.machine || !s.connected) return toast("Connect to the laser first.", "error");
+  // galvo cards turn the motor by steps: one turn of the roller / chuck, then back
+  if (s.machine.motion === "galvo") {
+    const per = rotarySteps(s.machine.rotary);
+    const steps = per * (s.machine.rotary.reverse ? -1 : 1);
+    (async () => {
+      await api.rotaryTurn(s.session, steps, per);
+      await api.rotaryTurn(s.session, -steps, per);
+    })().catch((e) => toast(String(e), "error"));
+    return;
+  }
   const circ = Math.PI * s.machine.rotary.objectDiameter;
   // about 3 s each way
   const feed = (circ / 3) * 60;

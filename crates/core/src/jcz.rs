@@ -163,6 +163,38 @@ pub fn goto_after(pos: (u16, u16)) -> [u8; 12] {
     cmd(OP_GOTO, [pos.0.wrapping_add(1), pos.1.wrapping_add(1), 0, 0, 0])
 }
 
+// ---- the extra axis (a rotary on the card's motor port)
+//
+// Not recorded: from the open-source LMC drivers (galvoplotter, meerk40t), not yet tried on a laser. Both send
+// SetAxisMotionParam (0x26: min speed, max speed), SetAxisOriginParam (0x27: acceleration time), then MoveAxisTo
+// (0x29) and wait while status bit 0x40 is set. MoveAxisTo's first word is the position's low 16 bits; galvoplotter
+// puts the high bits in the second word with bit 31 as the sign (−5 → 0x80000005), meerk40t calls the second word
+// "invert". For positions within ±65535 both read the same: the size in the first word, 0x8000 in the second for
+// a negative one. The position is the axis's own (absolute), so PiLight keeps track of where it sent it.
+pub const OP_AXIS_SPEED: u16 = 0x26;
+pub const OP_AXIS_ACCEL: u16 = 0x27;
+pub const OP_AXIS_MOVE: u16 = 0x29;
+pub const OP_AXIS_POS: u16 = 0x2a;
+/// status bit: the axis is moving
+pub const ST_AXIS: u16 = 0x40;
+
+/// Move the rotary to `pos` (motor steps from where it was when PiLight connected), at speeds for a full turn of
+/// the roller / chuck in about 1.5 s, as on BSL cards: speed, acceleration, move.
+pub fn rotary_move(pos: i64, steps_per_rotation: f64) -> Result<[[u8; 12]; 3], String> {
+    let size = pos.unsigned_abs();
+    if size > 0x7fff_ffff {
+        return Err("The rotary would have to turn too far for the card.".into());
+    }
+    let word = if pos < 0 { size as u32 | 0x8000_0000 } else { size as u32 };
+    let top = crate::bsl::rotary_top(steps_per_rotation);
+    let start = crate::bsl::rotary_start(top);
+    Ok([
+        cmd(OP_AXIS_SPEED, [start, top, 0, 0, 0]),
+        cmd(OP_AXIS_ACCEL, [100, 0, 0, 0, 0]),
+        cmd(OP_AXIS_MOVE, [word as u16, (word >> 16) as u16, 0, 0, 0]),
+    ])
+}
+
 /// After a burn finished, as recorded.
 pub fn after_burn() -> Vec<[u8; 12]> {
     vec![cmd(0x1d, [0x07d0, 0x14, 1, 0, 0]), c0(OP_PORT), c0(OP_PORT)]
@@ -680,6 +712,13 @@ mod tests {
         assert_eq!(period_word(40.0), 250);
         assert_eq!(hex(&cmd(0x1d, [0x07d0, 0x14, 1, 0, 0])), "1d00d0071400010000000000");
         assert_eq!(status(&[0, 0, 0x20, 0x8c, 9, 0, 0x20, 2]), Some(0x0220));
+        // the rotary: speeds for 1.5 s a turn, acceleration, then the position (sign in bit 31)
+        let [speed, accel, go] = rotary_move(3200, 3200.0).unwrap();
+        assert_eq!(speed, cmd(0x26, [500, 2370, 0, 0, 0]));
+        assert_eq!(accel, cmd(0x27, [100, 0, 0, 0, 0]));
+        assert_eq!(go, cmd(0x29, [3200, 0, 0, 0, 0]));
+        assert_eq!(rotary_move(-5, 3200.0).unwrap()[2], cmd(0x29, [5, 0x8000, 0, 0, 0]));
+        assert_eq!(rotary_move(70000, 3200.0).unwrap()[2], cmd(0x29, [0x1170, 1, 0, 0, 0]));
         assert_eq!(position(&[0, 0, 0xef, 0x6e, 0xf8, 0x72, 0x20, 2]), Some((0x6eef, 0x72f8)));
         assert_eq!(hex(&goto_after((0x6eef, 0x72f8))), "0d00f06ef972000000000000");
     }

@@ -28,6 +28,7 @@ pub mod xtool_p3;
 pub mod bsl;
 pub mod jcz;
 pub mod galvo_cal;
+pub mod galvo_rotary;
 pub mod aliencell;
 
 use serde::Serialize;
@@ -107,10 +108,18 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
         warnings.push("Part of the job is outside the machine's work area.".into());
     }
     if machine.rotary.enabled {
-        if machine.motion != machine::Motion::Gantry {
-            warnings.push("Rotary is only supported on gantry machines — it was ignored.".into());
-        } else if !stats.bbox.is_empty() {
-            let h = stats.bbox.max_y - stats.bbox.min_y;
+        if galvo_rotary::applies(machine) {
+            // burned in strips across the field's middle, with the object turned between them
+            let strips = galvo_rotary::strips(&job, machine);
+            stats.time_s += galvo_rotary::turn_time_s(&strips, machine.rotary.steps());
+        }
+        if !stats.bbox.is_empty() {
+            // the design's extent round the object (its width when a galvo's object lies front to back)
+            let h = if machine.motion == machine::Motion::Galvo && machine.rotary.front_to_back {
+                stats.bbox.max_x - stats.bbox.min_x
+            } else {
+                stats.bbox.max_y - stats.bbox.min_y
+            };
             let c = machine.rotary.circumference();
             if h > c + 0.01 {
                 warnings.push(format!(

@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use pilight_core::bsl;
+use pilight_core::{bsl, galvo_rotary};
 use tauri::AppHandle;
 
 use crate::bsl_link::BslLink;
@@ -50,6 +50,17 @@ struct Run {
     sent_us: u64,
     total_us: u64,
     stopping: bool,
+    /// a rotary job: the strips still to burn after this one, each with its turn first
+    rotary: Option<RotaryRun>,
+}
+
+struct RotaryRun {
+    rest: VecDeque<(bsl::JobRecords, i64)>,
+    /// steps turned since the job began (turned back at the end)
+    turned: i64,
+    /// the rotary's steps per rotation (its speed: a turn in about 1.5 s)
+    per_rotation: f64,
+    strips: usize,
 }
 
 pub fn run_bsl(app: AppHandle, link: BslLink, rx: Receiver<Cmd>) {
@@ -120,16 +131,32 @@ impl Session for Bsl {
             h.console("error", why);
             return Next::Go;
         }
-        // the card's records, from the laser's plug-in
-        let recs = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
-            Ok(pilight_core::plugin::JobFile::Bsl(r)) => r,
-            Ok(_) => {
-                h.console("error", "This laser isn't on a BSL card.".into());
-                return Next::Go;
+        // a rotary: the job in strips across the field's middle, the object turned between them
+        let mut rotary = None;
+        let recs = if galvo_rotary::applies(&machine) {
+            let mut rest = VecDeque::new();
+            for st in galvo_rotary::strips(&job, &machine) {
+                match records(&st.job, &machine) {
+                    Ok(r) => rest.push_back((r, st.turn)),
+                    Err(e) => {
+                        h.console("error", e);
+                        return Next::Go;
+                    }
+                }
             }
-            Err(e) => {
-                h.console("error", e);
+            let Some((first, _)) = rest.pop_front() else {
+                h.console("error", "Nothing to burn.".into());
                 return Next::Go;
+            };
+            rotary = Some(RotaryRun { strips: rest.len() + 1, rest, turned: 0, per_rotation: machine.rotary.steps() });
+            first
+        } else {
+            match records(&job, &machine) {
+                Ok(r) => r,
+                Err(e) => {
+                    h.console("error", e);
+                    return Next::Go;
+                }
             }
         };
         if recs.moves.is_empty() {
@@ -143,12 +170,19 @@ impl Session for Bsl {
         queue_records(&recs.start, None, &mut self.seq, &mut q);
         queue_records(&recs.moves, Some(&recs.moves_us), &mut self.seq, &mut q);
         queue_records(&recs.end, None, &mut self.seq, &mut q);
-        let total_us: u64 = recs.moves_us.iter().map(|&t| t as u64).sum();
+        let mut total_us: u64 = recs.moves_us.iter().map(|&t| t as u64).sum();
+        if let Some(rot) = &rotary {
+            let more: u64 = rot.rest.iter().flat_map(|(r, _)| r.moves_us.iter()).map(|&t| t as u64).sum();
+            let per = rot.per_rotation.max(1.0);
+            let turns: u64 = rot.rest.iter().map(|(_, t)| (t.unsigned_abs() as f64 * 2.0 * 1.5e6 / per) as u64 + 400_000).sum();
+            total_us += more + turns;
+            h.console("info", format!("Rotary: {} splits, turning the object between them.", rot.strips));
+        }
         let secs = total_us as f64 / 1e6;
         let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
         h.console("info", format!("Burning… (about {about}). The laser's emergency stop stops it at once; PiLight's Stop within ~2 s."));
         status_ev(h.app, "Run");
-        self.run = Some(Run { frame: None, queue: q, end: vec![], started: Instant::now(), sent_us: 0, total_us, stopping: false });
+        self.run = Some(Run { frame: None, queue: q, end: vec![], started: Instant::now(), sent_us: 0, total_us, stopping: false, rotary });
         Next::Go
     }
 
@@ -169,7 +203,7 @@ impl Session for Bsl {
         queue_records(&recs.moves, Some(&recs.moves_us), &mut self.seq, &mut q);
         h.console("info", "Framing (laser off) — press Stop when you're done.".into());
         status_ev(h.app, "Run");
-        self.run = Some(Run { frame: Some((path, machine)), queue: q, end: recs.end, started: Instant::now(), sent_us: 0, total_us: 0, stopping: false });
+        self.run = Some(Run { frame: Some((path, machine)), queue: q, end: recs.end, started: Instant::now(), sent_us: 0, total_us: 0, stopping: false, rotary: None });
     }
 
     fn stop(&mut self, h: &Host) {
@@ -205,6 +239,19 @@ impl Session for Bsl {
             Err(e) => h.console("error", e.clone()),
         }
         crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: r.is_ok() });
+        self.last_poll = Instant::now();
+    }
+
+    /// Test rotation and the like: turn the rotary, laser off.
+    fn rotary_turn(&mut self, h: &Host, steps: i64, per_rotation: f64) {
+        if self.run.is_some() {
+            h.console("error", "The laser is busy; stop it first.".into());
+            return;
+        }
+        match turn(&mut self.link, &mut self.seq, steps, per_rotation) {
+            Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
+            Err(e) => h.console("error", e),
+        }
         self.last_poll = Instant::now();
     }
 
@@ -246,6 +293,19 @@ impl Session for Bsl {
                         let all_sent = r.queue.is_empty() && r.frame.is_none();
                         // the moves have run out: finish as Studio does
                         if all_sent && st.done && r.started.elapsed() > Duration::from_millis(150) {
+                            // a rotary job: the next strip, after turning the object
+                            if let Err(e) = next_strip(&mut self.link, &mut self.seq, &mut self.screen, self.run.as_mut().unwrap(), &|d, t| h.console(d, t)) {
+                                h.console("error", e);
+                                if let Some(r) = self.run.as_mut() {
+                                    r.stopping = true;
+                                    if let Some(rot) = r.rotary.as_mut() {
+                                        rot.rest.clear();
+                                    }
+                                }
+                            } else if self.run.as_ref().is_some_and(|r| !r.queue.is_empty()) {
+                                return Next::Go;
+                            }
+                            let r = self.run.as_ref().unwrap();
                             let stopped = r.stopping;
                             let framing = r.total_us == 0;
                             let total = r.total_us;
@@ -256,6 +316,14 @@ impl Session for Bsl {
                                 let _ = self.link.status(&p);
                             }
                             self.screen = self.screen.wrapping_add(2);
+                            // a rotary job: back to where it began
+                            let (back, per) = r.rotary.as_ref().map_or((0, 1.0), |x| (-x.turned, x.per_rotation));
+                            if back != 0 {
+                                h.console("info", "Turning the rotary back to where the job began…".into());
+                                if let Err(e) = turn(&mut self.link, &mut self.seq, back, per) {
+                                    h.console("error", e);
+                                }
+                            }
                             self.run = None;
                             status_ev(h.app, "Idle");
                             if total > 0 {
@@ -290,6 +358,61 @@ impl Session for Bsl {
         std::thread::sleep(Duration::from_millis(if self.run.is_some() { 2 } else { 20 }));
         Next::Go
     }
+}
+
+/// The card's records for a job, from the laser's plug-in.
+fn records(job: &pilight_core::plan::Job, m: &pilight_core::machine::Machine) -> Result<bsl::JobRecords, String> {
+    match pilight_core::plugin::plugin_for(m).job_file(job, m, &Default::default())? {
+        pilight_core::plugin::JobFile::Bsl(r) => Ok(r),
+        _ => Err("This laser isn't on a BSL card.".into()),
+    }
+}
+
+/// Turn the rotary by motor steps and wait until it has stopped.
+fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64) -> Result<(), String> {
+    if steps == 0 {
+        return Ok(());
+    }
+    for p in bsl::before_motor() {
+        link.status(&p)?;
+    }
+    link.command(&bsl::packet(bump(seq), &bsl::rotary_turn(steps, per_rotation)))?;
+    // a full turn in about 1.5 s
+    // the time at the card's top speed, which is capped (10,000 steps a second), so a rotary geared very finely
+    // takes longer than 1.5 s a turn
+    let turns = steps.unsigned_abs() as f64 / pilight_core::bsl::rotary_top(per_rotation) as f64 / 1.5;
+    wait_idle(link, Duration::from_secs_f64(5.0 + turns * 3.0)).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
+}
+
+/// A rotary job's strip has run out: end it as Studio ends a job, turn the object, and queue the next strip; after
+/// the last one (or a Stop) it does nothing: the job ends as any job, then turns back. Leaves the queue empty then.
+fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, console: &dyn Fn(&'static str, String)) -> Result<(), String> {
+    let Some(rot) = r.rotary.as_mut() else { return Ok(()) };
+    // the last strip (or a Stop): the job ends as any job, then turns back
+    if r.stopping || rot.rest.is_empty() {
+        return Ok(());
+    }
+    // close this strip as the end of a job
+    let tail = [bsl::record(0x0a, 0, &[0, 0, 0, 2]), bsl::record(0, 0, &[])].concat();
+    link.command(&bsl::packet(bump(seq), &tail))?;
+    for p in bsl::after_job(*screen) {
+        link.status(&p)?;
+    }
+    *screen = screen.wrapping_add(2);
+    let (recs, steps) = rot.rest.pop_front().unwrap();
+    turn(link, seq, steps, rot.per_rotation)?;
+    rot.turned += steps;
+    let n = rot.strips - rot.rest.len();
+    console("info", format!("Split {n} of {}…", rot.strips));
+    for p in bsl::before_job(*screen) {
+        link.status(&p)?;
+    }
+    queue_records(&recs.start, None, seq, &mut r.queue);
+    queue_records(&recs.moves, Some(&recs.moves_us), seq, &mut r.queue);
+    queue_records(&recs.end, None, seq, &mut r.queue);
+    // send ahead from now (the turn took time the moves didn't)
+    r.sent_us = r.started.elapsed().as_micros() as u64;
+    Ok(())
 }
 
 /// Read the head's distance sensor: relay the request, wait for the sensor, fetch the answer.
@@ -386,4 +509,86 @@ fn encode_end() -> Vec<Vec<u8>> {
 fn bump(seq: &mut u8) -> u8 {
     *seq = if *seq >= 0x7f { 1 } else { *seq + 1 };
     *seq
+}
+
+#[cfg(test)]
+mod axis_try {
+    use super::*;
+
+    /// Find which part of the card's motor record (`03 a0`, recorded only as Auto focus's Z move) turns the
+    /// rotary. The record's data starts with five big-endian u16 step counts; Z's was the fifth (slot 4).
+    /// No laser. PiLight must be disconnected from the laser (the card takes one program at a time):
+    /// `PILIGHT_BSL_SLOT=0 PILIGHT_BSL_STEPS=400 cargo test -p pilight bsl_axis_try -- --ignored --nocapture`
+    /// `PILIGHT_BSL_DATA=<24 bytes hex>` sends that data instead.
+    #[test]
+    #[ignore]
+    fn bsl_axis_try() {
+        let mut link = BslLink::open().expect("the COX's card on USB");
+        let mut seq: u8 = 0;
+        for p in bsl::hello() {
+            link.status(&p).unwrap();
+        }
+        // PILIGHT_BSL_SEQ="0000:3200,0001:3200": several moves in one go (bytes 0–1 hex : steps), 2 s apart
+        if let Ok(list) = std::env::var("PILIGHT_BSL_SEQ") {
+            for (i, item) in list.split(',').enumerate() {
+                let (head, steps) = item.split_once(':').unwrap();
+                let head = u16::from_str_radix(head.trim(), 16).unwrap();
+                let steps: u32 = steps.trim().parse().unwrap();
+                let mut d = vec![0u8; 24];
+                d[0..2].copy_from_slice(&head.to_be_bytes());
+                d[2..6].copy_from_slice(&steps.to_be_bytes());
+                d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x00, 0x00, 0x19, 0x00, 0xff, 0x12, 0xc0, 0x14, 0x00]);
+                for p in bsl::before_motor() {
+                    link.status(&p).unwrap();
+                }
+                let body = [bsl::record(3, 0xa0, &d), bsl::record(0x0a, 0, &[0, 0, 0x07, 0xd0])].concat();
+                link.command(&bsl::packet(bump(&mut seq), &body)).unwrap();
+                let t = Instant::now();
+                let done = wait_idle(&mut link, Duration::from_secs(10));
+                println!("move {}: {head:04x} {steps} → {done:?} after {:.1} s", i + 1, t.elapsed().as_secs_f64());
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            return;
+        }
+        let st = link.poll().unwrap();
+        println!("status before: {st:?}");
+        let data: Vec<u8> = match std::env::var("PILIGHT_BSL_DATA") {
+            Ok(h) => h.split_whitespace().map(|b| u8::from_str_radix(b, 16).unwrap()).collect(),
+            Err(_) if std::env::var("PILIGHT_BSL_A").is_ok() => {
+                // the rotary (A): a big-endian i32 step count at bytes 2…5 (Z's is at 6…9)
+                let a: i32 = std::env::var("PILIGHT_BSL_A").unwrap().parse().unwrap();
+                let mut d = vec![0u8; 24];
+                d[2..6].copy_from_slice(&a.to_be_bytes());
+                d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x00, 0x00, 0x19, 0x00, 0xff, 0x12, 0xc0, 0x14, 0x00]);
+                d
+            }
+            Err(_) => {
+                let slot: usize = std::env::var("PILIGHT_BSL_SLOT").expect("PILIGHT_BSL_SLOT=0…4").parse().unwrap();
+                let steps: u16 = std::env::var("PILIGHT_BSL_STEPS").unwrap_or("400".into()).parse().unwrap();
+                let mut d = vec![0u8; 24];
+                d[slot * 2..slot * 2 + 2].copy_from_slice(&steps.to_be_bytes());
+                d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x00, 0x00, 0x19, 0x00, 0xff, 0x12, 0xc0, 0x14, 0x00]);
+                d
+            }
+        };
+        let mut data = data;
+        // PILIGHT_BSL_PATCH="0=01,14=00": change single data bytes (index = hex byte)
+        if let Ok(p) = std::env::var("PILIGHT_BSL_PATCH") {
+            for kv in p.split(',') {
+                let (i, v) = kv.split_once('=').unwrap();
+                data[i.trim().parse::<usize>().unwrap()] = u8::from_str_radix(v.trim(), 16).unwrap();
+            }
+        }
+        assert_eq!(data.len(), 24, "24 bytes of data");
+        link.status(&bsl::status_cmd(0x10, &[0, 1])).unwrap();
+        link.status(&bsl::status_cmd(0x10, &[0, 3])).unwrap();
+        let body = [bsl::record(3, 0xa0, &data), bsl::record(0x0a, 0, &[0, 0, 0x07, 0xd0])].concat();
+        let p = bsl::packet(bump(&mut seq), &body);
+        println!("sending {}", p.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
+        let r = link.command(&p).unwrap();
+        println!("answer  {}", r.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
+        let t = Instant::now();
+        let done = wait_idle(&mut link, Duration::from_secs(10));
+        println!("{done:?} after {:.1} s; status {:?}", t.elapsed().as_secs_f64(), link.poll().unwrap());
+    }
 }

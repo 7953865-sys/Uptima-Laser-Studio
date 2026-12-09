@@ -125,6 +125,9 @@ export const api = {
   xtoolCameraSnap: (session: number, camera: string, thickness?: number) => invoke<void>("xtool_camera_snap", { session, camera, thickness }),
   /** the user answered PiLight's prompt about the laser (e.g. "the lid is open") */
   laserPromptOk: (session: number) => invoke<void>("laser_prompt_ok", { session }),
+  /** turn the rotary by motor steps (galvo cards), laser off */
+  rotaryTurn: (session: number, steps: number, perRotation: number) =>
+    invoke<void>("rotary_turn", { session, steps: Math.round(steps), perRotation }),
   xtoolLookAt: (session: number, at: { x: number; y: number }, machine: Machine) => invoke<void>("xtool_look_at", { session, x: at.x, y: at.y, machine }),
   xtoolCameraLearn: (session: number, machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { session, machine, points }),
   /** Measure the material (or focus) at a design point, the way the laser's capabilities say (`measureHow`); the

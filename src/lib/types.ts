@@ -445,11 +445,18 @@ export interface Rotary {
   axis: "y" | "a";
   objectDiameter: number;
   rollerDiameter: number;
-  /** motor steps per full turn of the roller / chuck */
+  /** motor steps per full turn of the rollers (and of the chuck until it has its own) */
   stepsPerRotation: number;
+  /** motor steps per full turn of the chuck, when it's geared differently from the rollers */
+  chuckStepsPerRotation?: number;
   /** controller Y steps per mm ($101) */
   yStepsPerMm: number;
   reverse: boolean;
+  /** galvo lasers: each strip burned across the field's middle before the object turns, mm along the surface
+   *  (5 when not set) */
+  stripWidth?: number;
+  /** galvo lasers: the object lies front to back in the field (the design's X runs round it) */
+  frontToBack?: boolean;
 }
 
 export interface BBox {

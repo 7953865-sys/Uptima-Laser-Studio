@@ -381,12 +381,22 @@ pub struct Rotary {
     pub object_diameter: f64,
     /// mm (roller type)
     pub roller_diameter: f64,
-    /// motor steps for one full turn of the roller / chuck (incl. microstepping and gearing)
+    /// motor steps for one full turn of the rollers (incl. microstepping and gearing); also the chuck's until it has
+    /// its own (`chuck_steps_per_rotation`): the two can be geared differently (the user, 2026-12-09)
     pub steps_per_rotation: f64,
+    /// motor steps for one full turn of the chuck; `None`: the same as the rollers'
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chuck_steps_per_rotation: Option<f64>,
     /// the controller's Y steps per mm ($101 on GRBL) — Y-port rotaries move in "Y millimeters"
     pub y_steps_per_mm: f64,
     /// turn the other way
     pub reverse: bool,
+    /// galvo lasers: the height of each strip burned flat across the field's middle before the object turns, mm
+    /// along the surface (narrower strips follow the curve more closely)
+    pub strip_width: f64,
+    /// galvo lasers: the object lies front to back in the field (its surface runs along the design's X), not left
+    /// to right (along the design's Y)
+    pub front_to_back: bool,
 }
 
 impl Default for Rotary {
@@ -398,13 +408,23 @@ impl Default for Rotary {
             object_diameter: 70.0,
             roller_diameter: 20.0,
             steps_per_rotation: 3200.0,
+            chuck_steps_per_rotation: None,
             y_steps_per_mm: 80.0,
             reverse: false,
+            strip_width: 5.0,
+            front_to_back: false,
         }
     }
 }
 
 impl Rotary {
+    /// Motor steps for one full turn of the rollers or the chuck, whichever is in use.
+    pub fn steps(&self) -> f64 {
+        match self.kind {
+            RotaryKind::Chuck => self.chuck_steps_per_rotation.unwrap_or(self.steps_per_rotation),
+            RotaryKind::Roller => self.steps_per_rotation,
+        }
+    }
     /// Surface distance traveled for one turn of the driven part.
     pub fn surface_per_rotation(&self) -> f64 {
         std::f64::consts::PI * match self.kind {
@@ -415,7 +435,7 @@ impl Rotary {
     /// Machine units (Y mm, or A degrees) per mm along the object's surface.
     pub fn units_per_surface_mm(&self) -> f64 {
         let per_rot = match self.axis {
-            RotaryAxis::Y => self.steps_per_rotation / self.y_steps_per_mm.max(1e-9),
+            RotaryAxis::Y => self.steps() / self.y_steps_per_mm.max(1e-9),
             RotaryAxis::A => 360.0,
         };
         per_rot / self.surface_per_rotation().max(1e-9)

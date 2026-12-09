@@ -61,6 +61,8 @@ export interface Caps {
   corFile: boolean;
   /** a galvo card with its own settings (`Machine.galvo`), found on USB */
   galvoCard: boolean;
+  /** a galvo card that turns a rotary: rotary jobs burn in strips (Rust `galvo_rotary`) */
+  galvoRotary: boolean;
   /** the controller's name in a laser's summary ("" on no driver) */
   label: string;
   /** the manufacturer's usual app, if the driver says */
@@ -90,7 +92,7 @@ export function capsFor(m: M | null | undefined): Caps {
   const more = {
     jog: !!c.jog, grblCommands: !!c.grblCommands, gcodeJobs: !!c.gcodeJobs, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
     buttonStart: !!c.buttonStart, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
-    corFile: !!c.corFile, galvoCard: !!d?.galvoCard, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
+    corFile: !!c.corFile, galvoCard: !!d?.galvoCard, galvoRotary: !!c.galvoRotary, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
   };
   if (!m) return { ownFocus: false, measure: "none", bedZ: 0, autoFocusSetting: false, camera: "none", cameraData: null, ...more };
   const cameraData = xtoolProfileFor(m);

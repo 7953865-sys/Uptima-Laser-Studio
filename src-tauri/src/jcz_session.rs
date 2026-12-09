@@ -53,7 +53,17 @@ struct Run {
     frame_at: (u16, u16),
     /// frame commands not yet in a full list
     frame_rest: jcz::Lists,
+    /// a rotary job: the strips still to burn after this one, each with its turn first
+    rotary: Option<RotaryRun>,
     machine: Box<Machine>,
+}
+
+struct RotaryRun {
+    rest: VecDeque<(jcz::Lists, i64)>,
+    /// steps turned since the job began (turned back at the end)
+    turned: i64,
+    strips: usize,
+    per_rotation: f64,
 }
 
 pub fn run_jcz(app: AppHandle, link: JczLink, rx: Receiver<Cmd>) {
@@ -66,7 +76,7 @@ pub fn run_jcz(app: AppHandle, link: JczLink, rx: Receiver<Cmd>) {
     }
     crate::session::emit(&app, "laser-console", ConsoleMsg { dir: "info", text: "Connected ✓ (JCZ galvo card)".into() });
     status_ev(&app, "Idle");
-    let mut s = Jcz { link, run: None, last_prog: Instant::now(), failures: 0, mo_used: false };
+    let mut s = Jcz { link, run: None, last_prog: Instant::now(), failures: 0, mo_used: false, axis_at: 0, axis_read: false };
     crate::session::run(&app, &rx, &mut s);
 }
 
@@ -95,6 +105,10 @@ struct Jcz {
     failures: u32,
     /// a fiber / MOPA source's master oscillator was switched on this session (switched off on disconnect)
     mo_used: bool,
+    /// where PiLight last sent the rotary, in motor steps from where it was on connecting
+    axis_at: i64,
+    /// the card's own axis position was read once (into the connection log)
+    axis_read: bool,
 }
 
 impl Session for Jcz {
@@ -107,16 +121,33 @@ impl Session for Jcz {
             h.console("error", why);
             return Next::Go;
         }
-        // the card's list commands, from the laser's plug-in
-        let lists = match pilight_core::plugin::plugin_for(&machine).job_file(&job, &machine, &Default::default()) {
-            Ok(pilight_core::plugin::JobFile::Jcz(l)) => l,
-            Ok(_) => {
-                h.console("error", "This laser isn't on a JCZ (EZCAD) card.".into());
-                return Next::Go;
+        // a rotary: the job in strips across the field's middle, the object turned between them
+        let mut rotary = None;
+        let lists = if pilight_core::galvo_rotary::applies(&machine) {
+            let mut rest = VecDeque::new();
+            for st in pilight_core::galvo_rotary::strips(&job, &machine) {
+                match lists_for(&st.job, &machine) {
+                    Ok(l) => rest.push_back((l, st.turn)),
+                    Err(e) => {
+                        h.console("error", e);
+                        return Next::Go;
+                    }
+                }
             }
-            Err(e) => {
-                h.console("error", e);
+            // the first strip burns where the object is (its turn is 0)
+            let Some((first, _)) = rest.pop_front() else {
+                h.console("error", "Nothing to burn.".into());
                 return Next::Go;
+            };
+            rotary = Some(RotaryRun { strips: rest.len() + 1, rest, turned: 0, per_rotation: machine.rotary.steps() });
+            first
+        } else {
+            match lists_for(&job, &machine) {
+                Ok(l) => l,
+                Err(e) => {
+                    h.console("error", e);
+                    return Next::Go;
+                }
             }
         };
         let m2 = machine.clone();
@@ -136,7 +167,12 @@ impl Session for Jcz {
             }
             self.mo_used = true;
         }
-        let total_us = lists.total_us();
+        let mut total_us = lists.total_us();
+        if let Some(rot) = &rotary {
+            let per = rot.per_rotation.max(1.0);
+            total_us += rot.rest.iter().map(|(l, t)| l.total_us() + (t.unsigned_abs() as f64 * 2.0 * 1.5e6 / per) as u64 + 400_000).sum::<u64>();
+            h.console("info", format!("Rotary: {} splits, turning the object between them.", rot.strips));
+        }
         let secs = total_us as f64 / 1e6;
         let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
         h.console("info", format!("Burning… (about {about})"));
@@ -153,6 +189,7 @@ impl Session for Jcz {
             frame_at: (jcz::CENTRE, jcz::CENTRE),
             frame_rest: jcz::Lists { cmds: vec![], us: vec![] },
             machine: m2,
+            rotary,
         });
         Next::Go
     }
@@ -190,6 +227,7 @@ impl Session for Jcz {
             frame_at: at,
             frame_rest: l,
             machine: m2,
+            rotary: None,
         });
     }
 
@@ -200,6 +238,9 @@ impl Session for Jcz {
                 let framing = r.frame.is_some();
                 r.frame = None;
                 r.queue.clear();
+                if let Some(rot) = r.rotary.as_mut() {
+                    rot.rest.clear();
+                }
                 let res = stop(&mut self.link, framing, &r.machine);
                 r.finished_sending = true;
                 r.started_card = true;
@@ -213,6 +254,18 @@ impl Session for Jcz {
     fn realtime(&mut self, h: &Host, byte: u8) {
         if byte == 0x18 {
             self.stop(h);
+        }
+    }
+
+    /// Test rotation and the like: turn the rotary, laser off.
+    fn rotary_turn(&mut self, h: &Host, steps: i64, per_rotation: f64) {
+        if self.run.is_some() {
+            h.console("error", "The laser is busy; stop it first.".into());
+            return;
+        }
+        match turn(&mut self.link, &mut self.axis_at, &mut self.axis_read, steps, per_rotation) {
+            Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
+            Err(e) => h.console("error", e),
         }
     }
 
@@ -282,6 +335,21 @@ impl Session for Jcz {
                     Ok(st) => {
                         self.failures = 0;
                         if st & jcz::ST_BUSY == 0 {
+                            // a rotary job: the next strip, after turning the object
+                            let more = r.rotary.as_ref().is_some_and(|x| !x.rest.is_empty()) && !r.stopping;
+                            if more {
+                                let r = self.run.as_mut().unwrap();
+                                if let Err(e) = next_strip(link, &mut self.axis_at, &mut self.axis_read, r, &|d, t| h.console(d, t)) {
+                                    h.console("error", e);
+                                    r.stopping = true;
+                                    if let Some(rot) = r.rotary.as_mut() {
+                                        rot.rest.clear();
+                                    }
+                                } else {
+                                    return Next::Go;
+                                }
+                            }
+                            let r = self.run.as_ref().unwrap();
                             let stopped = r.stopping;
                             let total = r.total_us;
                             let took = r.started.elapsed().as_secs_f64();
@@ -290,6 +358,14 @@ impl Session for Jcz {
                             }
                             for c in jcz::after_burn() {
                                 let _ = link.command(&c);
+                            }
+                            // a rotary job: back to where it began
+                            let (back, per) = r.rotary.as_ref().map_or((0, 1.0), |x| (-x.turned, x.per_rotation));
+                            if back != 0 {
+                                h.console("info", "Turning the rotary back to where the job began…".into());
+                                if let Err(e) = turn(link, &mut self.axis_at, &mut self.axis_read, back, per) {
+                                    h.console("error", e);
+                                }
                             }
                             self.run = None;
                             status_ev(h.app, "Idle");
@@ -360,5 +436,81 @@ fn stop(link: &mut JczLink, framing: bool, m: &Machine) -> Result<(), String> {
     }
     link.command(&jcz::c0(jcz::OP_START))?;
     link.command(&jcz::cmd(jcz::OP_LAST_LIST, [1, 0, 0, 0, 0]))?;
+    Ok(())
+}
+
+/// The card's lists for a job, from the laser's plug-in.
+fn lists_for(job: &pilight_core::plan::Job, m: &Machine) -> Result<jcz::Lists, String> {
+    match pilight_core::plugin::plugin_for(m).job_file(job, m, &Default::default())? {
+        pilight_core::plugin::JobFile::Jcz(l) => Ok(l),
+        _ => Err("This laser isn't on a JCZ (EZCAD) card.".into()),
+    }
+}
+
+/// Turn the rotary by motor steps and wait until it has stopped. The card moves its axis to a position, so PiLight
+/// keeps track of where it sent it (`at`, from where the axis was on connecting). Untried on a laser: the first
+/// time, the card's own idea of the position is read into the connection log, and the wait says if the card never
+/// reported the axis moving.
+fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotation: f64) -> Result<(), String> {
+    if steps == 0 {
+        return Ok(());
+    }
+    if !*read {
+        *read = true;
+        let _ = link.command(&jcz::c0(jcz::OP_AXIS_POS));
+    }
+    let to = *at + steps;
+    for c in jcz::rotary_move(to, per_rotation)? {
+        link.command(&c)?;
+    }
+    // wait while the card says the axis moves (bit 0x40); a full turn takes about 1.5 s
+    // the time at the card's top speed, which is capped (10,000 steps a second), so a rotary geared very finely
+    // takes longer than 1.5 s a turn
+    let turns = steps.unsigned_abs() as f64 / pilight_core::bsl::rotary_top(per_rotation) as f64 / 1.5;
+    let end = Instant::now() + Duration::from_secs_f64(5.0 + turns * 3.0);
+    let began = Instant::now();
+    let mut seen = false;
+    loop {
+        let st = link.status()?;
+        if st & jcz::ST_AXIS != 0 {
+            seen = true;
+        } else if seen || began.elapsed() > Duration::from_millis(500) {
+            break;
+        }
+        if Instant::now() > end {
+            return Err("The rotary didn't finish turning in time, so PiLight stopped the job.".into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    *at = to;
+    if !seen {
+        crate::connlog::line("·", "the card never reported the axis moving (status bit 0x40)");
+    }
+    Ok(())
+}
+
+/// A rotary job's strip has run out: end it as any burn ends, turn the object, and start the next strip.
+fn next_strip(link: &mut JczLink, at: &mut i64, read: &mut bool, r: &mut Run, console: &dyn Fn(&'static str, String)) -> Result<(), String> {
+    let Some(rot) = r.rotary.as_mut() else { return Ok(()) };
+    let Some((lists, steps)) = rot.rest.pop_front() else { return Ok(()) };
+    let fiber = jcz::is_fiber(&r.machine);
+    if fiber {
+        link.command(&jcz::fiber_mo(false))?;
+    }
+    for c in jcz::after_burn() {
+        link.command(&c)?;
+    }
+    turn(link, at, read, steps, rot.per_rotation)?;
+    rot.turned += steps;
+    let n = rot.strips - rot.rest.len();
+    console("info", format!("Split {n} of {}…", rot.strips));
+    begin(link, false)?;
+    if fiber {
+        link.command(&jcz::fiber_mo(true))?;
+    }
+    r.queue = lists.packed().into();
+    r.sent_lists = 0;
+    r.started_card = false;
+    r.finished_sending = false;
     Ok(())
 }
