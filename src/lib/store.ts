@@ -47,8 +47,6 @@ export interface AppState {
   view: View;
   machine: Machine | null;
   machines: Machine[];
-  /** the user's rotary attachments (rotaries.ts) */
-  rotaries: import("./rotaries").RotaryAttachment[];
   drivers: DriverInfo[];
   output: Output | null;
   outputFor: Doc | null;
@@ -259,7 +257,6 @@ let state: AppState = {
   view: "design",
   machine: null,
   machines: [],
-  rotaries: [],
   drivers: [],
   output: null,
   outputFor: null,

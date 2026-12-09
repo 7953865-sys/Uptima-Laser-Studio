@@ -1,12 +1,11 @@
 import { rotaryTest } from "../lib/actions";
 import { openCalibrate } from "./CalibrateDialog";
 import { rotarySteps, rotaryStepsPatch } from "../lib/rotarySteps";
-import { ask } from "@tauri-apps/plugin-dialog";
-import { newAttachment, removeAttachment, renameAttachment, setRotary, pickAttachment } from "../lib/rotaries";
+import { patchMachine } from "../lib/machineSettings";
 import { useStore } from "../lib/store";
 import { fmtLenU } from "../lib/units";
 import type { Rotary } from "../lib/types";
-import { Num, PopSelect, Section, Segmented, Toggle } from "./fields";
+import { Num, Section, Segmented, Toggle } from "./fields";
 import { t } from "../lib/i18n";
 
 export function RotaryPanel() {
@@ -16,9 +15,7 @@ export function RotaryPanel() {
   const r = m.rotary;
   // galvo cards turn the motor by steps, strip by strip; gantries move the Y port or an A axis
   const galvo = m.motion === "galvo";
-  const set = (p: Partial<Rotary>) => setRotary(p);
-  const rotaries = useStore((s) => s.rotaries);
-  const att = rotaries.find((a) => a.id === r.attachment);
+  const set = (p: Partial<Rotary>) => patchMachine({ rotary: { ...r, ...p } });
   const surfacePerTurn = Math.PI * (r.kind === "roller" ? r.rollerDiameter : r.objectDiameter);
   const perTurn = galvo ? rotarySteps(r) : r.axis === "y" ? rotarySteps(r) / Math.max(r.yStepsPerMm, 1e-9) : 360;
   const k = perTurn / Math.max(surfacePerTurn, 1e-9);
@@ -29,37 +26,6 @@ export function RotaryPanel() {
         <div className="muted-text">{t("Engrave cylindrical objects — tumblers, glasses, rolling pins. Turn on when the rotary attachment is fitted.")}</div>
       ) : (
         <>
-          <div className="rotary-pick">
-            <PopSelect
-              label={t("Rotary attachment")}
-              value={att ? att.id : ""}
-              hint={t("Steps per rotation and roller size belong to the rotary: pick the one on this laser, and its settings come with it")}
-              options={[
-                { value: "", label: t("Not saved as a rotary"), detail: t("this laser's own settings") },
-                ...[...rotaries].sort((a, b) => a.name.localeCompare(b.name)).map((a) => ({ value: a.id, label: a.name })),
-              ]}
-              onChange={pickAttachment}
-            />
-            <button className="btn small icon-only" aria-label={t("New Rotary")} title={t("Save these settings as a new rotary, to pick on any laser")}
-              onClick={() => newAttachment(t("Rotary {n}", { n: rotaries.length + 1 }))}>
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
-            </button>
-            <button className="btn small icon-only" disabled={!att} aria-label={t("Remove Rotary…")} title={t("Remove Rotary…: take this rotary off your list")}
-              onClick={async () => {
-                if (!att) return;
-                const sure = await ask(t("Remove the rotary “{name}” from your list?\n\nLasers that use it keep its settings as their own.", { name: att.name }),
-                  { title: t("Remove rotary"), kind: "warning", okLabel: t("Remove"), cancelLabel: t("Cancel") });
-                if (sure) removeAttachment(att.id);
-              }}>
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 8h10" /></svg>
-            </button>
-          </div>
-          {att && (
-            <label className="rotary-name">
-              <span className="field-label">{t("Name")}</span>
-              <input value={att.name} onChange={(e) => renameAttachment(att.id, e.target.value)} onBlur={(e) => { if (!e.target.value.trim()) renameAttachment(att.id, t("Rotary")); }} />
-            </label>
-          )}
           <div className="grid2">
             <div>
               <span className="field-label">{t("Type")}</span>

@@ -449,8 +449,6 @@ export interface Rotary {
   stepsPerRotation: number;
   /** motor steps per full turn of the chuck, when it's geared differently from the rollers */
   chuckStepsPerRotation?: number;
-  /** the user's rotary attachment in use (src/lib/rotaries.ts); its values are copied into this */
-  attachment?: string;
   /** controller Y steps per mm ($101) */
   yStepsPerMm: number;
   reverse: boolean;

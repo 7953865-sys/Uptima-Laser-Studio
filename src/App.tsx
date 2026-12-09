@@ -157,7 +157,6 @@ export default function App() {
   // bootstrap + backend events
   useEffect(() => {
     if (!inTauri) return;
-    import("./lib/rotaries").then((r) => r.loadRotaries()).catch(() => {});
     loadMachineSettings().then(() =>
       api.presets().then((list) => {
         const ms = machineList(list);
