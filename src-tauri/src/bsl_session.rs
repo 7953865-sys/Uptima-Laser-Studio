@@ -176,7 +176,7 @@ impl Session for Bsl {
             let per = rot.per_rotation.max(1.0);
             let turns: u64 = rot.rest.iter().map(|(_, t)| (t.unsigned_abs() as f64 * 2.0 * 1.5e6 / per) as u64 + 400_000).sum();
             total_us += more + turns;
-            h.console("info", format!("Rotary: {} strips, turning the object between them.", rot.strips));
+            h.console("info", format!("Rotary: {} splits, turning the object between them.", rot.strips));
         }
         let secs = total_us as f64 / 1e6;
         let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
@@ -401,7 +401,7 @@ fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, co
     turn(link, seq, steps, rot.per_rotation)?;
     rot.turned += steps;
     let n = rot.strips - rot.rest.len();
-    console("info", format!("Strip {n} of {}…", rot.strips));
+    console("info", format!("Split {n} of {}…", rot.strips));
     for p in bsl::before_job(*screen) {
         link.status(&p)?;
     }

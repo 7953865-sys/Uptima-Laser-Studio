@@ -47,7 +47,7 @@ export function RotaryPanel() {
             {galvo && (
               <>
                 <Num label={t("Steps per rotation")} value={r.stepsPerRotation} min={1} step={100} onChange={(stepsPerRotation) => set({ stepsPerRotation })} hint={t("Motor steps for one turn of the roller/chuck, incl. microstepping and gearing (from the rotary's manual)")} />
-                <Num label={t("Strip width")} unit="mm" value={r.stripWidth ?? 5} min={0.5} step={1} onChange={(stripWidth) => set({ stripWidth })} hint={t("The design is burned in strips this tall across the middle of the field, turning the object between them. Narrower follows the curve more closely.")} />
+                <Num label={t("Split size")} unit="mm" value={r.stripWidth ?? 5} min={0.5} step={1} onChange={(stripWidth) => set({ stripWidth })} hint={t("The design is burned in slices this tall across the middle of the field, turning the object between them. Smaller follows the curve more closely.")} />
               </>
             )}
             {!galvo && r.axis === "y" && (
