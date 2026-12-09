@@ -6,7 +6,8 @@ import { ellipseNodes, filletNodes, flattenNodes, withNodes } from "./bezier";
 
 export type LibType =
   | "triangle" | "rtriangle" | "diamond" | "arrow" | "darrow" | "cross" | "gear"
-  | "heart" | "shield" | "speech" | "crescent" | "ring" | "spiral";
+  | "heart" | "shield" | "speech" | "crescent" | "ring" | "spiral"
+  | "trapezoid" | "tag" | "scallop";
 
 export interface LibShape {
   type: LibType;
@@ -25,15 +26,18 @@ export const LIBRARY: LibShape[] = [
   { type: "triangle", name: "Triangle", roundable: true },
   { type: "rtriangle", name: "Right triangle", roundable: true },
   { type: "diamond", name: "Diamond", roundable: true },
+  { type: "trapezoid", name: "Trapezoid", inner: 0.6, innerLabel: "Top width", roundable: true },
   { type: "arrow", name: "Arrow", inner: 0.4, innerLabel: "Shaft width", roundable: true },
   { type: "darrow", name: "Double arrow", inner: 0.4, innerLabel: "Shaft width", roundable: true },
   { type: "cross", name: "Cross", inner: 0.34, innerLabel: "Arm width", roundable: true },
   { type: "speech", name: "Speech bubble", roundable: true },
+  { type: "tag", name: "Gift tag", inner: 0.4, innerLabel: "Hole size", roundable: true },
   { type: "gear", name: "Gear", sides: 12, sidesLabel: "Teeth", inner: 0.8, innerLabel: "Root depth", roundable: true },
   { type: "heart", name: "Heart", roundable: false },
   { type: "shield", name: "Shield", roundable: false },
   { type: "crescent", name: "Crescent", roundable: false },
   { type: "ring", name: "Ring / washer", inner: 0.55, innerLabel: "Hole size", roundable: false },
+  { type: "scallop", name: "Scalloped circle", sides: 12, sidesLabel: "Scallops", roundable: false },
   { type: "spiral", name: "Spiral", sides: 3, sidesLabel: "Turns", roundable: false },
 ];
 
@@ -61,6 +65,28 @@ function raw(type: LibType, sides: number, inner: number): Path[] {
     case "cross": {
       const a = 0.5 - t / 2, b = 0.5 + t / 2;
       return [poly([P(a, 0), P(b, 0), P(b, a), P(1, a), P(1, b), P(b, b), P(b, 1), P(a, 1), P(a, b), P(0, b), P(0, a), P(a, a)])];
+    }
+    case "trapezoid": {
+      const a = 0.5 - t / 2, b = 0.5 + t / 2;
+      return [poly([P(a, 0), P(b, 0), P(1, 1), P(0, 1)])];
+    }
+    case "tag": {
+      // a luggage / gift tag pointing left, with a hole for the string
+      const r = 0.25 * t;
+      return [poly([P(0.3, 0), P(1, 0), P(1, 1), P(0.3, 1), P(0, 0.5)]), withNodes(ellipseNodes(0.24, 0.5, r, r), true)];
+    }
+    case "scallop": {
+      // round bumps meeting in small notches, like a coaster or a badge
+      const n = Math.max(5, Math.min(60, Math.round(sides)));
+      const steps = n * 24, depth = Math.min(0.12, 1.2 / n);
+      const pts: Pt[] = [];
+      for (let i = 0; i < steps; i++) {
+        let a = (i / steps) * Math.PI * 2; const b = Math.abs(Math.cos((n * a) / 2));
+        const r = 0.5 - depth + depth * Math.sqrt(b); // a bump at the top, notches between
+        a -= Math.PI / 2;
+        pts.push(P(0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)));
+      }
+      return [poly(pts)];
     }
     case "speech":
       return [poly([P(0, 0), P(1, 0), P(1, 0.75), P(0.42, 0.75), P(0.2, 1), P(0.25, 0.75), P(0, 0.75)])];

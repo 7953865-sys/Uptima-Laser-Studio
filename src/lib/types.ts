@@ -167,7 +167,10 @@ export interface VectorItem {
   text?: TextSpec;
   barcode?: BarcodeSpec;
   shape?: ShapeSpec;
+  /** outermost group (see lib/groups.ts) */
   groupId?: string;
+  /** groups it was in before groupId, innermost first; Ungroup brings the last back */
+  innerGroups?: string[];
   /** Position & Size anchor, 0 / 0.5 / 1 across and down (none: the current default, `loadAnchor`) */
   anchor?: [number, number];
 }
@@ -199,7 +202,10 @@ export interface ImageItem {
   /** mirrored in the image's own frame */
   flipX?: boolean;
   flipY?: boolean;
+  /** outermost group (see lib/groups.ts) */
   groupId?: string;
+  /** groups it was in before groupId, innermost first; Ungroup brings the last back */
+  innerGroups?: string[];
   /** Position & Size anchor, 0 / 0.5 / 1 across and down (none: the current default, `loadAnchor`) */
   anchor?: [number, number];
 }

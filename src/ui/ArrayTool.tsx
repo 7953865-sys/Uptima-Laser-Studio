@@ -98,7 +98,7 @@ export function ArrayButton() {
     <div className="shapes-btn">
       <button className={open ? "on" : ""} title={t("Arrays & nesting: copies in a grid, round a circle or along a path, or nest parts ({kind})", { kind: ARRAY_NAMES[kind] })} onClick={() => (open ? finish(false) : setOpen(true))}>
         {icon}
-        <span className="corner-tick">▸</span>
+        <span className="corner-tick" />
       </button>
       {open && (
     <div className="shapes-pop array-pop">

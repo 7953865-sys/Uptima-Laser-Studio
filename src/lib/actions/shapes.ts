@@ -28,7 +28,7 @@ export function breakApart() {
     const groups = breakApartGroups(it.paths);
     if (groups.length < 2) return [it];
     split++;
-    const parts = groups.map((paths, k) => ({ ...plain(it), id: newId(), name: `${it.name} ${k + 1}`, paths, groupId: undefined }));
+    const parts = groups.map((paths, k) => ({ ...plain(it), id: newId(), name: `${it.name} ${k + 1}`, paths, groupId: undefined, innerGroups: undefined }));
     made.push(...parts);
     return parts;
   });
@@ -43,7 +43,7 @@ export function combineSelection() {
   const chosen = st.doc.items.filter((i): i is VectorItem => st.selection.includes(i.id) && i.kind === "vector");
   if (chosen.length < 2) return toast("Select two or more vector objects to combine.");
   const first = chosen[0];
-  const combined: VectorItem = { ...plain(first), id: newId(), name: `${first.name} + ${chosen.length - 1}`, paths: chosen.flatMap((c) => c.paths), groupId: undefined };
+  const combined: VectorItem = { ...plain(first), id: newId(), name: `${first.name} + ${chosen.length - 1}`, paths: chosen.flatMap((c) => c.paths), groupId: undefined, innerGroups: undefined };
   const ids = new Set(chosen.map((c) => c.id));
   // the combined object takes the first one's place in the stacking order
   const items = st.doc.items.flatMap((it) => (it.id === first.id ? [combined] : ids.has(it.id) ? [] : [it]));

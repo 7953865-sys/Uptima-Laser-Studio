@@ -3,6 +3,7 @@
 // corner sits at (0, 0), plus the pictures they use, so they can be dropped
 // anywhere. Kept in artlib.json in the app data folder.
 import type { Item, Layer } from "./types";
+import { freshGroups, noGroups, pushGroup } from "./groups";
 import { freeLayerColor } from "./layerColors";
 
 export interface ArtEntry {
@@ -53,10 +54,12 @@ export function placeEntry(
     }
   }
   const outer = e.items.length > 1 ? newId("g") : undefined;
-  const items = e.items.map((it) => {
+  // the art's own groups stay inside (with fresh ids, so two placements never share a group)
+  const placed = freshGroups(e.items.map((it) => {
     const moved = move(structuredClone(it), x, y);
-    return { ...moved, id: newId(), layerId: layerMap.get(it.layerId) ?? projectLayers[0]?.id ?? it.layerId, groupId: outer } as Item;
-  });
+    return { ...moved, id: newId(), layerId: layerMap.get(it.layerId) ?? projectLayers[0]?.id ?? it.layerId } as Item;
+  }));
+  const items = outer ? placed.map((it) => pushGroup(it, outer)) : placed.map(noGroups);
   return { items, layers };
 }
 

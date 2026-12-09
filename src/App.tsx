@@ -548,7 +548,7 @@ function ShapesButton() {
         onClick={() => (active ? setOpen(!open) : setState({ tool: last }))}
       >
         {basic ? svgIcon(basic.d) : libIcon(lib)}
-        <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>▸</span>
+        <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />
       </button>
       {open && (
         <div className="shapes-pop" title={t("Drag on the canvas to draw · Shift keeps it 1:1")}>
@@ -624,7 +624,7 @@ function AppsButton() {
     <div className="shapes-btn" ref={ref}>
       <button className={open ? "on" : ""} title={t("Apps — QR code / barcode, Box Maker, Art library")} onClick={() => setOpen(!open)}>
         {strokeIcon(<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />, 20)}
-        <span className="corner-tick">▸</span>
+        <span className="corner-tick" />
       </button>
       {open && (
         <div className="shapes-pop apps-pop">

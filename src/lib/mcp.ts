@@ -23,6 +23,7 @@ import {
   booleanSelection, editText, fitsLayer, frameJob, generateNow, gridArray, imageCache, nestSelection, nestSettings,
   offsetSelection, rotaryLine, rotaryTest, saveProject, textToPaths, withGroups,
 } from "./actions";
+import { popGroup, pushGroup } from "./groups";
 import type { BBox, Item, Layer, ShapeSpec, SubLayer, TextSpec, VectorItem } from "./types";
 
 type Args = Record<string, any>;
@@ -487,12 +488,12 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   group_items: (a) => {
     const items = findItems(a.ids);
     if (a.ungroup) {
-      updateItems(withGroups(items.map((i) => i.id)), (it) => { const { groupId: _g, ...rest } = it; return rest as Item; });
+      updateItems(withGroups(items.map((i) => i.id)), popGroup);
       return "Ungrouped.";
     }
     if (items.length < 2) throw new Error("Group two or more objects.");
     const gid = newId("g");
-    updateItems(items.map((i) => i.id), (it) => ({ ...it, groupId: gid }));
+    updateItems(withGroups(items.map((i) => i.id)), (it) => pushGroup(it, gid));
     return { group: gid };
   },
 

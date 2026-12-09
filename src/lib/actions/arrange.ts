@@ -6,6 +6,7 @@ import { anchorPoint } from "../anchor";
 import { addItems, commit, getState, layerFor, newId, selectedItems, toast, updateItems } from "../store";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
+import { freshGroups, noGroups, popGroup, pushGroup } from "../groups";
 import { imageCache } from "./importing";
 
 // ---------------------------------------------------------------- arrange
@@ -17,15 +18,7 @@ export function deleteSelection() {
 }
 
 function cloneWithNewGroups(items: Item[], dx: number, dy: number): Item[] {
-  const remap = new Map<string, string>();
-  return items.map((it) => {
-    const c = { ...translate(structuredClone(it), dx, dy), id: newId() } as Item;
-    if (it.groupId) {
-      if (!remap.has(it.groupId)) remap.set(it.groupId, newId("g"));
-      c.groupId = remap.get(it.groupId);
-    }
-    return c;
-  });
+  return freshGroups(items.map((it) => ({ ...translate(structuredClone(it), dx, dy), id: newId() }) as Item));
 }
 
 export function duplicateSelection() {
@@ -163,15 +156,13 @@ export function groupSelection() {
   const sel = getState().selection;
   if (sel.length < 2) return toast("Select two or more objects to group.");
   const gid = newId("g");
-  updateItems(sel, (it) => ({ ...it, groupId: gid }));
+  updateItems(sel, (it) => pushGroup(it, gid));
 }
 
 export function ungroupSelection() {
   const sel = getState().selection;
-  updateItems(sel, (it) => {
-    const { groupId: _g, ...rest } = it;
-    return rest as Item;
-  });
+  // one level at a time: a group inside the group comes back as a group
+  updateItems(sel, popGroup);
 }
 
 export function distribute(horizontal: boolean) {
@@ -230,13 +221,12 @@ export async function offsetSelection(distance: number, round: boolean, keepOrig
 
 /** Give each copy of a multi-object selection its own group so copies move as units. */
 function asCopy(items: Item[], f: (it: Item) => Item): Item[] {
-  const gid = items.length > 1 ? newId("g") : undefined;
-  return items.map((it) => {
-    const c = { ...f(it), id: newId() } as Item;
-    if (gid) c.groupId = gid;
-    else delete c.groupId;
-    return c;
-  });
+  const copies = freshGroups(items.map((it) => ({ ...f(it), id: newId() }) as Item));
+  // already one group (nested groups inside it are kept): leave it; several loose objects: group them
+  const one = copies.length > 1 && copies.every((c) => c.groupId && c.groupId === copies[0].groupId);
+  if (copies.length < 2 || one) return copies.length < 2 ? copies.map(noGroups) : copies;
+  const gid = newId("g");
+  return copies.map((c) => pushGroup(c, gid));
 }
 
 /** Copies for a grid array (the selection itself is the first cell). */
