@@ -1391,3 +1391,9 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .calibrate-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
 .calibrate-camera { padding: 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .calibrate-camera p { margin: 0; }
+
+/* Rotary pane: the rotary attachment picker with + / − beside it, and its name */
+.rotary-pick { display: flex; align-items: flex-end; gap: 6px; margin-bottom: 6px; }
+.rotary-pick > :first-child { flex: 1; min-width: 0; }
+.rotary-name { display: block; margin-bottom: 8px; }
+.rotary-name input { width: 100%; box-sizing: border-box; }

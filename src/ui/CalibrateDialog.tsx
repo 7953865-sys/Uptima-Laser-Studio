@@ -9,6 +9,7 @@
 //     draft when it closes, so OK there doesn't undo it).
 //   • Camera: a camera over the bed (CameraAlign.tsx) is lined up with the burn itself.
 // A small picture of the bed (the photo, where the sheet goes, the squares and where they landed) follows the steps.
+import { setRotary } from "../lib/rotaries";
 import { rotarySteps, rotaryStepsPatch } from "../lib/rotarySteps";
 import { useEffect, useRef, useState } from "react";
 import { addPage, allPages, commit, getState, removePage, setState, switchPage, toast, useStore } from "../lib/store";
@@ -482,8 +483,7 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
   const show = (v: number) => (fix === "roller" ? `${v} mm` : String(v));
   const save = () => {
     const mm = getState().machine!;
-    const rotary = fix === "roller" ? { ...mm.rotary, rollerDiameter: value } : { ...mm.rotary, ...rotaryStepsPatch(mm.rotary, value) };
-    saveMachine({ ...mm, rotary });
+    setRotary(fix === "roller" ? { rollerDiameter: value } : rotaryStepsPatch(mm.rotary, value));
     const text = t("{what} {old} → {new}.", { what, old: show(now), new: show(value) });
     setSaved(text);
     toast(t("Rotary scale saved: {text}", { text }));
