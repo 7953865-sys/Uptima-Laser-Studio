@@ -143,11 +143,12 @@ fn clip_segment(p: Pt, q: Pt, a: f64, b: f64) -> Option<(Pt, Pt)> {
     Some((at(t0), at(t1)))
 }
 
-/// Roughly how long the turns take, s: a BSL card turned 3200 steps in 0.6 s (about 5300 steps a second with its
-/// acceleration), plus a moment for each strip to start, and the turn back to where the job began.
+/// Roughly how long the turns take, s: a BSL card turned 3200 steps in 1.2 s at its gentle rotary speeds (about
+/// 2700 steps a second with its acceleration), plus a moment for each strip to start, and the turn back to where the
+/// job began.
 pub fn turn_time_s(strips: &[Strip]) -> f64 {
-    strips.iter().map(|s| s.turn.unsigned_abs() as f64 / 5300.0 + 0.4).sum::<f64>()
-        + strips.iter().map(|s| s.turn).sum::<i64>().unsigned_abs() as f64 / 5300.0
+    strips.iter().map(|s| s.turn.unsigned_abs() as f64 / 2700.0 + 0.4).sum::<f64>()
+        + strips.iter().map(|s| s.turn).sum::<i64>().unsigned_abs() as f64 / 2700.0
 }
 
 #[cfg(test)]

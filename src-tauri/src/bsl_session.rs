@@ -171,7 +171,7 @@ impl Session for Bsl {
         let mut total_us: u64 = recs.moves_us.iter().map(|&t| t as u64).sum();
         if let Some(rot) = &rotary {
             let more: u64 = rot.rest.iter().flat_map(|(r, _)| r.moves_us.iter()).map(|&t| t as u64).sum();
-            let turns: u64 = rot.rest.iter().map(|(_, t)| t.unsigned_abs() * 2 * 1_000_000 / 5300 + 400_000).sum();
+            let turns: u64 = rot.rest.iter().map(|(_, t)| t.unsigned_abs() * 2 * 1_000_000 / 2700 + 400_000).sum();
             total_us += more + turns;
             h.console("info", format!("Rotary: {} strips, turning the object between them.", rot.strips));
         }
@@ -374,8 +374,8 @@ fn turn(link: &mut BslLink, seq: &mut u8, steps: i64) -> Result<(), String> {
         link.status(&p)?;
     }
     link.command(&bsl::packet(bump(seq), &bsl::rotary_turn(steps)))?;
-    // ~5300 steps a second
-    wait_idle(link, Duration::from_secs(5 + steps.unsigned_abs() / 2000)).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
+    // ~2700 steps a second
+    wait_idle(link, Duration::from_secs(5 + steps.unsigned_abs() / 1000)).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
 }
 
 /// A rotary job's strip has run out: end it as Studio ends a job, turn the object, and queue the next strip; after
