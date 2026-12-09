@@ -41,13 +41,14 @@ fn swapped(job: &Job) -> Job {
 }
 
 /// Motor steps per mm along the object's surface, with the turn's direction as the sign. A chuck turns the object
-/// with the motor, rollers turn it the other way, so they start opposite: on the COX (2026-12-09) a chuck turned
-/// clockwise between strips put the strips in reverse order (the design's top burned lowest). Reverse flips either.
+/// with the motor, rollers turn it the other way, so they start opposite. On the COX (2026-12-09) a chuck mounted the
+/// usual way, motor on the left, turns clockwise between strips; mounted the other way round it needs Reverse (else
+/// the strips burn in reverse order, the design's top lowest). Reverse flips either.
 pub fn steps_per_mm(m: &Machine) -> f64 {
     let r = &m.rotary;
     let k = r.steps_per_rotation / r.surface_per_rotation().max(1e-9);
-    let chuck = matches!(r.kind, crate::machine::RotaryKind::Chuck);
-    if r.reverse != chuck {
+    let roller = matches!(r.kind, crate::machine::RotaryKind::Roller);
+    if r.reverse != roller {
         -k
     } else {
         k
@@ -193,8 +194,8 @@ mod tests {
         assert_eq!(spans[0], (65.0, 75.0));
         assert_eq!(spans[1], (65.0, 75.0));
         assert_eq!(spans[2], (65.0, 70.0));
-        // 32 steps per mm: 320 steps between strips, none before the first; a chuck turns counterclockwise
-        assert_eq!(s.iter().map(|st| st.turn).collect::<Vec<_>>(), vec![0, -320, -320]);
+        // 32 steps per mm: 320 steps between strips, none before the first; a chuck turns clockwise
+        assert_eq!(s.iter().map(|st| st.turn).collect::<Vec<_>>(), vec![0, 320, 320]);
         // x is untouched
         assert!(s.iter().flat_map(|st| st.job.sections[0].moves.iter()).all(|m| m.x == 50.0));
     }
@@ -205,7 +206,7 @@ mod tests {
         let s = strips(&job(vec![rapid(10.0, 0.0), burn(30.0, 0.0), rapid(10.0, 35.0), burn(30.0, 35.0)]), &galvo());
         assert_eq!(s.len(), 2);
         assert_eq!(s[0].turn, 0);
-        assert_eq!(s[1].turn, -960); // three strips on, 30 mm × 32
+        assert_eq!(s[1].turn, 960); // three strips on, 30 mm × 32
         let m = &s[1].job.sections[0].moves;
         assert_eq!((m[0].rapid, m[0].x, m[0].y), (true, 10.0, 70.0));
         assert_eq!((m[1].rapid, m[1].x, m[1].y), (false, 30.0, 70.0));
@@ -217,8 +218,8 @@ mod tests {
         m.rotary.reverse = true;
         let s = strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 40.0)]), &m);
         assert_eq!(s.len(), 4);
-        assert!(s[1..].iter().all(|st| st.turn == 320));
-        assert_eq!(s.iter().map(|st| st.turn).sum::<i64>(), 960);
+        assert!(s[1..].iter().all(|st| st.turn == -320));
+        assert_eq!(s.iter().map(|st| st.turn).sum::<i64>(), -960);
     }
 
     #[test]
@@ -231,7 +232,7 @@ mod tests {
         assert_eq!(s.len(), 3);
         let m0 = &s[0].job.sections[0].moves;
         assert_eq!((m0[0].x, m0[0].y, m0[1].x, m0[1].y), (55.0, 30.0, 65.0, 30.0));
-        assert_eq!(s[1].turn, -320);
+        assert_eq!(s[1].turn, 320);
     }
 
     #[test]
@@ -240,6 +241,6 @@ mod tests {
         m.rotary.kind = RotaryKind::Roller;
         m.rotary.roller_diameter = 50.0 / std::f64::consts::PI; // 50 mm round: 64 steps a mm
         let s = strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m);
-        assert_eq!(s[1].turn, 640); // rollers turn the object the other way, so they start opposite a chuck
+        assert_eq!(s[1].turn, -640); // rollers turn the object the other way, so they start opposite a chuck
     }
 }
