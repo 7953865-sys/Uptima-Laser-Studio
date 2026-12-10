@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layers and settings · PiLight Help</title>
+<link rel="icon" href="../img/favicon.png">
+<!-- made by scripts/make-help.py from docs/help/: edit the Markdown there, not this file -->
+<style>
+  :root {
+    --bg: hsl(212 28% 97%); --panel: #fff; --ink: hsl(212 30% 16%); --weak: hsl(212 14% 40%);
+    --line: hsl(212 22% 86%); --accent: hsl(208 68% 42%); --accent-ink: #fff; --soft: hsl(208 60% 94%);
+    --tip: hsl(145 45% 93%); --tip-line: hsl(145 45% 40%); --warn: hsl(30 90% 93%); --warn-line: hsl(25 80% 45%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: hsl(212 24% 11%); --panel: hsl(212 22% 15%); --ink: hsl(212 20% 92%); --weak: hsl(212 12% 70%);
+      --line: hsl(212 18% 26%); --accent: hsl(208 72% 66%); --accent-ink: hsl(212 40% 10%); --soft: hsl(208 30% 20%);
+      --tip: hsl(145 25% 17%); --tip-line: hsl(145 40% 55%); --warn: hsl(28 35% 18%); --warn-line: hsl(28 80% 60%);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    background: var(--bg); color: var(--ink); }
+  a { color: var(--accent); }
+  .top { background: linear-gradient(#0a1a36, #1c4a92); color: #fff; }
+  .top .in { max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+  .top a.home { color: #fff; text-decoration: none; font-weight: 700; font-size: 20px; display: flex; gap: 10px;
+    align-items: center; }
+  .top a.home img { width: 32px; height: 32px; }
+  .top a.home span { font-weight: 400; opacity: 0.8; }
+  .top input { margin-left: auto; width: min(320px, 45vw); padding: 8px 12px; border-radius: 8px; border: 0;
+    font: inherit; font-size: 15px; }
+  .layout { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 250px 1fr;
+    gap: 40px; align-items: start; }
+  nav.pages { position: sticky; top: 16px; font-size: 15px; }
+  nav.pages ol { list-style: none; margin: 0; padding: 0; }
+  nav.pages li a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+  nav.pages li a:hover { background: var(--soft); }
+  nav.pages li a.on { background: var(--soft); color: var(--accent); font-weight: 600; }
+  nav.pages .toc { margin: 4px 0 8px 10px; padding-left: 10px; border-left: 2px solid var(--line); }
+  nav.pages .toc a { padding: 3px 8px; color: var(--weak); font-size: 14px; }
+  main { min-width: 0; max-width: 760px; }
+  main h1 { font-size: 34px; margin: 4px 0 20px; line-height: 1.2; }
+  main h2 { font-size: 25px; margin: 40px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  main h3 { font-size: 19px; margin: 28px 0 8px; }
+  main h4 { font-size: 17px; margin: 20px 0 6px; }
+  h2 .anchor, h3 .anchor, h4 .anchor { margin-left: 8px; color: var(--line); text-decoration: none; opacity: 0; }
+  h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity: 1; }
+  main li { margin: 4px 0; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
+    padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .callout { border-left: 4px solid var(--accent); background: var(--soft); border-radius: 8px; padding: 2px 16px;
+    margin: 16px 0; }
+  .callout.tip { border-color: var(--tip-line); background: var(--tip); }
+  .callout.warning { border-color: var(--warn-line); background: var(--warn); }
+  .table { overflow-x: auto; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 15.5px; background: var(--panel); }
+  th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  img { max-width: 100%; }
+  .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
+    border-top: 1px solid var(--line); }
+  .pager a { text-decoration: none; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+  .cards a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; text-decoration: none; color: var(--ink); }
+  .cards a:hover { border-color: var(--accent); }
+  .cards b { display: block; color: var(--accent); margin-bottom: 4px; }
+  .cards span { color: var(--weak); font-size: 15px; }
+  #results { display: none; }
+  #results.on { display: block; }
+  #results a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+  #results small { display: block; color: var(--weak); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 24px; color: var(--weak); font-size: 14px; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.pages { position: static; }
+    nav.pages .toc { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="home" href="index.html"><img src="../img/favicon.png" alt="">PiLight <span>Help</span></a>
+  <input id="q" type="search" placeholder="Search the help" aria-label="Search the help">
+</div></div>
+<div class="layout">
+  <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html" class="on">Layers and settings</a><ol class="toc"><li><a href="#what-a-layer-is">What a layer is</a></li><li><a href="#the-layer-list">The layer list</a></li><li><a href="#modes">Modes</a></li><li><a href="#settings-every-mode-has">Settings every mode has</a></li><li><a href="#line-settings">Line settings</a></li><li><a href="#fill-settings">Fill settings</a></li><li><a href="#image-settings">Image settings</a></li><li><a href="#galvo-and-fiber-laser-settings">Galvo and fiber laser settings</a></li><li><a href="#material-library">Material Library</a></li><li><a href="#material-test">Material Test</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
+  <main><div id="results"></div><div id="body">
+<h1>Layers and settings</h1>
+<p>Every object in your design sits on a layer, and the layer holds the laser settings that object burns with: how fast the head moves, how much power it uses, how many times it goes over, and how it fills an area. This page covers the <strong>Layers</strong> pane, every setting a layer can have, the <strong>Material Library</strong> where you keep settings that worked, and the <strong>Material Test</strong> that helps you find them.</p>
+<div class="callout warning"><p><strong>Warning:</strong> Wear eye protection made for your laser's wavelength, never leave a running laser alone, keep a fire extinguisher near, and vent the fumes outside. Never burn PVC or vinyl: they give off chlorine gas that harms you and corrodes the machine.</p></div>
+<h2 id="what-a-layer-is">What a layer is<a class="anchor" href="#what-a-layer-is" aria-label="Link to this section">#</a></h2>
+<p>A layer is a color plus a set of laser settings.</p>
+<ul><li><strong>Color.</strong> Each layer has its own color, and objects on it are drawn in that color, so you can see at a glance what burns how. No two layers can share a color: in the color picker, colors other layers already use are crossed out.</li><li><strong>Objects.</strong> Every object belongs to exactly one layer. To move objects to another layer, select them and click that layer in the list. Selecting an object also brings up its layer's settings.</li><li><strong>Mode.</strong> A layer burns its objects one of four ways: <strong>Line</strong>, <strong>Fill</strong>, <strong>Image</strong> or <strong>Tool</strong> (see <a href="#modes">Modes</a>). Pictures can only go on an <strong>Image</strong> layer, and shapes and text only on the other kinds.</li><li><strong>Run order.</strong> Layers run from the top of the list down. Drag a layer up or down to change the order. A common order is engraving first and cutting last, so parts don't drop or shift before they're engraved.</li></ul>
+<h2 id="the-layer-list">The layer list<a class="anchor" href="#the-layer-list" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Layers</strong> pane shows the list of layers at the top and the settings of the selected layer below it.</p>
+<p>Each row shows the layer's color, its name, and a short summary: the mode, speed, power, the number of passes (as "×2" when there's more than one) and how many objects are on it. Click a row to see and edit that layer's settings.</p>
+<h3 id="buttons-above-the-list">Buttons above the list<a class="anchor" href="#buttons-above-the-list" aria-label="Link to this section">#</a></h3>
+<div class="table"><table><thead><tr><th>Button</th><th>What it does</th></tr></thead><tbody><tr><td><strong>+</strong> (<strong>Add layer</strong>)</td><td>Adds a new layer with a free color, at the bottom of the list.</td></tr><tr><td><strong>−</strong> (<strong>Delete layer</strong>)</td><td>Deletes the selected layer. You can't delete the last layer, or a layer that still has objects on it: move or delete those first. With a sub-layer selected, it deletes that sub-layer.</td></tr><tr><td><strong>Add sub-layer</strong> (a branch with a plus)</td><td>Adds a sub-layer to the selected layer (see below).</td></tr><tr><td><strong>Remove unused layers</strong> (rows with a cross)</td><td>Removes every layer with nothing on it, sub-layers and all, in one step you can undo. A design always keeps at least one layer.</td></tr></tbody></table></div>
+<p>PiLight adds layers as you pick settings, so empty ones can pile up; <strong>Remove unused layers</strong> clears them away.</p>
+<h3 id="buttons-on-each-row">Buttons on each row<a class="anchor" href="#buttons-on-each-row" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Show / hide</strong> (◉ / ◌): hides the layer's objects on the canvas. A hidden layer <strong>still burns</strong> if its output is on. Hiding a layer also lets go of anything selected on it.</li><li><strong>Lock</strong> (🔓 / 🔒): keeps the objects visible but stops them being selected or moved. Handy for jigs and templates.</li><li><strong>Output on / off</strong> (● / ○): with output off, the job skips this layer completely. Use it to run only part of a design.</li><li><strong>Air assist</strong> (the fan): turns air assist on or off for this layer. Air assist blows air at the spot being burned, which keeps flames down and cuts cleaner. It's on for new layers.</li></ul>
+<h3 id="sub-layers">Sub-layers<a class="anchor" href="#sub-layers" aria-label="Link to this section">#</a></h3>
+<p>A sub-layer is another pass over the same objects with its own mode and settings, run right after its layer. For example: engrave a shape on a <strong>Fill</strong> layer, then cut round it with a <strong>Line</strong> sub-layer, without copying the shape onto a second layer.</p>
+<ol><li>Select the layer.</li><li>Click <strong>Add sub-layer</strong>. A new <strong>Line</strong> sub-layer appears under it, with the layer's speed and power and one pass.</li><li>Set its mode and settings like any layer.</li></ol>
+<p>Things to know:</p>
+<ul><li>Sub-layers show as rows under their layer. Each starts with its own <strong>−</strong> button to remove it.</li><li>A sub-layer uses its layer's color, and is shown, hidden and locked with it. It has its own output and air assist buttons.</li><li>Turning a layer's output off turns its sub-layers off too. Their own setting is kept for when the layer is back on.</li><li>If a layer has several sub-layers, they run in list order. Drag a sub-layer up or down to change that order.</li><li>Which objects a sub-layer burns depends on its mode. An <strong>Image</strong> sub-layer burns the layer's pictures. A <strong>Line</strong> or <strong>Fill</strong> sub-layer burns its shapes and text, and the outline of each picture: what the picture actually burns, with white and see-through parts left out. So a <strong>Line</strong> sub-layer under a picture traces round it, and a <strong>Fill</strong> sub-layer makes a cleanup pass over it.</li></ul>
+<h2 id="modes">Modes<a class="anchor" href="#modes" aria-label="Link to this section">#</a></h2>
+<p>Pick the mode in the <strong>Mode</strong> list at the top of a layer's settings. <strong>Passes</strong> sits beside it.</p>
+<div class="table"><table><thead><tr><th>Mode</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Line</strong></td><td>Burns along the lines: cuts through or marks, depending on power, speed and passes.</td></tr><tr><td><strong>Fill</strong></td><td>Engraves the inside of closed shapes, line by line. Open shapes are left out.</td></tr><tr><td><strong>Image</strong></td><td>Engraves a picture.</td></tr><tr><td><strong>Tool</strong></td><td>Shown on the design but never burned.</td></tr></tbody></table></div>
+<p>A layer with pictures on it has to stay an <strong>Image</strong> layer, and a layer with shapes or text can't become one. Sub-layers can be any mode.</p>
+<p><strong>Tool</strong> layers are for guides, jigs and notes. They're never burned and aren't counted in the time estimate. With a tool layer's output on, <strong>Frame</strong> traces it, so you can see where the work goes on the bed.</p>
+<p>The rest of this page goes through each setting. Which ones you see depends on the mode and on your laser: some only appear on galvo lasers, or on lasers that have a motorized Z axis.</p>
+<div class="callout note"><p><strong>Note:</strong> Settings are shown in mm and mm/s. You can switch to inches, and to speeds per minute, in <strong>Preferences</strong>.</p></div>
+<h2 id="settings-every-mode-has">Settings every mode has<a class="anchor" href="#settings-every-mode-has" aria-label="Link to this section">#</a></h2>
+<h3 id="passes">Passes<a class="anchor" href="#passes" aria-label="Link to this section">#</a></h3>
+<p>How many times the laser goes over the layer's objects. More passes cut deeper without needing more power in one go. Up to 100 (up to 256 when it's <strong>Slices</strong> on a 3D slice layer, see <a href="#3d-slices-relief">3D slices</a>).</p>
+<p>Start with 1 for engraving. For cutting, two or three faster passes often give a cleaner edge than one slow pass.</p>
+<h3 id="speed">Speed<a class="anchor" href="#speed" aria-label="Link to this section">#</a></h3>
+<p>How fast the head (or, on a galvo, the beam) moves while burning, in mm/s. Slower burns deeper and darker.</p>
+<p>New layers start at 10 mm/s, which suits cutting on many diode lasers. Engraving usually runs much faster, and galvo lasers faster still: the Material Test starts galvos at 1000 mm/s. Your laser's top speed limits the field.</p>
+<h3 id="power">Power<a class="anchor" href="#power" aria-label="Link to this section">#</a></h3>
+<p>How much of the laser's power to use, in percent. Higher burns deeper and darker. New layers start at 80%.</p>
+<p>On a laser whose power can't be set, <strong>Power</strong> is hidden and the layer list shows the frequency instead.</p>
+<p>If a value is outside what your laser accepts, PiLight sends it at the laser's limit and tells you which settings it changed when you press <strong>Start</strong>.</p>
+<h3 id="air-assist">Air assist<a class="anchor" href="#air-assist" aria-label="Link to this section">#</a></h3>
+<p>Set with the fan button on the layer's row (see <a href="#buttons-on-each-row">Buttons on each row</a>).</p>
+<p><strong>Air strength</strong> (%): on lasers that set the air per layer (for example xTool's network gantry lasers), this field shows while air assist is on. Lower it if light pieces get blown around.</p>
+<h3 id="focus-offset-and-z-step-per-pass">Focus offset and Z step per pass<a class="anchor" href="#focus-offset-and-z-step-per-pass" aria-label="Link to this section">#</a></h3>
+<p>These show only when your laser has a motorized Z axis: turn on <strong>Motorized Z (head or bed)</strong> in <strong>Laser Settings</strong>, or your laser's device file turns them on.</p>
+<ul><li><strong>Focus offset</strong> (mm): moves the focus this far into the material. A negative value moves it above the surface, to defocus the beam for a softer, wider mark. Leave it at 0 to burn at your normal focus.</li><li><strong>Z step per pass</strong> (mm): shows when <strong>Passes</strong> is more than 1. After each pass the focus goes down this much, so it follows the cut into thick material. The head returns to focus at the end of the job. A step about the depth each pass cuts is a good start.</li></ul>
+<p>Z moves are relative to wherever the focus is when the job starts.</p>
+<h3 id="fields-of-your-lasers-own">Fields of your laser's own<a class="anchor" href="#fields-of-your-lasers-own" aria-label="Link to this section">#</a></h3>
+<p>Some lasers add fields of their own (from their device file). They appear after the standard ones, with a hint explaining each.</p>
+<h2 id="line-settings">Line settings<a class="anchor" href="#line-settings" aria-label="Link to this section">#</a></h2>
+<p>Line layers burn along the lines of your shapes and text. The settings below control where each closed cut starts and ends, and whether the cut is solid, dashed or held by tabs.</p>
+<h3 id="overcut">Overcut<a class="anchor" href="#overcut" aria-label="Link to this section">#</a></h3>
+<p><strong>Overcut</strong> (mm) carries each closed cut on past where it started, so the last bit is sure to be through. 0 is off; 1 mm or so is plenty when parts stay attached at one spot. Not used with <strong>Perforate</strong> or <strong>Holding tabs</strong>.</p>
+<h3 id="lead-in">Lead-in<a class="anchor" href="#lead-in" aria-label="Link to this section">#</a></h3>
+<p><strong>Lead-in</strong> (mm) starts each closed cut this far out in the scrap (outside a part, inside a hole) and comes in square to the edge, so the small mark where the laser starts stays off the part. 0 is off.</p>
+<p>When <strong>Lead-in</strong> is more than 0, <strong>Lead-out too</strong> appears: the cut leaves the same way, into the scrap. It's on by default.</p>
+<p>Not used with <strong>Perforate</strong> or <strong>Holding tabs</strong>.</p>
+<h3 id="start-at-corners">Start at corners<a class="anchor" href="#start-at-corners" aria-label="Link to this section">#</a></h3>
+<p><strong>Start at corners</strong> begins each closed cut at a sharp corner, where the small start / stop mark hides, instead of at the nearest point.</p>
+<h3 id="cut-direction">Cut direction<a class="anchor" href="#cut-direction" aria-label="Link to this section">#</a></h3>
+<p><strong>Cut direction</strong> sets which way closed cuts go round, as seen on screen from above: <strong>As drawn</strong> (each shape the way it was drawn), <strong>Clockwise ↻</strong> or <strong>Counterclockwise ↺</strong>.</p>
+<h3 id="perforate">Perforate<a class="anchor" href="#perforate" aria-label="Link to this section">#</a></h3>
+<p><strong>Perforate</strong> makes a dashed cut, for fold lines and tear-off edges. Two fields appear:</p>
+<ul><li><strong>Cut</strong>: the length of each burned dash (mm). Starts at 2 mm.</li><li><strong>Skip</strong>: the uncut gap between dashes (mm). Starts at 1 mm.</li></ul>
+<h3 id="holding-tabs">Holding tabs<a class="anchor" href="#holding-tabs" aria-label="Link to this section">#</a></h3>
+<p><strong>Holding tabs</strong> leaves small uncut bridges so parts stay in the sheet until you snap them out. It isn't offered while <strong>Perforate</strong> is on.</p>
+<ul><li><strong>Tabs per shape</strong>: how many bridges on each closed shape. Starts at 4.</li><li><strong>Tab width</strong> (mm): how long each bridge is along the cut. Starts at 0.5 mm. Make it wider for thick or heavy parts.</li><li><strong>Skip inner shapes</strong>: no tabs on shapes inside other shapes, so holes and cut-outs inside a part drop free. On by default.</li></ul>
+<h3 id="wobble-galvo-lasers">Wobble (galvo lasers)<a class="anchor" href="#wobble-galvo-lasers" aria-label="Link to this section">#</a></h3>
+<p>On galvo lasers that offer it, <strong>Wobble</strong> makes the beam trace small circles as it moves along the cut, which widens the kerf (the width of material the beam removes). That helps a deep cut clear out. Two fields appear:</p>
+<ul><li><strong>Wobble size</strong> (mm): the width of the circles. Starts at 0.3 mm.</li><li><strong>Wobble step</strong> (mm): how far the beam moves on for each circle. Starts at 0.1 mm.</li></ul>
+<div class="callout tip"><p><strong>Tip:</strong> There's no kerf setting on a layer. To make parts fit snugly, grow or shrink their outlines with <strong>Tools ▸ Offset Shapes…</strong> before cutting.</p></div>
+<h2 id="fill-settings">Fill settings<a class="anchor" href="#fill-settings" aria-label="Link to this section">#</a></h2>
+<p>Fill layers engrave the inside of closed shapes. By default the laser scans back and forth in lines across the shape, turning on over the inside and off outside.</p>
+<h3 id="line-interval">Line interval<a class="anchor" href="#line-interval" aria-label="Link to this section">#</a></h3>
+<p><strong>Line interval</strong> (mm) is the distance between the engraved lines. Smaller means a more solid, darker fill that takes longer. <strong>DPI</strong> sits beside it and is the same setting the other way round (lines per inch: DPI = 25.4 ÷ line interval in mm). Change either and the other follows.</p>
+<p>0.1 mm (254 DPI) is a good start on diode and CO2 lasers. Galvo lasers often use finer lines: the Material Test starts them at 0.03 mm.</p>
+<h3 id="overscan">Overscan<a class="anchor" href="#overscan" aria-label="Link to this section">#</a></h3>
+<p><strong>Overscan</strong> (%) lets the head run on past the end of each line with the laser off, so it's at full speed again before the next line starts burning. Without enough, the edges of a fill come out darker than the middle.</p>
+<p>It's a percentage of the speed: the run-out in mm is speed × % ÷ 100, so 2.5% at 300 mm/s is 7.5 mm. The hint under the field shows the run-out in mm. New layers start at 2.5%. Some lasers need at least a certain run-out for a speed; then the field can't go below it and the hint says so.</p>
+<h3 id="scan-angle">Scan angle<a class="anchor" href="#scan-angle" aria-label="Link to this section">#</a></h3>
+<p><strong>Scan angle</strong> (°) turns the direction the lines run. 0° scans left to right. Try 45° or 90° if you see lines or banding along the grain of the material.</p>
+<h3 id="rotate-scan-every-pass">Rotate scan every pass<a class="anchor" href="#rotate-scan-every-pass" aria-label="Link to this section">#</a></h3>
+<p>When <strong>Passes</strong> is more than 1, <strong>Rotate scan every pass</strong> appears under <strong>Scan angle</strong>. Each pass scans at the scan angle turned once more (for a scan angle of 30°: 30°, 60°, 90°…), so deep engravings come out smooth instead of ridged.</p>
+<div class="callout note"><p><strong>Note:</strong> This turns by the <strong>Scan angle</strong>, so set a scan angle other than 0° first.</p></div>
+<h3 id="bi-directional">Bi-directional<a class="anchor" href="#bi-directional" aria-label="Link to this section">#</a></h3>
+<p><strong>Bi-directional</strong> burns on the way back as well as the way out, which roughly halves the time. Turn it off if the lines don't quite line up and edges look ragged.</p>
+<h3 id="ramp">Ramp<a class="anchor" href="#ramp" aria-label="Link to this section">#</a></h3>
+<p><strong>Ramp</strong> fades the power in from the edges of each shape, which makes sloped walls: good for rubber stamps and for stronger raised detail. Two fields appear:</p>
+<ul><li><strong>Ramp length</strong> (mm): how far in from the edge the power reaches full. Starts at 1 mm.</li><li><strong>Edge power</strong> (%): the power right at the edge. Starts at 0%.</li></ul>
+<h3 id="fill-shapes-individually">Fill shapes individually<a class="anchor" href="#fill-shapes-individually" aria-label="Link to this section">#</a></h3>
+<p><strong>Fill shapes individually</strong> finishes each shape before moving on to the nearest next one, instead of scanning across all of them at once. It's much faster when the shapes are spread out.</p>
+<h3 id="outline-after-engraving">Outline after engraving<a class="anchor" href="#outline-after-engraving" aria-label="Link to this section">#</a></h3>
+<p><strong>Outline after engraving</strong> traces the shapes' edges after engraving them, for a crisp border. Two fields appear, for the outline only:</p>
+<ul><li><strong>Outline speed</strong> (mm/s). Starts at 20 mm/s.</li><li><strong>Outline power</strong> (%). Starts at 40%.</li></ul>
+<p>With several passes, the outline is traced after each pass.</p>
+<h3 id="use-offset-pattern">Use offset pattern<a class="anchor" href="#use-offset-pattern" aria-label="Link to this section">#</a></h3>
+<p><strong>Use offset pattern</strong> fills each shape by tracing its outline inward, ring by ring one line interval apart, instead of scanning back and forth. Edges come out crisp, and it's fast on galvo lasers. With it on, <strong>Overscan</strong>, <strong>Scan angle</strong>, <strong>Bi-directional</strong>, <strong>Ramp</strong>, <strong>Rotate scan every pass</strong> and <strong>Crosshatch</strong> don't apply and are hidden.</p>
+<p>The offset pattern is part of the layer, not of a material setting, so the Material Library doesn't save or change it.</p>
+<h3 id="crosshatch">Crosshatch<a class="anchor" href="#crosshatch" aria-label="Link to this section">#</a></h3>
+<p><strong>Crosshatch</strong> adds a second fill at 90° to the first, for a more even, solid engraving. It takes twice as long.</p>
+<h2 id="image-settings">Image settings<a class="anchor" href="#image-settings" aria-label="Link to this section">#</a></h2>
+<p>Image layers engrave pictures. The laser scans the picture line by line, like a fill. <strong>Speed</strong>, <strong>Power</strong>, <strong>Passes</strong>, <strong>Line interval</strong> / <strong>DPI</strong>, <strong>Overscan</strong>, <strong>Scan angle</strong>, <strong>Bi-directional</strong> and <strong>Rotate scan every pass</strong> work as they do on <a href="#fill-settings">Fill layers</a>.</p>
+<p>Brightness, contrast and other changes to the picture itself are made on the picture, not on the layer.</p>
+<h3 id="image-mode">Image mode<a class="anchor" href="#image-mode" aria-label="Link to this section">#</a></h3>
+<p><strong>Image mode</strong> sets how the gray tones of the picture become burns.</p>
+<div class="table"><table><thead><tr><th>Image mode</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Jarvis (photos)</strong></td><td>Dithering: turns gray into a pattern of dots spaced so they look like shades from a distance. A good start for photos.</td></tr><tr><td><strong>Stucki</strong></td><td>Dithering, similar to Jarvis.</td></tr><tr><td><strong>Floyd–Steinberg</strong></td><td>Dithering with a finer, grainier pattern.</td></tr><tr><td><strong>Atkinson (contrast)</strong></td><td>Dithering that keeps more contrast; light areas come out lighter.</td></tr><tr><td><strong>Ordered / Bayer</strong></td><td>A regular dot pattern.</td></tr><tr><td><strong>Halftone</strong></td><td>Round dots on an angled grid, like a newspaper photo.</td></tr><tr><td><strong>Threshold (B&amp;W)</strong></td><td>Each dot is black or white, nothing between. For logos and line art.</td></tr><tr><td><strong>Grayscale (variable power)</strong></td><td>Changes the power for every shade instead of making dots.</td></tr><tr><td><strong>3D slices (relief)</strong></td><td>Burns a relief, one depth level a pass. Galvo lasers only.</td></tr></tbody></table></div>
+<p>In every mode except <strong>Grayscale</strong>, each dot is either burned at <strong>Power</strong> or not burned at all.</p>
+<h3 id="dot-width-correction">Dot width correction<a class="anchor" href="#dot-width-correction" aria-label="Link to this section">#</a></h3>
+<p><strong>Dot width correction</strong> (mm) shows in every image mode except <strong>Grayscale</strong>. If photos come out too dark or muddy, your beam burns wider than the line interval. Each burned run is then fired this much shorter. Start around half your spot size; 0 is off.</p>
+<h3 id="min-power-grayscale">Min power (grayscale)<a class="anchor" href="#min-power-grayscale" aria-label="Link to this section">#</a></h3>
+<p>In <strong>Grayscale</strong>, <strong>Min power</strong> (%) takes the place of <strong>Dot width correction</strong>. It's the power used for the lightest gray; black gets <strong>Power</strong>. Pure white isn't burned at all. Set it just below the power that starts to mark your material, so light grays still show.</p>
+<h3 id="halftone-settings">Halftone settings<a class="anchor" href="#halftone-settings" aria-label="Link to this section">#</a></h3>
+<p>In <strong>Halftone</strong>, two fields appear:</p>
+<ul><li><strong>Dot size</strong> (mm): the size of each dot's cell. Starts at 0.8 mm. It can't be smaller than twice the line interval; the hint shows the lines per inch and how many scan lines make up each dot.</li><li><strong>Screen angle</strong> (°): the angle of the dot grid. 45° hides the grid best.</li></ul>
+<h3 id="3d-slices-relief">3D slices (relief)<a class="anchor" href="#3d-slices-relief" aria-label="Link to this section">#</a></h3>
+<p><strong>3D slices (relief)</strong> burns a relief, such as a coin, from a grayscale picture: black is burned deepest and white not at all. It's offered on galvo lasers only.</p>
+<ul><li><strong>Passes</strong> becomes <strong>Slices</strong> (up to 256): one pass for each depth step. Each pass burns, at full <strong>Power</strong>, only where the picture is darker than in the pass before, so black is burned every pass and white never. More slices give smoother slopes and take longer.</li><li><strong>Focus offset</strong> doesn't apply to 3D slices and is hidden.</li><li>On a galvo with a motorized Z, two fields appear when there's more than one slice: <strong>Step Z down by</strong> (mm) and <strong>Every</strong> … <strong>passes</strong>, meant to lower the focus as the relief deepens. PiLight doesn't move a galvo's lift during a job yet, so for now they have no effect: see <a href="09-galvo-lasers.html#focus-and-motorized-z">Galvo and fiber lasers</a>.</li></ul>
+<p>A relief with many slices can make a very large job. If it's too big, PiLight stops and tells you which layer and slice it reached: use fewer slices, a wider line interval or a smaller area.</p>
+<div class="callout tip"><p><strong>Tip:</strong> Add a <strong>Fill</strong> sub-layer to clean up the bottom of the relief after the slices (see <a href="#sub-layers">Sub-layers</a>).</p></div>
+<h2 id="galvo-and-fiber-laser-settings">Galvo and fiber laser settings<a class="anchor" href="#galvo-and-fiber-laser-settings" aria-label="Link to this section">#</a></h2>
+<p>These settings show only on lasers that use them, mostly galvo lasers (fiber, MOPA and UV). They sit right after <strong>Speed</strong> and <strong>Power</strong>, because they matter most on these lasers.</p>
+<h3 id="laser-source">Laser source<a class="anchor" href="#laser-source" aria-label="Link to this section">#</a></h3>
+<p><strong>Laser source</strong> shows on lasers with two sources, such as a MOPA fiber with a blue diode. Choose which one burns this layer: <strong>MOPA (fiber)</strong> or <strong>Diode (blue)</strong>. The diode has no frequency or pulse width, so those fields hide when it's picked.</p>
+<h3 id="frequency">Frequency<a class="anchor" href="#frequency" aria-label="Link to this section">#</a></h3>
+<p><strong>Frequency</strong> (kHz): how many thousand pulses a second the laser fires. It changes how the mark looks as much as <strong>Power</strong> does, so it's worth testing (the Material Test can vary it). New layers start at 30 kHz. On some lasers the hint shows the range the laser takes.</p>
+<h3 id="pulse-width-q-pulse">Pulse width (Q-Pulse)<a class="anchor" href="#pulse-width-q-pulse" aria-label="Link to this section">#</a></h3>
+<p><strong>Pulse width</strong> (ns), called <strong>Q-Pulse</strong> on JCZ (EZCAD) galvo cards, is how long each pulse lasts. It matters most on MOPA lasers: shorter pulses are used for color marking. New layers start at 200 ns. On a UV laser, frequency and speed matter far more.</p>
+<p>Which lasers show it:</p>
+<ul><li>JCZ (EZCAD) cards: always.</li><li>BSL cards: MOPA and UV lasers.</li><li>xTool galvos: MOPA lasers.</li></ul>
+<p>Frequency shows on JCZ and BSL galvo cards and on xTool galvos; <strong>Wobble</strong> (see <a href="#wobble-galvo-lasers">Line settings</a>) on the same lasers, on Line layers. A laser's device file can hide or add fields.</p>
+<h2 id="material-library">Material Library<a class="anchor" href="#material-library" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Material Library</strong> keeps settings that worked, by laser and material, so you can put them back on a layer in one click. Open it with <strong>Tools ▸ Material Library…</strong> (<strong>⌘⇧L</strong> (Ctrl+Shift+L)), or with the library button at the bottom of a layer's settings.</p>
+<h3 id="saving-a-layers-settings">Saving a layer's settings<a class="anchor" href="#saving-a-layers-settings" aria-label="Link to this section">#</a></h3>
+<p>When a test or a job comes out right:</p>
+<ol><li>Select the layer.</li><li>At the bottom of its settings, click the save button (<strong>Save these settings to the library…</strong>).</li><li>Enter the <strong>Material</strong> (for example "Birch plywood"), an optional <strong>Name</strong> that tells settings of the same type apart (for example "Deep" or "Blue"), and the <strong>Thickness</strong>. Thickness starts at 3 mm on Line layers and 0 on others; 0 means it doesn't matter, as for engraving. Add <strong>Notes</strong> if you like: focus, air, supplier.</li><li>Click <strong>Save</strong>.</li></ol>
+<p>The setting is saved for the laser you have selected, and the layer is linked to it.</p>
+<h3 id="linked-settings">Linked settings<a class="anchor" href="#linked-settings" aria-label="Link to this section">#</a></h3>
+<p>A layer that got its settings from the library shows the entry's name at the bottom of its settings:</p>
+<ul><li><strong>✓ matches</strong>: the layer still has the entry's settings.</li><li><strong>changed: …</strong>: you've changed some settings since (hover to see all of them). Click <strong>Update entry</strong> to save the layer's settings into the library entry, or <strong>Revert</strong> to put the entry's settings back on the layer.</li><li><strong>(entry deleted)</strong>: the entry is no longer in the library.</li></ul>
+<p>Click the <strong>×</strong> on that line to remove the link. The layer keeps its settings.</p>
+<h3 id="favorite-materials">Favorite Materials<a class="anchor" href="#favorite-materials" aria-label="Link to this section">#</a></h3>
+<p>The <strong>Favorite Materials</strong> list at the bottom of a layer's settings holds the settings you've starred for the current laser, grouped by material. Pick one to apply it to the layer. Until you star some, the list is empty.</p>
+<p>To star a setting, click the ☆ beside it in the Material Library. Favorites are kept per laser, so each laser has its own list.</p>
+<h3 id="finding-and-applying-settings">Finding and applying settings<a class="anchor" href="#finding-and-applying-settings" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>This laser</strong> shows settings for the selected laser, for its model, and for any laser. <strong>All lasers</strong> shows everything.</li><li>Settings are listed as a tree: laser ▸ material ▸ type (<strong>Line</strong>, <strong>Fill</strong>, <strong>Image</strong>) ▸ settings. Click a branch to open or close it, or type in <strong>Search materials…</strong>.</li><li>Double-click a setting, or select it and click <strong>Apply to "…"</strong>, to apply it to the selected layer or sub-layer. If the setting was tuned on a different laser, PiLight tells you.</li></ul>
+<h3 id="editing-settings">Editing settings<a class="anchor" href="#editing-settings" aria-label="Link to this section">#</a></h3>
+<p>Select a setting to edit it on the right: <strong>Laser</strong> (the laser it was tuned on, or <strong>Any laser</strong>), <strong>Material</strong>, <strong>Thickness</strong>, <strong>Type</strong>, <strong>Name (optional)</strong>, <strong>Speed</strong>, <strong>Power</strong>, <strong>Passes</strong>, <strong>Interval</strong> (not on Line), <strong>Image mode</strong> (on Image), <strong>Frequency</strong> (on lasers that have it), <strong>Air assist</strong> and <strong>Notes</strong>.</p>
+<p>The other buttons:</p>
+<ul><li><strong>＋ New</strong> adds a blank setting for the selected laser, ready to name.</li><li><strong>Duplicate</strong> copies the selected setting.</li><li><strong>Use for this machine</strong> files a setting from another laser under the selected one.</li><li><strong>Delete</strong> removes the setting from the library after asking.</li></ul>
+<p>A saved setting keeps all the layer's settings, including the ones the editor doesn't show (tabs, lead-in, overscan and so on), and applying it puts them all back.</p>
+<h3 id="manufacturers-settings">Manufacturer's settings<a class="anchor" href="#manufacturers-settings" aria-label="Link to this section">#</a></h3>
+<p>If your laser's device file comes with the manufacturer's material settings for its power, PiLight adds them when you add the laser. For a laser added before they were available, click <strong>Manufacturer's Settings</strong> in the library. Any it already has are skipped. Check each one on a scrap piece first.</p>
+<h3 id="import-and-export">Import and export<a class="anchor" href="#import-and-export" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Import…</strong> reads a PiLight library (.json) or a LightBurn library (.clb). PiLight then asks which laser model the settings are for; every laser you have of that model lists them, including ones you add later. Check speeds from a LightBurn library before you use them.</li><li><strong>Export…</strong> saves the settings shown in the current view as a PiLight .json file, to back up or share.</li></ul>
+<h2 id="material-test">Material Test<a class="anchor" href="#material-test" aria-label="Link to this section">#</a></h2>
+<p>A material test burns a grid of small squares, each with slightly different settings, so you can see which one looks best on your material. Then you copy that square's settings into a layer and save them to the library.</p>
+<div class="callout warning"><p><strong>Warning:</strong> Run tests on a scrap of the material you'll use, and stay with the laser while it runs.</p></div>
+<ol><li>Choose <strong>Tools ▸ Material Test…</strong>.</li><li>Under <strong>Down the rows</strong>, pick the <strong>Setting</strong> that changes from row to row, with <strong>From</strong>, <strong>To</strong> and <strong>Count</strong> (up to 20). The values are listed under the fields.</li><li>Under <strong>Across the columns</strong>, do the same for a second setting. You can vary <strong>Speed</strong>, <strong>Power</strong>, <strong>Line interval</strong>, <strong>Passes</strong> and, on lasers that have it, <strong>Frequency</strong>.</li><li>Under <strong>Everything else</strong>, choose <strong>Line</strong> or <strong>Fill</strong> and set the values that stay the same in every square.</li><li>Under <strong>Layout</strong>, set the <strong>Square</strong> size, the <strong>Gap</strong> between squares and the <strong>Label height</strong>.</li><li>Leave <strong>Engrave labels</strong> on to burn the row and column values beside the grid.</li><li>Click <strong>Add test grid</strong>.</li></ol>
+<p>The grid is placed in the middle of the work area. Each square gets its own layer, named with its values (for example "Material test: S100 · P50%"), and the labels go on a layer of their own ("Material test labels") that you can adjust. The dialog shows the test's size, and warns you if it's bigger than the work area.</p>
+<p>A sensible first test on a diode or CO2 laser is the one the dialog starts with: speed down the rows (50 to 400 mm/s) and power across the columns (20 to 100%), five of each, on a Fill. Galvo lasers start with their own faster speeds and finer line interval.</p>
+<p>After the test, find the best square, select it to see its layer's settings, and save them to the library (see <a href="#saving-a-layers-settings">Saving a layer's settings</a>). Remove the test layers afterwards with <strong>Remove unused layers</strong> once their squares are deleted.</p>
+<h3 id="test-presets">Test presets<a class="anchor" href="#test-presets" aria-label="Link to this section">#</a></h3>
+<p>Give a test a <strong>Name</strong> and click <strong>Save as Preset</strong> to keep its settings for this laser. Pick it again from <strong>Preset</strong> next time. Change a preset and click <strong>Update Preset</strong>, or click <strong>Delete Preset</strong> (and <strong>Really Delete?</strong>) to remove it.</p>
+<h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="04-designing.html">Designing</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li></ul>
+<div class="pager"><a href="04-designing.html">‹ Designing</a><a href="06-running-jobs.html">Running a job ›</a></div>
+  </div></main>
+</div>
+<footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>
+<script>
+// search across every page of the guide (help-index.json, made with the pages)
+(() => {
+  const box = document.getElementById("q"), results = document.getElementById("results"), body = document.getElementById("body");
+  let index = null;
+  const show = async () => {
+    const q = box.value.trim().toLowerCase();
+    if (!q) { results.classList.remove("on"); body.style.display = ""; return; }
+    if (!index) index = await fetch("help-index.json").then((r) => r.json()).catch(() => []);
+    const words = q.split(/\s+/);
+    const hits = [];
+    for (const p of index) for (const s of p.sections) {
+      const hay = (p.title + " " + s.heading + " " + s.text).toLowerCase();
+      if (!words.every((w) => hay.includes(w))) continue;
+      const score = words.reduce((n, w) => n + (s.heading.toLowerCase().includes(w) ? 3 : 0) + (p.title.toLowerCase().includes(w) ? 2 : 0), 0);
+      const at = s.text.toLowerCase().indexOf(words[0]);
+      const snip = at < 0 ? s.text.slice(0, 140) : (at > 60 ? "…" : "") + s.text.slice(Math.max(0, at - 60), at + 100) + "…";
+      hits.push({ score, href: p.file + (s.anchor ? "#" + s.anchor : ""), title: s.heading ? p.title + " ▸ " + s.heading : p.title, snip });
+    }
+    hits.sort((a, b) => b.score - a.score);
+    results.innerHTML = "<h1>Search</h1>" + (hits.length ? "" : "<p>Nothing found. Try fewer or other words.</p>");
+    for (const h of hits.slice(0, 40)) {
+      const a = document.createElement("a");
+      a.href = h.href;
+      a.textContent = h.title;
+      const s = document.createElement("small");
+      s.textContent = h.snip;
+      a.appendChild(s);
+      results.appendChild(a);
+    }
+    results.classList.add("on");
+    body.style.display = "none";
+  };
+  box.addEventListener("input", show);
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) { box.value = q; show(); }
+})();
+</script>
+</body>
+</html>

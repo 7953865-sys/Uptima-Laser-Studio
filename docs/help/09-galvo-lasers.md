@@ -1,0 +1,186 @@
+# Galvo and fiber lasers
+
+A galvo laser has no head moving on rails. Instead, two small mirrors (galvanometers, "galvos") swing the beam around
+through a lens, very fast. Fiber, MOPA and UV marking lasers are almost all galvos, and some CO2 lasers are too. This
+page covers what's different about them in PiLight. Speeds are in mm/s and sizes in mm; you can switch to inches and
+per-minute speeds in **Preferences**.
+
+> **Warning:** Fiber, MOPA and UV beams are invisible or hard to see, and a reflection can damage your eyes before you
+> notice. Wear safety glasses rated for your laser's wavelength, keep the enclosure or shield in place, and never
+> leave the laser running. Never burn PVC or vinyl, and run your fume extraction.
+
+## How a galvo laser is different
+
+- **The field.** A galvo burns inside a square under the lens, the field. Its size comes from the lens: a 110 mm lens
+  burns about 110 × 110 mm, a 300 mm lens a larger square, but less finely. In PiLight the work area is that square,
+  with the origin in its middle. Change lens, and you change the work area.
+- **No head to move.** The **Move** pane is greyed out: there's nothing to jog or home. You place the material under
+  the lens and the design on the canvas.
+- **Red dot framing.** A galvo shows where a job will go by tracing it with a red pointer, over and over, until you
+  stop it.
+- **Speed.** Mirrors are light, so galvos run at hundreds or thousands of mm/s.
+- **Focus.** The beam is only sharp at one height under the lens. Most galvos have a hand crank or a motorized lift
+  to set it, and many have two red dots that meet when you're in focus.
+
+## Connecting a galvo laser
+
+Galvo lasers with a JCZ (EZCAD) card or a BSL card connect by USB. PiLight finds the card itself: there's no port to
+pick.
+
+1. Plug the laser into the computer with its USB cable and switch it on.
+2. Add it with **Add Laser…**. Pick **By manufacturer and model** if it's listed (that sets up its work area, lens and
+   speeds for you). Or pick **Find my Laser**: PiLight lists the card and asks which laser it's in, since the card
+   only says who made it. Pick it once and PiLight remembers.
+3. Press **Connect** in the Laser pane.
+
+Only one program can use the card at a time. If PiLight says it couldn't open the laser's USB card, close EZCAD,
+LightBurn or the manufacturer's software and try again.
+
+On a Mac, no driver is needed. On Windows, PiLight reaches the card through the WinUSB driver, which is a different
+driver from the one the manufacturer's software installs.
+
+> **Note:** PiLight won't start a job on a card when it doesn't yet know how that card sets the power of your laser's
+> source. It tells you so when you press **Start**; framing still works. **Help ▸ Test My Laser…** can record the
+> manufacturer's software setting the power, so PiLight can learn it.
+
+Other galvo lasers, such as xTool's, connect the way their own manufacturer's lasers do, over Wi-Fi or USB.
+
+## Layer settings on a galvo
+
+Galvo layers have the same settings as any other laser ([Layers](05-layers.md)), plus a few of their own. Which ones
+you see depends on your laser and its source; they sit right after **Speed** and **Power**, because they matter
+most.
+
+- **Laser source:** on lasers with two sources (such as a MOPA fiber with a blue diode beside it), which one burns
+  this layer: **MOPA (fiber)** or **Diode (blue)**.
+- **Frequency** (kHz): how many pulses the source fires each second. With a fixed speed, a higher frequency puts the
+  pulses closer together. PiLight holds it to the range your laser takes.
+- **Q-Pulse** or **Pulse width** (ns): how long each pulse lasts, on MOPA and some UV sources. Shorter pulses are used
+  for color marking on steel and titanium. On a UV laser, frequency and speed matter far more.
+- **Power:** missing on lasers with a fixed power (some UV lasers). Their layer list shows the frequency instead.
+- **Speed:** held to the galvo's **Max speed** from its Advanced settings.
+- **Wobble** (line layers): spirals along the line to widen it, for a wider cut or a bolder line. **Wobble size** is
+  how wide the spiral is, **Wobble step** how far it moves along each loop.
+
+Settings that matter a lot on galvos, described on the [Layers](05-layers.md) page: **Passes**, line interval or
+**DPI**, **Scan angle**, **Crosshatch**, and **Use offset pattern** for fills (it traces each shape inward ring by
+ring, which gives crisp edges and is fast on a galvo). For deep fills over several passes, **Rotate scan every pass**
+turns the scan by the **Scan angle** again each pass, so the floor comes out smooth instead of ridged.
+
+Good settings vary a lot between sources, lenses and materials. Run a **Material Test…** (Tools menu) on scrap before a
+real job.
+
+## Framing with the red dot
+
+1. Put the material under the lens and focus.
+2. Press **Frame** in the Job pane. The button changes to **Framing…** and the red pointer traces the job, over and
+   over.
+3. Move the material until the frame sits where you want it.
+4. Press **Framing…** again (or **Stop**) to stop.
+
+The small button left of **Frame** switches between the outline round what burns and the job's bounding box.
+
+If the red frame and the burn don't line up, align them in **Tools ▸ Calibrate Laser… ▸ Red dot** (see
+[Red dot](10-calibration.md#red-dot)).
+
+## Lens field and lens corrections
+
+A flat-field lens never maps the mirrors' angles onto the material perfectly: designs can come out slightly too big or
+small, not quite square, or bowed toward the edges. There are two ways to correct this, and they work together.
+
+**The manufacturer's lens correction file (JCZ cards).** Lasers on a JCZ (EZCAD) card come with EZCAD files on a USB
+stick or as a download, including a `.cor` lens correction file for each lens. Models in PiLight's list often come set
+up already. To load one yourself, open **Laser Settings…** (**⌘⇧,**, Ctrl+Shift+, on Windows and Linux) ▸ **Advanced**
+▸ **Lens corrections** ▸ **Choose…**. The file also sets the **Lens field**, the lens's full reach, which can be bigger
+than the work area. Without a file, you can type the **Lens field** yourself (0 means the work area's width).
+
+**PiLight's own lens calibration.** **Tools ▸ Calibrate Laser… ▸ Galvo lens** burns a grid of dots, measures where
+they landed from a photo, a scan or a ruler, and corrects the whole field in PiLight. It goes on top of the
+manufacturer's file, if there is one. See [Galvo lens](10-calibration.md#galvo-lens).
+
+Once you've made one, **Laser Settings ▸ Advanced ▸ Field calibration** shows it:
+
+- **Use the field calibration** switches it on or off.
+- **Remove** deletes it.
+- **Save as .cor…** (JCZ cards) saves the calibration, plus the manufacturer's corrections if loaded, as one lens
+  correction file for EZCAD or LightBurn on the same laser. It's only right if that program has the same field
+  settings as PiLight.
+
+If you change the field settings on that page after calibrating, it tells you to calibrate again.
+
+## Laser timing
+
+A galvo's mirrors need a moment to speed up, slow down and change direction. Delays tell the card how long to wait so
+lines start and stop cleanly and corners stay sharp. They live in **Laser Settings ▸ Advanced ▸ Laser timing**:
+
+- **Laser on delay:** waits for the mirrors before firing. Too short: a blob or hook where each line starts. Too long:
+  the start is missing.
+- **Laser off delay:** too short, lines stop short; too long, a dot where each line ends.
+- **End delay**.
+- **Corner delay:** a pause at sharp corners. Too short: rounded corners. Too long: a burned dot in each corner.
+
+Your laser's values come with it. To find better ones, burn the test grid in **Tools ▸ Calibrate Laser… ▸ Laser
+timing** and click the cleanest squares (see [Laser timing](10-calibration.md#laser-timing)).
+
+The same page has **Speeds and jumps**: **Frame speed**, **Max speed**, **Jump speed** (laser-off moves between
+shapes), **Jump distance limit**, **Short jump delay** and **Long jump delay**.
+
+## Focus and motorized Z
+
+On galvo lasers with auto focus, a **Focus** button sits under **Start** in the Job pane. It measures the material and
+moves the lens to focus on it.
+
+> **Note:** PiLight doesn't yet move a galvo laser's lift during a job. **Focus offset**, **Z step per pass** and a
+> 3D slice layer's **Step Z down by** may show on your laser, but on galvo lasers they don't move the lift for now.
+> Set the focus before you press **Start**, and for deep work stop between runs to lower it by hand.
+
+## 3D slices (relief engraving)
+
+Galvo lasers can carve a picture into the material as a relief: dark areas deep, light areas shallow. PiLight does
+this with the **3D slices (relief)** image mode, offered on galvo lasers.
+
+1. Import a grayscale depth picture (often called a depth map or height map): black for the deepest parts, white for
+   the surface.
+2. Put it on an image layer and set **Image mode** to **3D slices (relief)**.
+3. Set **Passes** to the number of slices, up to 256. Each pass burns at full power, but only where the picture is
+   darker than that slice's level, so black gets every pass and white none. More slices give smoother steps but take
+   longer.
+4. Set **Speed**, **Power**, **Frequency** and the line interval as for deep engraving on your material.
+
+Deep reliefs go out of focus as they get deeper. PiLight doesn't step a galvo's lift down during the job yet (see
+[Focus and motorized Z](#focus-and-motorized-z)), so for a deep relief split the slices over a few runs and lower the
+focus by hand between them.
+
+> **Tip:** Try a small piece on scrap first: reliefs take a long time, and the right speed and number of slices depend
+> on the material.
+
+> **Warning:** Deep engraving makes heat and fumes. Stay with the laser the whole time.
+
+## Rotary on a galvo
+
+Galvo lasers on JCZ and BSL cards can turn a rotary. PiLight burns the design in splits across the middle of the field
+and turns the object between them. See [Engraving round things](08-rotary.md).
+
+## Advanced settings
+
+**Laser Settings ▸ Advanced** holds the scan head's and source's own settings. PiLight fills them in when you add a known
+laser or import a LightBurn device file; most people never need to change them. Besides the lens, timing and red dot
+sections above, it has:
+
+- **Field:** **Offset X**, **Offset Y** and **Rotation** of the whole field, and **Mirror that moves X** (**Galvo 1** or
+  **Galvo 2**).
+- **Galvo 1** and **Galvo 2:** **Reverse direction**, **Scale**, **Bulge**, **Skew** and **Trapezoid** for each mirror.
+- **Laser source:** frequency range, fiber source extras (tickle, first pulse killer) where your source has them.
+- **Red dot:** the pointer's **Offset X**, **Offset Y**, **Scale X** and **Scale Y**, set by the
+  [Red dot](10-calibration.md#red-dot) calibration.
+- **Setup checklist…:** for a new laser, the order to calibrate in: the field, the red dot, then the timing. Each step
+  opens the right tab of Calibrate Laser…. **Help ▸ Set Up My Laser…** opens it too.
+
+> **Note:** If a burn comes out mirrored, check **Reverse direction** and **Mirror that moves X** here, then frame to
+> check before burning again.
+
+## See also
+
+- [Calibrating your laser](10-calibration.md)
+- [Layers and settings](05-layers.md)
+- [Engraving round things (rotary)](08-rotary.md)

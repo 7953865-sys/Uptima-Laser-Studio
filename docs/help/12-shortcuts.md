@@ -1,0 +1,279 @@
+# Keyboard and mouse
+
+Most of PiLight's commands have a keyboard shortcut, and the canvas has single-letter keys for the drawing tools. This
+page lists them. Inside PiLight, **Help ▸ Keyboard Shortcuts** (**⌘/** (Ctrl+/)) always shows the list for the
+shortcut style you've chosen.
+
+Keys are shown as the Mac key first, then the Windows / Linux key. On a Mac, ⌘ is Command, ⌥ is Option, ⇧ is Shift
+and ⌃ is Control.
+
+## The shortcut list in PiLight
+
+**Help ▸ Keyboard Shortcuts** shows every key, grouped by menu and by what it does.
+
+- Type in the search box to find a command by name ("weld", "zoom"), or type a key to see what it does, such as
+  `cmd+u`, `ctrl shift s` or `alt left`.
+- **Print…** prints the whole list, or saves it as a PDF from the print dialog, to keep beside your laser.
+
+<!-- screenshot: Help ▸ Keyboard Shortcuts with the search box and a few groups -->
+
+## Shortcut style
+
+If you're used to LightBurn's keys, PiLight can use them instead.
+
+1. Open Preferences: **PiLight ▸ Preferences…** (**⌘,**) on a Mac, or **File ▸ Preferences…** (Ctrl+,) on Windows and
+   Linux.
+2. On the **General** tab, under **Keyboard shortcuts**, pick **PiLight** or **LightBurn**.
+3. Click **OK**, or click **Save and show the keys (Help ▸ Keyboard Shortcuts)…** to save and see the new list.
+
+The LightBurn style uses LightBurn's keys for the commands PiLight has. The laser keys stay the same in both styles.
+The tables below are for the **PiLight** style; [LightBurn style](#lightburn-style) lists what changes.
+
+## App and window
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| Preferences… | ⌘, | Ctrl+, |
+| Laser Settings… | ⇧⌘, | Ctrl+Shift+, |
+| Quit PiLight | ⌘Q | (no key: **File ▸ Exit**) |
+| Hide PiLight | ⌘H | |
+| Hide Others | ⌥⌘H | |
+| Close Window | ⇧⌘W | |
+| Minimize | ⌘M | |
+| Toggle Full Screen | ⌃⌘F | |
+| Next tab | ⌃⇥ (Control+Tab) | Ctrl+Tab |
+| Previous tab | ⌃⇧⇥ (Control+Shift+Tab) | Ctrl+Shift+Tab |
+| Keyboard Shortcuts | ⌘/ | Ctrl+/ |
+
+On Windows and Linux, **Preferences…** and **Laser Settings…** are in the **File** menu; on a Mac they're in the
+**PiLight** menu.
+
+## File
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| New Tab | ⌘T | Ctrl+T |
+| Close Tab | ⌘W | Ctrl+W |
+| New Project | ⌘N | Ctrl+N |
+| Open Project… | ⌘O | Ctrl+O |
+| Save Project | ⌘S | Ctrl+S |
+| Save Project As… | ⇧⌘S | Ctrl+Shift+S |
+| Import Artwork… | ⌘I | Ctrl+I |
+| Export G-Code File… | ⌘E | Ctrl+E |
+
+## Edit
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| Undo | ⌘Z | Ctrl+Z |
+| Redo | ⇧⌘Z | Ctrl+Y |
+| Cut | ⌘X | Ctrl+X |
+| Copy | ⌘C | Ctrl+C |
+| Paste | ⌘V | Ctrl+V |
+| Duplicate | ⌘D | Ctrl+D |
+| Select All | ⌘A | Ctrl+A |
+
+## Arrange
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| Group | ⌘G | Ctrl+G |
+| Ungroup | ⇧⌘G | Ctrl+Shift+G |
+| Break Apart | ⌥⌘B | Ctrl+Alt+B |
+| Combine | ⌥⌘C | Ctrl+Alt+C |
+| Convert to Path | ⇧⌘P | Ctrl+Shift+P |
+| Nest Parts | ⌥⌘N | Ctrl+Alt+N |
+
+## Tools menu
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| Offset Shapes… | ⇧⌘O | Ctrl+Shift+O |
+| Trace Image Simple | ⌥T | Alt+T |
+| Box Maker (finger joints)… | ⇧⌘B | Ctrl+Shift+B |
+| Art Library… | ⇧⌘A | Ctrl+Shift+A |
+| Material Library… | ⇧⌘L | Ctrl+Shift+L |
+
+## View
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| Design | ⌘1 | Ctrl+1 |
+| Virtual Laser | ⌘2 | Ctrl+2 |
+| Preview & Machine Code | ⌘3 | Ctrl+3 |
+| Zoom to Selection | ⇧⌘0 | Ctrl+Shift+0 |
+| Zoom in | ⌘= | Ctrl+= |
+| Zoom out | ⌘- | Ctrl+- |
+| Zoom to the work area | ⌘0 | Ctrl+0 |
+
+## Laser
+
+These keys work the laser from the keyboard. They do the same as the buttons in the Laser panel.
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| Connect | ⌘K | Ctrl+K |
+| Frame the job | ⌘F | Ctrl+F |
+| Start the job | ⌘↩ (Command+Return) | Ctrl+Enter |
+| Pause / resume | ⌘P | Ctrl+P |
+| Stop | ⌘. | Ctrl+. |
+
+"Frame" traces round the outside of the job, with the laser off or a faint beam, so you can check where it will burn
+before you start.
+
+> **Warning:** **Start the job** fires the laser. Only press it when the material is in place, you have the right eye
+> protection on, and you'll stay with the laser while it runs.
+
+## Drawing tools
+
+Press a single key on the canvas to pick a tool. These keys don't work while you're typing in a field.
+
+| Key | Tool |
+| --- | --- |
+| V | Select & move |
+| N | Edit nodes |
+| B | Pen (curves) |
+| R | Rectangle |
+| E | Ellipse |
+| O | Polygon |
+| S | Star |
+| L | Line / polyline |
+| T | Text |
+| H | Pan |
+| M | Measure |
+
+## Canvas
+
+| Key | What it does |
+| --- | --- |
+| P or C | Center the selection on the work area |
+| Delete or Backspace | Delete the selection (or the selected nodes) |
+| Arrow keys | Nudge the selection 1 mm (0.1 in when you work in inches) |
+| Shift + arrow keys | Nudge 10 times as far |
+| Alt (⌥) + arrow keys | Nudge a tenth as far |
+| Esc | Finish the line or curve being drawn, cancel, deselect, or clear the measurement |
+| Enter | Finish a line or pen path |
+| Double-click a shape | Edit its nodes |
+
+Nudging works on selected nodes too, when you're editing nodes.
+
+## While drawing and dragging
+
+| Key | What it does |
+| --- | --- |
+| Shift while drawing | Square, circle or straight lines |
+| Shift while rotating | Rotate in 15° steps |
+| Alt (⌥) while dragging | Don't snap |
+| Shift-click | Add to or remove from the selection |
+
+## Console
+
+In the Console's command box, **↑** and **↓** bring back the commands you typed before.
+
+## LightBurn style
+
+With **LightBurn** chosen under **Keyboard shortcuts**, these keys change. Everything not listed here stays as in the
+tables above, including the laser keys.
+
+### Menu commands
+
+| Command | Mac | Windows / Linux |
+| --- | --- | --- |
+| Ungroup | ⌘U | Ctrl+U |
+| Break Apart | ⌥B | Alt+B |
+| Convert to Path | ⇧⌘C | Ctrl+Shift+C |
+| Flip Horizontal | ⇧⌘H | Ctrl+Shift+H |
+| Flip Vertical | ⇧⌘V | Ctrl+Shift+V |
+| Weld / Union | ⌘W | Ctrl+W |
+| Offset Shapes… | ⌥O | Alt+O |
+| Auto-join Shapes | ⌥J | Alt+J |
+| Delete Duplicates | ⌥D | Alt+D |
+| Export G-Code File… | ⌥X | Alt+X |
+| Zoom to Selection | ⇧⌘A | Ctrl+Shift+A |
+| Close Tab | ⇧⌘W | Ctrl+Shift+W |
+| Art Library… | no key | no key |
+| Close Window (Mac) | no key | |
+
+### Canvas keys
+
+| Key | What it does |
+| --- | --- |
+| L | Align left |
+| R | Align right |
+| T | Align top |
+| B | Align bottom |
+| C | Align centers horizontally (in a column) |
+| E | Align centers vertically (in a row) |
+| P | Center the selection on the work area |
+| . (period) | Rotate 90° clockwise |
+| , (comma) | Rotate 90° counter-clockwise |
+| Shift + > | Rotate 45° clockwise |
+| Shift + < | Rotate 45° counter-clockwise |
+| Alt (⌥) + ← → ↑ ↓ | Align left, right, top, bottom |
+| Alt (⌥) + PgUp | Align centers horizontally (in a column) |
+| Alt (⌥) + PgDn | Align centers vertically (in a row) |
+
+On a Mac keyboard without Page Up and Page Down keys, use ⌥ + fn + ↑ and ⌥ + fn + ↓.
+
+In the LightBurn style, Alt + arrow keys align instead of nudging a tenth as far. When you're editing nodes, Alt +
+arrow keys still nudge the nodes.
+
+### Drawing tools
+
+L, R, T, B and E align in this style, so those tools move to ⌘ (Ctrl):
+
+| Key (Mac) | Windows / Linux | Tool |
+| --- | --- | --- |
+| ⌘L | Ctrl+L | Line / polyline |
+| ⌘R | Ctrl+R | Rectangle |
+| ⌘E | Ctrl+E | Ellipse |
+| ⌘T | Ctrl+T | Text |
+| ⌘` | Ctrl+` | Edit nodes |
+
+The pen tool has no key in this style. V, N, O, S, H and M pick their tools as before.
+
+## Mouse and trackpad
+
+### Zoom and pan
+
+How the scroll wheel works is a preference, under **Mouse wheel** on the **General** tab of Preferences:
+
+- **Scroll pans · ⌘ + scroll zooms** (the default, best for trackpads): scrolling moves the view; hold ⌘ (Ctrl on
+  Windows and Linux) while you scroll to zoom.
+- **Scroll zooms · ⌘ + scroll pans** (best for a mouse wheel): scrolling zooms in and out where the pointer is; hold ⌘
+  while you scroll to move the view.
+
+**Invert the zoom direction** turns the wheel's zoom the other way round. It doesn't change trackpad pinch-to-zoom.
+
+Other ways to zoom and pan, whatever the setting:
+
+- **Pinch** on a trackpad to zoom.
+- **Hold Space and drag** to pan, or drag with the **middle mouse button**, or pick the **Pan** tool (**H**) and drag.
+- Use the zoom keys: **⌘=** (Ctrl+=) zooms in, **⌘-** (Ctrl+-) zooms out, **⌘0** (Ctrl+0) shows the whole work area,
+  and **⇧⌘0** (Ctrl+Shift+0) zooms to the selection.
+
+> **Tip:** On Windows and Linux with **Scroll zooms** chosen, Ctrl + scroll zooms too. Pan with Space + drag or the
+> middle mouse button.
+
+### Clicking
+
+- **Click** an object to select it; **Shift-click** to add it to the selection or take it out.
+- **Double-click** a shape to edit its nodes.
+- **Right-click** for a menu of the commands that fit what you clicked. The menu shows each command's key, in the
+  shortcut style you've chosen.
+
+## Nudging with the arrow keys
+
+Arrow keys move the selected objects a small, exact step, which is handy for lining things up.
+
+1. Select the objects (or, with **Edit nodes**, the nodes) you want to move.
+2. Press an arrow key to move them 1 mm, or 0.1 in if you work in inches.
+3. Hold **Shift** for 10 times the step (10 mm or 1 in), or **Alt** (⌥) for a tenth of it (0.1 mm or 0.01 in).
+
+Each nudge is one step of **Undo**. In the LightBurn style, Alt + arrow keys align objects instead (see
+[LightBurn style](#lightburn-style)).
+
+## See also
+
+- [The PiLight window](02-interface.md)
+- [Designing](04-designing.md)

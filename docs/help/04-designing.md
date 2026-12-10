@@ -1,0 +1,636 @@
+# Designing
+
+The design area is where you draw, import and arrange what the laser will burn. This page goes through every drawing
+tool, the toolbars along the top, and the commands for shaping, lining up and copying your work.
+
+Lengths are in mm. You can switch to inches (and speeds per minute) in **Preferences… ▸ General ▸ Units**; every field
+on this page follows that choice.
+
+## The design area
+
+The big area in the middle is your laser's work area: the space the laser head (or a galvo laser's beam) can reach.
+Coordinates are shown the way the laser counts them: 0, 0 is the lower-left corner and Y goes up. The readout at the
+bottom of the design area shows where the pointer is.
+
+<!-- screenshot: the PiLight window with the tool rail on the left, the toolbars along the top and a small design on the work area -->
+
+- **Zoom** with **⌘=** (Ctrl+=) and **⌘-** (Ctrl+-), or pinch on a trackpad. **⌘0** (Ctrl+0) shows the whole work
+  area and **View ▸ Zoom to Selection** (**⇧⌘0**, Ctrl+Shift+0) fills the view with what's selected.
+- **Pan** (move the view) by holding Space and dragging, or with the scroll wheel. Whether scrolling pans or zooms is
+  set in **Preferences… ▸ General ▸ Mouse wheel**.
+- **Snapping** pulls what you draw or drag onto the grid and onto the edges and centers of other objects. Turn either
+  on or off in **Preferences… ▸ Canvas ▸ Grid & snapping**. Hold Alt while dragging to skip snapping for that move.
+
+You can also drop files from your computer straight onto the window to import them (see
+[Importing artwork](#importing-artwork)).
+
+### Selecting, moving and resizing
+
+With the **Select & move** tool (**V**):
+
+- Click an object to select it. Shift-click adds it to the selection, or takes it out.
+- Drag a box round objects to select the ones that sit completely inside it. Shift-drag adds them to what's selected.
+- Clicking any part of a group selects the whole group (see [Groups](#groups)).
+- Drag a selected object to move it. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
+  for 10 times that, or Alt for a tenth.
+- Drag a corner handle to resize and keep the proportions. Hold Shift while dragging a corner to stretch it freely.
+  The handles in the middle of each side stretch one way only.
+- Drag the round handle above the selection to rotate it. Hold Shift to turn in 15° steps.
+- **Esc** deselects. **⌘A** (Ctrl+A) selects everything; **Delete** or **Backspace** deletes the selection.
+
+The point that stays put while you resize or rotate is the selection's anchor point; see
+[Position & Size](#the-position-and-size-toolbar).
+
+## The tool rail
+
+The column of buttons down the left side holds the drawing tools. Hover over a button to see its name and its
+keyboard key. Buttons with a small solid triangle in the corner open a flyout with more choices.
+
+| Button | Key | What it does |
+|---|---|---|
+| **Select & move** | **V** | Select, move, resize and rotate objects |
+| **Edit nodes** | **N** | Change a shape's outline point by point |
+| Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
+| **Pen** | **B** | Draw curves and straight segments |
+| **Line / polyline** | **L** | Draw straight lines from point to point |
+| **Text** | **T** | Place a line of text and type it |
+| **Measure** | **M** | Measure the distance between two points |
+| **Pan** | **H** | Drag to move the view |
+| Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
+| Apps (flyout) | | QR code / barcode, Box Maker, Art library |
+
+Below them sit the **Radius** box (and **Sides** or **Pts** while the Polygon or Star tool is on).
+
+The keys work whenever you aren't typing in a field. After you draw a shape, the tool stays on so you can draw
+several in a row. If you'd rather go back to Select & move each time, turn on **Preferences… ▸ Canvas ▸ Drawing ▸
+Switch to the Select tool after drawing a shape**.
+
+New shapes, lines and text go on the layer you're working on (the one last clicked in the Layers panel, or the layer
+of the object last selected). Layers hold the laser settings; see [Layers](05-layers.md).
+
+### Shapes
+
+The Shapes button shows the shape you used last (a rectangle to start with). Click it to draw that shape; click it
+again, or click its corner triangle, to open the flyout.
+
+To draw a shape, drag on the design area from one corner to the opposite one. Hold Shift to keep it 1:1 (a square, a
+circle, a regular polygon).
+
+The top row of the flyout has the basic shapes:
+
+- **Rectangle** (**R**)
+- **Ellipse** (**E**)
+- **Polygon** (**O**): set the number of sides in the **Sides** box on the rail before you draw.
+- **Star** (**S**): set the number of points in the **Pts** box on the rail.
+
+Below them is the shape library: **Triangle**, **Right triangle**, **Diamond**, **Trapezoid**, **Arrow**, **Double
+arrow**, **Cross**, **Speech bubble**, **Gift tag** (a tag with a hole for the string), **Gear**, **Heart**,
+**Shield**, **Crescent**, **Ring / washer**, **Scalloped circle** and **Spiral**. Each is drawn to fill the box you
+drag out.
+
+<!-- screenshot: the Shapes flyout open, with the basic shapes on top and the shape library below -->
+
+#### Rounded corners
+
+The **Radius** box on the rail sets a corner radius, in mm:
+
+- With nothing selected, it applies to the next rectangles, polygons, stars and closed line shapes you draw, and to
+  library shapes whose tooltip says "corners can be rounded".
+- With shapes selected, it changes their corner radius straight away.
+
+Circles, open lines, text and pictures can't take a corner radius, so the box is grayed out for them.
+
+> **Note:** A shape's number of sides or points is set when you draw it. To change it later, draw it again.
+
+### Pen
+
+The **Pen** (**B**) draws outlines made of curves and corners:
+
+1. Click to place a corner point.
+2. Click and drag to place a smooth point; the drag pulls out the curve's handles.
+3. Click the first point to close the shape, or press **Esc**, **Enter** or double-click to finish an open line.
+
+### Line / polyline
+
+**Line / polyline** (**L**) draws straight segments. Click to add each point. Click the first point to close it into a
+shape (it takes the **Radius** setting for its corners), or press **Esc**, **Enter** or double-click to finish an
+open line. Hold Shift for straight lines.
+
+### Text
+
+**Text** (**T**): click where the text should go. PiLight places a word there with all of it selected, so just type
+to replace it. See [Text and fonts](#text-and-fonts).
+
+### Measure
+
+**Measure** (**M**): drag between two points. The bar at the bottom of the design area shows the distance, how far
+across (Δx) and down (Δy), and the angle. It snaps to objects and the grid (Alt skips that); Shift keeps the line
+straight or at 45°. **Esc** clears it. Measuring changes nothing in the design.
+
+### Pan
+
+**Pan** (**H**): drag to move the view. You can also hold Space and drag with any tool.
+
+## The toolbars
+
+The toolbars along the top of the window hold buttons for the commands in the menus. Out of the box they are
+**File**, **Edit**, **Settings**, **Design / Preview** and **Shape Tools** on the first row, and **Position & Size**
+and **Arrange** on the second.
+
+- Drag a toolbar by its grip (the handle on its left) to move it, put it in another row, or start a new row.
+- Right-click the toolbar area to show or hide toolbars. The **Zoom** toolbar is hidden to start with.
+  **Reset Toolbars** puts them back the way they were.
+- When a toolbar doesn't fit, a **»** button at its end shows the rest.
+
+Buttons are grayed out until the selection suits them (two objects to align, three to space evenly, and so on).
+
+## The Position and Size toolbar
+
+The **Position & Size** toolbar shows where the selection is and how big it is, and lets you type exact values.
+
+<!-- screenshot: the Position & Size toolbar with X, Y, the lock, Width, Height, the 3 × 3 anchor grid and Rotate -->
+
+- **X** and **Y**: where the anchor point is. X is measured from the left edge of the work area, Y up from the bottom.
+  Type a value to move the selection there.
+- **Width** and **Height**: the size of the selection. Type a value to resize it.
+- The lock between them: when it's closed, width and height change together so nothing gets stretched. Click it to
+  unlock and set them separately.
+- The **anchor** (the 3 × 3 grid of squares): picks which point of the selection X and Y refer to, and which point
+  stays put when you resize or rotate. The middle square is the center; the corners and sides are the box's corners
+  and sides. Each object remembers its own anchor; when the selected objects have different anchors, no square is
+  lit. The anchor you pick last is used for new objects.
+- **Rotate**: type an angle in degrees and press **Enter** to turn the selection about its anchor point. A positive
+  angle turns counterclockwise, a negative one clockwise.
+
+> **Tip:** Imported pictures can get a center anchor of their own: turn on **Preferences… ▸ Canvas ▸ Imported
+> images ▸ Anchor new images from their center**.
+
+## Text and fonts
+
+Text in PiLight is turned into outlines as you type, so the laser can burn any font installed on your computer.
+
+### Adding and changing text
+
+1. Choose **Text** (**T**) and click on the design area.
+2. Type. **Enter** starts a new line.
+3. Press **Esc** or click somewhere else to finish.
+
+To change the words later, double-click the text with Select & move and type. If you delete every letter, the text
+is removed.
+
+New text starts with the font, height and bold setting from **Preferences… ▸ Canvas ▸ New text** (**Default font**,
+**Default height**, **Bold**).
+
+### Text settings
+
+A selected text shows a small **Aa** badge at its top-right corner. Click it for the text's settings, which apply to
+the whole text:
+
+- **Font**: pick from the fonts on your computer, with a search box. If a project uses a font that isn't installed,
+  the font box says so and a fallback font is used.
+- **Size**: the height of the text, in mm.
+- **Style**: **B** (bold), **I** (italic), and whether lines are aligned left, centered or right.
+- **Letter spacing**: extra space between letters, in mm (a negative value tightens them).
+- **Line spacing**: the distance between lines, as a multiple of the text size.
+
+Resizing a text with its handles changes its size setting to match.
+
+<!-- screenshot: a selected text with the Aa badge open showing Font, Size, Style, Letter spacing and Line spacing -->
+
+### Variable text
+
+The **Aa** badge also has **Variable text**: codes you can put in a text that change from job to job. Click a code to
+add it:
+
+- `{n}`: a serial number (`{n:4}` pads it to 4 digits, such as 0042). **Next serial** and **Step** set the numbers.
+- `{date}` and `{time}`: today's date and the time. `{date:DD/MM/YY}` sets the date's layout.
+- `{csv:Name}`: the "Name" column of the current row of a spreadsheet (CSV file), for names on tags and the like.
+
+Turn on **Advance after each job** to move on to the next serial number and row each time you start a job. The badge
+shows what the next job will burn.
+
+### Text on a path
+
+You can lay text along a curve, such as round a circle:
+
+1. Draw the text and the shape it should follow.
+2. Select both.
+3. Click **Put text on path** on the **Shape Tools** toolbar, or right-click and choose **Put Text on Path**.
+
+The shape stays where it is; delete it or put it on a layer that doesn't burn if you only want the text. To adjust
+the text, right-click it and choose **Edit Text on Path…**:
+
+- **Slide**: moves the text along the curve.
+- **Letter spacing**: extra space between letters.
+- **Distance**: the gap between the curve and the bottom of the letters.
+- **Other side**: puts the text on the other side of the curve (on a circle: inside, along the bottom).
+- **Straighten (take off the path)** puts it back on a straight line.
+
+### Turning text into plain outlines
+
+**Arrange ▸ Convert to Path** (**⇧⌘P**, Ctrl+Shift+P) turns text, QR codes and shapes into plain outlines. You can
+then edit their nodes, but you can no longer type in the text or change the shape's settings.
+
+## Editing nodes
+
+Every outline is made of nodes (points) joined by straight or curved segments. Node editing lets you change an outline
+point by point.
+
+To start, select one shape and choose **Edit nodes** (**N**), or double-click the shape. (Double-clicking a text types
+in it instead; convert the text to a path first to edit its nodes.) Editing the nodes of a rectangle, polygon or other
+drawn shape turns it into a plain outline, so its corner radius can't be changed afterwards.
+
+<!-- screenshot: a curve in node editing, with selected nodes and their orange handles -->
+
+- Drag a node to move it. Drag an orange handle to change the curve next to it. Hold Alt while dragging a handle to
+  move it on its own, which makes a sharp corner from a smooth one.
+- Click a node to select it; Shift-click or drag a box to select several.
+- Double-click a segment to add a node there.
+- **Delete** or **Backspace** removes the selected nodes.
+- Arrow keys nudge the selected nodes (Shift ×10, Alt ×0.1).
+- **Esc** finishes.
+
+Right-click while editing nodes for more. Each item works on the selected nodes, or on the whole outline when no node
+is selected:
+
+- **Smooth** / **Corner**: give nodes smooth curve handles, or make them sharp corners.
+- **Delete Node**: the same as the Delete key.
+- **Break Path Here**: opens a closed outline at the node, or splits an open line in two there.
+- **Join Ends**: joins the two selected end nodes of open lines into one line.
+- **Open / Close Path**: closes an open line into a shape, or opens a closed one.
+- **Simplify** (**Light**, **Medium**, **Strong**): removes nodes that hardly change the shape. Outlines that already
+  have curves are left alone.
+- **Fit Curves**: replaces jagged outlines with smooth curves.
+- **Done Editing Nodes**: back to Select & move.
+
+## Shape tools
+
+The **Shape Tools** toolbar and the **Tools** menu change outlines. Most need closed shapes (outlines that end where
+they start).
+
+### Weld, Subtract, Intersect and Exclude
+
+Select two or more shapes, then:
+
+- **Weld** (**Tools ▸ Weld / Union**): merges them into one outline, with the lines where they overlap removed.
+- **Subtract**: cuts the shapes you selected later out of the first one you selected.
+- **Intersect**: keeps only the area where they overlap.
+- **Exclude**: keeps everything except where they overlap.
+
+The result is one new object on the layer of the first shape you selected, and the originals are removed.
+
+### Combine and Break Apart
+
+- **Combine** (**Arrange ▸ Combine**, **⌥⌘C**, Ctrl+Alt+C) makes several objects into one, so shapes inside other
+  shapes act as holes when engraved. Unlike Weld, the outlines themselves don't change.
+- **Break Apart** (**Arrange ▸ Break Apart**, **⌥⌘B**, Ctrl+Alt+B) does the opposite: one object per outline. Holes
+  stay with the shape they're in. Text isn't broken apart.
+
+### Auto-join and Delete Duplicates
+
+These fix artwork from other programs, especially DXF and SVG files. They work on the selection, or on everything when
+nothing is selected.
+
+- **Auto-join** (**Tools ▸ Auto-join Shapes**) joins open lines whose ends touch (within 0.1 mm) into continuous
+  outlines.
+- **Delete Duplicates** (**Tools ▸ Delete Duplicates**) removes shapes and lines lying on top of each other, so nothing
+  is cut twice.
+
+Both join the selected objects on each layer into one object.
+
+### Offset
+
+An offset draws a copy of an outline a set distance further out or further in, for example a border round a sign or
+an allowance for the kerf (the width of material the beam burns away). Select the shapes, then click the Offset
+button on the **Shape Tools** toolbar or choose **Tools ▸ Offset Shapes…** (**⇧⌘O**, Ctrl+Shift+O):
+
+- **Distance**: how far, in mm.
+- **Inward**: offset inside the outline instead of outside.
+- **Round corners**: round the offset's corners; off keeps them sharp.
+- **Keep original**: keep the original shape as well as the offset.
+
+Click **Offset**. Both places remember the values you used last.
+
+### Smooth to curves
+
+The Smooth button on the **Shape Tools** toolbar turns jagged outlines (from traced pictures, offsets, polylines) into
+smooth curves; sharp corners stay sharp. **Tolerance** is how far the curve may stray from the outline: bigger gives
+fewer nodes and smoother curves. Click **Smooth**.
+
+### Convert to Bitmap
+
+Right-click shapes or text and choose **Convert to Bitmap** to turn them into one picture in the same place, on an
+Image layer. Shapes on line layers come out as thin outlines, everything else filled.
+
+## Align and distribute
+
+Select two or more objects, then use the **Arrange** toolbar or the **Arrange** menu:
+
+- **Align Left**, **Align Right**, **Align Top**, **Align Bottom**: line up those edges with the edge of the whole
+  selection.
+- **Align Centers Horizontally**: lines the centers up in a column.
+- **Align Centers Vertically**: lines the centers up in a row.
+- **Center on Each Other**: lines the centers up both ways.
+
+With three or more objects selected:
+
+- **Distribute Horizontally** (**Space evenly across** on the toolbar) and **Distribute Vertically** (**Space evenly
+  down**) spread the centers evenly between the two outermost objects.
+
+**Center on Work Area** (**P** or **C**) moves the selection to the middle of the work area.
+
+### Moving to a spot on the work area
+
+The button with a ▾ at the end of the **Arrange** toolbar moves the selection, as one block, to a spot on the work
+area: **Center**, a corner, or an edge. **Laser Position** puts its center where the laser head is (connect to the
+laser first, so PiLight knows where that is).
+
+On GRBL lasers (GRBL is the control software many lasers with a moving head run), the same menu can also move the
+laser head, with the beam off, to a spot on the selection: its center, a corner or the middle of a side. This also
+needs the laser connected.
+
+## Flip and rotate
+
+- **Flip Horizontal** and **Flip Vertical** (Arrange menu and toolbar) mirror the selection about its center.
+- **Rotate 90°** turns it a quarter turn clockwise.
+- For any other angle, use the **Rotate** box on the Position & Size toolbar, or drag the rotate handle above the
+  selection.
+
+Rotating turns the selection about its anchor point (the 3 × 3 grid on the Position & Size toolbar).
+
+## Groups
+
+A group keeps objects together: a click selects them all, and they move, resize and copy as one.
+
+- **Arrange ▸ Group** (**⌘G**, Ctrl+G) groups the selected objects.
+- **Arrange ▸ Ungroup** (**⇧⌘G**, Ctrl+Shift+G) takes them apart again.
+
+Groups can sit inside other groups. Grouping a group with other objects keeps the first group inside the new one, and
+Ungroup takes off one level at a time, so the inner group comes back as it was.
+
+Grouping doesn't change layers: objects in one group can be on different layers and burn with different settings.
+
+## Arrays and nesting
+
+The Arrays & nesting button on the rail makes copies of the selection in a pattern, with a live preview on the
+design. **Tools ▸ Grid / Circular Array…** opens it too. Pick the kind at the top of the flyout, change the settings,
+and click **OK** to add the copies. **Esc**, or clicking the button again, cancels.
+
+While the flyout is open you can still click on the design to change what's selected. When you copy several objects
+at once, each copy is grouped, so the copies move as units.
+
+<!-- screenshot: the Arrays flyout on Grid array, with ghost copies previewed on the design -->
+
+### Grid array
+
+- **Columns** and **Rows**: how many across and down, counting the original.
+- **Gap X** and **Gap Y**: the space between copies, in mm.
+
+### Circular array
+
+- **Copies (incl. original)**: how many, counting the original.
+- **Angle to fill**: 360 spreads them evenly round a full circle; less makes an arc with a copy at each end.
+- **Radius**: the size of the circle. Its center is placed straight below the selection, so the original sits at 12
+  o'clock.
+- **Rotate copies**: on, the copies turn to face the center, like spokes; off, they keep their direction.
+- **Clockwise**: the direction the copies go round.
+- **Custom center**: set the circle's center yourself with **Center X** and **Center Y**.
+
+### Copies along a path
+
+1. Select the object to copy.
+2. Shift-click the line or shape to follow. It must be picked last.
+3. Set **Copies** (evenly spaced; an open line gets one at each end), **Slide** (moves them all along the path) and
+   **Turn to follow the path**.
+
+The original and the path stay where they are; delete them afterwards if you don't need them.
+
+### Nest parts
+
+Nesting packs parts tightly onto your material by their real shape, to save material. It works on the selection, or
+on everything when nothing is selected.
+
+- Where to pack them: **Whole bed** (the work area), **Sheet size** (set **Width**, **Height**, and **Left** and
+  **Top** for where the sheet's top-left corner sits), or **Selected scrap**: the biggest selected shape is a leftover
+  piece and everything else is packed inside it, clear of any holes. Trace the scrap with the camera or draw round
+  it first.
+- **Spacing**: the gap between parts. Allow for the kerf.
+- **Margin**: how far to keep from the edge of the sheet.
+- Turning: **No turning**, **180°**, **90° steps** or **45° steps**.
+
+Click **OK**. Groups nest as one piece. Nothing is placed inside holes, and parts that don't fit stay where they were.
+
+**Arrange ▸ Nest Parts** (**⌥⌘N**, Ctrl+Alt+N) nests straight away with the settings you used last.
+
+## Importing artwork
+
+Choose **File ▸ Import Artwork…** (**⌘I**, Ctrl+I), the import button on the **File** toolbar, or drop files onto the
+window. You can pick several files at once. PiLight imports:
+
+- **SVG** drawings. Text and embedded pictures in an SVG are skipped; convert text to paths in the program that made
+  the file first. A drawing that fits the work area keeps its place; otherwise it's centered.
+- **DXF** drawings (from CAD programs).
+- **PDF** and **AI** (Adobe Illustrator) files. When a file has several pages, PiLight shows them so you can pick which
+  to import; several pages go in side by side, each grouped. Pages with only text or pictures can't be imported.
+- **LightBurn projects** (**.lbrn**, **.lbrn2**): see below.
+- **Pictures**: PNG, JPG, BMP, GIF, TIFF and WebP.
+
+Drawings go on the layer you're working on. A file with several layers comes in grouped. If what you import is
+larger than the work area, PiLight warns you: scale it down, or check that the file was saved in the units you
+expected.
+
+Pictures go on an Image layer (a new one is made if there isn't one). They start at the size set by
+**Preferences… ▸ Canvas ▸ Imported images**:
+
+- **Resolution**: sets their starting size. At 254 dpi each pixel is 0.1 mm.
+- **Shrink large imports to fit the work area**: pictures bigger than the work area are scaled down to about 60 % of
+  it.
+- **Convert color images to grayscale**: shows color pictures in gray, the way they engrave. The laser always engraves
+  them in gray.
+
+> **Tip:** Open lines from DXF and SVG files often don't quite meet. Run **Auto-join** and **Delete Duplicates** (see
+> [Shape tools](#auto-join-and-delete-duplicates)) before cutting.
+
+### LightBurn projects
+
+PiLight reads LightBurn project files (.lbrn and .lbrn2), so you can keep using designs you already have.
+
+- **File ▸ Open Project…** opens one as a new design, with its layers and their settings. It isn't a PiLight file, so
+  **Save** asks where to keep it as a PiLight project.
+- **File ▸ Import Artwork…** adds its layers and objects to the design that's open.
+
+Each LightBurn layer becomes a PiLight layer with its settings (sub-layers too), and shapes, pictures and groups keep
+their places. Text comes in as the outlines LightBurn saved with it, so it can't be retyped. Text with no saved
+outlines, and barcodes, are skipped; PiLight tells you how many. If the design doesn't fit your work area where it
+was, it's centered.
+
+## Pictures
+
+Photos and other pictures are engraved dot by dot. How they're turned into dots (the image mode) and how fine the
+lines are is set on their layer; see [Layers](05-layers.md).
+
+### Adjust Image
+
+Right-click a picture and choose **Adjust Image…** to change its tones, with a preview of the dots the laser will
+burn.
+
+<!-- screenshot: the Adjust Image dialog, picture as imported beside how it will engrave -->
+
+- At the top, choose **Side by side**, **Before | after** (drag the divider) or **As engraved only**, and the
+  material to show the burn on: **Light material**, **Wood**, or **Dark (slate, anodized)**. Scroll on the preview to
+  zoom; **Fit** shows the whole picture and **1:1 dots** one dot per screen pixel.
+- **Tones**: the chart shows how much of the picture is at each shade. Drag its ▲ markers to set the black and white
+  points, or click **Auto levels** to stretch the darkest and lightest tones to black and white.
+- **Brightness** and **Contrast**.
+- **Gamma**: below 1 lightens the mid-tones, above 1 darkens them.
+- **Sharpen** brings back detail the laser spot softens (0 = off, 1 = moderate, 2–3 = strong), with **Sharpen
+  radius** for the size of the detail.
+- **Negative (burn the light parts)**: for dark materials where the burn comes out light, such as slate or anodized
+  aluminum.
+
+Under **Engraving** are the picture's layer settings: **Image mode**, **Line interval** (the distance between
+engraved lines; **DPI** is the same setting counted in dots per inch), and for halftone **Halftone cell** and
+**Halftone angle**. These change the whole layer, including any other pictures on it.
+
+**Reset** clears the tone settings and puts the layer settings back as they were when the dialog opened. **OK** keeps
+the changes (one step to undo); **Cancel** throws them away.
+
+### Tracing a picture
+
+Tracing turns a picture into outlines you can cut or mark along. Right-click a picture and choose:
+
+- **Trace Image Simple** (also **Tools ▸ Trace Image Simple**, **⌥T**, Alt+T): smooth outlines round the dark areas.
+- **Trace Image Centerlines**: one line down the middle of each stroke, for line drawings and handwriting. Put the
+  result on a line layer to mark each stroke once.
+- **Trace Image Exact**: outlines that follow the pixels exactly.
+
+The picture stays; the outlines are added on top of it.
+
+### Masking a picture to a shape
+
+To engrave a picture only inside a shape (a photo in a heart, for example), select the picture and one or more closed
+shapes, then click **Mask image to shape** on the Shape Tools toolbar or choose **Tools ▸ Mask Image to Shape**. The
+shape stays, so you can cut the piece out round the photo. Right-click the picture and choose **Remove Mask** to undo
+it.
+
+## Art Library
+
+The Art Library keeps designs you use again and again (a logo, a jig, a border) ready for every project, with their
+layer settings. Open it with **Tools ▸ Art Library…** (**⇧⌘A**, Ctrl+Shift+A), from the Apps button on the rail, or by
+right-clicking.
+
+- **To save:** select the objects, type a name in the Art Library and click **Save selection** (or right-click them
+  and choose **Save to Art Library…**). Whole groups are saved.
+- **To add a saved design:** click it. It goes in the middle of the work area, and its layers are added if the design
+  doesn't have them.
+- Double-click a name to rename it; click **delete** to remove it from the library. A search box appears once there
+  are more than six designs.
+
+## Apps
+
+The Apps button on the rail opens three built-in tools:
+
+- **QR code / barcode**: makes a scannable code from text or a link. Right-click one later and choose **Edit
+  Barcode…** to change it.
+- **Box Maker**: designs boxes with finger joints, or tabs and slots, ready to cut.
+- **Art library**: see [Art Library](#art-library).
+
+## Pages
+
+A project can hold several pages, each a design of its own with its own layers and undo history: the front and back of
+a sign, or different jobs for the same customer. The page controls are at the bottom left of the design area.
+
+- Click the page name to see all pages with small pictures of them, and click one to switch to it.
+- **Rename this page** (the pencil button), or double-click the page name.
+- **Add a page**: a new empty page that starts with this page's layer settings.
+- **Duplicate this page**: a copy of everything on it.
+- **Remove this page**: asks first if the page has anything on it. The last page can't be removed.
+
+The page you're on is the one you see, and the one the laser runs.
+
+## Moving objects to another layer
+
+Each object belongs to one layer, and the layer's settings decide how it burns. To move objects to another layer,
+select them, right-click and choose the layer under **Move to Layer**. A tick shows the layer they're all on already.
+
+Pictures can only go on Image layers, and shapes and text only on other kinds of layer, so layers that don't suit the
+selection are grayed out. See [Layers](05-layers.md) for setting up layers.
+
+## The right-click menu
+
+Right-click the design area for the commands that suit what's under the pointer.
+
+On an empty spot: **Paste**, **Select All**, **Import Artwork…**, **Insert from Art Library…**, **QR Code /
+Barcode…**, **Zoom to Work Area** and **Zoom to Design**.
+
+On an object (right-clicking something that isn't selected selects it first):
+
+- **Cut**, **Copy**, **Paste**, **Duplicate**, **Delete**.
+- **Group** / **Ungroup**.
+- **Arrange**: the align commands, **Center on Work Area**, **Flip Horizontal**, **Flip Vertical**, **Rotate 90°**
+  and **Nest Parts**.
+- **Move to Layer**.
+- Depending on what's selected: **Edit Nodes**, **Edit Text on Path…**, **Edit Barcode…**, **Put Text on Path**,
+  **Mask Image to Shape**, **Adjust Image…**, the three **Trace** commands and **Remove Mask**.
+- **Shape Tools**: **Weld / Union**, **Subtract**, **Intersect**, **Exclude**, **Combine**, **Break Apart**,
+  **Auto-join** and **Delete Duplicates**.
+- **Convert to Path** and **Convert to Bitmap**.
+- **Zoom to Selection**, **Save to Art Library…** and **Insert from Art Library…**.
+
+While editing nodes, right-clicking opens the node menu instead (see [Editing nodes](#editing-nodes)).
+
+## Copying and undoing
+
+- **Edit ▸ Undo** (**⌘Z**, Ctrl+Z) and **Edit ▸ Redo** (**⇧⌘Z**, Ctrl+Y) step back and forward through your changes.
+- **Cut**, **Copy** and **Paste** (**⌘X**, **⌘C**, **⌘V**; Ctrl+X, Ctrl+C, Ctrl+V). Pasted objects land a little
+  below and to the right of the originals.
+- **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step.
+
+Copies of grouped objects get groups of their own, so they never join the originals' groups.
+
+## Keyboard shortcuts for drawing
+
+**Help ▸ Keyboard Shortcuts** (**⌘/**, Ctrl+/) lists every key, with a search box.
+
+| Key | What it does |
+|---|---|
+| **V** | Select & move |
+| **N** | Edit nodes |
+| **B** | Pen |
+| **L** | Line / polyline |
+| **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star |
+| **T** | Text |
+| **M** | Measure |
+| **H** | Pan |
+| **P** or **C** | Center the selection on the work area |
+| Shift while drawing | Square, circle, regular shape, straight lines |
+| Shift while rotating | Turn in 15° steps |
+| Shift while dragging a corner | Stretch instead of keeping proportions |
+| Alt while dragging | Don't snap |
+| Shift-click | Add to or take out of the selection |
+| Arrow keys | Nudge 1 mm (Shift ×10, Alt ×0.1) |
+| **Enter** | Finish a line or pen path |
+| **Esc** | Finish a line or curve / cancel / deselect / clear the measurement |
+| **Delete** / **Backspace** | Delete the selection (or the selected nodes) |
+| Double-click a shape | Edit its nodes (a text: type in it) |
+| **⌘G** (Ctrl+G) / **⇧⌘G** (Ctrl+Shift+G) | Group / Ungroup |
+| **⌥⌘C** (Ctrl+Alt+C) / **⌥⌘B** (Ctrl+Alt+B) | Combine / Break Apart |
+| **⇧⌘P** (Ctrl+Shift+P) | Convert to Path |
+| **⇧⌘O** (Ctrl+Shift+O) | Offset Shapes… |
+| **⌥T** (Alt+T) | Trace Image Simple |
+| **⌥⌘N** (Ctrl+Alt+N) | Nest Parts |
+| **⇧⌘A** (Ctrl+Shift+A) | Art Library… |
+| **⌘I** (Ctrl+I) | Import Artwork… |
+| **⌘=** / **⌘-** / **⌘0** (Ctrl+= / Ctrl+- / Ctrl+0) | Zoom in / out / to the work area |
+| **⇧⌘0** (Ctrl+Shift+0) | Zoom to Selection |
+
+If you're used to LightBurn's keys, choose **LightBurn** in **Preferences… ▸ General ▸ Keyboard shortcuts**. Single
+keys then align (**L**, **R**, **T**, **B**, **C**, **E**), **P** centers, **,** and **.** rotate, and **⌘** (Ctrl)
+with **L**, **R**, **E**, **T** picks the drawing tools; some menu keys change too. **Help ▸ Keyboard Shortcuts** shows
+the keys for the style you've picked.
+
+## See also
+
+- [Layers and settings](05-layers.md)
+- [Keyboard and mouse](12-shortcuts.md)
+- [Running a job](06-running-jobs.md)

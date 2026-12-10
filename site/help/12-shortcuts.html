@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard and mouse · PiLight Help</title>
+<link rel="icon" href="../img/favicon.png">
+<!-- made by scripts/make-help.py from docs/help/: edit the Markdown there, not this file -->
+<style>
+  :root {
+    --bg: hsl(212 28% 97%); --panel: #fff; --ink: hsl(212 30% 16%); --weak: hsl(212 14% 40%);
+    --line: hsl(212 22% 86%); --accent: hsl(208 68% 42%); --accent-ink: #fff; --soft: hsl(208 60% 94%);
+    --tip: hsl(145 45% 93%); --tip-line: hsl(145 45% 40%); --warn: hsl(30 90% 93%); --warn-line: hsl(25 80% 45%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: hsl(212 24% 11%); --panel: hsl(212 22% 15%); --ink: hsl(212 20% 92%); --weak: hsl(212 12% 70%);
+      --line: hsl(212 18% 26%); --accent: hsl(208 72% 66%); --accent-ink: hsl(212 40% 10%); --soft: hsl(208 30% 20%);
+      --tip: hsl(145 25% 17%); --tip-line: hsl(145 40% 55%); --warn: hsl(28 35% 18%); --warn-line: hsl(28 80% 60%);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    background: var(--bg); color: var(--ink); }
+  a { color: var(--accent); }
+  .top { background: linear-gradient(#0a1a36, #1c4a92); color: #fff; }
+  .top .in { max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+  .top a.home { color: #fff; text-decoration: none; font-weight: 700; font-size: 20px; display: flex; gap: 10px;
+    align-items: center; }
+  .top a.home img { width: 32px; height: 32px; }
+  .top a.home span { font-weight: 400; opacity: 0.8; }
+  .top input { margin-left: auto; width: min(320px, 45vw); padding: 8px 12px; border-radius: 8px; border: 0;
+    font: inherit; font-size: 15px; }
+  .layout { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 250px 1fr;
+    gap: 40px; align-items: start; }
+  nav.pages { position: sticky; top: 16px; font-size: 15px; }
+  nav.pages ol { list-style: none; margin: 0; padding: 0; }
+  nav.pages li a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+  nav.pages li a:hover { background: var(--soft); }
+  nav.pages li a.on { background: var(--soft); color: var(--accent); font-weight: 600; }
+  nav.pages .toc { margin: 4px 0 8px 10px; padding-left: 10px; border-left: 2px solid var(--line); }
+  nav.pages .toc a { padding: 3px 8px; color: var(--weak); font-size: 14px; }
+  main { min-width: 0; max-width: 760px; }
+  main h1 { font-size: 34px; margin: 4px 0 20px; line-height: 1.2; }
+  main h2 { font-size: 25px; margin: 40px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  main h3 { font-size: 19px; margin: 28px 0 8px; }
+  main h4 { font-size: 17px; margin: 20px 0 6px; }
+  h2 .anchor, h3 .anchor, h4 .anchor { margin-left: 8px; color: var(--line); text-decoration: none; opacity: 0; }
+  h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity: 1; }
+  main li { margin: 4px 0; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
+    padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .callout { border-left: 4px solid var(--accent); background: var(--soft); border-radius: 8px; padding: 2px 16px;
+    margin: 16px 0; }
+  .callout.tip { border-color: var(--tip-line); background: var(--tip); }
+  .callout.warning { border-color: var(--warn-line); background: var(--warn); }
+  .table { overflow-x: auto; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 15.5px; background: var(--panel); }
+  th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  img { max-width: 100%; }
+  .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
+    border-top: 1px solid var(--line); }
+  .pager a { text-decoration: none; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+  .cards a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; text-decoration: none; color: var(--ink); }
+  .cards a:hover { border-color: var(--accent); }
+  .cards b { display: block; color: var(--accent); margin-bottom: 4px; }
+  .cards span { color: var(--weak); font-size: 15px; }
+  #results { display: none; }
+  #results.on { display: block; }
+  #results a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+  #results small { display: block; color: var(--weak); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 24px; color: var(--weak); font-size: 14px; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.pages { position: static; }
+    nav.pages .toc { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="home" href="index.html"><img src="../img/favicon.png" alt="">PiLight <span>Help</span></a>
+  <input id="q" type="search" placeholder="Search the help" aria-label="Search the help">
+</div></div>
+<div class="layout">
+  <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html" class="on">Keyboard and mouse</a><ol class="toc"><li><a href="#the-shortcut-list-in-pilight">The shortcut list in PiLight</a></li><li><a href="#shortcut-style">Shortcut style</a></li><li><a href="#app-and-window">App and window</a></li><li><a href="#file">File</a></li><li><a href="#edit">Edit</a></li><li><a href="#arrange">Arrange</a></li><li><a href="#tools-menu">Tools menu</a></li><li><a href="#view">View</a></li><li><a href="#laser">Laser</a></li><li><a href="#drawing-tools">Drawing tools</a></li><li><a href="#canvas">Canvas</a></li><li><a href="#while-drawing-and-dragging">While drawing and dragging</a></li><li><a href="#console">Console</a></li><li><a href="#lightburn-style">LightBurn style</a></li><li><a href="#mouse-and-trackpad">Mouse and trackpad</a></li><li><a href="#nudging-with-the-arrow-keys">Nudging with the arrow keys</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
+  <main><div id="results"></div><div id="body">
+<h1>Keyboard and mouse</h1>
+<p>Most of PiLight's commands have a keyboard shortcut, and the canvas has single-letter keys for the drawing tools. This page lists them. Inside PiLight, <strong>Help ▸ Keyboard Shortcuts</strong> (<strong>⌘/</strong> (Ctrl+/)) always shows the list for the shortcut style you've chosen.</p>
+<p>Keys are shown as the Mac key first, then the Windows / Linux key. On a Mac, ⌘ is Command, ⌥ is Option, ⇧ is Shift and ⌃ is Control.</p>
+<h2 id="the-shortcut-list-in-pilight">The shortcut list in PiLight<a class="anchor" href="#the-shortcut-list-in-pilight" aria-label="Link to this section">#</a></h2>
+<p><strong>Help ▸ Keyboard Shortcuts</strong> shows every key, grouped by menu and by what it does.</p>
+<ul><li>Type in the search box to find a command by name ("weld", "zoom"), or type a key to see what it does, such as <code>cmd+u</code>, <code>ctrl shift s</code> or <code>alt left</code>.</li><li><strong>Print…</strong> prints the whole list, or saves it as a PDF from the print dialog, to keep beside your laser.</li></ul>
+<h2 id="shortcut-style">Shortcut style<a class="anchor" href="#shortcut-style" aria-label="Link to this section">#</a></h2>
+<p>If you're used to LightBurn's keys, PiLight can use them instead.</p>
+<ol><li>Open Preferences: <strong>PiLight ▸ Preferences…</strong> (<strong>⌘,</strong>) on a Mac, or <strong>File ▸ Preferences…</strong> (Ctrl+,) on Windows and Linux.</li><li>On the <strong>General</strong> tab, under <strong>Keyboard shortcuts</strong>, pick <strong>PiLight</strong> or <strong>LightBurn</strong>.</li><li>Click <strong>OK</strong>, or click <strong>Save and show the keys (Help ▸ Keyboard Shortcuts)…</strong> to save and see the new list.</li></ol>
+<p>The LightBurn style uses LightBurn's keys for the commands PiLight has. The laser keys stay the same in both styles. The tables below are for the <strong>PiLight</strong> style; <a href="#lightburn-style">LightBurn style</a> lists what changes.</p>
+<h2 id="app-and-window">App and window<a class="anchor" href="#app-and-window" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>Preferences…</td><td>⌘,</td><td>Ctrl+,</td></tr><tr><td>Laser Settings…</td><td>⇧⌘,</td><td>Ctrl+Shift+,</td></tr><tr><td>Quit PiLight</td><td>⌘Q</td><td>(no key: <strong>File ▸ Exit</strong>)</td></tr><tr><td>Hide PiLight</td><td>⌘H</td><td></td></tr><tr><td>Hide Others</td><td>⌥⌘H</td><td></td></tr><tr><td>Close Window</td><td>⇧⌘W</td><td></td></tr><tr><td>Minimize</td><td>⌘M</td><td></td></tr><tr><td>Toggle Full Screen</td><td>⌃⌘F</td><td></td></tr><tr><td>Next tab</td><td>⌃⇥ (Control+Tab)</td><td>Ctrl+Tab</td></tr><tr><td>Previous tab</td><td>⌃⇧⇥ (Control+Shift+Tab)</td><td>Ctrl+Shift+Tab</td></tr><tr><td>Keyboard Shortcuts</td><td>⌘/</td><td>Ctrl+/</td></tr></tbody></table></div>
+<p>On Windows and Linux, <strong>Preferences…</strong> and <strong>Laser Settings…</strong> are in the <strong>File</strong> menu; on a Mac they're in the <strong>PiLight</strong> menu.</p>
+<h2 id="file">File<a class="anchor" href="#file" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>New Tab</td><td>⌘T</td><td>Ctrl+T</td></tr><tr><td>Close Tab</td><td>⌘W</td><td>Ctrl+W</td></tr><tr><td>New Project</td><td>⌘N</td><td>Ctrl+N</td></tr><tr><td>Open Project…</td><td>⌘O</td><td>Ctrl+O</td></tr><tr><td>Save Project</td><td>⌘S</td><td>Ctrl+S</td></tr><tr><td>Save Project As…</td><td>⇧⌘S</td><td>Ctrl+Shift+S</td></tr><tr><td>Import Artwork…</td><td>⌘I</td><td>Ctrl+I</td></tr><tr><td>Export G-Code File…</td><td>⌘E</td><td>Ctrl+E</td></tr></tbody></table></div>
+<h2 id="edit">Edit<a class="anchor" href="#edit" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>Undo</td><td>⌘Z</td><td>Ctrl+Z</td></tr><tr><td>Redo</td><td>⇧⌘Z</td><td>Ctrl+Y</td></tr><tr><td>Cut</td><td>⌘X</td><td>Ctrl+X</td></tr><tr><td>Copy</td><td>⌘C</td><td>Ctrl+C</td></tr><tr><td>Paste</td><td>⌘V</td><td>Ctrl+V</td></tr><tr><td>Duplicate</td><td>⌘D</td><td>Ctrl+D</td></tr><tr><td>Select All</td><td>⌘A</td><td>Ctrl+A</td></tr></tbody></table></div>
+<h2 id="arrange">Arrange<a class="anchor" href="#arrange" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>Group</td><td>⌘G</td><td>Ctrl+G</td></tr><tr><td>Ungroup</td><td>⇧⌘G</td><td>Ctrl+Shift+G</td></tr><tr><td>Break Apart</td><td>⌥⌘B</td><td>Ctrl+Alt+B</td></tr><tr><td>Combine</td><td>⌥⌘C</td><td>Ctrl+Alt+C</td></tr><tr><td>Convert to Path</td><td>⇧⌘P</td><td>Ctrl+Shift+P</td></tr><tr><td>Nest Parts</td><td>⌥⌘N</td><td>Ctrl+Alt+N</td></tr></tbody></table></div>
+<h2 id="tools-menu">Tools menu<a class="anchor" href="#tools-menu" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>Offset Shapes…</td><td>⇧⌘O</td><td>Ctrl+Shift+O</td></tr><tr><td>Trace Image Simple</td><td>⌥T</td><td>Alt+T</td></tr><tr><td>Box Maker (finger joints)…</td><td>⇧⌘B</td><td>Ctrl+Shift+B</td></tr><tr><td>Art Library…</td><td>⇧⌘A</td><td>Ctrl+Shift+A</td></tr><tr><td>Material Library…</td><td>⇧⌘L</td><td>Ctrl+Shift+L</td></tr></tbody></table></div>
+<h2 id="view">View<a class="anchor" href="#view" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>Design</td><td>⌘1</td><td>Ctrl+1</td></tr><tr><td>Virtual Laser</td><td>⌘2</td><td>Ctrl+2</td></tr><tr><td>Preview &amp; Machine Code</td><td>⌘3</td><td>Ctrl+3</td></tr><tr><td>Zoom to Selection</td><td>⇧⌘0</td><td>Ctrl+Shift+0</td></tr><tr><td>Zoom in</td><td>⌘=</td><td>Ctrl+=</td></tr><tr><td>Zoom out</td><td>⌘-</td><td>Ctrl+-</td></tr><tr><td>Zoom to the work area</td><td>⌘0</td><td>Ctrl+0</td></tr></tbody></table></div>
+<h2 id="laser">Laser<a class="anchor" href="#laser" aria-label="Link to this section">#</a></h2>
+<p>These keys work the laser from the keyboard. They do the same as the buttons in the Laser panel.</p>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>Connect</td><td>⌘K</td><td>Ctrl+K</td></tr><tr><td>Frame the job</td><td>⌘F</td><td>Ctrl+F</td></tr><tr><td>Start the job</td><td>⌘↩ (Command+Return)</td><td>Ctrl+Enter</td></tr><tr><td>Pause / resume</td><td>⌘P</td><td>Ctrl+P</td></tr><tr><td>Stop</td><td>⌘.</td><td>Ctrl+.</td></tr></tbody></table></div>
+<p>"Frame" traces round the outside of the job, with the laser off or a faint beam, so you can check where it will burn before you start.</p>
+<div class="callout warning"><p><strong>Warning:</strong> <strong>Start the job</strong> fires the laser. Only press it when the material is in place, you have the right eye protection on, and you'll stay with the laser while it runs.</p></div>
+<h2 id="drawing-tools">Drawing tools<a class="anchor" href="#drawing-tools" aria-label="Link to this section">#</a></h2>
+<p>Press a single key on the canvas to pick a tool. These keys don't work while you're typing in a field.</p>
+<div class="table"><table><thead><tr><th>Key</th><th>Tool</th></tr></thead><tbody><tr><td>V</td><td>Select &amp; move</td></tr><tr><td>N</td><td>Edit nodes</td></tr><tr><td>B</td><td>Pen (curves)</td></tr><tr><td>R</td><td>Rectangle</td></tr><tr><td>E</td><td>Ellipse</td></tr><tr><td>O</td><td>Polygon</td></tr><tr><td>S</td><td>Star</td></tr><tr><td>L</td><td>Line / polyline</td></tr><tr><td>T</td><td>Text</td></tr><tr><td>H</td><td>Pan</td></tr><tr><td>M</td><td>Measure</td></tr></tbody></table></div>
+<h2 id="canvas">Canvas<a class="anchor" href="#canvas" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>P or C</td><td>Center the selection on the work area</td></tr><tr><td>Delete or Backspace</td><td>Delete the selection (or the selected nodes)</td></tr><tr><td>Arrow keys</td><td>Nudge the selection 1 mm (0.1 in when you work in inches)</td></tr><tr><td>Shift + arrow keys</td><td>Nudge 10 times as far</td></tr><tr><td>Alt (⌥) + arrow keys</td><td>Nudge a tenth as far</td></tr><tr><td>Esc</td><td>Finish the line or curve being drawn, cancel, deselect, or clear the measurement</td></tr><tr><td>Enter</td><td>Finish a line or pen path</td></tr><tr><td>Double-click a shape</td><td>Edit its nodes</td></tr></tbody></table></div>
+<p>Nudging works on selected nodes too, when you're editing nodes.</p>
+<h2 id="while-drawing-and-dragging">While drawing and dragging<a class="anchor" href="#while-drawing-and-dragging" aria-label="Link to this section">#</a></h2>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>Shift while drawing</td><td>Square, circle or straight lines</td></tr><tr><td>Shift while rotating</td><td>Rotate in 15° steps</td></tr><tr><td>Alt (⌥) while dragging</td><td>Don't snap</td></tr><tr><td>Shift-click</td><td>Add to or remove from the selection</td></tr></tbody></table></div>
+<h2 id="console">Console<a class="anchor" href="#console" aria-label="Link to this section">#</a></h2>
+<p>In the Console's command box, <strong>↑</strong> and <strong>↓</strong> bring back the commands you typed before.</p>
+<h2 id="lightburn-style">LightBurn style<a class="anchor" href="#lightburn-style" aria-label="Link to this section">#</a></h2>
+<p>With <strong>LightBurn</strong> chosen under <strong>Keyboard shortcuts</strong>, these keys change. Everything not listed here stays as in the tables above, including the laser keys.</p>
+<h3 id="menu-commands">Menu commands<a class="anchor" href="#menu-commands" aria-label="Link to this section">#</a></h3>
+<div class="table"><table><thead><tr><th>Command</th><th>Mac</th><th>Windows / Linux</th></tr></thead><tbody><tr><td>Ungroup</td><td>⌘U</td><td>Ctrl+U</td></tr><tr><td>Break Apart</td><td>⌥B</td><td>Alt+B</td></tr><tr><td>Convert to Path</td><td>⇧⌘C</td><td>Ctrl+Shift+C</td></tr><tr><td>Flip Horizontal</td><td>⇧⌘H</td><td>Ctrl+Shift+H</td></tr><tr><td>Flip Vertical</td><td>⇧⌘V</td><td>Ctrl+Shift+V</td></tr><tr><td>Weld / Union</td><td>⌘W</td><td>Ctrl+W</td></tr><tr><td>Offset Shapes…</td><td>⌥O</td><td>Alt+O</td></tr><tr><td>Auto-join Shapes</td><td>⌥J</td><td>Alt+J</td></tr><tr><td>Delete Duplicates</td><td>⌥D</td><td>Alt+D</td></tr><tr><td>Export G-Code File…</td><td>⌥X</td><td>Alt+X</td></tr><tr><td>Zoom to Selection</td><td>⇧⌘A</td><td>Ctrl+Shift+A</td></tr><tr><td>Close Tab</td><td>⇧⌘W</td><td>Ctrl+Shift+W</td></tr><tr><td>Art Library…</td><td>no key</td><td>no key</td></tr><tr><td>Close Window (Mac)</td><td>no key</td><td></td></tr></tbody></table></div>
+<h3 id="canvas-keys">Canvas keys<a class="anchor" href="#canvas-keys" aria-label="Link to this section">#</a></h3>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>L</td><td>Align left</td></tr><tr><td>R</td><td>Align right</td></tr><tr><td>T</td><td>Align top</td></tr><tr><td>B</td><td>Align bottom</td></tr><tr><td>C</td><td>Align centers horizontally (in a column)</td></tr><tr><td>E</td><td>Align centers vertically (in a row)</td></tr><tr><td>P</td><td>Center the selection on the work area</td></tr><tr><td>. (period)</td><td>Rotate 90° clockwise</td></tr><tr><td>, (comma)</td><td>Rotate 90° counter-clockwise</td></tr><tr><td>Shift + &gt;</td><td>Rotate 45° clockwise</td></tr><tr><td>Shift + &lt;</td><td>Rotate 45° counter-clockwise</td></tr><tr><td>Alt (⌥) + ← → ↑ ↓</td><td>Align left, right, top, bottom</td></tr><tr><td>Alt (⌥) + PgUp</td><td>Align centers horizontally (in a column)</td></tr><tr><td>Alt (⌥) + PgDn</td><td>Align centers vertically (in a row)</td></tr></tbody></table></div>
+<p>On a Mac keyboard without Page Up and Page Down keys, use ⌥ + fn + ↑ and ⌥ + fn + ↓.</p>
+<p>In the LightBurn style, Alt + arrow keys align instead of nudging a tenth as far. When you're editing nodes, Alt + arrow keys still nudge the nodes.</p>
+<h3 id="drawing-tools">Drawing tools<a class="anchor" href="#drawing-tools" aria-label="Link to this section">#</a></h3>
+<p>L, R, T, B and E align in this style, so those tools move to ⌘ (Ctrl):</p>
+<div class="table"><table><thead><tr><th>Key (Mac)</th><th>Windows / Linux</th><th>Tool</th></tr></thead><tbody><tr><td>⌘L</td><td>Ctrl+L</td><td>Line / polyline</td></tr><tr><td>⌘R</td><td>Ctrl+R</td><td>Rectangle</td></tr><tr><td>⌘E</td><td>Ctrl+E</td><td>Ellipse</td></tr><tr><td>⌘T</td><td>Ctrl+T</td><td>Text</td></tr><tr><td>⌘`</td><td>Ctrl+`</td><td>Edit nodes</td></tr></tbody></table></div>
+<p>The pen tool has no key in this style. V, N, O, S, H and M pick their tools as before.</p>
+<h2 id="mouse-and-trackpad">Mouse and trackpad<a class="anchor" href="#mouse-and-trackpad" aria-label="Link to this section">#</a></h2>
+<h3 id="zoom-and-pan">Zoom and pan<a class="anchor" href="#zoom-and-pan" aria-label="Link to this section">#</a></h3>
+<p>How the scroll wheel works is a preference, under <strong>Mouse wheel</strong> on the <strong>General</strong> tab of Preferences:</p>
+<ul><li><strong>Scroll pans · ⌘ + scroll zooms</strong> (the default, best for trackpads): scrolling moves the view; hold ⌘ (Ctrl on Windows and Linux) while you scroll to zoom.</li><li><strong>Scroll zooms · ⌘ + scroll pans</strong> (best for a mouse wheel): scrolling zooms in and out where the pointer is; hold ⌘ while you scroll to move the view.</li></ul>
+<p><strong>Invert the zoom direction</strong> turns the wheel's zoom the other way round. It doesn't change trackpad pinch-to-zoom.</p>
+<p>Other ways to zoom and pan, whatever the setting:</p>
+<ul><li><strong>Pinch</strong> on a trackpad to zoom.</li><li><strong>Hold Space and drag</strong> to pan, or drag with the <strong>middle mouse button</strong>, or pick the <strong>Pan</strong> tool (<strong>H</strong>) and drag.</li><li>Use the zoom keys: <strong>⌘=</strong> (Ctrl+=) zooms in, <strong>⌘-</strong> (Ctrl+-) zooms out, <strong>⌘0</strong> (Ctrl+0) shows the whole work area, and <strong>⇧⌘0</strong> (Ctrl+Shift+0) zooms to the selection.</li></ul>
+<div class="callout tip"><p><strong>Tip:</strong> On Windows and Linux with <strong>Scroll zooms</strong> chosen, Ctrl + scroll zooms too. Pan with Space + drag or the middle mouse button.</p></div>
+<h3 id="clicking">Clicking<a class="anchor" href="#clicking" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Click</strong> an object to select it; <strong>Shift-click</strong> to add it to the selection or take it out.</li><li><strong>Double-click</strong> a shape to edit its nodes.</li><li><strong>Right-click</strong> for a menu of the commands that fit what you clicked. The menu shows each command's key, in the shortcut style you've chosen.</li></ul>
+<h2 id="nudging-with-the-arrow-keys">Nudging with the arrow keys<a class="anchor" href="#nudging-with-the-arrow-keys" aria-label="Link to this section">#</a></h2>
+<p>Arrow keys move the selected objects a small, exact step, which is handy for lining things up.</p>
+<ol><li>Select the objects (or, with <strong>Edit nodes</strong>, the nodes) you want to move.</li><li>Press an arrow key to move them 1 mm, or 0.1 in if you work in inches.</li><li>Hold <strong>Shift</strong> for 10 times the step (10 mm or 1 in), or <strong>Alt</strong> (⌥) for a tenth of it (0.1 mm or 0.01 in).</li></ol>
+<p>Each nudge is one step of <strong>Undo</strong>. In the LightBurn style, Alt + arrow keys align objects instead (see <a href="#lightburn-style">LightBurn style</a>).</p>
+<h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="02-interface.html">The PiLight window</a></li><li><a href="04-designing.html">Designing</a></li></ul>
+<div class="pager"><a href="11-ai-assistant.html">‹ Using an AI assistant</a><a href="13-troubleshooting.html">Troubleshooting and getting help ›</a></div>
+  </div></main>
+</div>
+<footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>
+<script>
+// search across every page of the guide (help-index.json, made with the pages)
+(() => {
+  const box = document.getElementById("q"), results = document.getElementById("results"), body = document.getElementById("body");
+  let index = null;
+  const show = async () => {
+    const q = box.value.trim().toLowerCase();
+    if (!q) { results.classList.remove("on"); body.style.display = ""; return; }
+    if (!index) index = await fetch("help-index.json").then((r) => r.json()).catch(() => []);
+    const words = q.split(/\s+/);
+    const hits = [];
+    for (const p of index) for (const s of p.sections) {
+      const hay = (p.title + " " + s.heading + " " + s.text).toLowerCase();
+      if (!words.every((w) => hay.includes(w))) continue;
+      const score = words.reduce((n, w) => n + (s.heading.toLowerCase().includes(w) ? 3 : 0) + (p.title.toLowerCase().includes(w) ? 2 : 0), 0);
+      const at = s.text.toLowerCase().indexOf(words[0]);
+      const snip = at < 0 ? s.text.slice(0, 140) : (at > 60 ? "…" : "") + s.text.slice(Math.max(0, at - 60), at + 100) + "…";
+      hits.push({ score, href: p.file + (s.anchor ? "#" + s.anchor : ""), title: s.heading ? p.title + " ▸ " + s.heading : p.title, snip });
+    }
+    hits.sort((a, b) => b.score - a.score);
+    results.innerHTML = "<h1>Search</h1>" + (hits.length ? "" : "<p>Nothing found. Try fewer or other words.</p>");
+    for (const h of hits.slice(0, 40)) {
+      const a = document.createElement("a");
+      a.href = h.href;
+      a.textContent = h.title;
+      const s = document.createElement("small");
+      s.textContent = h.snip;
+      a.appendChild(s);
+      results.appendChild(a);
+    }
+    results.classList.add("on");
+    body.style.display = "none";
+  };
+  box.addEventListener("input", show);
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) { box.value = q; show(); }
+})();
+</script>
+</body>
+</html>

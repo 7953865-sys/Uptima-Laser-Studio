@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designing · PiLight Help</title>
+<link rel="icon" href="../img/favicon.png">
+<!-- made by scripts/make-help.py from docs/help/: edit the Markdown there, not this file -->
+<style>
+  :root {
+    --bg: hsl(212 28% 97%); --panel: #fff; --ink: hsl(212 30% 16%); --weak: hsl(212 14% 40%);
+    --line: hsl(212 22% 86%); --accent: hsl(208 68% 42%); --accent-ink: #fff; --soft: hsl(208 60% 94%);
+    --tip: hsl(145 45% 93%); --tip-line: hsl(145 45% 40%); --warn: hsl(30 90% 93%); --warn-line: hsl(25 80% 45%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: hsl(212 24% 11%); --panel: hsl(212 22% 15%); --ink: hsl(212 20% 92%); --weak: hsl(212 12% 70%);
+      --line: hsl(212 18% 26%); --accent: hsl(208 72% 66%); --accent-ink: hsl(212 40% 10%); --soft: hsl(208 30% 20%);
+      --tip: hsl(145 25% 17%); --tip-line: hsl(145 40% 55%); --warn: hsl(28 35% 18%); --warn-line: hsl(28 80% 60%);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    background: var(--bg); color: var(--ink); }
+  a { color: var(--accent); }
+  .top { background: linear-gradient(#0a1a36, #1c4a92); color: #fff; }
+  .top .in { max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+  .top a.home { color: #fff; text-decoration: none; font-weight: 700; font-size: 20px; display: flex; gap: 10px;
+    align-items: center; }
+  .top a.home img { width: 32px; height: 32px; }
+  .top a.home span { font-weight: 400; opacity: 0.8; }
+  .top input { margin-left: auto; width: min(320px, 45vw); padding: 8px 12px; border-radius: 8px; border: 0;
+    font: inherit; font-size: 15px; }
+  .layout { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 250px 1fr;
+    gap: 40px; align-items: start; }
+  nav.pages { position: sticky; top: 16px; font-size: 15px; }
+  nav.pages ol { list-style: none; margin: 0; padding: 0; }
+  nav.pages li a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+  nav.pages li a:hover { background: var(--soft); }
+  nav.pages li a.on { background: var(--soft); color: var(--accent); font-weight: 600; }
+  nav.pages .toc { margin: 4px 0 8px 10px; padding-left: 10px; border-left: 2px solid var(--line); }
+  nav.pages .toc a { padding: 3px 8px; color: var(--weak); font-size: 14px; }
+  main { min-width: 0; max-width: 760px; }
+  main h1 { font-size: 34px; margin: 4px 0 20px; line-height: 1.2; }
+  main h2 { font-size: 25px; margin: 40px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  main h3 { font-size: 19px; margin: 28px 0 8px; }
+  main h4 { font-size: 17px; margin: 20px 0 6px; }
+  h2 .anchor, h3 .anchor, h4 .anchor { margin-left: 8px; color: var(--line); text-decoration: none; opacity: 0; }
+  h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity: 1; }
+  main li { margin: 4px 0; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
+    padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .callout { border-left: 4px solid var(--accent); background: var(--soft); border-radius: 8px; padding: 2px 16px;
+    margin: 16px 0; }
+  .callout.tip { border-color: var(--tip-line); background: var(--tip); }
+  .callout.warning { border-color: var(--warn-line); background: var(--warn); }
+  .table { overflow-x: auto; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 15.5px; background: var(--panel); }
+  th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  img { max-width: 100%; }
+  .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
+    border-top: 1px solid var(--line); }
+  .pager a { text-decoration: none; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+  .cards a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; text-decoration: none; color: var(--ink); }
+  .cards a:hover { border-color: var(--accent); }
+  .cards b { display: block; color: var(--accent); margin-bottom: 4px; }
+  .cards span { color: var(--weak); font-size: 15px; }
+  #results { display: none; }
+  #results.on { display: block; }
+  #results a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+  #results small { display: block; color: var(--weak); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 24px; color: var(--weak); font-size: 14px; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.pages { position: static; }
+    nav.pages .toc { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="home" href="index.html"><img src="../img/favicon.png" alt="">PiLight <span>Help</span></a>
+  <input id="q" type="search" placeholder="Search the help" aria-label="Search the help">
+</div></div>
+<div class="layout">
+  <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html" class="on">Designing</a><ol class="toc"><li><a href="#the-design-area">The design area</a></li><li><a href="#the-tool-rail">The tool rail</a></li><li><a href="#the-toolbars">The toolbars</a></li><li><a href="#the-position-and-size-toolbar">The Position and Size toolbar</a></li><li><a href="#text-and-fonts">Text and fonts</a></li><li><a href="#editing-nodes">Editing nodes</a></li><li><a href="#shape-tools">Shape tools</a></li><li><a href="#align-and-distribute">Align and distribute</a></li><li><a href="#flip-and-rotate">Flip and rotate</a></li><li><a href="#groups">Groups</a></li><li><a href="#arrays-and-nesting">Arrays and nesting</a></li><li><a href="#importing-artwork">Importing artwork</a></li><li><a href="#pictures">Pictures</a></li><li><a href="#art-library">Art Library</a></li><li><a href="#apps">Apps</a></li><li><a href="#pages">Pages</a></li><li><a href="#moving-objects-to-another-layer">Moving objects to another layer</a></li><li><a href="#the-right-click-menu">The right-click menu</a></li><li><a href="#copying-and-undoing">Copying and undoing</a></li><li><a href="#keyboard-shortcuts-for-drawing">Keyboard shortcuts for drawing</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
+  <main><div id="results"></div><div id="body">
+<h1>Designing</h1>
+<p>The design area is where you draw, import and arrange what the laser will burn. This page goes through every drawing tool, the toolbars along the top, and the commands for shaping, lining up and copying your work.</p>
+<p>Lengths are in mm. You can switch to inches (and speeds per minute) in <strong>Preferences… ▸ General ▸ Units</strong>; every field on this page follows that choice.</p>
+<h2 id="the-design-area">The design area<a class="anchor" href="#the-design-area" aria-label="Link to this section">#</a></h2>
+<p>The big area in the middle is your laser's work area: the space the laser head (or a galvo laser's beam) can reach. Coordinates are shown the way the laser counts them: 0, 0 is the lower-left corner and Y goes up. The readout at the bottom of the design area shows where the pointer is.</p>
+<ul><li><strong>Zoom</strong> with <strong>⌘=</strong> (Ctrl+=) and <strong>⌘-</strong> (Ctrl+-), or pinch on a trackpad. <strong>⌘0</strong> (Ctrl+0) shows the whole work area and <strong>View ▸ Zoom to Selection</strong> (<strong>⇧⌘0</strong>, Ctrl+Shift+0) fills the view with what's selected.</li><li><strong>Pan</strong> (move the view) by holding Space and dragging, or with the scroll wheel. Whether scrolling pans or zooms is set in <strong>Preferences… ▸ General ▸ Mouse wheel</strong>.</li><li><strong>Snapping</strong> pulls what you draw or drag onto the grid and onto the edges and centers of other objects. Turn either on or off in <strong>Preferences… ▸ Canvas ▸ Grid &amp; snapping</strong>. Hold Alt while dragging to skip snapping for that move.</li></ul>
+<p>You can also drop files from your computer straight onto the window to import them (see <a href="#importing-artwork">Importing artwork</a>).</p>
+<h3 id="selecting-moving-and-resizing">Selecting, moving and resizing<a class="anchor" href="#selecting-moving-and-resizing" aria-label="Link to this section">#</a></h3>
+<p>With the <strong>Select &amp; move</strong> tool (<strong>V</strong>):</p>
+<ul><li>Click an object to select it. Shift-click adds it to the selection, or takes it out.</li><li>Drag a box round objects to select the ones that sit completely inside it. Shift-drag adds them to what's selected.</li><li>Clicking any part of a group selects the whole group (see <a href="#groups">Groups</a>).</li><li>Drag a selected object to move it. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift for 10 times that, or Alt for a tenth.</li><li>Drag a corner handle to resize and keep the proportions. Hold Shift while dragging a corner to stretch it freely. The handles in the middle of each side stretch one way only.</li><li>Drag the round handle above the selection to rotate it. Hold Shift to turn in 15° steps.</li><li><strong>Esc</strong> deselects. <strong>⌘A</strong> (Ctrl+A) selects everything; <strong>Delete</strong> or <strong>Backspace</strong> deletes the selection.</li></ul>
+<p>The point that stays put while you resize or rotate is the selection's anchor point; see <a href="#the-position-and-size-toolbar">Position &amp; Size</a>.</p>
+<h2 id="the-tool-rail">The tool rail<a class="anchor" href="#the-tool-rail" aria-label="Link to this section">#</a></h2>
+<p>The column of buttons down the left side holds the drawing tools. Hover over a button to see its name and its keyboard key. Buttons with a small solid triangle in the corner open a flyout with more choices.</p>
+<div class="table"><table><thead><tr><th>Button</th><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Select &amp; move</strong></td><td><strong>V</strong></td><td>Select, move, resize and rotate objects</td></tr><tr><td><strong>Edit nodes</strong></td><td><strong>N</strong></td><td>Change a shape's outline point by point</td></tr><tr><td>Shapes (flyout)</td><td><strong>R</strong>, <strong>E</strong>, <strong>O</strong>, <strong>S</strong></td><td>Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes</td></tr><tr><td><strong>Pen</strong></td><td><strong>B</strong></td><td>Draw curves and straight segments</td></tr><tr><td><strong>Line / polyline</strong></td><td><strong>L</strong></td><td>Draw straight lines from point to point</td></tr><tr><td><strong>Text</strong></td><td><strong>T</strong></td><td>Place a line of text and type it</td></tr><tr><td><strong>Measure</strong></td><td><strong>M</strong></td><td>Measure the distance between two points</td></tr><tr><td><strong>Pan</strong></td><td><strong>H</strong></td><td>Drag to move the view</td></tr><tr><td>Arrays &amp; nesting (flyout)</td><td></td><td>Copies in a grid, round a circle or along a path; nest parts</td></tr><tr><td>Apps (flyout)</td><td></td><td>QR code / barcode, Box Maker, Art library</td></tr></tbody></table></div>
+<p>Below them sit the <strong>Radius</strong> box (and <strong>Sides</strong> or <strong>Pts</strong> while the Polygon or Star tool is on).</p>
+<p>The keys work whenever you aren't typing in a field. After you draw a shape, the tool stays on so you can draw several in a row. If you'd rather go back to Select &amp; move each time, turn on <strong>Preferences… ▸ Canvas ▸ Drawing ▸ Switch to the Select tool after drawing a shape</strong>.</p>
+<p>New shapes, lines and text go on the layer you're working on (the one last clicked in the Layers panel, or the layer of the object last selected). Layers hold the laser settings; see <a href="05-layers.html">Layers</a>.</p>
+<h3 id="shapes">Shapes<a class="anchor" href="#shapes" aria-label="Link to this section">#</a></h3>
+<p>The Shapes button shows the shape you used last (a rectangle to start with). Click it to draw that shape; click it again, or click its corner triangle, to open the flyout.</p>
+<p>To draw a shape, drag on the design area from one corner to the opposite one. Hold Shift to keep it 1:1 (a square, a circle, a regular polygon).</p>
+<p>The top row of the flyout has the basic shapes:</p>
+<ul><li><strong>Rectangle</strong> (<strong>R</strong>)</li><li><strong>Ellipse</strong> (<strong>E</strong>)</li><li><strong>Polygon</strong> (<strong>O</strong>): set the number of sides in the <strong>Sides</strong> box on the rail before you draw.</li><li><strong>Star</strong> (<strong>S</strong>): set the number of points in the <strong>Pts</strong> box on the rail.</li></ul>
+<p>Below them is the shape library: <strong>Triangle</strong>, <strong>Right triangle</strong>, <strong>Diamond</strong>, <strong>Trapezoid</strong>, <strong>Arrow</strong>, <strong>Double arrow</strong>, <strong>Cross</strong>, <strong>Speech bubble</strong>, <strong>Gift tag</strong> (a tag with a hole for the string), <strong>Gear</strong>, <strong>Heart</strong>, <strong>Shield</strong>, <strong>Crescent</strong>, <strong>Ring / washer</strong>, <strong>Scalloped circle</strong> and <strong>Spiral</strong>. Each is drawn to fill the box you drag out.</p>
+<h4 id="rounded-corners">Rounded corners<a class="anchor" href="#rounded-corners" aria-label="Link to this section">#</a></h4>
+<p>The <strong>Radius</strong> box on the rail sets a corner radius, in mm:</p>
+<ul><li>With nothing selected, it applies to the next rectangles, polygons, stars and closed line shapes you draw, and to library shapes whose tooltip says "corners can be rounded".</li><li>With shapes selected, it changes their corner radius straight away.</li></ul>
+<p>Circles, open lines, text and pictures can't take a corner radius, so the box is grayed out for them.</p>
+<div class="callout note"><p><strong>Note:</strong> A shape's number of sides or points is set when you draw it. To change it later, draw it again.</p></div>
+<h3 id="pen">Pen<a class="anchor" href="#pen" aria-label="Link to this section">#</a></h3>
+<p>The <strong>Pen</strong> (<strong>B</strong>) draws outlines made of curves and corners:</p>
+<ol><li>Click to place a corner point.</li><li>Click and drag to place a smooth point; the drag pulls out the curve's handles.</li><li>Click the first point to close the shape, or press <strong>Esc</strong>, <strong>Enter</strong> or double-click to finish an open line.</li></ol>
+<h3 id="line--polyline">Line / polyline<a class="anchor" href="#line--polyline" aria-label="Link to this section">#</a></h3>
+<p><strong>Line / polyline</strong> (<strong>L</strong>) draws straight segments. Click to add each point. Click the first point to close it into a shape (it takes the <strong>Radius</strong> setting for its corners), or press <strong>Esc</strong>, <strong>Enter</strong> or double-click to finish an open line. Hold Shift for straight lines.</p>
+<h3 id="text">Text<a class="anchor" href="#text" aria-label="Link to this section">#</a></h3>
+<p><strong>Text</strong> (<strong>T</strong>): click where the text should go. PiLight places a word there with all of it selected, so just type to replace it. See <a href="#text-and-fonts">Text and fonts</a>.</p>
+<h3 id="measure">Measure<a class="anchor" href="#measure" aria-label="Link to this section">#</a></h3>
+<p><strong>Measure</strong> (<strong>M</strong>): drag between two points. The bar at the bottom of the design area shows the distance, how far across (Δx) and down (Δy), and the angle. It snaps to objects and the grid (Alt skips that); Shift keeps the line straight or at 45°. <strong>Esc</strong> clears it. Measuring changes nothing in the design.</p>
+<h3 id="pan">Pan<a class="anchor" href="#pan" aria-label="Link to this section">#</a></h3>
+<p><strong>Pan</strong> (<strong>H</strong>): drag to move the view. You can also hold Space and drag with any tool.</p>
+<h2 id="the-toolbars">The toolbars<a class="anchor" href="#the-toolbars" aria-label="Link to this section">#</a></h2>
+<p>The toolbars along the top of the window hold buttons for the commands in the menus. Out of the box they are <strong>File</strong>, <strong>Edit</strong>, <strong>Settings</strong>, <strong>Design / Preview</strong> and <strong>Shape Tools</strong> on the first row, and <strong>Position &amp; Size</strong> and <strong>Arrange</strong> on the second.</p>
+<ul><li>Drag a toolbar by its grip (the handle on its left) to move it, put it in another row, or start a new row.</li><li>Right-click the toolbar area to show or hide toolbars. The <strong>Zoom</strong> toolbar is hidden to start with. <strong>Reset Toolbars</strong> puts them back the way they were.</li><li>When a toolbar doesn't fit, a <strong>»</strong> button at its end shows the rest.</li></ul>
+<p>Buttons are grayed out until the selection suits them (two objects to align, three to space evenly, and so on).</p>
+<h2 id="the-position-and-size-toolbar">The Position and Size toolbar<a class="anchor" href="#the-position-and-size-toolbar" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Position &amp; Size</strong> toolbar shows where the selection is and how big it is, and lets you type exact values.</p>
+<ul><li><strong>X</strong> and <strong>Y</strong>: where the anchor point is. X is measured from the left edge of the work area, Y up from the bottom. Type a value to move the selection there.</li><li><strong>Width</strong> and <strong>Height</strong>: the size of the selection. Type a value to resize it.</li><li>The lock between them: when it's closed, width and height change together so nothing gets stretched. Click it to unlock and set them separately.</li><li>The <strong>anchor</strong> (the 3 × 3 grid of squares): picks which point of the selection X and Y refer to, and which point stays put when you resize or rotate. The middle square is the center; the corners and sides are the box's corners and sides. Each object remembers its own anchor; when the selected objects have different anchors, no square is lit. The anchor you pick last is used for new objects.</li><li><strong>Rotate</strong>: type an angle in degrees and press <strong>Enter</strong> to turn the selection about its anchor point. A positive angle turns counterclockwise, a negative one clockwise.</li></ul>
+<div class="callout tip"><p><strong>Tip:</strong> Imported pictures can get a center anchor of their own: turn on <strong>Preferences… ▸ Canvas ▸ Imported images ▸ Anchor new images from their center</strong>.</p></div>
+<h2 id="text-and-fonts">Text and fonts<a class="anchor" href="#text-and-fonts" aria-label="Link to this section">#</a></h2>
+<p>Text in PiLight is turned into outlines as you type, so the laser can burn any font installed on your computer.</p>
+<h3 id="adding-and-changing-text">Adding and changing text<a class="anchor" href="#adding-and-changing-text" aria-label="Link to this section">#</a></h3>
+<ol><li>Choose <strong>Text</strong> (<strong>T</strong>) and click on the design area.</li><li>Type. <strong>Enter</strong> starts a new line.</li><li>Press <strong>Esc</strong> or click somewhere else to finish.</li></ol>
+<p>To change the words later, double-click the text with Select &amp; move and type. If you delete every letter, the text is removed.</p>
+<p>New text starts with the font, height and bold setting from <strong>Preferences… ▸ Canvas ▸ New text</strong> (<strong>Default font</strong>, <strong>Default height</strong>, <strong>Bold</strong>).</p>
+<h3 id="text-settings">Text settings<a class="anchor" href="#text-settings" aria-label="Link to this section">#</a></h3>
+<p>A selected text shows a small <strong>Aa</strong> badge at its top-right corner. Click it for the text's settings, which apply to the whole text:</p>
+<ul><li><strong>Font</strong>: pick from the fonts on your computer, with a search box. If a project uses a font that isn't installed, the font box says so and a fallback font is used.</li><li><strong>Size</strong>: the height of the text, in mm.</li><li><strong>Style</strong>: <strong>B</strong> (bold), <strong>I</strong> (italic), and whether lines are aligned left, centered or right.</li><li><strong>Letter spacing</strong>: extra space between letters, in mm (a negative value tightens them).</li><li><strong>Line spacing</strong>: the distance between lines, as a multiple of the text size.</li></ul>
+<p>Resizing a text with its handles changes its size setting to match.</p>
+<h3 id="variable-text">Variable text<a class="anchor" href="#variable-text" aria-label="Link to this section">#</a></h3>
+<p>The <strong>Aa</strong> badge also has <strong>Variable text</strong>: codes you can put in a text that change from job to job. Click a code to add it:</p>
+<ul><li><code>{n}</code>: a serial number (<code>{n:4}</code> pads it to 4 digits, such as 0042). <strong>Next serial</strong> and <strong>Step</strong> set the numbers.</li><li><code>{date}</code> and <code>{time}</code>: today's date and the time. <code>{date:DD/MM/YY}</code> sets the date's layout.</li><li><code>{csv:Name}</code>: the "Name" column of the current row of a spreadsheet (CSV file), for names on tags and the like.</li></ul>
+<p>Turn on <strong>Advance after each job</strong> to move on to the next serial number and row each time you start a job. The badge shows what the next job will burn.</p>
+<h3 id="text-on-a-path">Text on a path<a class="anchor" href="#text-on-a-path" aria-label="Link to this section">#</a></h3>
+<p>You can lay text along a curve, such as round a circle:</p>
+<ol><li>Draw the text and the shape it should follow.</li><li>Select both.</li><li>Click <strong>Put text on path</strong> on the <strong>Shape Tools</strong> toolbar, or right-click and choose <strong>Put Text on Path</strong>.</li></ol>
+<p>The shape stays where it is; delete it or put it on a layer that doesn't burn if you only want the text. To adjust the text, right-click it and choose <strong>Edit Text on Path…</strong>:</p>
+<ul><li><strong>Slide</strong>: moves the text along the curve.</li><li><strong>Letter spacing</strong>: extra space between letters.</li><li><strong>Distance</strong>: the gap between the curve and the bottom of the letters.</li><li><strong>Other side</strong>: puts the text on the other side of the curve (on a circle: inside, along the bottom).</li><li><strong>Straighten (take off the path)</strong> puts it back on a straight line.</li></ul>
+<h3 id="turning-text-into-plain-outlines">Turning text into plain outlines<a class="anchor" href="#turning-text-into-plain-outlines" aria-label="Link to this section">#</a></h3>
+<p><strong>Arrange ▸ Convert to Path</strong> (<strong>⇧⌘P</strong>, Ctrl+Shift+P) turns text, QR codes and shapes into plain outlines. You can then edit their nodes, but you can no longer type in the text or change the shape's settings.</p>
+<h2 id="editing-nodes">Editing nodes<a class="anchor" href="#editing-nodes" aria-label="Link to this section">#</a></h2>
+<p>Every outline is made of nodes (points) joined by straight or curved segments. Node editing lets you change an outline point by point.</p>
+<p>To start, select one shape and choose <strong>Edit nodes</strong> (<strong>N</strong>), or double-click the shape. (Double-clicking a text types in it instead; convert the text to a path first to edit its nodes.) Editing the nodes of a rectangle, polygon or other drawn shape turns it into a plain outline, so its corner radius can't be changed afterwards.</p>
+<ul><li>Drag a node to move it. Drag an orange handle to change the curve next to it. Hold Alt while dragging a handle to move it on its own, which makes a sharp corner from a smooth one.</li><li>Click a node to select it; Shift-click or drag a box to select several.</li><li>Double-click a segment to add a node there.</li><li><strong>Delete</strong> or <strong>Backspace</strong> removes the selected nodes.</li><li>Arrow keys nudge the selected nodes (Shift ×10, Alt ×0.1).</li><li><strong>Esc</strong> finishes.</li></ul>
+<p>Right-click while editing nodes for more. Each item works on the selected nodes, or on the whole outline when no node is selected:</p>
+<ul><li><strong>Smooth</strong> / <strong>Corner</strong>: give nodes smooth curve handles, or make them sharp corners.</li><li><strong>Delete Node</strong>: the same as the Delete key.</li><li><strong>Break Path Here</strong>: opens a closed outline at the node, or splits an open line in two there.</li><li><strong>Join Ends</strong>: joins the two selected end nodes of open lines into one line.</li><li><strong>Open / Close Path</strong>: closes an open line into a shape, or opens a closed one.</li><li><strong>Simplify</strong> (<strong>Light</strong>, <strong>Medium</strong>, <strong>Strong</strong>): removes nodes that hardly change the shape. Outlines that already have curves are left alone.</li><li><strong>Fit Curves</strong>: replaces jagged outlines with smooth curves.</li><li><strong>Done Editing Nodes</strong>: back to Select &amp; move.</li></ul>
+<h2 id="shape-tools">Shape tools<a class="anchor" href="#shape-tools" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Shape Tools</strong> toolbar and the <strong>Tools</strong> menu change outlines. Most need closed shapes (outlines that end where they start).</p>
+<h3 id="weld-subtract-intersect-and-exclude">Weld, Subtract, Intersect and Exclude<a class="anchor" href="#weld-subtract-intersect-and-exclude" aria-label="Link to this section">#</a></h3>
+<p>Select two or more shapes, then:</p>
+<ul><li><strong>Weld</strong> (<strong>Tools ▸ Weld / Union</strong>): merges them into one outline, with the lines where they overlap removed.</li><li><strong>Subtract</strong>: cuts the shapes you selected later out of the first one you selected.</li><li><strong>Intersect</strong>: keeps only the area where they overlap.</li><li><strong>Exclude</strong>: keeps everything except where they overlap.</li></ul>
+<p>The result is one new object on the layer of the first shape you selected, and the originals are removed.</p>
+<h3 id="combine-and-break-apart">Combine and Break Apart<a class="anchor" href="#combine-and-break-apart" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Combine</strong> (<strong>Arrange ▸ Combine</strong>, <strong>⌥⌘C</strong>, Ctrl+Alt+C) makes several objects into one, so shapes inside other shapes act as holes when engraved. Unlike Weld, the outlines themselves don't change.</li><li><strong>Break Apart</strong> (<strong>Arrange ▸ Break Apart</strong>, <strong>⌥⌘B</strong>, Ctrl+Alt+B) does the opposite: one object per outline. Holes stay with the shape they're in. Text isn't broken apart.</li></ul>
+<h3 id="auto-join-and-delete-duplicates">Auto-join and Delete Duplicates<a class="anchor" href="#auto-join-and-delete-duplicates" aria-label="Link to this section">#</a></h3>
+<p>These fix artwork from other programs, especially DXF and SVG files. They work on the selection, or on everything when nothing is selected.</p>
+<ul><li><strong>Auto-join</strong> (<strong>Tools ▸ Auto-join Shapes</strong>) joins open lines whose ends touch (within 0.1 mm) into continuous outlines.</li><li><strong>Delete Duplicates</strong> (<strong>Tools ▸ Delete Duplicates</strong>) removes shapes and lines lying on top of each other, so nothing is cut twice.</li></ul>
+<p>Both join the selected objects on each layer into one object.</p>
+<h3 id="offset">Offset<a class="anchor" href="#offset" aria-label="Link to this section">#</a></h3>
+<p>An offset draws a copy of an outline a set distance further out or further in, for example a border round a sign or an allowance for the kerf (the width of material the beam burns away). Select the shapes, then click the Offset button on the <strong>Shape Tools</strong> toolbar or choose <strong>Tools ▸ Offset Shapes…</strong> (<strong>⇧⌘O</strong>, Ctrl+Shift+O):</p>
+<ul><li><strong>Distance</strong>: how far, in mm.</li><li><strong>Inward</strong>: offset inside the outline instead of outside.</li><li><strong>Round corners</strong>: round the offset's corners; off keeps them sharp.</li><li><strong>Keep original</strong>: keep the original shape as well as the offset.</li></ul>
+<p>Click <strong>Offset</strong>. Both places remember the values you used last.</p>
+<h3 id="smooth-to-curves">Smooth to curves<a class="anchor" href="#smooth-to-curves" aria-label="Link to this section">#</a></h3>
+<p>The Smooth button on the <strong>Shape Tools</strong> toolbar turns jagged outlines (from traced pictures, offsets, polylines) into smooth curves; sharp corners stay sharp. <strong>Tolerance</strong> is how far the curve may stray from the outline: bigger gives fewer nodes and smoother curves. Click <strong>Smooth</strong>.</p>
+<h3 id="convert-to-bitmap">Convert to Bitmap<a class="anchor" href="#convert-to-bitmap" aria-label="Link to this section">#</a></h3>
+<p>Right-click shapes or text and choose <strong>Convert to Bitmap</strong> to turn them into one picture in the same place, on an Image layer. Shapes on line layers come out as thin outlines, everything else filled.</p>
+<h2 id="align-and-distribute">Align and distribute<a class="anchor" href="#align-and-distribute" aria-label="Link to this section">#</a></h2>
+<p>Select two or more objects, then use the <strong>Arrange</strong> toolbar or the <strong>Arrange</strong> menu:</p>
+<ul><li><strong>Align Left</strong>, <strong>Align Right</strong>, <strong>Align Top</strong>, <strong>Align Bottom</strong>: line up those edges with the edge of the whole selection.</li><li><strong>Align Centers Horizontally</strong>: lines the centers up in a column.</li><li><strong>Align Centers Vertically</strong>: lines the centers up in a row.</li><li><strong>Center on Each Other</strong>: lines the centers up both ways.</li></ul>
+<p>With three or more objects selected:</p>
+<ul><li><strong>Distribute Horizontally</strong> (<strong>Space evenly across</strong> on the toolbar) and <strong>Distribute Vertically</strong> (<strong>Space evenly down</strong>) spread the centers evenly between the two outermost objects.</li></ul>
+<p><strong>Center on Work Area</strong> (<strong>P</strong> or <strong>C</strong>) moves the selection to the middle of the work area.</p>
+<h3 id="moving-to-a-spot-on-the-work-area">Moving to a spot on the work area<a class="anchor" href="#moving-to-a-spot-on-the-work-area" aria-label="Link to this section">#</a></h3>
+<p>The button with a ▾ at the end of the <strong>Arrange</strong> toolbar moves the selection, as one block, to a spot on the work area: <strong>Center</strong>, a corner, or an edge. <strong>Laser Position</strong> puts its center where the laser head is (connect to the laser first, so PiLight knows where that is).</p>
+<p>On GRBL lasers (GRBL is the control software many lasers with a moving head run), the same menu can also move the laser head, with the beam off, to a spot on the selection: its center, a corner or the middle of a side. This also needs the laser connected.</p>
+<h2 id="flip-and-rotate">Flip and rotate<a class="anchor" href="#flip-and-rotate" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Flip Horizontal</strong> and <strong>Flip Vertical</strong> (Arrange menu and toolbar) mirror the selection about its center.</li><li><strong>Rotate 90°</strong> turns it a quarter turn clockwise.</li><li>For any other angle, use the <strong>Rotate</strong> box on the Position &amp; Size toolbar, or drag the rotate handle above the selection.</li></ul>
+<p>Rotating turns the selection about its anchor point (the 3 × 3 grid on the Position &amp; Size toolbar).</p>
+<h2 id="groups">Groups<a class="anchor" href="#groups" aria-label="Link to this section">#</a></h2>
+<p>A group keeps objects together: a click selects them all, and they move, resize and copy as one.</p>
+<ul><li><strong>Arrange ▸ Group</strong> (<strong>⌘G</strong>, Ctrl+G) groups the selected objects.</li><li><strong>Arrange ▸ Ungroup</strong> (<strong>⇧⌘G</strong>, Ctrl+Shift+G) takes them apart again.</li></ul>
+<p>Groups can sit inside other groups. Grouping a group with other objects keeps the first group inside the new one, and Ungroup takes off one level at a time, so the inner group comes back as it was.</p>
+<p>Grouping doesn't change layers: objects in one group can be on different layers and burn with different settings.</p>
+<h2 id="arrays-and-nesting">Arrays and nesting<a class="anchor" href="#arrays-and-nesting" aria-label="Link to this section">#</a></h2>
+<p>The Arrays &amp; nesting button on the rail makes copies of the selection in a pattern, with a live preview on the design. <strong>Tools ▸ Grid / Circular Array…</strong> opens it too. Pick the kind at the top of the flyout, change the settings, and click <strong>OK</strong> to add the copies. <strong>Esc</strong>, or clicking the button again, cancels.</p>
+<p>While the flyout is open you can still click on the design to change what's selected. When you copy several objects at once, each copy is grouped, so the copies move as units.</p>
+<h3 id="grid-array">Grid array<a class="anchor" href="#grid-array" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Columns</strong> and <strong>Rows</strong>: how many across and down, counting the original.</li><li><strong>Gap X</strong> and <strong>Gap Y</strong>: the space between copies, in mm.</li></ul>
+<h3 id="circular-array">Circular array<a class="anchor" href="#circular-array" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Copies (incl. original)</strong>: how many, counting the original.</li><li><strong>Angle to fill</strong>: 360 spreads them evenly round a full circle; less makes an arc with a copy at each end.</li><li><strong>Radius</strong>: the size of the circle. Its center is placed straight below the selection, so the original sits at 12 o'clock.</li><li><strong>Rotate copies</strong>: on, the copies turn to face the center, like spokes; off, they keep their direction.</li><li><strong>Clockwise</strong>: the direction the copies go round.</li><li><strong>Custom center</strong>: set the circle's center yourself with <strong>Center X</strong> and <strong>Center Y</strong>.</li></ul>
+<h3 id="copies-along-a-path">Copies along a path<a class="anchor" href="#copies-along-a-path" aria-label="Link to this section">#</a></h3>
+<ol><li>Select the object to copy.</li><li>Shift-click the line or shape to follow. It must be picked last.</li><li>Set <strong>Copies</strong> (evenly spaced; an open line gets one at each end), <strong>Slide</strong> (moves them all along the path) and <strong>Turn to follow the path</strong>.</li></ol>
+<p>The original and the path stay where they are; delete them afterwards if you don't need them.</p>
+<h3 id="nest-parts">Nest parts<a class="anchor" href="#nest-parts" aria-label="Link to this section">#</a></h3>
+<p>Nesting packs parts tightly onto your material by their real shape, to save material. It works on the selection, or on everything when nothing is selected.</p>
+<ul><li>Where to pack them: <strong>Whole bed</strong> (the work area), <strong>Sheet size</strong> (set <strong>Width</strong>, <strong>Height</strong>, and <strong>Left</strong> and <strong>Top</strong> for where the sheet's top-left corner sits), or <strong>Selected scrap</strong>: the biggest selected shape is a leftover piece and everything else is packed inside it, clear of any holes. Trace the scrap with the camera or draw round it first.</li><li><strong>Spacing</strong>: the gap between parts. Allow for the kerf.</li><li><strong>Margin</strong>: how far to keep from the edge of the sheet.</li><li>Turning: <strong>No turning</strong>, <strong>180°</strong>, <strong>90° steps</strong> or <strong>45° steps</strong>.</li></ul>
+<p>Click <strong>OK</strong>. Groups nest as one piece. Nothing is placed inside holes, and parts that don't fit stay where they were.</p>
+<p><strong>Arrange ▸ Nest Parts</strong> (<strong>⌥⌘N</strong>, Ctrl+Alt+N) nests straight away with the settings you used last.</p>
+<h2 id="importing-artwork">Importing artwork<a class="anchor" href="#importing-artwork" aria-label="Link to this section">#</a></h2>
+<p>Choose <strong>File ▸ Import Artwork…</strong> (<strong>⌘I</strong>, Ctrl+I), the import button on the <strong>File</strong> toolbar, or drop files onto the window. You can pick several files at once. PiLight imports:</p>
+<ul><li><strong>SVG</strong> drawings. Text and embedded pictures in an SVG are skipped; convert text to paths in the program that made the file first. A drawing that fits the work area keeps its place; otherwise it's centered.</li><li><strong>DXF</strong> drawings (from CAD programs).</li><li><strong>PDF</strong> and <strong>AI</strong> (Adobe Illustrator) files. When a file has several pages, PiLight shows them so you can pick which to import; several pages go in side by side, each grouped. Pages with only text or pictures can't be imported.</li><li><strong>LightBurn projects</strong> (<strong>.lbrn</strong>, <strong>.lbrn2</strong>): see below.</li><li><strong>Pictures</strong>: PNG, JPG, BMP, GIF, TIFF and WebP.</li></ul>
+<p>Drawings go on the layer you're working on. A file with several layers comes in grouped. If what you import is larger than the work area, PiLight warns you: scale it down, or check that the file was saved in the units you expected.</p>
+<p>Pictures go on an Image layer (a new one is made if there isn't one). They start at the size set by <strong>Preferences… ▸ Canvas ▸ Imported images</strong>:</p>
+<ul><li><strong>Resolution</strong>: sets their starting size. At 254 dpi each pixel is 0.1 mm.</li><li><strong>Shrink large imports to fit the work area</strong>: pictures bigger than the work area are scaled down to about 60 % of it.</li><li><strong>Convert color images to grayscale</strong>: shows color pictures in gray, the way they engrave. The laser always engraves them in gray.</li></ul>
+<div class="callout tip"><p><strong>Tip:</strong> Open lines from DXF and SVG files often don't quite meet. Run <strong>Auto-join</strong> and <strong>Delete Duplicates</strong> (see <a href="#auto-join-and-delete-duplicates">Shape tools</a>) before cutting.</p></div>
+<h3 id="lightburn-projects">LightBurn projects<a class="anchor" href="#lightburn-projects" aria-label="Link to this section">#</a></h3>
+<p>PiLight reads LightBurn project files (.lbrn and .lbrn2), so you can keep using designs you already have.</p>
+<ul><li><strong>File ▸ Open Project…</strong> opens one as a new design, with its layers and their settings. It isn't a PiLight file, so <strong>Save</strong> asks where to keep it as a PiLight project.</li><li><strong>File ▸ Import Artwork…</strong> adds its layers and objects to the design that's open.</li></ul>
+<p>Each LightBurn layer becomes a PiLight layer with its settings (sub-layers too), and shapes, pictures and groups keep their places. Text comes in as the outlines LightBurn saved with it, so it can't be retyped. Text with no saved outlines, and barcodes, are skipped; PiLight tells you how many. If the design doesn't fit your work area where it was, it's centered.</p>
+<h2 id="pictures">Pictures<a class="anchor" href="#pictures" aria-label="Link to this section">#</a></h2>
+<p>Photos and other pictures are engraved dot by dot. How they're turned into dots (the image mode) and how fine the lines are is set on their layer; see <a href="05-layers.html">Layers</a>.</p>
+<h3 id="adjust-image">Adjust Image<a class="anchor" href="#adjust-image" aria-label="Link to this section">#</a></h3>
+<p>Right-click a picture and choose <strong>Adjust Image…</strong> to change its tones, with a preview of the dots the laser will burn.</p>
+<ul><li>At the top, choose <strong>Side by side</strong>, <strong>Before | after</strong> (drag the divider) or <strong>As engraved only</strong>, and the material to show the burn on: <strong>Light material</strong>, <strong>Wood</strong>, or <strong>Dark (slate, anodized)</strong>. Scroll on the preview to zoom; <strong>Fit</strong> shows the whole picture and <strong>1:1 dots</strong> one dot per screen pixel.</li><li><strong>Tones</strong>: the chart shows how much of the picture is at each shade. Drag its ▲ markers to set the black and white points, or click <strong>Auto levels</strong> to stretch the darkest and lightest tones to black and white.</li><li><strong>Brightness</strong> and <strong>Contrast</strong>.</li><li><strong>Gamma</strong>: below 1 lightens the mid-tones, above 1 darkens them.</li><li><strong>Sharpen</strong> brings back detail the laser spot softens (0 = off, 1 = moderate, 2–3 = strong), with <strong>Sharpen radius</strong> for the size of the detail.</li><li><strong>Negative (burn the light parts)</strong>: for dark materials where the burn comes out light, such as slate or anodized aluminum.</li></ul>
+<p>Under <strong>Engraving</strong> are the picture's layer settings: <strong>Image mode</strong>, <strong>Line interval</strong> (the distance between engraved lines; <strong>DPI</strong> is the same setting counted in dots per inch), and for halftone <strong>Halftone cell</strong> and <strong>Halftone angle</strong>. These change the whole layer, including any other pictures on it.</p>
+<p><strong>Reset</strong> clears the tone settings and puts the layer settings back as they were when the dialog opened. <strong>OK</strong> keeps the changes (one step to undo); <strong>Cancel</strong> throws them away.</p>
+<h3 id="tracing-a-picture">Tracing a picture<a class="anchor" href="#tracing-a-picture" aria-label="Link to this section">#</a></h3>
+<p>Tracing turns a picture into outlines you can cut or mark along. Right-click a picture and choose:</p>
+<ul><li><strong>Trace Image Simple</strong> (also <strong>Tools ▸ Trace Image Simple</strong>, <strong>⌥T</strong>, Alt+T): smooth outlines round the dark areas.</li><li><strong>Trace Image Centerlines</strong>: one line down the middle of each stroke, for line drawings and handwriting. Put the result on a line layer to mark each stroke once.</li><li><strong>Trace Image Exact</strong>: outlines that follow the pixels exactly.</li></ul>
+<p>The picture stays; the outlines are added on top of it.</p>
+<h3 id="masking-a-picture-to-a-shape">Masking a picture to a shape<a class="anchor" href="#masking-a-picture-to-a-shape" aria-label="Link to this section">#</a></h3>
+<p>To engrave a picture only inside a shape (a photo in a heart, for example), select the picture and one or more closed shapes, then click <strong>Mask image to shape</strong> on the Shape Tools toolbar or choose <strong>Tools ▸ Mask Image to Shape</strong>. The shape stays, so you can cut the piece out round the photo. Right-click the picture and choose <strong>Remove Mask</strong> to undo it.</p>
+<h2 id="art-library">Art Library<a class="anchor" href="#art-library" aria-label="Link to this section">#</a></h2>
+<p>The Art Library keeps designs you use again and again (a logo, a jig, a border) ready for every project, with their layer settings. Open it with <strong>Tools ▸ Art Library…</strong> (<strong>⇧⌘A</strong>, Ctrl+Shift+A), from the Apps button on the rail, or by right-clicking.</p>
+<ul><li><strong>To save:</strong> select the objects, type a name in the Art Library and click <strong>Save selection</strong> (or right-click them and choose <strong>Save to Art Library…</strong>). Whole groups are saved.</li><li><strong>To add a saved design:</strong> click it. It goes in the middle of the work area, and its layers are added if the design doesn't have them.</li><li>Double-click a name to rename it; click <strong>delete</strong> to remove it from the library. A search box appears once there are more than six designs.</li></ul>
+<h2 id="apps">Apps<a class="anchor" href="#apps" aria-label="Link to this section">#</a></h2>
+<p>The Apps button on the rail opens three built-in tools:</p>
+<ul><li><strong>QR code / barcode</strong>: makes a scannable code from text or a link. Right-click one later and choose <strong>Edit Barcode…</strong> to change it.</li><li><strong>Box Maker</strong>: designs boxes with finger joints, or tabs and slots, ready to cut.</li><li><strong>Art library</strong>: see <a href="#art-library">Art Library</a>.</li></ul>
+<h2 id="pages">Pages<a class="anchor" href="#pages" aria-label="Link to this section">#</a></h2>
+<p>A project can hold several pages, each a design of its own with its own layers and undo history: the front and back of a sign, or different jobs for the same customer. The page controls are at the bottom left of the design area.</p>
+<ul><li>Click the page name to see all pages with small pictures of them, and click one to switch to it.</li><li><strong>Rename this page</strong> (the pencil button), or double-click the page name.</li><li><strong>Add a page</strong>: a new empty page that starts with this page's layer settings.</li><li><strong>Duplicate this page</strong>: a copy of everything on it.</li><li><strong>Remove this page</strong>: asks first if the page has anything on it. The last page can't be removed.</li></ul>
+<p>The page you're on is the one you see, and the one the laser runs.</p>
+<h2 id="moving-objects-to-another-layer">Moving objects to another layer<a class="anchor" href="#moving-objects-to-another-layer" aria-label="Link to this section">#</a></h2>
+<p>Each object belongs to one layer, and the layer's settings decide how it burns. To move objects to another layer, select them, right-click and choose the layer under <strong>Move to Layer</strong>. A tick shows the layer they're all on already.</p>
+<p>Pictures can only go on Image layers, and shapes and text only on other kinds of layer, so layers that don't suit the selection are grayed out. See <a href="05-layers.html">Layers</a> for setting up layers.</p>
+<h2 id="the-right-click-menu">The right-click menu<a class="anchor" href="#the-right-click-menu" aria-label="Link to this section">#</a></h2>
+<p>Right-click the design area for the commands that suit what's under the pointer.</p>
+<p>On an empty spot: <strong>Paste</strong>, <strong>Select All</strong>, <strong>Import Artwork…</strong>, <strong>Insert from Art Library…</strong>, <strong>QR Code / Barcode…</strong>, <strong>Zoom to Work Area</strong> and <strong>Zoom to Design</strong>.</p>
+<p>On an object (right-clicking something that isn't selected selects it first):</p>
+<ul><li><strong>Cut</strong>, <strong>Copy</strong>, <strong>Paste</strong>, <strong>Duplicate</strong>, <strong>Delete</strong>.</li><li><strong>Group</strong> / <strong>Ungroup</strong>.</li><li><strong>Arrange</strong>: the align commands, <strong>Center on Work Area</strong>, <strong>Flip Horizontal</strong>, <strong>Flip Vertical</strong>, <strong>Rotate 90°</strong> and <strong>Nest Parts</strong>.</li><li><strong>Move to Layer</strong>.</li><li>Depending on what's selected: <strong>Edit Nodes</strong>, <strong>Edit Text on Path…</strong>, <strong>Edit Barcode…</strong>, <strong>Put Text on Path</strong>, <strong>Mask Image to Shape</strong>, <strong>Adjust Image…</strong>, the three <strong>Trace</strong> commands and <strong>Remove Mask</strong>.</li><li><strong>Shape Tools</strong>: <strong>Weld / Union</strong>, <strong>Subtract</strong>, <strong>Intersect</strong>, <strong>Exclude</strong>, <strong>Combine</strong>, <strong>Break Apart</strong>, <strong>Auto-join</strong> and <strong>Delete Duplicates</strong>.</li><li><strong>Convert to Path</strong> and <strong>Convert to Bitmap</strong>.</li><li><strong>Zoom to Selection</strong>, <strong>Save to Art Library…</strong> and <strong>Insert from Art Library…</strong>.</li></ul>
+<p>While editing nodes, right-clicking opens the node menu instead (see <a href="#editing-nodes">Editing nodes</a>).</p>
+<h2 id="copying-and-undoing">Copying and undoing<a class="anchor" href="#copying-and-undoing" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Edit ▸ Undo</strong> (<strong>⌘Z</strong>, Ctrl+Z) and <strong>Edit ▸ Redo</strong> (<strong>⇧⌘Z</strong>, Ctrl+Y) step back and forward through your changes.</li><li><strong>Cut</strong>, <strong>Copy</strong> and <strong>Paste</strong> (<strong>⌘X</strong>, <strong>⌘C</strong>, <strong>⌘V</strong>; Ctrl+X, Ctrl+C, Ctrl+V). Pasted objects land a little below and to the right of the originals.</li><li><strong>Edit ▸ Duplicate</strong> (<strong>⌘D</strong>, Ctrl+D) makes a copy just beside the original in one step.</li></ul>
+<p>Copies of grouped objects get groups of their own, so they never join the originals' groups.</p>
+<h2 id="keyboard-shortcuts-for-drawing">Keyboard shortcuts for drawing<a class="anchor" href="#keyboard-shortcuts-for-drawing" aria-label="Link to this section">#</a></h2>
+<p><strong>Help ▸ Keyboard Shortcuts</strong> (<strong>⌘/</strong>, Ctrl+/) lists every key, with a search box.</p>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td><strong>V</strong></td><td>Select &amp; move</td></tr><tr><td><strong>N</strong></td><td>Edit nodes</td></tr><tr><td><strong>B</strong></td><td>Pen</td></tr><tr><td><strong>L</strong></td><td>Line / polyline</td></tr><tr><td><strong>R</strong>, <strong>E</strong>, <strong>O</strong>, <strong>S</strong></td><td>Rectangle, Ellipse, Polygon, Star</td></tr><tr><td><strong>T</strong></td><td>Text</td></tr><tr><td><strong>M</strong></td><td>Measure</td></tr><tr><td><strong>H</strong></td><td>Pan</td></tr><tr><td><strong>P</strong> or <strong>C</strong></td><td>Center the selection on the work area</td></tr><tr><td>Shift while drawing</td><td>Square, circle, regular shape, straight lines</td></tr><tr><td>Shift while rotating</td><td>Turn in 15° steps</td></tr><tr><td>Shift while dragging a corner</td><td>Stretch instead of keeping proportions</td></tr><tr><td>Alt while dragging</td><td>Don't snap</td></tr><tr><td>Shift-click</td><td>Add to or take out of the selection</td></tr><tr><td>Arrow keys</td><td>Nudge 1 mm (Shift ×10, Alt ×0.1)</td></tr><tr><td><strong>Enter</strong></td><td>Finish a line or pen path</td></tr><tr><td><strong>Esc</strong></td><td>Finish a line or curve / cancel / deselect / clear the measurement</td></tr><tr><td><strong>Delete</strong> / <strong>Backspace</strong></td><td>Delete the selection (or the selected nodes)</td></tr><tr><td>Double-click a shape</td><td>Edit its nodes (a text: type in it)</td></tr><tr><td><strong>⌘G</strong> (Ctrl+G) / <strong>⇧⌘G</strong> (Ctrl+Shift+G)</td><td>Group / Ungroup</td></tr><tr><td><strong>⌥⌘C</strong> (Ctrl+Alt+C) / <strong>⌥⌘B</strong> (Ctrl+Alt+B)</td><td>Combine / Break Apart</td></tr><tr><td><strong>⇧⌘P</strong> (Ctrl+Shift+P)</td><td>Convert to Path</td></tr><tr><td><strong>⇧⌘O</strong> (Ctrl+Shift+O)</td><td>Offset Shapes…</td></tr><tr><td><strong>⌥T</strong> (Alt+T)</td><td>Trace Image Simple</td></tr><tr><td><strong>⌥⌘N</strong> (Ctrl+Alt+N)</td><td>Nest Parts</td></tr><tr><td><strong>⇧⌘A</strong> (Ctrl+Shift+A)</td><td>Art Library…</td></tr><tr><td><strong>⌘I</strong> (Ctrl+I)</td><td>Import Artwork…</td></tr><tr><td><strong>⌘=</strong> / <strong>⌘-</strong> / <strong>⌘0</strong> (Ctrl+= / Ctrl+- / Ctrl+0)</td><td>Zoom in / out / to the work area</td></tr><tr><td><strong>⇧⌘0</strong> (Ctrl+Shift+0)</td><td>Zoom to Selection</td></tr></tbody></table></div>
+<p>If you're used to LightBurn's keys, choose <strong>LightBurn</strong> in <strong>Preferences… ▸ General ▸ Keyboard shortcuts</strong>. Single keys then align (<strong>L</strong>, <strong>R</strong>, <strong>T</strong>, <strong>B</strong>, <strong>C</strong>, <strong>E</strong>), <strong>P</strong> centers, <strong>,</strong> and <strong>.</strong> rotate, and <strong>⌘</strong> (Ctrl) with <strong>L</strong>, <strong>R</strong>, <strong>E</strong>, <strong>T</strong> picks the drawing tools; some menu keys change too. <strong>Help ▸ Keyboard Shortcuts</strong> shows the keys for the style you've picked.</p>
+<h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="05-layers.html">Layers and settings</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="06-running-jobs.html">Running a job</a></li></ul>
+<div class="pager"><a href="03-lasers.html">‹ Lasers and connecting</a><a href="05-layers.html">Layers and settings ›</a></div>
+  </div></main>
+</div>
+<footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>
+<script>
+// search across every page of the guide (help-index.json, made with the pages)
+(() => {
+  const box = document.getElementById("q"), results = document.getElementById("results"), body = document.getElementById("body");
+  let index = null;
+  const show = async () => {
+    const q = box.value.trim().toLowerCase();
+    if (!q) { results.classList.remove("on"); body.style.display = ""; return; }
+    if (!index) index = await fetch("help-index.json").then((r) => r.json()).catch(() => []);
+    const words = q.split(/\s+/);
+    const hits = [];
+    for (const p of index) for (const s of p.sections) {
+      const hay = (p.title + " " + s.heading + " " + s.text).toLowerCase();
+      if (!words.every((w) => hay.includes(w))) continue;
+      const score = words.reduce((n, w) => n + (s.heading.toLowerCase().includes(w) ? 3 : 0) + (p.title.toLowerCase().includes(w) ? 2 : 0), 0);
+      const at = s.text.toLowerCase().indexOf(words[0]);
+      const snip = at < 0 ? s.text.slice(0, 140) : (at > 60 ? "…" : "") + s.text.slice(Math.max(0, at - 60), at + 100) + "…";
+      hits.push({ score, href: p.file + (s.anchor ? "#" + s.anchor : ""), title: s.heading ? p.title + " ▸ " + s.heading : p.title, snip });
+    }
+    hits.sort((a, b) => b.score - a.score);
+    results.innerHTML = "<h1>Search</h1>" + (hits.length ? "" : "<p>Nothing found. Try fewer or other words.</p>");
+    for (const h of hits.slice(0, 40)) {
+      const a = document.createElement("a");
+      a.href = h.href;
+      a.textContent = h.title;
+      const s = document.createElement("small");
+      s.textContent = h.snip;
+      a.appendChild(s);
+      results.appendChild(a);
+    }
+    results.classList.add("on");
+    body.style.display = "none";
+  };
+  box.addEventListener("input", show);
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) { box.value = q; show(); }
+})();
+</script>
+</body>
+</html>

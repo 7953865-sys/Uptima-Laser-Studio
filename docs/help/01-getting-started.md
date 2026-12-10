@@ -1,0 +1,208 @@
+# Getting started
+
+PiLight is free software for laser cutters and engravers. You use it to draw or import a design, give each part of
+it its laser settings, and send the job to your laser. It runs on Mac, Windows and Linux.
+
+This page takes you from installing PiLight to your first finished job. If you have never used laser software
+before, read it from top to bottom: it only takes a few minutes.
+
+<!-- screenshot: the PiLight main window with a small design on the work area and the Layers and Laser panels showing -->
+
+## Safety first
+
+A laser can blind you, start a fire and fill a room with harmful smoke. Before you run any job:
+
+- **Protect your eyes.** Wear the safety glasses made for your laser's wavelength, and keep the lid or shield closed.
+  The glasses for a diode laser don't protect you from a fiber or CO2 laser, and the other way round.
+- **Never leave a running laser.** Stay where you can see it for the whole job. Small flames are common, and they
+  can grow quickly.
+- **Be ready for fire.** Keep a fire extinguisher close, and know how to stop the laser fast: **Stop** in PiLight,
+  or the laser's own emergency stop.
+- **Ventilate.** Burning wood, leather, acrylic and other materials makes smoke and fumes. Vent them outside or
+  through a proper filter.
+- **Know your material.** Never burn PVC, vinyl or anything else that contains chlorine: it gives off a corrosive,
+  toxic gas. If you don't know what a material is made of, don't laser it.
+
+> **Tip:** The **Virtual Laser** lets you try everything in PiLight with no laser at all. Nothing burns, so it's the
+> safest way to learn. See [Try it with the Virtual Laser](#try-it-with-the-virtual-laser) below.
+
+## Installing PiLight
+
+Download PiLight from the download buttons on its website, then follow the steps for your computer.
+
+### Mac
+
+1. Download `PiLight_<version>_universal.dmg`. It works on Apple silicon and Intel Macs.
+2. Open it and drag **PiLight** to **Applications**.
+3. Open PiLight from Applications.
+
+PiLight isn't signed by Apple yet, so the first time you open it, macOS warns that it can't check it. To open it
+anyway:
+
+- **macOS 15 and later:** click **Done**. Open **System Settings ▸ Privacy & Security**, scroll to the bottom and
+  click **Open Anyway** beside the message about PiLight.
+- **macOS 14 and earlier:** right-click **PiLight** in Applications, choose **Open**, then choose **Open** again.
+
+You only need to do this once. If you're comfortable with Terminal, this does the same:
+`xattr -dr com.apple.quarantine /Applications/PiLight.app`
+
+### Windows
+
+The Windows version is new: it runs, but it hasn't been tried with many lasers yet.
+
+1. Download `PiLight_<version>_x64-setup.exe`. It needs 64-bit Windows 10 or 11.
+2. Run it. PiLight isn't signed yet, so Windows may say **"Windows protected your PC"**. Click **More info**, then
+   **Run anyway**.
+3. PiLight installs for your user account (you don't need to be an administrator) and adds itself to the Start
+   menu.
+
+### Linux
+
+The Linux version is new too: it runs on Ubuntu, but it hasn't been tried with many lasers yet.
+
+- **Ubuntu, Debian, Mint:** download `PiLight_<version>_amd64.deb` and install it in a terminal with
+  `sudo apt install ./PiLight_<version>_amd64.deb`
+- **Other distributions:** download `PiLight_<version>_amd64.AppImage`, make it executable with
+  `chmod +x PiLight_<version>_amd64.AppImage`, and run it.
+- **USB lasers:** to let PiLight use a laser on a USB cable, add yourself to the `dialout` group once with
+  `sudo usermod -aG dialout $USER`, then log out and back in.
+
+If you try PiLight on Windows or Linux, **Help ▸ Send Feedback…** is a quick way to say how it went.
+
+## The first time you open PiLight
+
+PiLight first needs to know which laser you have. When there are no lasers on your list yet, the **Add a laser**
+window opens by itself. It offers several ways to add one:
+
+- **By manufacturer and model**: pick it from the list of lasers PiLight knows,
+- **Find my Laser**: switch it on, plugged in by USB or on your network, and PiLight finds it,
+- **Set it up myself**: describe it once, from scratch or from a LightBurn device file,
+- **Add a virtual laser**: a laser that shows your jobs burning in a 3D window, so you can try PiLight without one,
+- **My laser won't connect**: a step-by-step test that sends a report if something doesn't work.
+
+Adding a laser is explained in full on the [Lasers](03-lasers.md) page. If your laser hasn't arrived yet, or you
+just want to look around, choose **Add a virtual laser**. You can add your real laser later with **Add Laser…** (in
+the **PiLight** menu on a Mac, the **File** menu on Windows and Linux) or the **+** button in the **Laser** panel.
+
+<!-- screenshot: the Add a laser window's first step, with its ways to add a laser -->
+
+## The Welcome window
+
+Once you have a laser, PiLight shows **Welcome to PiLight**: five steps to a first burn. Each step has buttons that
+take you straight to the right place, and a step shows a ✓ once it's done.
+
+1. **Your machine:** the laser you're using and its work area size. **Check its settings…** opens Laser Settings
+   for it; **Add my laser…** adds another one.
+2. **Millimeters or inches:** pick the units you want to work in. You can change this any time in Preferences.
+3. **Connect:** connect to your laser in the **Laser** panel. **Use a virtual laser** sets up the Virtual Laser and
+   connects it, so you can try everything safely first.
+4. **A first design:** draw with the tools on the left, add text, or bring in a file. **Import artwork…** opens a
+   file (SVG, DXF, PDF or a photo); **Open my art library…** shows designs you've saved to reuse.
+5. **Dial in your material:** **Make a material test…** burns a labeled grid of squares at different speeds and
+   powers, so you can find the best settings and save them to your material library.
+
+Click **Let's go** to close it. It doesn't come back by itself, but you can open it again any time with
+**Help ▸ Getting Started**. If you'd like to see it every time PiLight opens, turn on **Show Getting Started** in
+[Preferences](02-interface.md#preferences).
+
+<!-- screenshot: the Welcome to PiLight window with its five steps -->
+
+## Try it with the Virtual Laser
+
+The Virtual Laser is a pretend laser that runs your job in a 3D window instead of burning anything. It moves like a
+real laser, takes the same time, and shows the marks your job would leave on the material. It's ideal for learning
+PiLight, checking a design before you burn it, or showing someone how a job will look.
+
+To use it:
+
+1. In the **Laser** panel, choose your virtual laser in the **Laser** list. (If you don't have one, add it with
+   **Add a virtual laser** in the **Add a laser** window, or **Use a virtual laser** in the Welcome window.)
+2. Click **Connect**. The **Virtual Laser** window opens.
+3. Make a design, then click **Start** in the **Job** panel and watch it run.
+
+**Help ▸ Testing with the Virtual Laser** gives a quick reminder of these steps. You can also open the window any
+time with **View ▸ Virtual Laser** (**⌘2** / Ctrl+2).
+
+In the Virtual Laser window, drag to turn the view, right-drag to move it, and scroll to zoom. Along the bottom:
+
+- **Material:** the list on the left picks what's on the bed: **Plywood 3 mm**, **MDF 3 mm**, **Black acrylic**,
+  **Anodized aluminum**, **Stainless steel** or **Slate**. Each shows burns its own way, such as dark marks on wood or
+  light marks on black acrylic.
+- **Instant preview** draws the whole job at once, without waiting for it to run. It always starts from fresh
+  material, so you see the job as it will come out.
+- **Fresh material** clears the burns and puts a clean piece on the bed.
+- **Show travel moves** draws the moves the laser makes with the beam off, between the parts it burns. It's a good
+  way to see how much time a job spends just moving.
+
+While the virtual laser is connected, the **Laser** panel has a **Sim speed** slider. Slide it to the right to run
+jobs faster than real time, up to 1000×, so a long engraving doesn't keep you waiting.
+
+<!-- screenshot: the Virtual Laser window with a half-finished engraving on plywood and the controls along the bottom -->
+
+## Your first job, step by step
+
+Here is the whole journey once, with a simple square. Each step is explained in more detail on its own page.
+
+1. **Pick and connect your laser.** In the **Laser** panel, choose your laser in the **Laser** list and click
+   **Connect** (**⌘K** / Ctrl+K). The panel shows **Connected**, or the laser's state, when it's ready.
+2. **Draw something.** Press **R** for the Rectangle tool and drag on the work area. Hold **Shift** while you drag
+   for a square. Or bring in a file with **File ▸ Import Artwork…** (**⌘I** / Ctrl+I), or drop a file onto the
+   window.
+3. **Set the laser settings.** In the **Layers** panel, the layer your square is on sets how it burns. Choose its
+   type: **Line** follows the outline (to cut or mark it), **Fill** engraves the area inside. Then set its speed
+   and power, and the number of **Passes** (runs over the shape; cutting thick material may need several). See
+   [Layers](05-layers.md).
+4. **Put your material in and focus the laser.** The laser's *focus* is the height at which the beam is smallest
+   and strongest. Set it for your material's thickness the way your laser's manual says.
+5. **Check the job.** The **Job** panel shows the **Estimated time**. To see exactly what the laser will do, choose
+   **View ▸ Preview & Machine Code** (**⌘3** / Ctrl+3); **View ▸ Design** (**⌘1** / Ctrl+1) takes you back.
+6. **Frame it.** Click **Frame** (**⌘F** / Ctrl+F). The laser traces the outline of the job, so you can see where it
+   will land on your material. Move the material if it isn't right, and frame again.
+7. **Start.** Put your safety glasses on, close the lid and click **Start** (**⌘↩** / Ctrl+Enter). Some lasers wait
+   for you to press the button on the laser itself; PiLight tells you when they do.
+8. **Stay with it.** **Pause** (**⌘P** / Ctrl+P) pauses the job and resumes it again. **Stop** (**⌘.** / Ctrl+.)
+   stops it. On some lasers you pause and stop with the laser's own button instead; the button in PiLight says so.
+
+> **Tip:** Before you burn something you care about, run a material test on a scrap of the same material:
+> **Tools ▸ Material Test…**. The best square's settings can be saved to your material library and used again.
+
+## Getting help
+
+The **Help** menu has more:
+
+- **Keyboard Shortcuts** (**⌘/** / Ctrl+/) lists every key, with a search box and a **Print…** button.
+- **Test My Laser…** walks you through connecting, framing and a tiny test burn, and sends a report if something
+  doesn't work.
+- **Set Up My Laser…** is a checklist of the things to do once with a new laser.
+- **Using an AI Assistant** explains how to let an AI assistant help you design in PiLight.
+- **Report a Problem…**, **Suggest a Feature…** and **Send Feedback…** let you tell us what you found.
+
+## Updating PiLight
+
+PiLight looks for a newer version each time it opens. If there is one, it tells you what's new and asks before
+installing anything. You can turn this off with **Check for updates** in [Preferences](02-interface.md#preferences).
+
+To check yourself, choose **PiLight ▸ Check for Updates…** on a Mac, or **Help ▸ Check for Updates…** on Windows and
+Linux. The **PiLight Updates** window either says **You have the newest PiLight**, or shows the new version and its
+list of changes.
+
+- **Install and Restart** downloads the new version, puts it in place and opens PiLight again. Save your work first:
+  PiLight asks if you have unsaved changes. (If you don't, autosave may still have kept them; see
+  [Autosave and recovering unsaved work](02-interface.md#autosave-and-recovering-unsaved-work).)
+- **Release page** opens the new version's download page.
+- **Check again** asks once more.
+
+On Linux, PiLight can tell you a new version is out but can't install it yet: use **Release page** and install the
+new package as you did the first time.
+
+> **Note:** On a Mac, macOS sometimes doesn't let PiLight replace itself in Applications. PiLight then says the update
+> isn't finished and opens the new version in a Finder window: drag **PiLight** onto **Applications**, choose
+> **Replace**, and open PiLight again.
+
+## See also
+
+- [The PiLight window](02-interface.md)
+- [Lasers and connecting](03-lasers.md)
+- [Designing](04-designing.md)
+- [Layers and settings](05-layers.md)
+- [Running a job](06-running-jobs.md)
