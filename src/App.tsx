@@ -56,7 +56,7 @@ import { RailSpinner } from "./ui/RailSpinner";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
 import { watchFirstJobs } from "./lib/verifyLaser";
-import { autoConnect, canRound, radiusOf, setCornerRadius, setMaterialHeight } from "./lib/actions";
+import { autoConnect, canRound, radiusOf, setCornerRadius, setMaterialHeight, setShapeSides, sidedShapes, hasCount, countRange } from "./lib/actions";
 import { showFieldMenu } from "./ui/contextMenu";
 
 /** Node editing: a curve with a node at each end. */
@@ -150,7 +150,6 @@ export default function App() {
   const machine = useStore((s) => s.machine);
   const outFor = useStore((s) => s.outputFor);
   const doc = useStore((s) => s.doc);
-  const sides = useStore((s) => s.polygonSides);
 
   // an unverified laser's first finished job asks whether it works (verifyLaser.ts)
   useEffect(() => watchFirstJobs(), []);
@@ -396,18 +395,7 @@ export default function App() {
             <AppsButton />
             <div className="rail-sep" />
             <RadiusSpinner />
-            {(tool === "polygon" || tool === "star") && (
-              <RailSpinner
-                label={tool === "star" ? t("Pts") : t("Sides")}
-                title={t("Number of sides / star points for new shapes")}
-                value={tool === "star" ? Math.max(3, sides - 1) : sides}
-                step={1}
-                min={3}
-                max={64}
-                integer
-                onChange={(v) => setState({ polygonSides: tool === "star" ? v + 1 : v })}
-              />
-            )}
+            <SidesSpinner />
           </aside>
         )}
         {/* a tab per laser: the work area and the right-hand panels are the tab's; the toolbars and the tool rail
@@ -491,6 +479,49 @@ function RadiusSpinner() {
       onChange={(v) => {
         setState({ cornerRadius: v });
         if (editingSelection) setCornerRadius(v);
+      }}
+    />
+  );
+}
+
+/** The rail's count box: polygon sides, star points, gear teeth, scallops, spiral turns. For the shape being drawn
+ *  and for the selected shapes, all alike (the user, 2026-12-10: a star's points, then a gear's teeth, couldn't be
+ *  changed once drawn). Hidden when neither has a count. */
+const COUNT_LABEL: Record<string, string> = { polygon: t("Sides"), star: t("Pts"), gear: t("Teeth"), scallop: t("Scallops"), spiral: t("Turns") };
+function SidesSpinner() {
+  const tool = useStore((s) => s.tool);
+  const polygonSides = useStore((s) => s.polygonSides);
+  const libShape = useStore((s) => s.libShape);
+  const libSides = useStore((s) => s.libSides);
+  const sel = useStore((s) => s.selection);
+  const items = useStore((s) => s.doc.items);
+  const picked = sidedShapes(items.filter((i) => sel.includes(i.id)));
+  // the type the drawing tool makes, when it has a count
+  const drawType = tool === "polygon" || tool === "star" ? tool : tool === "shape" && hasCount(libShape) ? libShape : null;
+  // with a drawing tool on, the selection is usually the shape just drawn: change it too; with Select / Edit nodes,
+  // any selected shape with a count
+  const editing = picked.length > 0 && (drawType ? picked.some((i) => i.shape!.type === drawType) : tool === "select" || tool === "node");
+  if (!drawType && !editing) return null;
+  const type = editing ? picked[0].shape!.type : drawType!;
+  const same = !editing || picked.every((i) => i.shape!.type === type);
+  // polygonSides holds a star's points + 1 (how new stars are made)
+  const newCount = (k: string) =>
+    k === "polygon" ? polygonSides : k === "star" ? Math.max(3, polygonSides - 1) : libSides[k as keyof typeof libSides] ?? libInfo(k)?.sides ?? 3;
+  const value = editing ? picked[0].shape!.sides : newCount(type);
+  const { min, max } = countRange(type);
+  return (
+    <RailSpinner
+      label={same ? COUNT_LABEL[type] ?? t("Count") : t("Count")}
+      title={editing ? t("Number of sides, points or teeth of the selected shapes") : t("Number of sides, points or teeth for new shapes")}
+      value={value}
+      step={1}
+      min={min}
+      max={max}
+      integer
+      onChange={(v) => {
+        if (editing) setShapeSides(v);
+        if (drawType === "polygon" || drawType === "star") setState({ polygonSides: drawType === "star" ? v + 1 : v });
+        else if (drawType) setState({ libSides: { ...libSides, [drawType]: v } });
       }}
     />
   );

@@ -1114,7 +1114,7 @@ function specFor(tool: string, a: Pt, b: Pt, sides: number, square = false): Sha
     let w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
     if (square) w = h = Math.max(w, h);
     const x = b.x < a.x ? a.x - w : a.x, y = b.y < a.y ? a.y - h : a.y;
-    return { type: lib.type, x, y, w, h, radius: lib.roundable ? getState().cornerRadius : 0, sides: lib.sides ?? 0, inner: lib.inner ?? 0.5 };
+    return { type: lib.type, x, y, w, h, radius: lib.roundable ? getState().cornerRadius : 0, sides: getState().libSides[lib.type] ?? lib.sides ?? 0, inner: lib.inner ?? 0.5 };
   }
   if (!["rect", "ellipse", "polygon", "star"].includes(tool)) return null;
   let w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);

@@ -3,6 +3,7 @@ import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { pathSpec, radiusCapable, shapePaths, simplifyPts } from "../geom";
+import { libInfo } from "../shapeLibrary";
 import { autoSmooth, hasHandles, insertAt, nodesOf, pathHasCurves, withNodes } from "../bezier";
 import { commit, getState, selectedItems, toast } from "../store";
 import type { CurveNode, Item, Path, Pt, VectorItem } from "../types";
@@ -181,6 +182,34 @@ export function canRound(it: Item): boolean {
 }
 
 export const radiusOf = (it: Item) => (it.kind === "vector" && it.shape ? it.shape.radius : 0);
+
+/** Shapes with a count: polygon sides, star points, and library shapes with one (gear teeth, scallops, spiral
+ *  turns). The rail's count box sets it, while drawing and on the selection (the user, 2026-12-10: all of these
+ *  shapes must work the same). */
+export const hasCount = (type: string | undefined) => type === "polygon" || type === "star" || !!(type && libInfo(type)?.sidesLabel);
+/** the count's range: spirals go down to 1 turn, everything else needs 3 */
+export const countRange = (type: string) => (type === "spiral" ? { min: 1, max: 30 } : { min: 3, max: 64 });
+/** Selected items whose count the rail's box sets. */
+export const sidedShapes = (items: Item[]) =>
+  items.filter((it): it is VectorItem => it.kind === "vector" && hasCount(it.shape?.type));
+
+/** Set the count on every selected shape that has one, each kept in its own range. */
+export function setShapeSides(sides: number) {
+  const ids = new Set(getState().selection);
+  const doc = getState().doc;
+  let changed = false;
+  const items = doc.items.map((it) => {
+    if (!ids.has(it.id) || !sidedShapes([it]).length) return it;
+    const shape = (it as VectorItem).shape!;
+    const { min, max } = countRange(shape.type);
+    const n = Math.min(max, Math.max(min, Math.round(sides)));
+    if (shape.sides === n) return it;
+    changed = true;
+    const next = { ...shape, sides: n };
+    return { ...it, shape: next, paths: shapePaths(next) };
+  });
+  if (changed) commit({ ...doc, items });
+}
 
 /** Set the corner radius on every selected item that supports one. */
 export function setCornerRadius(radius: number) {

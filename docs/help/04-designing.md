@@ -57,7 +57,9 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 | Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
 | Apps (flyout) | | QR code / barcode, Box Maker, Art library |
 
-Below them sit the **Radius** box (and **Sides** or **Pts** while the Polygon or Star tool is on).
+Below them sit the **Radius** box and, for shapes that have a count, a box for it: **Sides** for polygons,
+**Pts** for stars, **Teeth** for gears, **Scallops** for scalloped circles and **Turns** for spirals. It shows while
+you draw one of those shapes and when one is selected.
 
 The keys work whenever you aren't typing in a field. After you draw a shape, the tool stays on so you can draw
 several in a row. If you'd rather go back to Select & move each time, turn on **Preferences… ▸ Canvas ▸ Drawing ▸
@@ -78,13 +80,16 @@ The top row of the flyout has the basic shapes:
 
 - **Rectangle** (**R**)
 - **Ellipse** (**E**)
-- **Polygon** (**O**): set the number of sides in the **Sides** box on the rail before you draw.
-- **Star** (**S**): set the number of points in the **Pts** box on the rail.
+- **Polygon** (**O**): set the number of sides in the **Sides** box on the rail before you draw. Select a polygon
+  later and the same box changes its sides.
+- **Star** (**S**): set the number of points in the **Pts** box on the rail. Select a star later and the same box
+  changes its points.
 
 Below them is the shape library: **Triangle**, **Right triangle**, **Diamond**, **Trapezoid**, **Arrow**, **Double
 arrow**, **Cross**, **Speech bubble**, **Gift tag** (a tag with a hole for the string), **Gear**, **Heart**,
 **Shield**, **Crescent**, **Ring / washer**, **Scalloped circle** and **Spiral**. Each is drawn to fill the box you
-drag out.
+drag out. A gear's teeth, a scalloped circle's scallops and a spiral's turns are set in the count box on the rail,
+before you draw or with the shape selected.
 
 <!-- screenshot: the Shapes flyout open, with the basic shapes on top and the shape library below -->
 

@@ -157,6 +157,8 @@ export interface AppState {
   pdfPicker: { path: string; name: string; count: number } | null;
   /** shape drawn by the Shapes tool */
   libShape: import("./shapeLibrary").LibType;
+  /** count (teeth, scallops, turns) for new library shapes, by type; the shape's own default when unset */
+  libSides: Partial<Record<import("./shapeLibrary").LibType, number>>;
   /** selected nodes while editing nodes: "pathIndex:pointIndex" */
   nodeSel: string[];
   snapGrid: boolean;
@@ -334,6 +336,7 @@ let state: AppState = {
   ghosts: [],
   pdfPicker: null,
   libShape: "heart",
+  libSides: {},
   nodeSel: [],
   snapGrid: getPrefs().snapGridDefault,
   units: (() => {
