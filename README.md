@@ -47,6 +47,23 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.17.0
+
+- **3D slices (relief) on galvo lasers:** a new image mode that burns a picture one depth level per pass, each pass
+  burning only what is darker than the one before, so black ends up deepest and white isn't burned at all. Passes
+  are called Slices in this mode (up to 256). On galvos with a motorized Z, "Step Z down by" and "Every N passes"
+  keep the beam focused on the bottom of the relief as it deepens.
+- **Scan angle on pictures:** image layers have a Scan angle, like fills, and the picture stays where it is.
+- **Rotate scan every pass:** a checkbox on fill and image layers turns the scan by the Scan angle on every pass
+  (it replaces Angle per pass).
+- **Remove unused layers:** a button beside the sub-layer button removes the layers with nothing on them.
+- **Galvo layer settings:** laser source, frequency and pulse width now come right after speed and power, above DPI.
+- **Rotary on JCZ (EZCAD) cards:** tried on a laser and working. Reverse now means the same on JCZ and BSL cards.
+- **Calibrate Laser… fixes:** calibration burns go with the rotary off; the galvo lens test can burn on plain scrap
+  with no printer; the Rotary, Scale and Position and scale tabs show their burn settings; rotary calibration has
+  Start Over and works out a galvo's steps from the spacing of its strips; the photo reader finds faint or
+  burned-through crosses.
+
 ### 0.16.0
 
 - **Rotary on galvo lasers:** galvo lasers with a BSL card (such as the COX) can now engrave cylindrical objects on
