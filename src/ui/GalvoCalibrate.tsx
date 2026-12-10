@@ -2,6 +2,7 @@
 // of dots on it, measure one edge with a ruler, drop in a phone photo; PiLight fits the field and
 // corrects it in software. The printed targets let it take the phone's angle and lens out first.
 // Rust does the reading and fitting (`crates/core/src/galvo_cal.rs`); see `src/lib/galvoCal.ts`.
+import { layerFieldsFor } from "../lib/pidev/layerFields";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
@@ -15,11 +16,14 @@ import { Num, Segmented } from "./fields";
 import { CalSteps, type CalStep } from "./CalSteps";
 
 // remembered while PiLight runs
-let lastBurn = { power: 20, speed: 500 };
+/** the burn's settings, kept while PiLight runs; frequency and Q-pulse start from the laser's own range (0 = not yet) */
+let lastBurn = { power: 20, speed: 500, frequencyKhz: 0, pulseNs: 0, interval: 0.12 };
 let lastTop = 0;
 let lastLeft = 0;
 let lastPaper: Paper = defaultPaper();
 /** how the burn gets measured: a photo and one ruler length, a flatbed scan, or six ruler lengths alone */
+/** the last choice of scrap or the printed sheet, kept while PiLight runs */
+let lastNoPrinter = false;
 type Method = "photo" | "scan" | "ruler";
 let lastMethod: Method = "photo";
 let lastRuler: RulerLengths = { top: 0, right: 0, bottom: 0, left: 0, down: 0, up: 0 };
@@ -31,22 +35,31 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
   const [paper, setPaperState] = useState<Paper>(lastPaper);
   const setPaper = (p: Paper) => setPaperState((lastPaper = p));
   const [card, setCard] = useState<CalCard | null>(null);
-  useEffect(() => {
-    api.galvoCalCard(m, paper).then(setCard).catch(() => {});
-  }, [m.bedW, m.bedH, paper]);
   const units = useStore((st) => st.units);
 
   // ---- print, frame, burn
-  const [v, setV] = useState(lastBurn);
+  // the burn's laser settings are always on view (the user, 2026-12-10): Speed, Power, Frequency, Q-Pulse, as the laser has them
+  const fields = layerFieldsFor(m);
+  const [v, setV] = useState(() => ({
+    ...lastBurn,
+    frequencyKhz: lastBurn.frequencyKhz || fields.range("frequency").default || (m.kind === "uv" ? 40 : 30),
+    pulseNs: lastBurn.pulseNs || fields.range("qPulse").default || 200,
+  }));
   const setBurn = (p: Partial<typeof v>) => setV((o) => (lastBurn = { ...o, ...p }));
+  // the fill lines' spacing changes the shapes, so the card is made again
+  useEffect(() => {
+    api.galvoCalCard(m, paper, v.interval).then(setCard).catch(() => {});
+  }, [m.bedW, m.bedH, paper, v.interval]);
   const connected = useStore((st) => st.connected);
   const id = useStore((st) => st.machine?.id);
   const running = useStore((st) => !!st.progress?.running);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [framing, setFraming] = useState(false);
-  const [showPower, setShowPower] = useState(false);
   const [printed, setPrinted] = useState(false);
+  // no printer (the user, 2026-12-10): burn on plain scrap; the burned crosses straighten the photo, or a ruler measures
+  const [noPrinter, setNoPrinterState] = useState(lastNoPrinter);
+  const setNoPrinter = (x: boolean) => setNoPrinterState((lastNoPrinter = x));
   const [framed, setFramed] = useState(false);
   const [burned, setBurned] = useState(false);
   const burning = useRef<"" | "asked" | "running">("");
@@ -71,7 +84,7 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
     act("burn", async () => {
       if (!card) return;
       burning.current = "asked";
-      const layer = makeLayer(0, { name: "Calibration", powerMax: v.power, speed: v.speed, airAssist: false });
+      const layer = makeLayer(0, { name: "Calibration", powerMax: v.power, powerMin: v.power, speed: v.speed, frequencyKhz: v.frequencyKhz, pulseNs: v.pulseNs, airAssist: false });
       await api.sendXtoolV2Job(getState().session, calDoc(card, layer), raw, 0);
     });
   // galvo frames loop until stopped: one button for both
@@ -199,40 +212,62 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
 
   const steps: CalStep[] = [
     {
-      done: printed,
-      title: "Print the sheet at 100 % (“Actual Size”), not “Fit to Page”",
+      done: printed || noPrinter,
+      title: "Choose what to burn on",
       body: (
         <>
-          <div className="row">
-            <Segmented<Paper> value={paper} onChange={setPaper} options={PAPERS} />
-            <button className="btn small" disabled={busy === "print"} onClick={print}>Print the Sheet…</button>
-          </div>
-          {card?.short && <div className="muted-text">This paper covers the middle {covered} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.</div>}
+          <Segmented<"sheet" | "scrap"> value={noPrinter ? "scrap" : "sheet"} onChange={(x) => setNoPrinter(x === "scrap")} options={[
+            ["scrap", "Plain scrap (no printer)", "Burn on plain paper, card or black scratch paper"],
+            ["sheet", "Printed sheet", "PiLight's sheet, printed at 100 %: the most exact"],
+          ]} />
+          {noPrinter ? (
+            <div className="muted-text">
+              No printing needed: PiLight measures the burn from its own four crosses (or a ruler). A little less exact than
+              the sheet, since a phone's angle can look like the laser's own distortion.
+            </div>
+          ) : (
+            <>
+              <div className="muted-text">Print it at 100 % (“Actual Size”), not “Fit to Page”.</div>
+              <div className="row">
+                <Segmented<Paper> value={paper} onChange={setPaper} options={PAPERS} />
+                <button className="btn small" disabled={busy === "print"} onClick={print}>Print the Sheet…</button>
+              </div>
+              {card?.short && <div className="muted-text">This paper covers the middle {covered} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.</div>}
+            </>
+          )}
         </>
       ),
     },
     {
       done: framed,
-      title: "Lay it flat under the lens and focus. Frame, and move the sheet until the frame sits inside the gray box, then stop the frame. (To burn on black scratch paper, tape a piece inside the box, leaving the black dots around it uncovered.)",
+      title: noPrinter
+        ? "Lay a flat piece of scrap under the lens (plain paper, card or black scratch paper, at least as big as the frame) and focus. Frame, move the scrap until the frame sits on it, then stop the frame."
+        : "Lay it flat under the lens and focus. Frame, and move the sheet until the frame sits inside the gray box, then stop the frame. (To burn on black scratch paper, tape a piece inside the box, leaving the black dots around it uncovered.)",
       body: <button className="btn small" disabled={!ready || !!busy || (running && !framing) || !card} onClick={frame}>{framing ? "Stop Frame" : "Frame"}</button>,
     },
     {
       done: burned,
-      title: "Burn the dots. Don't move the sheet until it's done.",
+      title: noPrinter ? "Burn the dots. Don't move the scrap until it's done." : "Burn the dots. Don't move the sheet until it's done.",
       body: (
         <>
           <div className="row">
             <button className="btn small go" disabled={!ready || !!busy || framing || running || !card} onClick={burn}>{running && !framing ? "Burning…" : "Burn"}</button>
             {running && !framing && <button className="btn small" onClick={() => stopLaser()}>Stop</button>}
           </div>
-          {showPower ? (
-            <div className="calibrate-settings">
-              <Num label="Power" unit="%" value={v.power} min={1} max={100} step={1} onChange={(power) => setBurn({ power })} />
-              <Num label="Speed" unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
-            </div>
-          ) : (
-            <button className="link-btn" onClick={() => setShowPower(true)}>Dots too faint or burned through? Change power ({v.power} %) and speed</button>
-          )}
+          <div className="calibrate-settings">
+            <Num label="Speed" unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
+            <Num label="Interval" unit="mm" value={v.interval} min={0.02} max={0.5} step={0.01} digits={3} onChange={(interval) => setBurn({ interval })} hint="The fill lines' spacing: smaller burns the dots and crosses darker" />
+            {fields.has("power") && (
+              <Num label="Power" unit="%" value={v.power} min={fields.range("power").min ?? 1} max={fields.range("power").max ?? 100} step={1} onChange={(power) => setBurn({ power })} />
+            )}
+            {fields.has("frequency") && (
+              <Num label="Frequency" unit="kHz" value={v.frequencyKhz} min={fields.range("frequency").min ?? 1} max={fields.range("frequency").max} step={fields.range("frequency").step ?? 5} onChange={(frequencyKhz) => setBurn({ frequencyKhz })} />
+            )}
+            {fields.has("qPulse") && (
+              <Num label="Q-Pulse" unit="ns" value={v.pulseNs} min={fields.range("qPulse").min ?? 1} max={fields.range("qPulse").max} step={fields.range("qPulse").step ?? 1} onChange={(pulseNs) => setBurn({ pulseNs })} />
+            )}
+          </div>
+          <div className="muted-text">Dots too faint or burned through? Change these and burn again on fresh scrap.</div>
         </>
       ),
     },

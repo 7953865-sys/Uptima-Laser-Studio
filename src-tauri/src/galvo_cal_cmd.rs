@@ -26,9 +26,9 @@ pub struct CalCard {
 
 /// What the laser burns on the sheet, for this laser and paper size.
 #[tauri::command]
-pub fn galvo_cal_card(machine: Machine, paper: String) -> CalCard {
+pub fn galvo_cal_card(machine: Machine, paper: String, interval: Option<f64>) -> CalCard {
     let layout = layout_for(&machine, &Sheet::for_paper(&paper));
-    CalCard { layout, paths: layout.paths(), outline: layout.outline(), short: layout.short_of(machine.bed_w, machine.bed_h) }
+    CalCard { layout, paths: layout.paths_at(interval.unwrap_or(galvo_cal::HATCH)), outline: layout.outline(), short: layout.short_of(machine.bed_w, machine.bed_h) }
 }
 
 /// Write the sheet as a PDF in the temporary folder and open it (Preview etc. print it).

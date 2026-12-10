@@ -2,6 +2,7 @@
 // (laser on — JCZ cards only; BSL doesn't send one —, laser off, corner), five values per row around the laser's own,
 // each square its own layer with `galvoDelays` (the encoders send that layer's delays; everything else is the laser's).
 // The user clicks the cleanest square in each row; Use These saves them to the laser.
+import { flat } from "../lib/galvoCal";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
@@ -87,7 +88,7 @@ export function DelayTest({ m, set }: { m: Machine; set: (p: Partial<GalvoSettin
         }),
       );
       const doc: Doc = { layers, items };
-      await api.sendXtoolV2Job(getState().session, doc, m, 0);
+      await api.sendXtoolV2Job(getState().session, doc, flat(m), 0);
     } catch (e) {
       setErr(String(e));
     } finally {

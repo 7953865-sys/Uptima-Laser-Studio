@@ -136,7 +136,7 @@ export const api = {
     invoke<void>("measure_xtool_height", { session, x: at.x, y: at.y, machine, how }),
   stopJob: (session: number) => invoke<void>("stop_job", { session }),
   /** galvo field calibration (galvo_cal_cmd.rs) */
-  galvoCalCard: (machine: Machine, paper: Paper) => invoke<CalCard>("galvo_cal_card", { machine, paper }),
+  galvoCalCard: (machine: Machine, paper: Paper, interval?: number) => invoke<CalCard>("galvo_cal_card", { machine, paper, interval }),
   galvoCalSheet: (paper: Paper) => invoke<string>("galvo_cal_sheet", { paper }),
   galvoCalPhoto: (path: string, machine: Machine, paper: Paper, scan = false, dpi: number | null = null) => invoke<CalPhoto>("galvo_cal_photo", { path, machine, paper, scan, dpi }),
   galvoCalFit: (machine: Machine, paper: Paper, read: PhotoRead, top: number, left: number | null) => invoke<CalFit>("galvo_cal_fit", { machine, paper, read, top, left }),

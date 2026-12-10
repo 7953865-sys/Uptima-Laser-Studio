@@ -44,7 +44,12 @@ tabLocal({
  * The machine as the job will run: in Current position mode the head's
  * position goes in; without one (not connected) the job stays where it is.
  */
-function placedMachine(given: Machine): Machine {
+/** While a flat-bed calibration (Calibrate Laser… ▸ Position and scale, Scale) is open, jobs and frames go with
+ *  the rotary off, whatever the Rotary pane says (the user, 2026-12-10). */
+let flatJobs = false;
+export function setFlatJobs(on: boolean) { flatJobs = on; }
+function placedMachine(given0: Machine): Machine {
+  const given = flatJobs && given0.rotary?.enabled ? { ...given0, rotary: { ...given0.rotary, enabled: false } } : given0;
   // the manufacturer's pages' G-code, with this laser's values (docs/PIDEV.md §11.6)
   const sends = pageSendsFor(given);
   const m = sends.length ? { ...given, pageSends: sends } : given;
@@ -62,7 +67,7 @@ function withinRanges<D extends Pick<import("../types").Doc, "layers" | "items">
   return layers === doc.layers || layers.every((l, i) => l === doc.layers[i]) ? doc : { ...doc, layers };
 }
 
-const headKey = (m: Machine) => (m.startFrom?.mode === "current" ? `${m.startFrom.mode}:${m.startFrom.headX.toFixed(2)},${m.startFrom.headY.toFixed(2)}` : "");
+const headKey = (m: Machine) => (m.startFrom?.mode === "current" ? `${m.startFrom.mode}:${m.startFrom.headX.toFixed(2)},${m.startFrom.headY.toFixed(2)}` : "") + (flatJobs ? ":flat" : "");
 
 export async function generateNow() {
   const s = getState();

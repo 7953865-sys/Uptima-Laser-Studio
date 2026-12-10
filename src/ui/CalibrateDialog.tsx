@@ -17,7 +17,8 @@ import { findSquares, laserCorrection, squareLayout } from "../lib/camSquares";
 import { ROTARY_LAYER, RULER_LAYER, SQUARES_LAYER, rotaryCorrected, rotaryFix, rotaryLayer, rotarySide, rulerLayer, rulerScale, rulerSide, squaresLayer, withRotarySquare, withRulerSquare, withSquares } from "../lib/alignSquares";
 import * as cam from "../lib/cameraRuntime";
 import { saveMachine } from "../lib/machineSettings";
-import { startJob, stopLaser } from "../lib/actions";
+import { layerFieldsFor } from "../lib/pidev/layerFields";
+import { setFlatJobs, startJob, stopLaser } from "../lib/actions";
 import { fmtLenU } from "../lib/units";
 import { t } from "../lib/i18n";
 import { Num } from "./fields";
@@ -146,6 +147,11 @@ export function CalibrateDialog() {
 type PageRef = React.MutableRefObject<{ mine: string; back: string } | null>;
 
 /** The tab's page of its own ("Calibration"), made when the tab opens and removed by the dialog's Done. */
+/** A flat-bed test: its jobs and frames go with the rotary off while the tab is open. */
+function useFlatJobs() {
+  useEffect(() => { setFlatJobs(true); return () => setFlatJobs(false); }, []);
+}
+
 function useCalibrationPage(page: PageRef, firstLayer: () => Layer) {
   useEffect(() => {
     if (page.current) {
@@ -185,6 +191,7 @@ function PositionTab({ m, page }: { m: Machine; page: PageRef }) {
 
   // 1. the page of its own, made when the tab opens
   useCalibrationPage(page, () => squaresLayer(m));
+  useFlatJobs();
   // the photo, as laid on the bed
   useEffect(() => {
     if (cam.overlay && photo) setPhoto(cam.overlay.toDataURL("image/jpeg", 0.75));
@@ -268,8 +275,7 @@ function PositionTab({ m, page }: { m: Machine; page: PageRef }) {
           <button className="btn small" disabled={running} onClick={addSquares}>{added ? t("Add Them Again") : t("Add the Squares")}</button>
           {layer && (
             <div className="calibrate-settings">
-              <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
-              <Num label={t("Power")} unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(p) => setLayer({ powerMax: p, powerMin: p })} />
+              <BurnFields m={m} layer={layer} setLayer={setLayer} />
               <Num label={t("DPI")} value={dpi} min={25} max={1000} step={10} digits={0} onChange={(v) => setLayer({ interval: 25.4 / v })} />
             </div>
           )}
@@ -352,6 +358,7 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
   const side = rulerSide(m);
   const len = (mm: number) => fmtLenU(mm, units, units === "in" ? 3 : 1);
   useCalibrationPage(page, () => rulerLayer(m));
+  useFlatJobs();
   // the square goes on the tab's page as it opens: the first step is only checking its settings (the user, 2026-12-09)
   useEffect(() => { toMine(); commit(withRulerSquare(m), { selection: [] }); }, []);
   const wasRunning = useRef(false);
@@ -386,8 +393,7 @@ function RulerTab({ m, page }: { m: Machine; page: PageRef }) {
         <>
           {layer && (
             <div className="calibrate-settings">
-              <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
-              <Num label={t("Power")} unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(p) => setLayer({ powerMax: p, powerMin: p })} />
+              <BurnFields m={m} layer={layer} setLayer={setLayer} />
             </div>
           )}
         </>
@@ -473,8 +479,14 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
     commit({ ...doc, layers: doc.layers.map((l) => (l.name === ROTARY_LAYER ? { ...l, ...patch } : l)) });
   };
   const run = async () => { toMine(); setRan(false); setSaved(""); await startJob(); };
-  // more than twice off is more likely a misread than the rotary
-  const misread = burned > 0 && (burned < side / 2 || burned > side * 2);
+  // back to step 1 with a fresh square (the user, 2026-12-10): after saving, burn again to check the new value
+  const restart = () => {
+    toMine(); setRan(false); setBurned(0); setSaved("");
+    commit(withRotarySquare(getState().machine ?? m), { selection: [] });
+  };
+  // more than four times off is more likely a misread than the rotary (a guessed steps per rotation can be twice
+  // off: the Omni 1's rollers set to 68000 burned 20 mm as 41.5, the user 2026-12-10)
+  const misread = burned > 0 && (burned < side / 4 || burned > side * 4);
   const ok = burned > 0 && !misread;
   const value = ok ? rotaryCorrected(m, side, burned) : 0;
   const now = fix === "roller" ? m.rotary.rollerDiameter : rotarySteps(m.rotary);
@@ -497,8 +509,7 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
         <>
           {layer && (
             <div className="calibrate-settings">
-              <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
-              <Num label={t("Power")} unit="%" value={layer.powerMax} min={0} max={100} step={1} onChange={(p) => setLayer({ powerMax: p, powerMin: p })} />
+              <BurnFields m={m} layer={layer} setLayer={setLayer} />
             </div>
           )}
         </>
@@ -515,7 +526,7 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
     },
     {
       done: ok,
-      title: t("Measure the square round the object, from the middle of one line to the middle of the other"),
+      title: m.motion === "galvo" ? t("Measure the square round the object, from the middle of one line to the middle of the other, gaps included if it came out in pieces") : t("Measure the square round the object, from the middle of one line to the middle of the other"),
       body: (
         <div className="calibrate-settings">
           <Num label={t("Round the object")} unit="mm" value={burned} min={0} step={0.1} blank={0} placeholder={t("about {size}", { size: len(side) })} onChange={(v) => { setBurned(v); setSaved(""); }} />
@@ -526,7 +537,7 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
       done: !!saved,
       title: t("Save the calibration"),
       body: misread ? (
-        <div className="warning">{t("That's more than twice off {size}: measure again (round the object, in mm).", { size: len(side) })}</div>
+        <div className="warning">{t("That's more than four times off {size}: measure again (round the object, in mm).", { size: len(side) })}</div>
       ) : ok && (
         <div className="align-result">
           <table>
@@ -545,9 +556,33 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
       <RotaryPicture side={side} frontToBack={!!m.rotary.frontToBack} added />
       <CalSteps steps={steps}>
         {!connected && <p className="muted-text">{t("Connect to the laser to burn the square.")}</p>}
+        {(ran || burned > 0 || !!saved) && (
+          <button className="btn small" disabled={running} onClick={restart}>{t("Start Over")}</button>
+        )}
         <p className="muted-text">{t("Only the size round the object is measured: the size along it is the laser's own (Scale, or for a galvo, focus on the object).")}</p>
       </CalSteps>
     </div>
+  );
+}
+
+/** A calibration burn's laser settings, as the layer pane has them for this laser (the user, 2026-12-10): Speed,
+ *  then Power, Frequency and Q-Pulse where the laser's layers have them (no Power on the Omni 1). */
+function BurnFields({ m, layer, setLayer }: { m: Machine; layer: Layer; setLayer: (p: Partial<Layer>) => void }) {
+  const f = layerFieldsFor(m);
+  const r = f.range;
+  return (
+    <>
+      <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={1} step={10} onChange={(speed) => setLayer({ speed })} />
+      {f.has("power") && (
+        <Num label={t("Power")} unit="%" value={layer.powerMax} min={r("power").min ?? 0} max={r("power").max ?? 100} step={1} onChange={(p) => setLayer({ powerMax: p, powerMin: p })} />
+      )}
+      {f.has("frequency") && (
+        <Num label={t("Frequency")} unit="kHz" value={layer.frequencyKhz} min={r("frequency").min ?? 1} max={r("frequency").max} step={r("frequency").step ?? 5} onChange={(frequencyKhz) => setLayer({ frequencyKhz })} />
+      )}
+      {f.has("qPulse") && (
+        <Num label={t("Q-Pulse")} unit="ns" value={layer.pulseNs} min={r("qPulse").min ?? 1} max={r("qPulse").max} step={r("qPulse").step ?? 1} onChange={(pulseNs) => setLayer({ pulseNs })} />
+      )}
+    </>
   );
 }
 

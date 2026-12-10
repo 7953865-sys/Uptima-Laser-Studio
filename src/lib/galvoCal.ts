@@ -54,7 +54,10 @@ export function calBasis(m: Machine): string {
 export const calStale = (m: Machine) => !!m.galvo?.correction && m.galvo.correction.basis !== calBasis(m);
 
 /** The laser as it burns with no calibration (for burning a new card). */
-export const uncalibrated = (m: Machine): Machine => (m.galvo ? { ...m, galvo: { ...m.galvo, correction: null } } : m);
+/** The laser with its rotary off: calibration burns on the flat bed must never be split into rotary strips (the
+ *  Omni 1's lens test, rotary still on, burned all nine rows on one line; the user, 2026-12-10). */
+export const flat = (m: Machine): Machine => (m.rotary?.enabled ? { ...m, rotary: { ...m.rotary, enabled: false } } : m);
+export const uncalibrated = (m: Machine): Machine => flat(m.galvo ? { ...m, galvo: { ...m.galvo, correction: null } } : m);
 
 /** The card as a one-layer design (line layer at the given power %, speed mm/s). */
 export function calDoc(card: CalCard, layer: Layer): Doc {

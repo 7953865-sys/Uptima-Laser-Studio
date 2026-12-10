@@ -179,8 +179,11 @@ pub const OP_AXIS_POS: u16 = 0x2a;
 pub const ST_AXIS: u16 = 0x40;
 
 /// Move the rotary to `pos` (motor steps from where it was when PiLight connected), at speeds for a full turn of
-/// the roller / chuck in about 1.5 s, as on BSL cards: speed, acceleration, move.
+/// the roller / chuck in about 1.5 s, as on BSL cards: speed, acceleration, move. The card's axis turns the other
+/// way from a BSL card's for the same sign, so the position is sent negated: on the Omni 1 with rollers, an "F"
+/// came out right only with Reverse on until this (the user, 2026-12-10); now Reverse means the same on both cards.
 pub fn rotary_move(pos: i64, steps_per_rotation: f64) -> Result<[[u8; 12]; 3], String> {
+    let pos = -pos;
     let size = pos.unsigned_abs();
     if size > 0x7fff_ffff {
         return Err("The rotary would have to turn too far for the card.".into());
@@ -713,12 +716,12 @@ mod tests {
         assert_eq!(hex(&cmd(0x1d, [0x07d0, 0x14, 1, 0, 0])), "1d00d0071400010000000000");
         assert_eq!(status(&[0, 0, 0x20, 0x8c, 9, 0, 0x20, 2]), Some(0x0220));
         // the rotary: speeds for 1.5 s a turn, acceleration, then the position (sign in bit 31)
-        let [speed, accel, go] = rotary_move(3200, 3200.0).unwrap();
+        let [speed, accel, go] = rotary_move(-3200, 3200.0).unwrap();
         assert_eq!(speed, cmd(0x26, [500, 2370, 0, 0, 0]));
         assert_eq!(accel, cmd(0x27, [100, 0, 0, 0, 0]));
         assert_eq!(go, cmd(0x29, [3200, 0, 0, 0, 0]));
-        assert_eq!(rotary_move(-5, 3200.0).unwrap()[2], cmd(0x29, [5, 0x8000, 0, 0, 0]));
-        assert_eq!(rotary_move(70000, 3200.0).unwrap()[2], cmd(0x29, [0x1170, 1, 0, 0, 0]));
+        assert_eq!(rotary_move(5, 3200.0).unwrap()[2], cmd(0x29, [5, 0x8000, 0, 0, 0]));
+        assert_eq!(rotary_move(-70000, 3200.0).unwrap()[2], cmd(0x29, [0x1170, 1, 0, 0, 0]));
         assert_eq!(position(&[0, 0, 0xef, 0x6e, 0xf8, 0x72, 0x20, 2]), Some((0x6eef, 0x72f8)));
         assert_eq!(hex(&goto_after((0x6eef, 0x72f8))), "0d00f06ef972000000000000");
     }

@@ -220,7 +220,8 @@ pub const DOT_R: f64 = 0.75;
 pub const CROSS_ARM: f64 = 4.0;
 pub const CROSS_BAR: f64 = 1.0;
 pub const SQUARE: f64 = 3.0;
-const HATCH: f64 = 0.12;
+/// The fill lines' spacing unless the user sets one (Interval in the lens test, the user 2026-12-10).
+pub const HATCH: f64 = 0.12;
 /// Room left around the burn inside the sheet's box, for placing the sheet by hand (mm).
 const SLACK: f64 = 8.0;
 
@@ -273,6 +274,12 @@ impl Layout {
 
     /// The burn's shapes, design mm: dots as rings filling a disc, crosses and the square as hatched lines.
     pub fn paths(&self) -> Vec<Path> {
+        self.paths_at(HATCH)
+    }
+
+    /// As `paths`, with the fill lines `hatch` mm apart (0.02 to 0.5).
+    pub fn paths_at(&self, hatch: f64) -> Vec<Path> {
+        let hatch = if hatch.is_finite() { hatch.clamp(0.02, 0.5) } else { HATCH };
         let mut out = Vec::new();
         let at = |p: (f64, f64)| (p.0 + self.cx, p.1 + self.cy);
         let line = |a: (f64, f64), b: (f64, f64)| Path::new(vec![Pt::new(a.0, a.1), Pt::new(b.0, b.1)], false);
@@ -280,7 +287,7 @@ impl Layout {
             for i in 0..self.n {
                 let (x, y) = at(self.node(i, j));
                 if self.is_corner(i, j) {
-                    let k = (CROSS_BAR / HATCH).round() as i32;
+                    let k = (CROSS_BAR / hatch).round() as i32;
                     for s in 0..=k {
                         let o = -CROSS_BAR / 2.0 + CROSS_BAR * s as f64 / k as f64;
                         out.push(line((x - CROSS_ARM, y + o), (x + CROSS_ARM, y + o)));
@@ -294,13 +301,13 @@ impl Layout {
                             Pt::new(x + r * a.cos(), y + r * a.sin())
                         });
                         out.push(Path::new(pts.collect(), true));
-                        r -= HATCH;
+                        r -= hatch;
                     }
                 }
             }
         }
         let (mx, my) = at(self.marker());
-        let k = (SQUARE / HATCH).round() as i32;
+        let k = (SQUARE / hatch).round() as i32;
         for s in 0..=k {
             let o = -SQUARE / 2.0 + SQUARE * s as f64 / k as f64;
             out.push(line((mx - SQUARE / 2.0, my + o), (mx + SQUARE / 2.0, my + o)));
@@ -568,6 +575,13 @@ const MAX_SIDE: usize = 3200;
 /// Dark (or, with `bright`, light) patches against the local brightness (paper shading, uneven light): the patches, a label
 /// per pixel (patch index + 1), the working size and the shrink factor.
 fn patches(img: &image::DynamicImage, bright: bool) -> Patches {
+    patches_closed(img, bright, false)
+}
+
+/// As `patches`, with `close`: small gaps inside a mark filled first (dilate, then erode). For paper burned through
+/// where a cross's arms cross: its middle then shows what's behind the paper and the cross falls apart into arms
+/// (the Omni 1 on thin paper, 2026-12-10).
+fn patches_closed(img: &image::DynamicImage, bright: bool, close: bool) -> Patches {
     let luma = img.to_luma8();
     let (w0, h0) = (luma.width() as usize, luma.height() as usize);
     let k = w0.max(h0).div_ceil(MAX_SIDE).max(1);
@@ -601,7 +615,9 @@ fn patches(img: &image::DynamicImage, bright: bool) -> Patches {
             let s = ii[yb * (w + 1) + xb] - ii[ya * (w + 1) + xb] - ii[yb * (w + 1) + xa] + ii[ya * (w + 1) + xa];
             let mean = (s / ((yb - ya) * (xb - xa)) as f64) as f32;
             let v = g[y * w + x];
-            if !bright && v < mean * 0.80 && mean - v > 12.0 {
+            // the last try (`close`) also takes fainter marks: a light burn on thin paper
+            let (ratio, gap) = if close { (0.95, 5.0) } else { (0.80, 12.0) };
+            if !bright && v < mean * ratio && mean - v > gap {
                 weight[y * w + x] = mean - v;
             } else if bright && v > mean * 1.20 && v - mean > 12.0 {
                 weight[y * w + x] = v - mean;
@@ -609,6 +625,9 @@ fn patches(img: &image::DynamicImage, bright: bool) -> Patches {
         }
     }
     drop(ii);
+    if close {
+        close_gaps(&mut weight, w, h, (w.max(h) / 150).max(3));
+    }
     let mut label = vec![0u32; w * h];
     let mut comps: Vec<Comp> = Vec::new();
     let mut stack = Vec::new();
@@ -696,6 +715,56 @@ fn patches(img: &image::DynamicImage, bright: bool) -> Patches {
     (comps, label, w, h, k)
 }
 
+/// One pass of a square (2·`r` + 1) max filter (`any`: dilate) or min filter (erode), rows then columns.
+fn square_filter(src: &[bool], w: usize, h: usize, r: usize, any: bool) -> Vec<bool> {
+    let pick = |it: &mut dyn Iterator<Item = bool>| { let mut n = 0; let mut on = 0; for v in it { n += 1; on += v as usize; } if any { on > 0 } else { on == n } };
+    let mut rows = vec![false; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let (a, b) = (x.saturating_sub(r), (x + r).min(w - 1));
+            rows[y * w + x] = pick(&mut (a..=b).map(|xx| src[y * w + xx]));
+        }
+    }
+    let mut out = vec![false; w * h];
+    for y in 0..h {
+        let (a, b) = (y.saturating_sub(r), (y + r).min(h - 1));
+        for x in 0..w {
+            out[y * w + x] = pick(&mut (a..=b).map(|yy| rows[yy * w + x]));
+        }
+    }
+    out
+}
+
+/// Fill gaps up to about 2·`r` px wide inside marks (a closing), then cut solid blocks (the small square) off the
+/// thin arms they touch (what survives an opening, with a one-pixel cut round it), so a cross burned against the
+/// square still reads as a cross. Filled pixels get a small weight, so they join a mark without pulling its middle.
+fn close_gaps(weight: &mut [f32], w: usize, h: usize, r: usize) {
+    let on: Vec<bool> = weight.iter().map(|&v| v > 0.0).collect();
+    let closed = square_filter(&square_filter(&on, w, h, r, true), w, h, r, false);
+    for (i, &c) in closed.iter().enumerate() {
+        if c && weight[i] <= 0.0 {
+            weight[i] = 1.0;
+        }
+    }
+    // thin threads of faint paper texture between marks go (an opening of 2 px): they joined a cross to the dot
+    // below it on a faint burn (IMG_6594, the user 2026-12-10), and four dots then passed for the crosses
+    let kept = square_filter(&square_filter(&closed, w, h, 2, false), w, h, 2, true);
+    for i in 0..w * h {
+        if !kept[i] {
+            weight[i] = 0.0;
+        }
+    }
+    let closed = kept;
+    let solid = square_filter(&square_filter(&closed, w, h, r, false), w, h, r, true);
+    // a cut two pixels wide (the marks are joined 8 ways, so one pixel would leak at the corners)
+    let near = square_filter(&solid, w, h, 2, true);
+    for i in 0..w * h {
+        if closed[i] && !solid[i] && near[i] {
+            weight[i] = 0.0;
+        }
+    }
+}
+
 /// Find the printed targets, fit the camera, then find the burned crosses, square and dots.
 pub fn read_photo(img: &image::DynamicImage, sheet: &Sheet, layout: &Layout) -> Result<PhotoRead, String> {
     let (w0, h0) = (img.width() as f64, img.height() as f64);
@@ -734,7 +803,12 @@ fn read_marks(img: &image::DynamicImage, dark: &Patches, printed: &[usize], cam:
                 (Ok(a), Ok(b)) => Ok(if b.2.len() < a.2.len() { b } else { a }),
                 (Ok(a), Err(_)) => Ok(a),
                 (Err(_), Ok(b)) => Ok(b),
-                (Err(a), Err(b)) => Err(if stage(&b) > stage(&a) { b } else { a }),
+                (Err(a), Err(b)) => {
+                    // last try: dark marks with small gaps filled (a cross burned through in the middle)
+                    let closed = patches_closed(img, false, true);
+                    read_burn(&closed.0, &closed.1, closed.2, size, printed, cam, zone, layout)
+                        .map_err(|c| [a, b, c].into_iter().max_by_key(|e| stage(e)).unwrap())
+                }
             }
         }
     }

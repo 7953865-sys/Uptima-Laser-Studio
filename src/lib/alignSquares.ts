@@ -108,7 +108,18 @@ export function rotaryFix(m: Machine): "steps" | "roller" | null {
 /** The corrected value after a square `asked` mm round the object burned `burned` mm. */
 export function rotaryCorrected(m: Machine, asked: number, burned: number): number {
   const r = m.rotary;
-  return rotaryFix(m) === "roller"
-    ? Math.round(r.rollerDiameter * (burned / asked) * 100) / 100
-    : Math.round(rotarySteps(r) * (asked / burned));
+  if (rotaryFix(m) === "roller") return Math.round(r.rollerDiameter * (burned / asked) * 100) / 100;
+  // a galvo burns the square in strips of the split size, the right size each, and turns between them: only the
+  // turns are off, so the strips spread apart (gaps) or overlap. Measured from the first strip's edge to the last
+  // one's, gaps included: burned = (n − 1) × turn + last strip (the Omni 1, 2026-12-10: a 20 mm box came out chopped)
+  if (m.motion === "galvo") {
+    const w = Math.max(0.5, r.stripWidth && r.stripWidth > 0 ? r.stripWidth : 5);
+    const n = Math.max(1, Math.ceil(asked / w - 1e-9));
+    if (n > 1) {
+      const last = asked - (n - 1) * w;
+      const turn = Math.max(0.1 * w, (burned - last) / (n - 1));
+      return Math.round(rotarySteps(r) * (w / turn));
+    }
+  }
+  return Math.round(rotarySteps(r) * (asked / burned));
 }

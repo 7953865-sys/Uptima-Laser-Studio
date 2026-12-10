@@ -2,6 +2,7 @@
 // same square with the red pointer, and nudge the pointer's offset and scale until it sits on the burn. Each nudge is
 // saved to the laser straight away. Framing restarts after
 // each nudge: Stop, wait for Idle, Frame again (the paths used on the B4), since a frame loops until stopped.
+import { flat } from "../lib/galvoCal";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { stopLaser } from "../lib/actions";
@@ -73,12 +74,12 @@ export function RedDotAlign({ m, set }: { m: Machine; set: (p: Partial<RedDot>) 
       burning.current = "asked";
       const layer = makeLayer(0, { name: "Red dot target", powerMax: v.power, speed: v.speed, airAssist: false });
       const doc: Doc = { layers: [layer], items: [{ kind: "vector", id: "red-dot-target", layerId: layer.id, name: "Red dot target", paths: tg.burn }] };
-      await api.sendXtoolV2Job(getState().session, doc, m, 0);
+      await api.sendXtoolV2Job(getState().session, doc, flat(m), 0);
     });
   const frame = () =>
     framing
       ? act("stop", async () => { await stopLaser(); setFraming(false); })
-      : act("frame", async () => { await api.frameXtoolV2(getState().session, tg.frame, m, 0); setFraming(true); });
+      : act("frame", async () => { await api.frameXtoolV2(getState().session, tg.frame, flat(m), 0); setFraming(true); });
 
   // a nudge while framing: frame again with the new values (after a pause, so a run of clicks restarts it once)
   const latest = useRef(m);
@@ -90,7 +91,7 @@ export function RedDotAlign({ m, set }: { m: Machine; set: (p: Partial<RedDot>) 
     const timer = setTimeout(() => act("frame", async () => {
       await stopLaser();
       await waitIdle();
-      await api.frameXtoolV2(getState().session, target(latest.current).frame, latest.current, 0);
+      await api.frameXtoolV2(getState().session, target(latest.current).frame, flat(latest.current), 0);
     }), 400);
     return () => clearTimeout(timer);
   }, [g.redDotOffsetX, g.redDotOffsetY, g.redDotScaleX, g.redDotScaleY]);
