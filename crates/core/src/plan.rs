@@ -175,9 +175,20 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             for im in &imgs {
                 plan_image_at(&mut b, im, layer, images, (pass as usize, passes as usize), angle)?;
             }
-            // too big? known after the first pass (each pass is about the same, and a relief's first
-            // slice is its biggest), not after all of them
-            if pass == 0 {
+            // too big? a relief's slices shrink pass by pass (its first is by far the biggest: the coin's 128 made
+            // 29 million moves by the first × 128, far more than they do), so it counts its real moves after each
+            // slice and stops once past the limit
+            if sliced && planned(&b, &sections) > MAX_MOVES {
+                return Err(format!(
+                    "This job is too big: layer \"{}\" passed {} million moves by slice {} of {passes}, and PiLight stops there. \
+                     Use fewer slices, a wider line interval or a smaller area on that layer.",
+                    layer.name,
+                    MAX_MOVES / 1_000_000,
+                    pass + 1
+                ));
+            }
+            // other layers: known after the first pass (each pass is about the same), not after all of them
+            if pass == 0 && !sliced {
                 let one = planned(&b, &sections) - before;
                 let passes = passes as usize;
                 if before + one.saturating_mul(passes) > MAX_MOVES {

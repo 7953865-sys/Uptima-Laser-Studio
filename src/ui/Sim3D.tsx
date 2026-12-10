@@ -139,6 +139,11 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   burnCanvas.width = cw;
   burnCanvas.height = ch;
   const bctx = burnCanvas.getContext("2d")!;
+  // engraving adds up: each pixel keeps the energy (J/mm²) delivered to it, by every overlapping line and every
+  // pass, and shows 1 − e^(−E/e0) of the mark over the bare material (`base`). Drawing each line as its own stroke
+  // didn't add up (lines closer than the beam, a relief's 128 slices) and showed fine engraving faint.
+  const energy = new Float32Array(cw * ch);
+  let base: ImageData | null = null;
   const paintBase = () => {
     bctx.globalAlpha = 1;
     bctx.fillStyle = mat.base;
@@ -167,6 +172,8 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
       }
     }
     bctx.globalAlpha = 1;
+    base = bctx.getImageData(0, 0, cw, ch);
+    energy.fill(0);
   };
   paintBase();
   const tex = new THREE.CanvasTexture(burnCanvas);
@@ -366,16 +373,53 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     return (power * m.watts) / v / Math.max(m.spot, 0.02);
   };
 
-  // Burn model: a dark core the width of the beam, plus a char / heat-affected
-  // halo that widens with delivered energy (strong cuts on wood look charred).
+  // the mark's color, for blending pixels by their energy
+  const markRgb = (() => { const h = parseInt(mat.mark.slice(1), 16); return [(h >> 16) & 255, (h >> 8) & 255, h & 255]; })();
+  // one canvas pixel's area in mm² (rotary: round the cylinder × along it)
+  const pxArea = rot ? (C / cw) * (W / ch) : 1 / (pxPerMm * pxPerMm);
+  // flat: canvas = bed (x, y). rotary: canvas columns = round the cylinder (s), rows = along X
+  const toC = (x: number, y: number): [number, number] =>
+    rot ? [aroundFraction(m, y) * cw, (1 - x / W) * ch] : [x * pxPerMm, y * pxPerMm];
+
+  // engraving (a line below the halo's strength) adds its energy (J) to the pixels it crosses, shared out along it;
+  // returns false for a strong line (drawn as a stroke instead)
+  const dirtyBox = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const deposit = (arr: Float32Array, s: number[], feed: number): boolean => {
+    const p = s[4];
+    if (fluence(p, feed) > mat.e0 * 4) return false;
+    const v = Math.max(feed / 60, 0.01);
+    const len = Math.hypot(s[2] - s[0], s[3] - s[1]);
+    const [ax, ay] = toC(s[0], s[1]);
+    let [bx, by] = toC(s[2], s[3]);
+    if (rot && Math.abs(bx - ax) > cw / 2) bx += bx > ax ? -cw : cw; // crosses the seam: unwrap
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
+    const per = (p * m.watts * Math.max(len, 1e-3)) / v / n / pxArea;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      let px = Math.floor(ax + (bx - ax) * t);
+      const py = Math.floor(ay + (by - ay) * t);
+      if (py < 0 || py >= ch) continue;
+      if (rot) px = ((px % cw) + cw) % cw;
+      else if (px < 0 || px >= cw) continue;
+      arr[py * cw + px] += per;
+      if (px < dirtyBox.x0) dirtyBox.x0 = px; if (px > dirtyBox.x1) dirtyBox.x1 = px;
+      if (py < dirtyBox.y0) dirtyBox.y0 = py; if (py > dirtyBox.y1) dirtyBox.y1 = py;
+    }
+    return true;
+  };
+  // Burn model. Engraving (weak lines, below the halo's strength) goes into the energy map; strong lines (cuts,
+  // scoring) keep a dark core the width of the beam plus a char / heat-affected halo that widens with delivered
+  // energy (strong cuts on wood look charred).
   const drawSegs = (segs: number[][], feedOf: (s: number[]) => number) => {
     type B = { alpha: number; core: number; halo: number; cut: boolean; list: number[][] };
     const buckets = new Map<number, B>();
     const core = Math.max(m.spot, 0.12);
+    dirtyBox.x0 = dirtyBox.y0 = Infinity; dirtyBox.x1 = dirtyBox.y1 = -Infinity;
     for (const s of segs) {
       const p = s[4];
       if (p <= 0) continue;
       const f = fluence(p, feedOf(s));
+      if (deposit(energy, s, feedOf(s))) continue;
       const a = 1 - Math.exp(-f / mat.e0);
       const ai = Math.round(a * 31);
       if (ai === 0) continue;
@@ -387,9 +431,25 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
       if (!b) buckets.set(key, (b = { alpha: ai / 31, core: cut ? core * 1.6 : core, halo: hi * 0.08, cut, list: [] }));
       b.list.push(s);
     }
-    // flat: canvas = bed (x, y). rotary: canvas columns = round the cylinder (s), rows = along X
-    const toC = (x: number, y: number): [number, number] =>
-      rot ? [aroundFraction(m, y) * cw, (1 - x / W) * ch] : [x * pxPerMm, y * pxPerMm];
+    // the engraved pixels: bare material blended toward the mark by their energy
+    const { x0, y0, x1, y1 } = dirtyBox;
+    if (base && x1 >= x0) {
+      const w = x1 - x0 + 1, h = y1 - y0 + 1;
+      const img = bctx.createImageData(w, h);
+      const [mr, mg, mb] = markRgb;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const e = energy[(y0 + y) * cw + x0 + x];
+          const o = (y * w + x) * 4, bi = ((y0 + y) * cw + x0 + x) * 4;
+          const a = e > 0 ? 1 - Math.exp(-e / mat.e0) : 0;
+          img.data[o] = base.data[bi] + (mr - base.data[bi]) * a;
+          img.data[o + 1] = base.data[bi + 1] + (mg - base.data[bi + 1]) * a;
+          img.data[o + 2] = base.data[bi + 2] + (mb - base.data[bi + 2]) * a;
+          img.data[o + 3] = 255;
+        }
+      }
+      bctx.putImageData(img, x0, y0);
+    }
     const stroke = (b: B, width: number, alpha: number, color: string) => {
       bctx.globalAlpha = alpha;
       bctx.strokeStyle = color;
