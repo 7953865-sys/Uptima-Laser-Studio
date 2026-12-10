@@ -384,7 +384,8 @@ pub struct Rotary {
     /// motor steps for one full turn of the rollers (incl. microstepping and gearing); also the chuck's until it has
     /// its own (`chuck_steps_per_rotation`): the two can be geared differently (the user, 2026-12-09)
     pub steps_per_rotation: f64,
-    /// motor steps for one full turn of the chuck; `None`: the same as the rollers'
+    /// motor steps for one full turn of the chuck; `None`: the same as the rollers' (the panel gives the chuck its own
+    /// before the rollers' change, so the two stay independent)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chuck_steps_per_rotation: Option<f64>,
     /// the controller's Y steps per mm ($101 on GRBL) — Y-port rotaries move in "Y millimeters"
