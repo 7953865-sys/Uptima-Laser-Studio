@@ -58,14 +58,12 @@ The column down the left side holds the drawing tools. Click one, or press its k
 
 | Tool | Key | What it does |
 |---|---|---|
-| Select & move | **V** | Select objects, then move, resize or rotate them |
-| Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
+| Select & move / Pan | **V**, **H** | Select objects, then move, resize or rotate them; or drag to move your view of the work area. The top button shows the one you used last: click it again for the other |
 | Shapes | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star; click the button again for more shapes |
-| Pen | **B** | Click for corners, drag for curves |
-| Line / polyline | **L** | Click to add points |
+| Pen / Line / polyline | **B**, **L** | Pen: click for corners, drag for curves. Line: click to add points. One button: it shows the one you used last, click it again for the other |
 | Text | **T** | Click on the design and type |
+| Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
 | Measure | **M** | Drag between two points to measure them |
-| Pan | **H** | Drag to move your view of the work area |
 
 Below them are **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly
 onto the bed) and **Apps** (QR code / barcode, Box Maker and your art library). Under those, the **Radius** box sets
@@ -113,7 +111,7 @@ Each page has its own layers and its own undo history. A job burns the page you'
 | Zoom in / out | **⌘=** / **⌘-** (Ctrl+= / Ctrl+-), or **⌘** + scroll (Ctrl + scroll), or pinch on a trackpad |
 | See the whole work area | **⌘0** (Ctrl+0) |
 | Zoom to the selection | **View ▸ Zoom to Selection**, **⇧⌘0** (Ctrl+Shift+0); with nothing selected, it zooms to the whole design |
-| Pan (move the view) | Scroll, or hold **Space** and drag, or use the Pan tool (**H**) |
+| Pan (move the view) | Scroll, or hold **Space** and drag, or use Pan (**H**), in the top button's flyout |
 
 If you use a mouse with a wheel, you may prefer the wheel to zoom. In
 **Preferences ▸ General ▸ Mouse wheel**, choose **Scroll zooms · ⌘ + scroll pans** (Ctrl on Windows and Linux).

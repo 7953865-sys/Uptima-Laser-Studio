@@ -48,14 +48,12 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 
 | Button | Key | What it does |
 |---|---|---|
-| **Select & move** | **V** | Select, move, resize and rotate objects |
-| **Edit nodes** | **N** | Change a shape's outline point by point |
+| Select & move / Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
 | Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
-| **Pen** | **B** | Draw curves and straight segments |
-| **Line / polyline** | **L** | Draw straight lines from point to point |
+| Pen / Line / polyline (flyout) | **B**, **L** | Pen draws curves and straight segments; Line draws straight lines from point to point |
 | **Text** | **T** | Place a line of text and type it |
+| **Edit nodes** | **N** | Change a shape's outline point by point |
 | **Measure** | **M** | Measure the distance between two points |
-| **Pan** | **H** | Drag to move the view |
 | Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
 | Apps (flyout) | | QR code / barcode, Box Maker, Art library |
 
@@ -129,7 +127,8 @@ straight or at 45°. **Esc** clears it. Measuring changes nothing in the design.
 
 ### Pan
 
-**Pan** (**H**): drag to move the view. You can also hold Space and drag with any tool.
+**Pan** (**H**): drag to move the view. It shares the top button of the tool rail with **Select & move**: click that
+button again (or its corner) and pick Pan. You can also hold Space and drag with any tool.
 
 ## The toolbars
 

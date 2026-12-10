@@ -40,6 +40,7 @@
  "{n} jobs are running. Closing PiLight stops watching them. Close anyway?": "Hay {n} trabajos en marcha. Al cerrar PiLight se dejan de seguir. ¿Cerrar de todos modos?",
  "{n} new copies": "{n} copias nuevas",
  "{n} new copy": "{n} copia nueva",
+ "{name} — click for more": "{name} — haz clic para ver más",
  "{name} — click for more shapes": "{name} — clic para más formas",
  "{name} — corners can be rounded": "{name} — las esquinas se pueden redondear",
  "{name} — drag to move · right-click to show or hide toolbars": "{name} — arrastra para mover · clic derecho para mostrar u ocultar barras de herramientas",

@@ -40,6 +40,7 @@
  "{n} jobs are running. Closing PiLight stops watching them. Close anyway?": "有 {n} 个任务正在运行。关闭 PiLight 后将不再跟踪它们。仍要关闭吗？",
  "{n} new copies": "{n} 个新副本",
  "{n} new copy": "{n} 个新副本",
+ "{name} — click for more": "{name} — 点击查看更多",
  "{name} — click for more shapes": "{name}——点按查看更多形状",
  "{name} — corners can be rounded": "{name}——可设置圆角",
  "{name} — drag to move · right-click to show or hide toolbars": "{name}——拖移以移动 · 右键点按以显示或隐藏工具栏",

@@ -731,6 +731,8 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 
 .shapes-pop.apps-pop { padding: 6px; }
 .apps-pop .shapes-grid { grid-template-columns: repeat(3, 40px); }
+.shapes-pop.pointer-pop { padding: 6px; }
+.pointer-pop .shapes-grid { grid-template-columns: repeat(2, 40px); }
 
 /* ---------- dock: right-hand tab groups and floating panes */
 .sidebar.dock { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 0; }

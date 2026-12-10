@@ -1,5 +1,5 @@
 import { dropTaker } from "./lib/dropTarget";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
@@ -120,13 +120,14 @@ const MEASURE_ICON = (
   </svg>
 );
 
-// Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES)
+// Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES); the rail's order is set where it's
+// drawn (ToolGroupButton)
 const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "select", icon: POINTER_ICON, label: t("Select & move") },
+  { id: "text", icon: TEXT_ICON, label: t("Text") },
   { id: "node", icon: NODE_ICON, label: t("Edit nodes (or double-click a shape)") },
   { id: "pen", icon: PEN_ICON, label: t("Pen — click for corners, drag for curves") },
   { id: "line", icon: LINE_ICON, label: t("Line / polyline") },
-  { id: "text", icon: TEXT_ICON, label: t("Text") },
   { id: "measure", icon: MEASURE_ICON, label: t("Measure — drag between two points") },
   { id: "pan", icon: PAN_ICON, label: t("Pan") },
 ];
@@ -383,13 +384,13 @@ export default function App() {
       <div className="body">
         {view === "design" && (
           <aside className="toolrail">
-            {TOOLS.map((t) => (
-              <Fragment key={t.id}>
-                <button className={tool === t.id ? "on" : ""} title={tipKey(t.label, toolKeyLabel(t.id, lightburnKeys))} onClick={() => setState({ tool: t.id })}>
-                  {t.icon}
-                </button>
-                {t.id === "node" && <ShapesButton />}
-              </Fragment>
+            <ToolGroupButton ids={["select", "pan"]} />
+            <ShapesButton />
+            <ToolGroupButton ids={["pen", "line"]} />
+            {TOOLS.filter((t) => !GROUPED.includes(t.id)).map((t) => (
+              <button key={t.id} className={tool === t.id ? "on" : ""} title={tipKey(t.label, toolKeyLabel(t.id, lightburnKeys))} onClick={() => setState({ tool: t.id })}>
+                {t.icon}
+              </button>
             ))}
             <ArrayButton />
             <AppsButton />
@@ -569,6 +570,48 @@ function ShapesButton() {
                 onClick={() => pick({ libShape: l.type, tool: "shape" })}
               >
                 {libIcon(l.type, 24)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Tools that share a rail button, a flyout like Shapes (the user, 2026-12-10): Select / Pan at the top, then Shapes,
+// then Pen / Line above Edit nodes. The button shows whichever of its tools was picked last; click it again (or its
+// corner) for the others.
+const GROUPED: Tool[] = ["select", "pan", "pen", "line"];
+function ToolGroupButton({ ids }: { ids: Tool[] }) {
+  const tool = useStore((s) => s.tool);
+  const lightburnKeys = usePrefs().lightburnKeys;
+  const { open, setOpen, ref } = useFlyout();
+  const [last, setLast] = useState<Tool>(ids[0]);
+  // the button follows the tool of its group picked last (also by keyboard)
+  useEffect(() => {
+    if (ids.includes(tool)) setLast(tool);
+  }, [tool, ids]);
+  const items = ids.map((id) => TOOLS.find((x) => x.id === id)!);
+  const cur = items.find((x) => x.id === last) ?? items[0];
+  const active = ids.includes(tool);
+  const tip = (x: (typeof items)[number]) => tipKey(x.label, toolKeyLabel(x.id, lightburnKeys));
+  return (
+    <div className="shapes-btn" ref={ref}>
+      <button
+        className={active ? "on" : ""}
+        title={active ? t("{name} — click for more", { name: tip(cur) }) : tip(cur)}
+        onClick={() => (active ? setOpen(!open) : setState({ tool: last }))}
+      >
+        {cur.icon}
+        <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />
+      </button>
+      {open && (
+        <div className="shapes-pop pointer-pop">
+          <div className="shapes-grid">
+            {items.map((x) => (
+              <button key={x.id} className={tool === x.id ? "on" : ""} title={tip(x)} onClick={() => { setState({ tool: x.id }); setOpen(false); }}>
+                {x.icon}
               </button>
             ))}
           </div>
