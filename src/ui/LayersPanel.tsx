@@ -1,7 +1,7 @@
 import { addSubLayer, commit, getState, layerName, makeLayer, removeSubLayer, setState, toast, updateLayer, useStore } from "../lib/store";
 import { findLayer, isSubKey, splitKey, subKey } from "../lib/subLayers";
 import { MenuIcon } from "./MenuIcon";
-import type { Layer } from "../lib/types";
+import type { Dither, Layer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -498,7 +498,9 @@ export function LayersPanel() {
                 onChange={(dither) => up({ dither })}
                 options={[
                   ["jarvis", t("Jarvis (photos)")], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", t("Atkinson (contrast)")],
-                  ["ordered", t("Ordered / Bayer")], ["halftone", t("Halftone")], ["threshold", t("Threshold (B&W)")], ["grayscale", t("Grayscale (variable power)")], ["slices", t("3D slices (relief)")],
+                  ["ordered", t("Ordered / Bayer")], ["halftone", t("Halftone")], ["threshold", t("Threshold (B&W)")], ["grayscale", t("Grayscale (variable power)")],
+                  // 3D slices are a galvo technique (the user, 2026-12-10); a layer already set to it keeps it
+                  ...(machine?.motion === "galvo" || layer.dither === "slices" ? [["slices", t("3D slices (relief)")] as [Dither, string]] : []),
                 ]}
               />
               {/* Scan angle here, beside Image mode; Dot width / Min power went up beside Overscan (the user, 2026-12-10) */}
@@ -617,17 +619,18 @@ export function LayersPanel() {
               )}
             </>
           )}
-          {(has("zOffset") || has("zStep")) && (
+          {/* 3D slices have Step Z down by / Every N passes below instead, and no Focus offset (the user, 2026-12-10) */}
+          {(has("zOffset") || has("zStep")) && !(layer.mode === "image" && layer.dither === "slices") && (
             <div className="grid2">
               {has("zOffset") && <Num label={t("Focus offset")} unit="mm" value={layer.zOffset} step={0.5} onChange={(zOffset) => up({ zOffset })} hint={t("Move the focus this far into the material (negative = above it, to defocus)")} />}
-              {has("zStep") && layer.passes > 1 && !(layer.mode === "image" && layer.dither === "slices") && (
+              {has("zStep") && layer.passes > 1 && (
                 <Num label={t("Z step per pass")} unit="mm" value={layer.zStep} min={0} step={0.5} onChange={(zStep) => up({ zStep })} hint={t("Lower the focus this much after each pass — for cutting thick material. The head returns to focus at the end of the job")} />
               )}
             </div>
           )}
-          {/* 3D slices on a laser with a Z axis: step the focus down every few slices, so it follows the relief as it
-              deepens (the user, 2026-12-10) */}
-          {has("zStep") && layer.mode === "image" && layer.dither === "slices" && layer.passes > 1 && (
+          {/* 3D slices on a galvo with a motorized Z: step the focus down every few slices, so it follows the relief as
+              it deepens (the user, 2026-12-10: Z movement here is only for galvos) */}
+          {has("zStep") && machine?.motion === "galvo" && layer.mode === "image" && layer.dither === "slices" && layer.passes > 1 && (
             <div className="grid2">
               <Num
                 spin

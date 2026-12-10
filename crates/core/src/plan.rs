@@ -133,12 +133,16 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             items.iter().filter_map(|i| if let Item::Image(im) = i { Some(im) } else { None }).collect();
 
         // Z: each pass can sit at its own depth (only on machines with a Z axis)
-        let z_moves = machine.z_axis && (layer.z_offset != 0.0 || layer.z_step != 0.0);
+        // relief slices have no Focus offset (hidden there, so one left from another mode is ignored)
+        let sliced = layer.dither == Dither::Slices && !imgs.is_empty();
+        let z_offset = if sliced { 0.0 } else { layer.z_offset };
+        // and step Z only on galvos (the user, 2026-12-10), where the fields are shown
+        let z_step = if sliced && machine.motion != crate::machine::Motion::Galvo { 0.0 } else { layer.z_step };
+        let z_moves = machine.z_axis && (z_offset != 0.0 || z_step != 0.0);
         let planned = |b: &Builder, sections: &Vec<Section>| b.moves.len() + sections.iter().map(|s: &Section| s.moves.len()).sum::<usize>();
         let before = planned(&b, &sections);
         // a laser that repeats layers itself gets one pass and the count, when every pass is the same
         // (relief slices differ from pass to pass, so they are never repeated)
-        let sliced = layer.dither == Dither::Slices && !imgs.is_empty();
         let repeat = if plugin.repeats_passes(machine) && !z_moves && layer.angle_step == 0.0 && !sliced { layer.passes.max(1) } else { 1 };
         let passes = layer.passes.max(1) / repeat;
         for pass in 0..passes {
@@ -191,7 +195,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             if z_moves {
                 let moves = std::mem::take(&mut b.moves);
                 if !moves.is_empty() {
-                    sections.push(Section { layer: layer.clone(), moves, depth: layer.z_offset + (pass / layer.z_every.max(1)) as f64 * layer.z_step, repeat: 1 });
+                    sections.push(Section { layer: layer.clone(), moves, depth: z_offset + (pass / layer.z_every.max(1)) as f64 * z_step, repeat: 1 });
                 }
             }
         }
