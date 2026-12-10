@@ -457,6 +457,29 @@ export function LayersPanel() {
           <div className="grid2">
             <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
             {has("power") && <Num label={t("Power")} unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
+            {/* galvos and xTool lasers: the laser source, frequency and pulse width come right after speed and power,
+                above DPI (the user, 2026-12-10: they matter most) */}
+            {twoSources && (
+              <div className="grid-row">
+                <Select<"mopa" | "diode">
+                  label={t("Laser source")}
+                  value={layer.laserSource === "diode" ? "diode" : "mopa"}
+                  options={[["mopa", t("MOPA (fiber)")], ["diode", t("Diode (blue)")]]}
+                  onChange={(v) => up({ laserSource: v })}
+                  hint={t("Which of the laser's two sources burns this layer")}
+                />
+              </div>
+            )}
+            {has("frequency") && !(twoSources && layer.laserSource === "diode") && (
+              <>
+                {frequencyField()}
+                {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
+                {has("qPulse") && (
+                  <Num label={sourceFirst ? t("Q-Pulse") : t("Pulse width")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })}
+                    hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? t("Pulse length. Frequency and speed matter far more on a UV laser") : sourceFirst ? t("Pulse length (MOPA: shorter pulses for color marking)") : t("MOPA only — shorter pulses for color marking"))} />
+                )}
+              </>
+            )}
             {layer.mode !== "line" && (
               /* a row of their own. DPI is the same setting the other way round: DPI = 25.4 ÷ line interval (mm) */
               <div className="grid2 grid-row">
@@ -464,13 +487,6 @@ export function LayersPanel() {
                   onChange={(d) => d > 0 && up({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint={t("Lines (and dots) per inch: the same setting as the line interval")} />
                 <Num label={t("Line interval")} unit="mm" value={layer.interval} min={0.001} step={0.01} onChange={(interval) => up({ interval })} hint={t("Distance between engraved lines (the same setting as DPI)")} />
               </div>
-            )}
-            {/* JCZ (EZCAD) lasers: the source's settings matter most, so they come right before Scan angle (the user) */}
-            {sourceFirst && (
-              <>
-                {has("frequency") && frequencyField()}
-                {has("qPulse") && <Num label={t("Q-Pulse")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? t("Pulse length. Frequency and speed matter far more on a UV laser") : t("Pulse length (MOPA: shorter pulses for color marking)"))} />}
-              </>
             )}
             {/* Overscan starts its own line, on the left, with Scan angle beside it (the user, 2026-12-04) */}
             {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
@@ -577,29 +593,6 @@ export function LayersPanel() {
               />
               <Num label={t("Screen angle")} unit="°" value={layer.halftoneAngle} step={15} onChange={(halftoneAngle) => up({ halftoneAngle })} hint={t("45° hides the grid best")} />
             </div>
-          )}
-          {/* galvo / fiber: the laser source and pulse frequency, above the cut settings */}
-          {!sourceFirst && (has("frequency") || twoSources) && (
-            <>
-              {twoSources && (
-                <Select<"mopa" | "diode">
-                  label={t("Laser source")}
-                  value={layer.laserSource === "diode" ? "diode" : "mopa"}
-                  options={[["mopa", t("MOPA (fiber)")], ["diode", t("Diode (blue)")]]}
-                  onChange={(v) => up({ laserSource: v })}
-                  hint={t("Which of the laser's two sources burns this layer")}
-                />
-              )}
-              {has("frequency") && !(twoSources && layer.laserSource === "diode") && (
-                <div className="grid2">
-                  {frequencyField()}
-                  {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
-                  {has("qPulse") && (
-                    <Num label={t("Pulse width")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} hint={rng("qPulse").hint ?? t("MOPA only — shorter pulses for color marking")} />
-                  )}
-                </div>
-              )}
-            </>
           )}
           {layer.mode === "line" && (
             <>
