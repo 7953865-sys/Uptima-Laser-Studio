@@ -466,7 +466,9 @@ function RadiusSpinner() {
   const items = useStore((s) => s.doc.items);
   const picked = items.filter((i) => sel.includes(i.id));
   const roundable = picked.filter(canRound);
-  const editingSelection = (tool === "select" || tool === "node") && picked.length > 0;
+  // the selection's own radius: with Select / Edit nodes, and also right after drawing (the drawing tool stays on and
+  // the new shape is selected: the user, 2026-12-10, Radius did nothing to it until it was selected again)
+  const editingSelection = picked.length > 0 && (tool === "select" || tool === "node" || roundable.length > 0);
   const libShape = useStore((s) => s.libShape);
   const drawsRoundable = ["rect", "polygon", "star", "line"].includes(tool) || (tool === "shape" && !!libInfo(libShape)?.roundable);
   const disabled = editingSelection ? !roundable.length : !drawsRoundable && tool !== "select";
