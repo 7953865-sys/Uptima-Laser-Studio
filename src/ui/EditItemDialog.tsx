@@ -6,12 +6,12 @@ import { VariableTextBox } from "./VariableText";
 import { BarcodeEditor } from "./BarcodeTool";
 import { FontPicker } from "./FontPicker";
 import { useStore } from "../lib/store";
-import { takeTextOffPath, editText, updateShape } from "../lib/actions";
+import { takeTextOffPath, editText, updateShape, countRange } from "../lib/actions";
+import { shapeFields } from "./ShapeBadge";
 import { setState } from "../lib/store";
-import { libInfo } from "../lib/shapeLibrary";
-import { radiusCapable } from "../lib/geom";
 import type { Item, TextSpec, VectorItem } from "../lib/types";
 import { Num, Segmented, Toggle } from "./fields";
+import { t } from "../lib/i18n";
 
 
 export function TextEditor({ item }: { item: VectorItem }) {
@@ -75,29 +75,17 @@ export function TextEditor({ item }: { item: VectorItem }) {
 
 export function ShapeEditor({ item }: { item: VectorItem }) {
   const sh = item.shape!;
-  const lib = libInfo(sh.type);
-  const label = lib?.name ?? { rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", star: "Star", path: "Shape" }[sh.type as string] ?? "Shape";
-  const roundable = radiusCapable(sh.type);
-  const hasSides = lib ? lib.sidesLabel : sh.type === "polygon" || sh.type === "star";
-  const hasInner = lib ? lib.innerLabel : sh.type === "star";
-  if (!roundable && !hasSides && !hasInner) return null;
+  // the same fields as the shape's edit badge on the canvas (ShapeBadge.tsx)
+  const f = shapeFields(sh);
+  if (!f) return null;
   return (
     <div className="sub-box">
-      <div className="mini-title">{label}</div>
+      <div className="mini-title">{f.name}</div>
       <div className="grid2">
-        {roundable && <Num label="Corner radius" unit="mm" value={sh.radius} min={0} step={0.5} onChange={(radius) => updateShape(item.id, { radius })} />}
-        {hasSides && (
-          <Num
-            label={lib?.sidesLabel ?? (sh.type === "star" ? "Points" : "Sides")}
-            value={sh.sides}
-            min={lib?.type === "spiral" ? 1 : 3}
-            max={lib?.type === "spiral" ? 30 : 64}
-            step={1}
-            onChange={(v) => updateShape(item.id, { sides: Math.round(v) })}
-          />
-        )}
-        {hasInner && (
-          <Num label={lib?.innerLabel ?? "Inner radius"} unit="%" value={Math.round(sh.inner * 100)} min={5} max={95} step={5} onChange={(v) => updateShape(item.id, { inner: v / 100 })} />
+        {f.radius && <Num label={t("Corner radius")} unit="mm" value={sh.radius} min={0} step={0.5} onChange={(radius) => updateShape(item.id, { radius })} />}
+        {f.count && <Num label={f.count} value={sh.sides} {...countRange(sh.type)} step={1} onChange={(v) => updateShape(item.id, { sides: Math.round(v) })} />}
+        {f.inner && (
+          <Num label={f.inner} unit="%" value={Math.round(sh.inner * 100)} min={5} max={95} step={5} onChange={(v) => updateShape(item.id, { inner: v / 100 })} />
         )}
       </div>
     </div>
@@ -110,11 +98,7 @@ export function editKind(it: Item | undefined): "text" | "shape" | "barcode" | n
   if (!it || it.kind !== "vector") return null;
   if (it.text) return "text";
   if (it.barcode) return "barcode";
-  if (it.shape) {
-    const lib = libInfo(it.shape.type);
-    const t = it.shape.type as string;
-    if (radiusCapable(it.shape.type) || (lib ? lib.sidesLabel || lib.innerLabel : t === "polygon" || t === "star")) return "shape";
-  }
+  if (it.shape && shapeFields(it.shape)) return "shape";
   return null;
 }
 

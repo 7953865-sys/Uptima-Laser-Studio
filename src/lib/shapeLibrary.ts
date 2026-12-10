@@ -3,6 +3,7 @@
 // the box you drag out, and regenerated whenever it is resized or edited.
 import type { CurveNode, Path, Pt } from "./types";
 import { ellipseNodes, filletNodes, flattenNodes, withNodes } from "./bezier";
+import { t } from "./i18n";
 
 export type LibType =
   | "triangle" | "rtriangle" | "diamond" | "arrow" | "darrow" | "cross" | "gear"
@@ -23,22 +24,22 @@ export interface LibShape {
 }
 
 export const LIBRARY: LibShape[] = [
-  { type: "triangle", name: "Triangle", roundable: true },
-  { type: "rtriangle", name: "Right triangle", roundable: true },
-  { type: "diamond", name: "Diamond", roundable: true },
-  { type: "trapezoid", name: "Trapezoid", inner: 0.6, innerLabel: "Top width", roundable: true },
-  { type: "arrow", name: "Arrow", inner: 0.4, innerLabel: "Shaft width", roundable: true },
-  { type: "darrow", name: "Double arrow", inner: 0.4, innerLabel: "Shaft width", roundable: true },
-  { type: "cross", name: "Cross", inner: 0.34, innerLabel: "Arm width", roundable: true },
-  { type: "speech", name: "Speech bubble", roundable: true },
-  { type: "tag", name: "Gift tag", inner: 0.4, innerLabel: "Hole size", roundable: true },
-  { type: "gear", name: "Gear", sides: 12, sidesLabel: "Teeth", inner: 0.8, innerLabel: "Root depth", roundable: true },
-  { type: "heart", name: "Heart", roundable: false },
-  { type: "shield", name: "Shield", roundable: false },
-  { type: "crescent", name: "Crescent", roundable: false },
-  { type: "ring", name: "Ring / washer", inner: 0.55, innerLabel: "Hole size", roundable: false },
-  { type: "scallop", name: "Scalloped circle", sides: 12, sidesLabel: "Scallops", roundable: false },
-  { type: "spiral", name: "Spiral", sides: 3, sidesLabel: "Turns", roundable: false },
+  { type: "triangle", name: t("Triangle"), roundable: true },
+  { type: "rtriangle", name: t("Right triangle"), roundable: true },
+  { type: "diamond", name: t("Diamond"), roundable: true },
+  { type: "trapezoid", name: t("Trapezoid"), inner: 0.6, innerLabel: t("Top width"), roundable: true },
+  { type: "arrow", name: t("Arrow"), inner: 0.4, innerLabel: t("Shaft width"), roundable: true },
+  { type: "darrow", name: t("Double arrow"), inner: 0.4, innerLabel: t("Shaft width"), roundable: true },
+  { type: "cross", name: t("Cross"), inner: 0.34, innerLabel: t("Arm width"), roundable: true },
+  { type: "speech", name: t("Speech bubble"), roundable: true },
+  { type: "tag", name: t("Gift tag"), inner: 0.4, innerLabel: t("Hole size"), roundable: true },
+  { type: "gear", name: t("Gear"), sides: 12, sidesLabel: t("Teeth"), inner: 0.8, innerLabel: t("Root depth"), roundable: true },
+  { type: "heart", name: t("Heart"), roundable: false },
+  { type: "shield", name: t("Shield"), roundable: false },
+  { type: "crescent", name: t("Crescent"), roundable: false },
+  { type: "ring", name: t("Ring / washer"), inner: 0.55, innerLabel: t("Hole size"), roundable: false },
+  { type: "scallop", name: t("Scalloped circle"), sides: 12, sidesLabel: t("Scallops"), roundable: false },
+  { type: "spiral", name: t("Spiral"), sides: 3, sidesLabel: t("Turns"), roundable: false },
 ];
 
 export const libInfo = (t: string) => LIBRARY.find((l) => l.type === t);

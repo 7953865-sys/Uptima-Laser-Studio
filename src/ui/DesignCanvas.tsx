@@ -10,6 +10,7 @@ import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
 import { TextInPlace } from "./TextInPlace";
 import { TextBadge } from "./TextBadge";
+import { ShapeBadge } from "./ShapeBadge";
 import { t } from "../lib/i18n";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are counterclockwise from →, as on paper. */
@@ -1073,6 +1074,7 @@ export function DesignCanvas() {
       />
       <TextInPlace view={view} />
       <TextBadge view={view} />
+      <ShapeBadge view={view} />
       <div className="canvas-foot">
       <PagesBar />
       <div className="canvas-hud">
@@ -1114,7 +1116,7 @@ function specFor(tool: string, a: Pt, b: Pt, sides: number, square = false): Sha
     let w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
     if (square) w = h = Math.max(w, h);
     const x = b.x < a.x ? a.x - w : a.x, y = b.y < a.y ? a.y - h : a.y;
-    return { type: lib.type, x, y, w, h, radius: lib.roundable ? getState().cornerRadius : 0, sides: getState().libSides[lib.type] ?? lib.sides ?? 0, inner: lib.inner ?? 0.5 };
+    return { type: lib.type, x, y, w, h, radius: lib.roundable ? getState().cornerRadius : 0, sides: lib.sides ?? 0, inner: lib.inner ?? 0.5 };
   }
   if (!["rect", "ellipse", "polygon", "star"].includes(tool)) return null;
   let w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);

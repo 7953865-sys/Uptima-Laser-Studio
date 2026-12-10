@@ -54,18 +54,15 @@ const ALIGN_ICON = {
   right: "M4 6h16M10 10h10M4 14h16M10 18h10",
 } as const;
 
-/** The text's settings, floating by the badge: below it when there's room, else above. */
-function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.RefObject<HTMLButtonElement | null>; onClose: () => void }) {
-  const spec = it.text!;
-  const s: TextSpec = spec;
-  const al = s.align ?? "left";
-  const apply = (p: Partial<TextSpec>) => patchText(it.id, p);
-  // a variable-text token goes in at the cursor while typing in the text, else at the end
-  const insert = (tok: string) => {
-    const el = document.activeElement;
-    if (el instanceof HTMLTextAreaElement && el.classList.contains("text-in-place")) document.execCommand("insertText", false, tok);
-    else apply({ content: s.content + tok });
-  };
+/** A pop-up floating by its badge: below it when there's room, else above; a click elsewhere or Esc closes it.
+ *  The text's settings use it, and so do a shape's (ShapeBadge.tsx). */
+export function FloatPanel({ anchor, onClose, className, children, onMouseDown }: {
+  anchor: React.RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+  className: string;
+  children: React.ReactNode;
+  onMouseDown?: (e: React.MouseEvent) => void;
+}) {
   const pop = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<React.CSSProperties>({ visibility: "hidden" });
 
@@ -86,7 +83,6 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
     return () => window.removeEventListener("resize", place);
   }, [anchor]);
 
-  // a click elsewhere or Esc closes it
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
@@ -102,8 +98,29 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
   }, [anchor, onClose]);
 
   return createPortal(
+    <div ref={pop} className={className} style={pos} onKeyDown={(e) => e.stopPropagation()} onMouseDown={onMouseDown}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+/** The text's settings, floating by the badge. */
+function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const spec = it.text!;
+  const s: TextSpec = spec;
+  const al = s.align ?? "left";
+  const apply = (p: Partial<TextSpec>) => patchText(it.id, p);
+  // a variable-text token goes in at the cursor while typing in the text, else at the end
+  const insert = (tok: string) => {
+    const el = document.activeElement;
+    if (el instanceof HTMLTextAreaElement && el.classList.contains("text-in-place")) document.execCommand("insertText", false, tok);
+    else apply({ content: s.content + tok });
+  };
+
+  return (
     // buttons here keep the cursor in a text being typed (fields take it, which finishes the typing)
-    <div ref={pop} className="text-options" style={pos} onKeyDown={(e) => e.stopPropagation()} onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) e.preventDefault(); }}>
+    <FloatPanel anchor={anchor} onClose={onClose} className="text-options" onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) e.preventDefault(); }}>
       <div className="field">
         <span className="field-label">{t("Font")}</span>
         <FontPicker value={s.font} onChange={(font) => apply({ font })} />
@@ -127,7 +144,6 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
         <Num label={t("Line spacing")} value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint={t("Distance between lines, as a multiple of the text size")} />
       </div>
       <VariableTextBox showHelp onInsert={insert} />
-    </div>,
-    document.body,
+    </FloatPanel>
   );
 }

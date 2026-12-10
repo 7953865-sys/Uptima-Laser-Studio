@@ -333,19 +333,6 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 @keyframes pilight-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 
-.rail-sep { width: 30px; height: 1px; background: var(--line); margin: 6px 0 4px; }
-.rail-spin { display: flex; flex-direction: column; align-items: center; width: 44px; gap: 1px; margin-top: 4px; }
-.rail-spin.off { opacity: 0.4; }
-.rail-spin-label { font-size: 10px; font-weight: 700; color: var(--text); letter-spacing: 0.4px; white-space: nowrap; }
-.rail-spin-unit { font-size: 9px; color: var(--muted); }
-.rail-spin input { width: 42px; text-align: center; padding: 3px 2px; font-size: 12px; }
-.rail-spin button {
-  width: 42px; height: 15px; padding: 0; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
-  font-size: 8px; line-height: 1; border-radius: 4px; cursor: pointer;
-}
-.rail-spin button:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
-.rail-spin button:disabled { cursor: default; }
-
 .shapes-btn { position: relative; }
 .shapes-btn > button { position: relative; display: flex; align-items: center; justify-content: center; }
 .shapes-btn .corner-tick { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; }
@@ -1200,6 +1187,11 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow);
 }
 .text-options .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shape-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; padding: 0; }
+/* just the fields, stacked, no title (the user knows what they selected) */
+.shape-options { width: auto; padding: 8px 10px; }
+.shape-fields { display: flex; flex-direction: column; gap: 6px; }
+.shape-fields .field { width: 110px; }
 .text-options-btns { gap: 2px; }
 .text-options .var-text { margin: 0; gap: 8px; }
 .text-in-place {

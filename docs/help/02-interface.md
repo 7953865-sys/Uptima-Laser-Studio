@@ -66,10 +66,9 @@ The column down the left side holds the drawing tools. Click one, or press its k
 | Measure | **M** | Drag between two points to measure them |
 
 Below them are **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly
-onto the bed) and **Apps** (QR code / barcode, Box Maker and your art library). Under those, the **Radius** box sets
-the corner radius for new rectangles, polygons and stars, or for the selected shapes. While you draw a shape that
-has a count (polygon sides, star points, gear teeth, scallops, spiral turns), or have one selected, a box for that
-count appears too.
+onto the bed) and **Apps** (QR code / barcode, Box Maker and your art library). A shape's corner radius, sides,
+points or teeth are changed with the small pencil button by the selected shape
+([Designing](04-designing.md#shapes)).
 
 > **Tip:** In [Preferences](#preferences) you can switch to LightBurn's keyboard shortcuts if your fingers already
 > know them. **Help ▸ Keyboard Shortcuts** (**⌘/** / Ctrl+/) always shows the keys in use.
