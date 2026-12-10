@@ -96,6 +96,18 @@ export function LayersPanel() {
     // the layer below takes its place as the selected one (or the one above, at the bottom)
     commit({ ...getState().doc, layers: rest }, { activeLayerId: rest[Math.min(at, rest.length - 1)]?.id ?? "" });
   };
+  // remove every layer with nothing on it, with its sub-layers (PiLight adds layers as you pick settings, so
+  // empty ones pile up; the user, 2026-12-10). A design keeps at least one layer.
+  const unused = layers.filter((l) => !counts.get(l.id));
+  const removable = unused.length === layers.length ? unused.slice(1) : unused;
+  const removeUnused = () => {
+    if (!removable.length) return;
+    const gone = new Set(removable.map((l) => l.id));
+    const rest = layers.filter((l) => !gone.has(l.id));
+    const keep = rest.some((l) => l.id === active || active.startsWith(l.id + "~"));
+    commit({ ...getState().doc, layers: rest }, keep ? {} : { activeLayerId: rest[0]?.id ?? "" });
+    toast(removable.length === 1 ? t("Removed 1 unused layer") : t("Removed {n} unused layers", { n: removable.length }));
+  };
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
   // the list scrolls past six layers: keep the active one in view
@@ -221,7 +233,7 @@ export function LayersPanel() {
   return (
     <Section
       right={<div style={{ marginLeft: 0, marginRight: "auto", display: "flex", alignItems: "center", gap: 2 }}>
-        {/* on the left, in the order + − sub-layer (the user, 2026-12-08) */}
+        {/* on the left, in the order + − sub-layer, remove unused (the user, 2026-12-08 / 12-10) */}
         <button className="icon-btn" title={t("Add layer")} aria-label={t("Add layer")} onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>
           {/* drawn, so it's the size of the panel's other icons (the ＋ character came out small) */}
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
@@ -252,6 +264,20 @@ export function LayersPanel() {
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M3 2.5v5.5h4.5" />
             <path d="M11.5 5.5v6M8.5 8.5h6" />
+          </svg>
+        </button>
+        <button
+          className="icon-btn"
+          title={removable.length ? t("Remove unused layers: the {n} with nothing on them", { n: removable.length }) : t("Remove unused layers (none now: every layer has something on it)")}
+          aria-label={t("Remove unused layers")}
+          disabled={!removable.length}
+          onClick={removeUnused}
+          style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
+        >
+          {/* two layer rows and a cross: empty layers cleared away */}
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+            <path d="M2 4h7M2 8h5M2 12h4" />
+            <path d="M10.5 9.5l4 4M14.5 9.5l-4 4" />
           </svg>
         </button>
       </div>}
