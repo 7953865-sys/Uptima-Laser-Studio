@@ -12,7 +12,7 @@ export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled">;
 export const SETTING_KEYS: (keyof CutSettings)[] = [
   "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanPct", "overscanAuto",
   "airAssist", "airLevel", "frequencyKhz", "pulseNs", "laserSource", "wobble", "wobbleSize", "wobbleStep",
-  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "angleStep", "fillIndividually", "zOffset", "zStep", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
+  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "angleStep", "fillIndividually", "zOffset", "zStep", "zEvery", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
 ];
 
 export interface MaterialEntry {
@@ -181,7 +181,7 @@ export function starters(m: Machine | null): MaterialEntry[] {
 export const DEFAULT_SETTINGS: CutSettings = {
   mode: "line", speed: 10, powerMax: 50, powerMin: 0, passes: 1, interval: 0.1, scanAngle: 0, dither: "jarvis",
   bidir: true, overscan: 2.5, overscanPct: 2.5, airAssist: true, airLevel: 100, frequencyKhz: 30, pulseNs: 200, laserSource: "", wobble: false, wobbleSize: 0.3, wobbleStep: 0.1,
-  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
+  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, zEvery: 1, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
 };
 
 // ---------------------------------------------------------------- import / export
@@ -236,7 +236,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
       const mode: LayerMode = type.includes("image") ? "image" : type === "cut" ? "line" : "fill";
       const ditherMap: Record<string, Dither> = {
         threshold: "threshold", ordered: "ordered", atkinson: "atkinson", dither: "floyd", floyd: "floyd",
-        stucki: "stucki", jarvis: "jarvis", grayscale: "grayscale", "3dslice": "grayscale", newsprint: "halftone", halftone: "halftone",
+        stucki: "stucki", jarvis: "jarvis", grayscale: "grayscale", "3dslice": "slices", newsprint: "halftone", halftone: "halftone",
       };
       const settings: CutSettings = {
         ...DEFAULT_SETTINGS,

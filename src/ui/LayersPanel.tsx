@@ -414,7 +414,17 @@ export function LayersPanel() {
               up(modePatch(c));
             }}
           />
-          {layer.mode !== "tool" && <Num label={t("Passes")} value={layer.passes} min={1} max={100} step={1} onChange={(passes) => up({ passes: Math.round(passes) })} />}
+          {layer.mode !== "tool" && (
+            <Num
+              label={layer.mode === "image" && layer.dither === "slices" ? t("Slices") : t("Passes")}
+              value={layer.passes}
+              min={1}
+              max={layer.mode === "image" && layer.dither === "slices" ? 256 : 100}
+              step={1}
+              onChange={(passes) => up({ passes: Math.round(passes) })}
+              hint={layer.mode === "image" && layer.dither === "slices" ? t("One pass per depth step: each pass burns only what is darker than the one before, so black is burned deepest and white not at all") : undefined}
+            />
+          )}
           </div>
           {layer.mode !== "tool" ? (
           <>
@@ -442,13 +452,45 @@ export function LayersPanel() {
                 <OverscanField layer={layer} up={up} />
               </div>
             )}
-            {layer.mode === "fill" && !layer.offsetFill && <Num label={t("Scan angle")} unit="°" value={layer.scanAngle} step={15} onChange={(scanAngle) => up({ scanAngle })} />}
+            {/* Scan angle on fills; on pictures this spot holds Dot width correction (or Min power) and Scan angle is
+                beside Image mode (the user, 2026-12-10). "Rotate scan every pass" goes right under it on fills, and
+                beside Bi-directional on pictures */}
+            {layer.mode === "fill" && !layer.offsetFill && (
+              <Num
+                label={t("Scan angle")}
+                unit="°"
+                value={layer.scanAngle}
+                step={15}
+                onChange={(scanAngle) => up(layer.angleStep ? { scanAngle, angleStep: scanAngle } : { scanAngle })}
+              />
+            )}
+            {layer.mode === "image" && (layer.dither === "grayscale" ? (
+              <Num label={t("Min power")} unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint={t("Power used for the lightest gray")} />
+            ) : (
+              <Num
+                spin
+                label={t("Dot width correction")}
+                unit="mm"
+                value={layer.dotWidth}
+                min={0}
+                step={0.01}
+                onChange={(dotWidth) => up({ dotWidth })}
+                hint={t("If photos come out too dark or muddy, your beam burns wider than the line interval. Each burned run is fired this much shorter. Start around half your spot size; 0 = off")}
+              />
+            ))}
             {layer.mode === "fill" && !layer.offsetFill && layer.passes > 1 && (
-              <Num label={t("Angle per pass")} unit="°" value={layer.angleStep} step={15} onChange={(angleStep) => up({ angleStep })} hint={t("Turn the scan lines this much on each further pass, so deep engravings come out smooth instead of ridged (e.g. 45° or 90°). 0 = every pass the same")} />
+              <div className="grid-right">
+                <Toggle
+                  label={t("Rotate scan every pass")}
+                  value={layer.angleStep !== 0}
+                  onChange={(on) => up({ angleStep: on ? layer.scanAngle : 0 })}
+                  hint={t("Each pass scans at the scan angle turned once more, so deep engravings come out smooth instead of ridged")}
+                />
+              </div>
             )}
           </div>
           {layer.mode === "image" && (
-            /* Image mode beside Dot width correction; grayscale has no dot width, so Min power takes that spot */
+            /* Image mode beside Scan angle */
             <div className="grid2">
               <Select
                 label={t("Image mode")}
@@ -456,29 +498,31 @@ export function LayersPanel() {
                 onChange={(dither) => up({ dither })}
                 options={[
                   ["jarvis", t("Jarvis (photos)")], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", t("Atkinson (contrast)")],
-                  ["ordered", t("Ordered / Bayer")], ["halftone", t("Halftone")], ["threshold", t("Threshold (B&W)")], ["grayscale", t("Grayscale (variable power)")],
+                  ["ordered", t("Ordered / Bayer")], ["halftone", t("Halftone")], ["threshold", t("Threshold (B&W)")], ["grayscale", t("Grayscale (variable power)")], ["slices", t("3D slices (relief)")],
                 ]}
               />
-              {layer.dither === "grayscale" ? (
-                <Num label={t("Min power")} unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint={t("Power used for the lightest gray")} />
-              ) : (
-                <Num
-                  spin
-                  label={t("Dot width correction")}
-                  unit="mm"
-                  value={layer.dotWidth}
-                  min={0}
-                  step={0.01}
-                  onChange={(dotWidth) => up({ dotWidth })}
-                  hint={t("If photos come out too dark or muddy, your beam burns wider than the line interval. Each burned run is fired this much shorter. Start around half your spot size; 0 = off")}
-                />
-              )}
+              {/* Scan angle here, beside Image mode; Dot width / Min power went up beside Overscan (the user, 2026-12-10) */}
+              <Num
+                label={t("Scan angle")}
+                unit="°"
+                value={layer.scanAngle}
+                step={15}
+                onChange={(scanAngle) => up(layer.angleStep ? { scanAngle, angleStep: scanAngle } : { scanAngle })}
+              />
             </div>
           )}
           {/* Bi-directional and Ramp on one line (the user, 2026-12-04); Outline after fill is down with the toggles */}
           {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
             <div className="grid2 toggle-pair">
               <Toggle label={t("Bi-directional")} value={layer.bidir} onChange={(bidir) => up({ bidir })} />
+              {layer.mode === "image" && layer.passes > 1 && (
+                <Toggle
+                  label={t("Rotate scan every pass")}
+                  value={layer.angleStep !== 0}
+                  onChange={(on) => up({ angleStep: on ? layer.scanAngle : 0 })}
+                  hint={t("Each pass scans at the scan angle turned once more, so deep engravings come out smooth instead of ridged")}
+                />
+              )}
               {layer.mode === "fill" && <Toggle label={t("Ramp")} value={layer.ramp} onChange={(ramp) => up({ ramp })} hint={t("Power fades in from the edges — sloped walls for rubber stamps and stronger raised detail")} />}
             </div>
           )}
@@ -576,9 +620,36 @@ export function LayersPanel() {
           {(has("zOffset") || has("zStep")) && (
             <div className="grid2">
               {has("zOffset") && <Num label={t("Focus offset")} unit="mm" value={layer.zOffset} step={0.5} onChange={(zOffset) => up({ zOffset })} hint={t("Move the focus this far into the material (negative = above it, to defocus)")} />}
-              {has("zStep") && layer.passes > 1 && (
+              {has("zStep") && layer.passes > 1 && !(layer.mode === "image" && layer.dither === "slices") && (
                 <Num label={t("Z step per pass")} unit="mm" value={layer.zStep} min={0} step={0.5} onChange={(zStep) => up({ zStep })} hint={t("Lower the focus this much after each pass — for cutting thick material. The head returns to focus at the end of the job")} />
               )}
+            </div>
+          )}
+          {/* 3D slices on a laser with a Z axis: step the focus down every few slices, so it follows the relief as it
+              deepens (the user, 2026-12-10) */}
+          {has("zStep") && layer.mode === "image" && layer.dither === "slices" && layer.passes > 1 && (
+            <div className="grid2">
+              <Num
+                spin
+                label={t("Step Z down by")}
+                unit="mm"
+                value={layer.zStep}
+                min={0}
+                step={0.05}
+                onChange={(zStep) => up({ zStep })}
+                hint={t("Lower the focus this much each time, to keep it on the bottom of the relief as it gets deeper. The head returns to focus at the end of the job")}
+              />
+              <Num
+                spin
+                label={t("Every")}
+                unit={t("passes")}
+                value={layer.zEvery ?? 1}
+                min={1}
+                max={Math.max(1, layer.passes)}
+                step={1}
+                onChange={(v) => up({ zEvery: Math.max(1, Math.round(v)) })}
+                hint={t("How many slices to burn before each step down")}
+              />
             </div>
           )}
           {/* two columns, so Outline after fill lines up under Ramp */}

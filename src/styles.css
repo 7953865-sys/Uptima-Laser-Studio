@@ -1134,6 +1134,7 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .grid-row { grid-column: 1 / -1; }
 /* a field that starts a new line in a two-column grid */
 .grid-left { grid-column: 1; min-width: 0; }
+.grid-right { grid-column: 2; min-width: 0; }
 /* a field with a small link to its right, on the same line (layer Overscan's "auto") */
 .inline-link { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
 .inline-link > .field { flex: 1; min-width: 0; }

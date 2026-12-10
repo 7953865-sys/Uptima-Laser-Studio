@@ -273,7 +273,7 @@ export function MaterialLibrary() {
                     {current.settings.mode !== "line" && <Num label="Interval" unit="mm" value={current.settings.interval} min={0.001} step={0.01} onChange={(interval) => upS({ interval })} />}
                     {current.settings.mode === "image" && (
                       <Select<Dither> label="Image mode" value={current.settings.dither} onChange={(dither) => upS({ dither })}
-                        options={[["jarvis", "Jarvis"], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", "Atkinson"], ["ordered", "Ordered"], ["threshold", "Threshold"], ["grayscale", "Grayscale"]]} />
+                        options={[["jarvis", "Jarvis"], ["stucki", "Stucki"], ["floyd", "Floyd–Steinberg"], ["atkinson", "Atkinson"], ["ordered", "Ordered"], ["threshold", "Threshold"], ["grayscale", "Grayscale"], ["slices", "3D slices"]]} />
                     )}
                     {(layerFieldsFor(machine).has("frequency") || current.settings.frequencyKhz !== 30) && (
                       <Num label="Frequency" unit="kHz" value={current.settings.frequencyKhz} min={1} onChange={(frequencyKhz) => upS({ frequencyKhz })} />

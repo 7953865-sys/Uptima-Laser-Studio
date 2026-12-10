@@ -125,6 +125,9 @@ pub enum Dither {
     Grayscale,
     /// newsprint dots on an angled grid (cell size / angle on the layer)
     Halftone,
+    /// relief ("3D slice"): the layer's passes are depth slices; pass k burns, on/off, only where the
+    /// picture is darker than k / passes, so black is burned every pass and white never
+    Slices,
 }
 
 /// Which way closed cuts go round (as seen on screen, from above).
@@ -230,6 +233,9 @@ pub struct Layer {
     pub fill_individually: bool,
     /// focus offset for this layer, mm deeper into the material (machines with a Z axis)
     pub z_offset: f64,
+    /// lower the focus by `z_step` after every this many passes (thick cuts: 1; a relief keeps in focus
+    /// as it deepens with a step every few slices)
+    pub z_every: u32,
     /// lower the focus this much after every pass (thick cuts)
     pub z_step: f64,
     /// fill + line: trace the outlines after filling, at their own speed / power
@@ -300,6 +306,7 @@ impl Default for Layer {
             fill_individually: false,
             z_offset: 0.0,
             z_step: 0.0,
+            z_every: 1,
             outline: false,
             outline_speed: 20.0,
             outline_power: 40.0,

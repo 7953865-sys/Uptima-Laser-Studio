@@ -211,6 +211,7 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
     fillIndividually: false,
     zOffset: 0,
     zStep: 0,
+    zEvery: 1,
     outline: false,
     outlineSpeed: 20,
     outlinePower: 40,

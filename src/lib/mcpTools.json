@@ -647,7 +647,8 @@
             "stucki",
             "ordered",
             "grayscale",
-            "halftone"
+            "halftone",
+            "slices"
           ]
         },
         "air_assist": {
@@ -735,7 +736,8 @@
             "stucki",
             "ordered",
             "grayscale",
-            "halftone"
+            "halftone",
+            "slices"
           ]
         },
         "air_assist": {
@@ -827,7 +829,8 @@
             "stucki",
             "ordered",
             "grayscale",
-            "halftone"
+            "halftone",
+            "slices"
           ]
         },
         "air_assist": {

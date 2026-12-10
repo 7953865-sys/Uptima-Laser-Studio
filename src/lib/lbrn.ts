@@ -213,7 +213,7 @@ export const LB_COLORS = [
 
 const DITHER: Record<string, Dither> = {
   threshold: "threshold", ordered: "ordered", atkinson: "atkinson", dither: "floyd", floyd: "floyd", stucki: "stucki",
-  jarvis: "jarvis", halftone: "halftone", newsprint: "halftone", grayscale: "grayscale", sketch: "jarvis",
+  jarvis: "jarvis", halftone: "halftone", newsprint: "halftone", grayscale: "grayscale", "3dslice": "slices", sketch: "jarvis",
 };
 
 /** `subs`: its sub-layers (LightBurn's <SubLayer>, read like a layer of their own: what isn't saved is LightBurn's

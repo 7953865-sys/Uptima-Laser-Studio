@@ -7,7 +7,7 @@ export type CurveNode = { x: number; y: number; in?: Pt; out?: Pt; smooth?: bool
 export type Path = { pts: Pt[]; closed: boolean; nodes?: CurveNode[] };
 
 export type LayerMode = "line" | "fill" | "image" | "tool";
-export type Dither = "threshold" | "floyd" | "atkinson" | "jarvis" | "stucki" | "ordered" | "grayscale" | "halftone";
+export type Dither = "threshold" | "floyd" | "atkinson" | "jarvis" | "stucki" | "ordered" | "grayscale" | "halftone" | "slices";
 
 export interface Layer {
   id: string;
@@ -61,6 +61,8 @@ export interface Layer {
   /** focus offset, mm deeper into the material, and extra depth per pass (Z-axis machines) */
   zOffset: number;
   zStep: number;
+  /** lower the focus by zStep after every this many passes (1 = every pass) */
+  zEvery: number;
   /** fill + line: trace the outlines after filling, at their own speed (mm/s) / power (%) */
   outline: boolean;
   outlineSpeed: number;

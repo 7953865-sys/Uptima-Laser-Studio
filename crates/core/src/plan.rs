@@ -137,7 +137,9 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         let planned = |b: &Builder, sections: &Vec<Section>| b.moves.len() + sections.iter().map(|s: &Section| s.moves.len()).sum::<usize>();
         let before = planned(&b, &sections);
         // a laser that repeats layers itself gets one pass and the count, when every pass is the same
-        let repeat = if plugin.repeats_passes(machine) && !z_moves && layer.angle_step == 0.0 { layer.passes.max(1) } else { 1 };
+        // (relief slices differ from pass to pass, so they are never repeated)
+        let sliced = layer.dither == Dither::Slices && !imgs.is_empty();
+        let repeat = if plugin.repeats_passes(machine) && !z_moves && layer.angle_step == 0.0 && !sliced { layer.passes.max(1) } else { 1 };
         let passes = layer.passes.max(1) / repeat;
         for pass in 0..passes {
             match layer.mode {
@@ -164,10 +166,13 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
                     }
                 }
             }
+            // pictures scan at the layer's angle, turned further on each pass with an angle step
+            let angle = layer.scan_angle + pass as f64 * layer.angle_step;
             for im in &imgs {
-                plan_image(&mut b, im, layer, images)?;
+                plan_image_at(&mut b, im, layer, images, (pass as usize, passes as usize), angle)?;
             }
-            // too big? known after the first pass (each pass is about the same), not after all of them
+            // too big? known after the first pass (each pass is about the same, and a relief's first
+            // slice is its biggest), not after all of them
             if pass == 0 {
                 let one = planned(&b, &sections) - before;
                 let passes = passes as usize;
@@ -186,7 +191,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             if z_moves {
                 let moves = std::mem::take(&mut b.moves);
                 if !moves.is_empty() {
-                    sections.push(Section { layer: layer.clone(), moves, depth: layer.z_offset + pass as f64 * layer.z_step, repeat: 1 });
+                    sections.push(Section { layer: layer.clone(), moves, depth: layer.z_offset + (pass / layer.z_every.max(1)) as f64 * layer.z_step, repeat: 1 });
                 }
             }
         }
@@ -981,7 +986,39 @@ fn raster_grid(im: &ImageItem, img: &crate::raster::GrayImage, iv: f64, adj: &Ad
     Ok((out, cols, rows, bb.min_x, bb.min_y, iv, iv))
 }
 
-fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore) -> Result<(), String> {
+/// A picture scanned at `angle` degrees: turned back about its center by the angle, scanned in
+/// rows as usual, and the moves turned forward again (the same way round as fill scan lines).
+fn plan_image_at(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore, slice: (usize, usize), angle: f64) -> Result<(), String> {
+    let angle = angle.rem_euclid(360.0);
+    if angle.abs() < 1e-9 || (360.0 - angle).abs() < 1e-9 {
+        return plan_image(b, im, layer, images, slice);
+    }
+    let c = Pt::new(im.x + im.w / 2.0, im.y + im.h / 2.0);
+    let turn = |p: Pt, deg: f64| {
+        let q = rotate(Pt::new(p.x - c.x, p.y - c.y), deg);
+        Pt::new(q.x + c.x, q.y + c.y)
+    };
+    let mask = im
+        .mask
+        .iter()
+        .map(|p| {
+            let r = p.resolved(CURVE_TOL);
+            Path { pts: r.pts.iter().map(|q| turn(*q, -angle)).collect(), closed: r.closed, nodes: None }
+        })
+        .collect();
+    let turned = ImageItem { rotation: im.rotation - angle, mask, ..im.clone() };
+    let mut t = Builder { moves: Vec::new(), pos: turn(b.pos, -angle), rapid_feed: b.rapid_feed };
+    plan_image(&mut t, &turned, layer, images, slice)?;
+    for mv in t.moves {
+        let p = turn(Pt::new(mv.x, mv.y), angle);
+        b.moves.push(Mv { x: p.x, y: p.y, ..mv });
+        b.pos = p;
+    }
+    Ok(())
+}
+
+/// `slice`: (this pass, passes), used by relief slices.
+fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore, slice: (usize, usize)) -> Result<(), String> {
     let img = images.get(&im.image_id).ok_or_else(|| format!("image '{}' is not loaded", im.name))?;
     let iv = layer.interval.max(0.01);
     let adj = Adjust::of(im);
@@ -991,6 +1028,8 @@ fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStor
     // dither on the final (possibly rotated) grid, so patterns stay crisp at any angle
     let burn = if layer.dither == Dither::Halftone {
         crate::dither::halftone(&gray, cols, rows, layer.halftone_cell / iv, layer.halftone_angle)
+    } else if layer.dither == Dither::Slices {
+        crate::dither::slice(&dither(&gray, cols, rows, Dither::Slices), slice.0, slice.1)
     } else {
         dither(&gray, cols, rows, layer.dither)
     };

@@ -23,7 +23,7 @@ const SETTLE_MS = 250;
 
 const MODES: [Dither, string][] = [
   ["jarvis", "Jarvis dither (photos)"], ["stucki", "Stucki dither"], ["floyd", "Floyd–Steinberg"], ["atkinson", "Atkinson (high contrast)"],
-  ["ordered", "Ordered / Bayer"], ["halftone", "Halftone (newsprint dots)"], ["threshold", "Threshold (black & white)"], ["grayscale", "Grayscale (variable power)"],
+  ["ordered", "Ordered / Bayer"], ["halftone", "Halftone (newsprint dots)"], ["threshold", "Threshold (black & white)"], ["grayscale", "Grayscale (variable power)"], ["slices", "3D slices (relief)"],
 ];
 
 // what the material looks like, and what a full burn looks like on it

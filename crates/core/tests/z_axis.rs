@@ -74,3 +74,11 @@ fn virtual_laser_ends_at_the_starting_focus() {
     assert!((deepest + 3.0).abs() < 1e-6, "went down to {deepest}");
     assert!(e.snapshot().mpos[2].abs() < 1e-6, "ended at Z {}", e.snapshot().mpos[2]);
 }
+
+#[test]
+fn steps_down_every_few_passes() {
+    // 7 passes, 0.2 mm down after every 3: passes 1–3 at 0, 4–6 at 0.2, 7 at 0.4, then back up
+    let layer = Layer { passes: 7, z_step: 0.2, z_every: 3, ..Default::default() };
+    let g = generate(&doc(layer), &machine_z(true, false), &ImageStore::new()).unwrap().gcode;
+    assert_eq!(z_moves(&g), vec![-0.2, -0.2, 0.4]);
+}

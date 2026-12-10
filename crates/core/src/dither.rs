@@ -61,7 +61,8 @@ fn diffuse(gray: &[f32], w: usize, h: usize, k: Kernel) -> Vec<f32> {
 
 pub fn dither(gray: &[f32], w: usize, h: usize, mode: Dither) -> Vec<f32> {
     match mode {
-        Dither::Grayscale => gray.iter().map(|g| 1.0 - g).collect(),
+        // slices: the darkness, cut into one on/off picture per pass by `slice` (plan.rs)
+        Dither::Grayscale | Dither::Slices => gray.iter().map(|g| 1.0 - g).collect(),
         Dither::Threshold => gray.iter().map(|&g| if g < 0.5 { 1.0 } else { 0.0 }).collect(),
         Dither::Ordered => (0..w * h)
             .map(|i| if gray[i] < bayer8(i % w, i / w) { 1.0 } else { 0.0 })
@@ -73,6 +74,14 @@ pub fn dither(gray: &[f32], w: usize, h: usize, mode: Dither) -> Vec<f32> {
         // default screen when called without settings: 6-pixel cells at 45°
         Dither::Halftone => halftone(gray, w, h, 6.0, 45.0),
     }
+}
+
+/// One relief slice of a darkness map (`Slices`): pass `k` of `n` burns where the darkness is above k / n.
+/// Near-white (under half a gray level) never burns; black burns in every pass.
+pub fn slice(dark: &[f32], k: usize, n: usize) -> Vec<f32> {
+    let n = n.max(1) as f32;
+    let level = (k as f32 / n).max(0.5 / 255.0);
+    dark.iter().map(|&d| if d > level { 1.0 } else { 0.0 }).collect()
 }
 
 /// Newsprint halftone on a grid of `cell` pixels, turned `angle_deg`.
