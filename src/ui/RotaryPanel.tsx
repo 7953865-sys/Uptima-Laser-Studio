@@ -65,13 +65,9 @@ export function RotaryPanel() {
             <button className="btn small" disabled={!connected} onClick={rotaryTest} title={connected ? t("Turn the object once round, then back to where it started. Mark the object first: the mark should come right round to where it began.") : t("Connect to the laser first")}>
               {t("Test rotation")}
             </button>
-            <span className="muted-text">{t("One full turn of the chuck or roller, then back")}</span>
-          </div>
-          <div className="row">
             <button className="btn small" disabled={!connected} onClick={() => openCalibrate("rotary")} title={connected ? undefined : t("Connect to the laser first")}>
               {t("Calibrate the Scale…")}
             </button>
-            <span className="muted-text">{t("Engrave a square on an object to improve scale")}</span>
           </div>
           <div className="muted-text">
             {t("Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.", {
