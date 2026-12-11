@@ -185,7 +185,7 @@ export function canRound(it: Item): boolean {
  *  turns). A shape's edit badge sets it (ShapeBadge.tsx). */
 export const hasCount = (type: string | undefined) => type === "polygon" || type === "star" || !!(type && libInfo(type)?.sidesLabel);
 /** the count's range: spirals go down to 1 turn, everything else needs 3 */
-export const countRange = (type: string) => (type === "spiral" ? { min: 1, max: 30 } : { min: 3, max: 64 });
+export const countRange = (type: string) => (type === "spiral" ? { min: 1, max: 30 } : type === "polygon" ? { min: 3, max: 10 } : { min: 3, max: 64 });
 
 /** Replace selected vector shapes' outlines with fitted smooth curves. */
 export async function smoothSelection(tolerance: number, cornerAngle = 50) {

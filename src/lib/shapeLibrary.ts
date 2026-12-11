@@ -78,7 +78,7 @@ function raw(type: LibType, sides: number, inner: number): Path[] {
     }
     case "scallop": {
       // round bumps meeting in small notches, like a coaster or a badge
-      const n = Math.max(5, Math.min(60, Math.round(sides)));
+      const n = Math.max(3, Math.min(64, Math.round(sides)));
       const steps = n * 24, depth = Math.min(0.12, 1.2 / n);
       const pts: Pt[] = [];
       for (let i = 0; i < steps; i++) {
@@ -92,7 +92,7 @@ function raw(type: LibType, sides: number, inner: number): Path[] {
     case "speech":
       return [poly([P(0, 0), P(1, 0), P(1, 0.75), P(0.42, 0.75), P(0.2, 1), P(0.25, 0.75), P(0, 0.75)])];
     case "gear": {
-      const n = Math.max(4, Math.round(sides));
+      const n = Math.max(3, Math.round(sides));
       const ro = 0.5, rr = 0.5 * Math.min(0.95, Math.max(0.4, t));
       const pts: Pt[] = [];
       for (let k = 0; k < n; k++) {

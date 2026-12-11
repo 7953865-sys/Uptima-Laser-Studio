@@ -401,7 +401,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (!["rect", "ellipse", "polygon", "star"].includes(type)) throw new Error("type is rect, ellipse, polygon or star.");
     const spec: ShapeSpec = {
       type, x: num(a.x, "x") - (c ? w / 2 : 0), y: num(a.y, "y") - (c ? h / 2 : 0), w, h,
-      radius: Math.max(0, a.corner_radius ?? 0), sides: Math.max(3, Math.round(a.sides ?? (type === "star" ? 5 : 6))),
+      radius: Math.max(0, a.corner_radius ?? 0), sides: Math.max(3, Math.min(type === "polygon" ? 10 : 64, Math.round(a.sides ?? (type === "star" ? 5 : 6)))),
       inner: Math.max(0.1, Math.min(0.95, a.inner ?? 0.45)),
     };
     const names: Record<string, string> = { rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", star: "Star" };

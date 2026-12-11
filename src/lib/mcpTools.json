@@ -206,7 +206,7 @@
         },
         "sides": {
           "type": "number",
-          "description": "Polygon sides or star points (default 6 / 5)"
+          "description": "Polygon sides (3–10, default 6) or star points (default 5)"
         },
         "inner": {
           "type": "number",
