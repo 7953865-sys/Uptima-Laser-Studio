@@ -384,7 +384,7 @@ export default function App() {
           <aside className="toolrail">
             <ToolGroupButton ids={["select", "pan"]} />
             <ShapesButton />
-            <ToolGroupButton ids={["pen", "line"]} />
+            <ToolGroupButton ids={["line", "pen"]} />
             {TOOLS.filter((t) => !GROUPED.includes(t.id)).map((t) => (
               <button key={t.id} className={tool === t.id ? "on" : ""} title={tipKey(t.label, toolKeyLabel(t.id, lightburnKeys))} onClick={() => setState({ tool: t.id })}>
                 {t.icon}

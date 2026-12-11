@@ -60,7 +60,7 @@ The column down the left side holds the drawing tools. Click one, or press its k
 |---|---|---|
 | Select & move / Pan | **V**, **H** | Select objects, then move, resize or rotate them; or drag to move your view of the work area. The top button shows the one you used last: click it again for the other |
 | Shapes | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star; click the button again for more shapes |
-| Pen / Line / polyline | **B**, **L** | Pen: click for corners, drag for curves. Line: click to add points. One button: it shows the one you used last, click it again for the other |
+| Line / polyline / Pen | **L**, **B** | Line: click to add points. Pen: click for corners, drag for curves. One button: it shows the one you used last, click it again for the other |
 | Text | **T** | Click on the design and type |
 | Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
 | Measure | **M** | Drag between two points to measure them |
