@@ -47,6 +47,22 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.19.0
+
+- **Rotary work area:** with a rotary on, the canvas becomes the object's surface: across is once round the object,
+  down is along it, as far as the laser reaches. A Rotation arrow above the canvas shows which way the object turns.
+  PiLight turns the design to suit your rotary when it plans the job, and keeps a gantry's head on the bed. The
+  Object length box is gone. Rotary designs saved before this version need rotating 90° once.
+- **Galvo rotary:** the burned part rolls toward the front, Frame starts where the first strip burns, and turns are
+  gentler. A new Rotary position step (Calibrate Laser…, or Position the Rotary… in the Rotary pane) frames the
+  burn line so you can line the object up.
+- **Start while framing** stops the frame, then starts the job.
+- **Groups act as one object:** Group, Align and Distribute move a group as a whole, and the node editor leaves
+  grouped shapes alone.
+- **Rotary pane:** tidier, with Test rotation and Calibrate the Scale side by side.
+- **xTool:** the X1 is listed as X1 CO2 (only its CO2 laser is supported), and each xTool laser's description says
+  what works.
+
 ### 0.18.0
 
 - **User guide:** 13 help pages covering the whole app, from getting started to troubleshooting. They'll go online
