@@ -305,7 +305,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       work_area: m ? { width: r2(workArea(m).w), height: r2(workArea(m).h) } : null,
       laser: m ? {
         name: m.name, type: m.kind, watts: m.watts, motion: m.motion,
-        ...(m.rotary?.enabled ? { rotary: { kind: m.rotary.kind, object_diameter: m.rotary.objectDiameter, note: "the work area is the object's surface: its height (a galvo's object lying front to back: its width) is once round the object" } } : {}),
+        ...(m.rotary?.enabled ? { rotary: { kind: m.rotary.kind, object_diameter: m.rotary.objectDiameter, note: "the work area is the object's surface: across (x) is once round the object, down (y) is along it" } } : {}),
         connected: s.connected, state: s.status?.state ?? null,
       } : null,
       layers: s.doc.layers.map((l) => layerOut(l, counts.get(l.id) ?? 0)),
@@ -598,7 +598,10 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const fin = (v: number) => typeof v === "number" && isFinite(v);
     const box = fin(st.bbox.minX) && st.moves ? boxOut(st.bbox) : null;
     const m = s.machine;
-    const fits = !!box && box.x >= -0.01 && box.y >= -0.01 && box.x + box.width <= workArea(m).w + 0.01 && box.y + box.height <= workArea(m).h + 0.01;
+    // the job's box is on the laser's own bed (a rotary's design turned to suit it): on a rotary only along the object
+    const fb = m.motion === "galvo" && !!m.rotary?.frontToBack, rot = !!m.rotary?.enabled;
+    const inX = !!box && box.x >= -0.01 && box.x + box.width <= m.bedW + 0.01, inY = !!box && box.y >= -0.01 && box.y + box.height <= m.bedH + 0.01;
+    const fits = !!box && (rot ? (fb ? inY : inX) : inX && inY);
     if (box) toast("The assistant prepared the job. Check it, then press Start when you're ready.");
     return {
       empty: !box,

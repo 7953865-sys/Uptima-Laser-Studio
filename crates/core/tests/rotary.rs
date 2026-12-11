@@ -4,6 +4,7 @@ use pilight_core::machine::{self, Machine, Rotary, RotaryAxis, RotaryKind};
 use pilight_core::model::*;
 use pilight_core::{generate, ImageStore};
 
+/// A rectangle `w` round the object (the canvas's across on a rotary) and `h` along it.
 fn rect_doc(w: f64, h: f64) -> Doc {
     let mut doc = Doc::default();
     doc.layers.push(Layer { id: "a".into(), speed: 10.0, ..Default::default() }); // 600 mm/min on the surface
@@ -53,13 +54,13 @@ fn y_roller_scales_y_and_compensates_feed() {
     let r = Rotary { kind: RotaryKind::Roller, roller_diameter: 20.0, steps_per_rotation: 3200.0, y_steps_per_mm: 80.0, ..Default::default() };
     let k = 40.0 / (std::f64::consts::PI * 20.0);
     assert!((r.units_per_surface_mm() - k).abs() < 1e-12);
-    let out = generate(&rect_doc(10.0, 30.0), &machine_with(r), &ImageStore::new()).unwrap();
+    let out = generate(&rect_doc(30.0, 10.0), &machine_with(r), &ImageStore::new()).unwrap();
     let g = &out.gcode;
     assert!(g.contains("; Rotary: Roller on Y port"));
     let (x0, x1) = extent(g, 'X');
     let (y0, y1) = extent(g, 'Y');
     assert!(((x1 - x0) - 10.0).abs() < 0.01 || x1 >= 110.0, "X unchanged");
-    // a 30 mm tall design turns the roller by 30·k "Y mm" (plus the park move back to the top edge)
+    // a design 30 mm round the object turns the roller by 30·k "Y mm" (plus the park move back to the top edge)
     assert!(((y1 - y0) - 30.0 * k).abs() < 0.01, "Y extent {} vs {}", y1 - y0, 30.0 * k);
     // horizontal moves run at 600, vertical ones at 600·k so the surface still moves at 10 mm/s
     let f = feeds(g);
@@ -72,8 +73,8 @@ fn y_roller_scales_y_and_compensates_feed() {
 fn chuck_uses_object_diameter_and_reverse_flips() {
     let base = Rotary { kind: RotaryKind::Chuck, object_diameter: 50.0, steps_per_rotation: 3200.0, y_steps_per_mm: 80.0, ..Default::default() };
     let k = 40.0 / (std::f64::consts::PI * 50.0);
-    let fwd = generate(&rect_doc(10.0, 30.0), &machine_with(base.clone()), &ImageStore::new()).unwrap().gcode;
-    let rev = generate(&rect_doc(10.0, 30.0), &machine_with(Rotary { reverse: true, ..base }), &ImageStore::new()).unwrap().gcode;
+    let fwd = generate(&rect_doc(30.0, 10.0), &machine_with(base.clone()), &ImageStore::new()).unwrap().gcode;
+    let rev = generate(&rect_doc(30.0, 10.0), &machine_with(Rotary { reverse: true, ..base }), &ImageStore::new()).unwrap().gcode;
     let (a0, a1) = extent(&fwd, 'Y');
     let (b0, b1) = extent(&rev, 'Y');
     assert!(((a1 - a0) - 30.0 * k).abs() < 0.01 && ((b1 - b0) - 30.0 * k).abs() < 0.01);
@@ -85,7 +86,7 @@ fn chuck_uses_object_diameter_and_reverse_flips() {
 fn a_axis_outputs_degrees_and_holds_y() {
     let r = Rotary { kind: RotaryKind::Chuck, axis: RotaryAxis::A, object_diameter: 50.0, ..Default::default() };
     let deg_per_mm = 360.0 / (std::f64::consts::PI * 50.0);
-    let g = generate(&rect_doc(10.0, 30.0), &machine_with(r), &ImageStore::new()).unwrap().gcode;
+    let g = generate(&rect_doc(30.0, 10.0), &machine_with(r), &ImageStore::new()).unwrap().gcode;
     let (a0, a1) = extent(&g, 'A');
     assert!((a0 - 0.0).abs() < 1e-9 && ((a1 - a0) - 30.0 * deg_per_mm).abs() < 0.01, "A {a0}..{a1}");
     assert!(g.lines().filter(|l| l.starts_with("G1") || l.starts_with('X')).all(|l| !l.contains('Y')), "no Y moves in A mode");
@@ -95,7 +96,7 @@ fn a_axis_outputs_degrees_and_holds_y() {
 #[test]
 fn too_tall_design_warns_about_wrapping() {
     let r = Rotary { kind: RotaryKind::Chuck, object_diameter: 20.0, ..Default::default() }; // 62.8 mm round
-    let out = generate(&rect_doc(10.0, 80.0), &machine_with(r), &ImageStore::new()).unwrap();
+    let out = generate(&rect_doc(80.0, 10.0), &machine_with(r), &ImageStore::new()).unwrap();
     assert!(out.warnings.iter().any(|w| w.contains("wrap")), "{:?}", out.warnings);
 }
 
@@ -103,7 +104,7 @@ fn too_tall_design_warns_about_wrapping() {
 fn runs_on_virtual_grbl_at_surface_speed() {
     let r = Rotary { kind: RotaryKind::Roller, roller_diameter: 20.0, ..Default::default() };
     let m = machine_with(r.clone());
-    let out = generate(&rect_doc(10.0, 30.0), &m, &ImageStore::new()).unwrap();
+    let out = generate(&rect_doc(30.0, 10.0), &m, &ImageStore::new()).unwrap();
     let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
     emu.take_output();
     let mut burns = Vec::new();

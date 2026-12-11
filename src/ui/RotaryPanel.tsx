@@ -49,7 +49,7 @@ export function RotaryPanel() {
             {galvo && (
               <>
                 <Num label={r.kind === "chuck" ? t("Chuck steps per rotation") : t("Roller steps per rotation")} value={rotarySteps(r)} min={1} step={100} onChange={(v) => set(rotaryStepsPatch(r, v))} hint={t("Motor steps for one turn of the roller/chuck, incl. microstepping and gearing (from the rotary's manual)")} />
-                <Num label={t("Split size")} unit="mm" value={r.stripWidth ?? 5} min={0.5} step={1} onChange={(stripWidth) => set({ stripWidth })} hint={t("The design is burned in slices this tall across the middle of the field, turning the object between them. Smaller follows the curve more closely.")} />
+                <Num label={t("Split size")} unit="mm" value={r.stripWidth ?? 5} min={0.5} step={1} onChange={(stripWidth) => set({ stripWidth })} hint={t("The design is burned in slices this wide (round the object), each across the middle of the field, turning the object between them. Smaller follows the curve more closely.")} />
               </>
             )}
             {!galvo && r.axis === "y" && (
@@ -59,7 +59,7 @@ export function RotaryPanel() {
               </>
             )}
           </div>
-          <Toggle label={t("Reverse direction")} value={r.reverse} onChange={(reverse) => set({ reverse })} hint={t("Tick if the design comes out mirrored top-to-bottom")} />
+          <Toggle label={t("Reverse direction")} value={r.reverse} onChange={(reverse) => set({ reverse })} hint={t("Tick if the design comes out mirrored round the object")} />
           <div className="row">
             <button className="btn small" disabled={!connected} onClick={rotaryTest} title={connected ? t("Turn the object once round, then back to where it started. Mark the object first: the mark should come right round to where it began.") : t("Connect to the laser first")}>
               {t("Test rotation")}
@@ -69,7 +69,7 @@ export function RotaryPanel() {
             </button>
           </div>
           <div className="muted-text">
-            {t("Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.", {
+            {t("Fits {len} of design width once round · 1 {units} on the surface = {k} {travel}.", {
               len: fmtLenU(circ, units, units === "in" ? 2 : 1),
               units,
               k: (galvo ? (units === "in" ? k * 25.4 : k) : r.axis === "y" ? k : units === "in" ? k * 25.4 : k).toFixed(galvo ? 1 : 4),

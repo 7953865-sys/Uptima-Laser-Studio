@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { fmtLenU, rulerSteps, snapPitch, type Units } from "../lib/units";
+import { rulerSteps, snapPitch, type Units } from "../lib/units";
 import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
@@ -281,72 +281,39 @@ export function DesignCanvas() {
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // rotary: the work area is the object's surface unrolled flat (lib/workArea). ROTARY on the top edge and the
-    // circumference on the far one, dotted: where the surface comes round to the start (the user, 2026-12-11)
-    const rot = machine?.rotary;
-    if (onRotary && rot) {
-      const fb = machine!.motion === "galvo" && !!rot.frontToBack;
+    // rotary: the work area is the object's surface unrolled flat, the way round it across (lib/workArea). The
+    // right edge is dotted: where the surface comes round to the start. Above the top edge an arrow with "Rotation"
+    // points the way the design runs round the object (the user, 2026-12-11).
+    if (onRotary) {
       const a = toPx({ x: 0, y: 0 }), z = toPx({ x: bedW, y: bedH });
       const x0 = Math.min(a.x, z.x), y0 = Math.min(a.y, z.y), w = Math.abs(z.x - a.x), h = Math.abs(z.y - a.y);
       const accent = col("--accent");
       ctx.save();
       ctx.strokeStyle = accent;
+      ctx.fillStyle = accent;
       ctx.globalAlpha = 0.85;
       ctx.lineWidth = 2.5;
       ctx.setLineDash([2, 4]);
-      ctx.beginPath();
-      if (fb) { ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w, y0 + h); } else { ctx.moveTo(x0, y0 + h); ctx.lineTo(x0 + w, y0 + h); }
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w, y0 + h); ctx.stroke();
       ctx.setLineDash([]);
-      // centered on the edge, on a patch of the work area's own background so the line doesn't run through it
-      const onLine = (text: string, y: number, font: string) => {
-        ctx.font = font;
-        const tw = ctx.measureText(text).width, cxp = x0 + w / 2;
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = col("--bed");
-        ctx.fillRect(cxp - tw / 2 - 6, y - 9, tw + 12, 18);
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = accent;
+      const word = t("Rotation");
+      ctx.font = "600 12px ui-sans-serif, system-ui";
+      const tw = ctx.measureText(word).width;
+      const half = (w * 0.7) / 2, gap = tw + 16, ay = y0 - 16, cx = x0 + w / 2;
+      const showWord = w * 0.7 > gap + 40;
+      ctx.globalAlpha = 0.95;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      if (showWord) { ctx.moveTo(cx - half, ay); ctx.lineTo(cx - gap / 2, ay); ctx.moveTo(cx + gap / 2, ay); ctx.lineTo(cx + half - 8, ay); }
+      else { ctx.moveTo(cx - half, ay); ctx.lineTo(cx + half - 8, ay); }
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + half + 2, ay); ctx.lineTo(cx + half - 12, ay - 7); ctx.lineTo(cx + half - 12, ay + 7); ctx.closePath();
+      ctx.fill();
+      if (showWord) {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(text, cxp, y + 0.5);
-      };
-      onLine(t("Rotary").toLocaleUpperCase(), y0, "600 13px ui-sans-serif, system-ui");
-      const round = fmtLenU(Math.PI * rot.objectDiameter, units, units === "in" ? 2 : 0);
-      onLine(`${t("Object circumference")}: ${round}`, y0 + h, "11px ui-sans-serif, system-ui");
-      // the way round the object: an arrow with "Rotation" just outside the work area, along its right edge (a
-      // galvo's object lying front to back: above its top edge), pointing the way the surface moves under the laser:
-      // to the back, so up (front to back: left), the word vertical along it (the user, 2026-12-11)
-      {
-        const word = t("Rotation");
-        ctx.font = "600 12px ui-sans-serif, system-ui";
-        const tw = ctx.measureText(word).width;
-        const span = (fb ? w : h) * 0.7, gap = tw + 16, half = span / 2;
-        ctx.save();
-        // drawn along +x: from -half to +half, the word in the middle, the head at +half; turned to point up, or
-        // left with the word kept upright
-        if (fb) { ctx.translate(x0 + w / 2, y0 - 16); ctx.scale(-1, 1); }
-        else { ctx.translate(x0 + w + 16, y0 + h / 2); ctx.rotate(-Math.PI / 2); }
-        ctx.globalAlpha = 0.95;
-        ctx.strokeStyle = accent;
-        ctx.fillStyle = accent;
-        ctx.lineWidth = 2.5;
-        ctx.lineCap = "round";
-        const showWord = span > gap + 40;
-        ctx.beginPath();
-        if (showWord) { ctx.moveTo(-half, 0); ctx.lineTo(-gap / 2, 0); ctx.moveTo(gap / 2, 0); ctx.lineTo(half - 8, 0); }
-        else { ctx.moveTo(-half, 0); ctx.lineTo(half - 8, 0); }
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(half + 2, 0); ctx.lineTo(half - 12, -7); ctx.lineTo(half - 12, 7); ctx.closePath();
-        ctx.fill();
-        if (showWord) {
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          if (fb) ctx.scale(-1, 1); // the word reads left to right again
-          ctx.fillText(word, 0, 0.5);
-        }
-        ctx.restore();
+        ctx.fillText(word, cx, ay + 0.5);
       }
       ctx.restore();
     }

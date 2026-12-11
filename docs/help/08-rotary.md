@@ -2,7 +2,7 @@
 
 A rotary is an attachment that turns a round object under the laser, so you can engrave all the way round tumblers,
 glasses, bottles, pens and rolling pins. The laser burns along the top of the object while the rotary turns it, and
-the design's height wraps round the object.
+the design's width wraps round the object.
 
 PiLight works with rotaries on gantry lasers (diode and CO2 lasers whose head moves on rails) and on galvo lasers
 with a JCZ (EZCAD) or BSL card. Sizes on this page are in mm; you can switch to inches in **Preferences**.
@@ -45,24 +45,27 @@ your lasers remembers its own.
 
 ### Object diameter and Object circumference
 
-Measure the object where you'll engrave. A tapered tumbler is wider at the top than the bottom, so measure at the
-design's height. Type either the **Object diameter**, or the **Object circumference** (wrap a tape measure or a strip
+Measure the object where you'll engrave. A tapered tumbler is wider at the top than the bottom, so measure where the
+design will go. Type either the **Object diameter**, or the **Object circumference** (wrap a tape measure or a strip
 of paper round the object and measure it). Changing one changes the other.
 
-Under the fields, the pane tells you how much design height fits once round the object. If your design is taller than
+Under the fields, the pane tells you how much design width fits once round the object. If your design is wider than
 that, PiLight warns you when it prepares the job: it would wrap over itself.
 
 ### The work area on a rotary
 
-While the rotary is on, the canvas shows the object's surface unrolled flat instead of the bed. Across, it is as wide
-as the laser's work area, the longest object it can reach. Down, it is once round the object (its circumference), even
-when that's more than the bed. **ROTARY** sits on the top edge, and the dotted bottom edge is where the surface comes
-back round to the start, so keep the design above it. For a galvo with the object lying front to back, the two swap:
-across is round the object, and the dotted edge is on the right.
+While the rotary is on, the canvas shows the object's surface unrolled flat instead of the bed, the same way whichever
+way the object lies on the laser. Across is once round the object (its circumference), even when that's more than the
+bed; the **Rotation** arrow above it points the way the design runs round the object. The dotted right edge is where
+the surface comes back round to the start, so keep the design to the left of it. Down is along the object: as far as
+the laser reaches that way, the longest object it can take.
+
+So lay a tumbler wrap out as you'd see it on the tumbler standing up: text reading across goes round it. PiLight turns
+the design to suit the laser when it prepares the job.
 
 Round the object the position is a guide only: the job starts wherever the object is turned when you press
-**Start**. On a gantry laser PiLight keeps the head's travel on the bed, moving the job up or down only if it would
-run off the end.
+**Start**. On a gantry laser PiLight keeps the head's travel on the bed, moving the job only if it would run off the
+end.
 
 ### Roller diameter
 
@@ -99,12 +102,12 @@ Leave the controller's setting as it is for flat work; you only tell PiLight wha
 
 ### The object lies (galvo lasers)
 
-Which way the object lies under the lens: **Left to right** or **Front to back**. The design's height wraps round the
-object either way; PiLight cuts it into splits across the right direction.
+Which way the object lies under the lens: **Left to right** or **Front to back**. The canvas looks the same either
+way (the design's width wraps round the object); PiLight turns the design and cuts it into splits to suit.
 
 ### Split size (galvo lasers)
 
-A galvo burns a rotary design in slices this tall, one at a time, across the middle of the field, and turns the
+A galvo burns a rotary design in slices this wide (round the object), one at a time, across the middle of the field, and turns the
 object between them (see [How a job runs on a rotary](#how-a-job-runs-on-a-rotary)). The default is 5 mm. A smaller
 split follows the curve more closely, so the edges of each slice stay in focus on a thin object, but the job has more
 turns and takes longer.
@@ -134,12 +137,12 @@ Opens **Calibrate Laser…** at its **Rotary** tab, which burns a square round t
 
 ## How a job runs on a rotary
 
-You design as usual, on the flat canvas. The design's width runs along the object; its height runs round it.
+You design as usual, on the flat canvas. The design's width runs round the object; its height runs along it.
 
 ### On a gantry laser
 
 The head moves along the object (X) as normal. Instead of moving front to back, it stays put, and the rotary turns the
-object so the design's height passes under the beam. The design's top edge is where the burn starts on the object.
+object so the design's width passes under the beam. The design's left edge is where the burn starts on the object.
 
 PiLight sets the speeds so each layer's **Speed** is the speed on the object's surface, and it sends curves as short
 straight moves so they keep their shape round the object. At the end of the job the rotary turns back to where the job
@@ -152,7 +155,7 @@ the step size you've chosen, measured on its surface, so you can bring the right
 
 A galvo can't follow a turning object, so PiLight burns the design in splits:
 
-1. It cuts the design into strips the height of the **Split size**.
+1. It cuts the design into strips the width of the **Split size**.
 2. It burns the first strip flat, across the middle of the field.
 3. It turns the object by exactly one strip, then burns the next one in the same place.
 4. After the last strip, or if you press **Stop**, it turns the object back to where it began.
@@ -181,15 +184,15 @@ field, in focus.
 
 ## Checking the direction
 
-A rotary turning the wrong way burns your design flipped top to bottom (on a galvo, the strips come out in the wrong
-order, so a circle comes out as its pieces swapped top for bottom). Check it once on scrap:
+A rotary turning the wrong way burns your design mirrored round the object (on a galvo, the strips come out in the
+wrong order, so a circle comes out as its pieces swapped round). Check it once on scrap:
 
 1. Wrap the object in masking tape, or use a scrap tube.
-2. Put a single capital letter on the canvas, such as an **F**, about 15 mm tall. A letter that isn't the same upside
-   down shows a flip straight away.
+2. Put a single capital letter on the canvas, such as an **F**, about 15 mm tall. A letter that isn't the same
+   mirrored shows a flip straight away.
 3. Burn it at low power.
-4. Read it. If it reads correctly, you're set. If it's upside down or mirrored top to bottom (or, on a galvo, in
-   pieces in the wrong order), tick **Reverse direction** and burn it again.
+4. Read it. If it reads correctly, you're set. If it's mirrored (or, on a galvo, in pieces in the wrong
+   order), tick **Reverse direction** and burn it again.
 
 ## Calibrating the scale
 

@@ -88,6 +88,14 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         traced = crate::picture_outline::resolve(doc, images);
         &traced
     };
+    // on a rotary the design is drawn with the way round the object across (see `turned_for_rotary`)
+    let turned;
+    let doc = if turns_for_rotary(machine) {
+        turned = turned_for_rotary(doc, machine.bed_w);
+        &turned
+    } else {
+        doc
+    };
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
     // the laser's plug-in sets its rules: travel speed, speed caps and run-ups (docs/PLUGINS.md §4.3)
@@ -219,6 +227,53 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     place(&mut job, machine);
     keep_on_bed(&mut job, machine);
     Ok(job)
+}
+
+/// Whether the design is turned before planning: a rotary whose object lies left to right (every gantry, and a
+/// galvo's unless front to back).
+pub fn turns_for_rotary(m: &Machine) -> bool {
+    m.rotary.enabled && !(m.motion == crate::machine::Motion::Galvo && m.rotary.front_to_back)
+}
+
+/// On a rotary the canvas always shows the way round the object across, left to right, and its length down (the
+/// user, 2026-12-11: src/lib/workArea.ts). A rotary whose object lies left to right on the bed takes the way round
+/// it as the design's Y and its length as X, so the design is turned a quarter turn clockwise (as seen on screen,
+/// never mirrored) before it's planned: design (x, y) → (bed_w − y, x). Its left edge, where the job starts round
+/// the object, becomes the top; its top, one end of the object, the right end. Planned after the turn, engrave
+/// lines run along the object, as on any rotary.
+pub fn turned_for_rotary(doc: &Doc, bed_w: f64) -> Doc {
+    let f = |p: Pt| Pt::new(bed_w - p.y, p.x);
+    let path = |p: &Path| Path {
+        pts: p.pts.iter().map(|&q| f(q)).collect(),
+        closed: p.closed,
+        nodes: p.nodes.as_ref().map(|ns| {
+            ns.iter()
+                .map(|n| {
+                    let a = f(Pt::new(n.x, n.y));
+                    crate::model::CurveNode { x: a.x, y: a.y, cin: n.cin.map(f), out: n.out.map(f), smooth: n.smooth }
+                })
+                .collect()
+        }),
+    };
+    let image = |im: &ImageItem| {
+        let c = f(Pt::new(im.x + im.w / 2.0, im.y + im.h / 2.0));
+        ImageItem {
+            x: c.x - im.w / 2.0,
+            y: c.y - im.h / 2.0,
+            rotation: im.rotation + 90.0,
+            mask: im.mask.iter().map(path).collect(),
+            ..im.clone()
+        }
+    };
+    let mut out = doc.clone();
+    for it in out.items.iter_mut() {
+        match it {
+            Item::Vector(v) => v.paths = v.paths.iter().map(path).collect(),
+            Item::Image(im) => *im = image(im),
+        }
+    }
+    out.picture_outlines = doc.picture_outlines.iter().map(|(k, im)| (k.clone(), image(im))).collect();
+    out
 }
 
 /// A gantry's rotary job: the design's height is once round the object (the work area is the object's surface,
@@ -1230,6 +1285,22 @@ mod keep_on_bed_tests {
         m.rotary.axis = axis;
         m.rotary.object_diameter = 300.0 / std::f64::consts::PI; // 300 mm round: more than the bed's 200
         m
+    }
+
+    #[test]
+    fn a_left_to_right_rotary_turns_the_design_a_quarter_turn() {
+        let m = gantry(RotaryAxis::A);
+        assert!(turns_for_rotary(&m));
+        let v = crate::model::VectorItem { id: "a".into(), layer_id: "l".into(), name: String::new(), paths: vec![Path::new(vec![Pt::new(0.0, 0.0), Pt::new(30.0, 0.0), Pt::new(30.0, 10.0)], false)] };
+        let d = Doc { layers: vec![], items: vec![Item::Vector(v)], ..Doc::default() };
+        let Item::Vector(t) = &turned_for_rotary(&d, m.bed_w).items[0] else { panic!() };
+        let p: Vec<(f64, f64)> = t.paths[0].pts.iter().map(|q| (q.x, q.y)).collect();
+        // the top-left corner goes to the right end, across becomes down (round the object), down becomes leftwards
+        assert_eq!(p, vec![(300.0, 0.0), (300.0, 30.0), (290.0, 30.0)]);
+        let mut g = m.clone();
+        g.motion = Motion::Galvo;
+        g.rotary.front_to_back = true;
+        assert!(!turns_for_rotary(&g));
     }
 
     #[test]
