@@ -19,6 +19,8 @@ import * as cam from "../lib/cameraRuntime";
 import { saveMachine } from "../lib/machineSettings";
 import { layerFieldsFor } from "../lib/pidev/layerFields";
 import { setFlatJobs, startJob, stopLaser } from "../lib/actions";
+import { api } from "../lib/api";
+import { flat } from "../lib/galvoCal";
 import { fmtLenU } from "../lib/units";
 import { t } from "../lib/i18n";
 import { Num } from "./fields";
@@ -31,7 +33,7 @@ import { DEFAULT_GALVO } from "./MachineDialog";
 import type { GalvoSettings, Layer, Machine, Pt } from "../lib/types";
 
 type Measured = NonNullable<ReturnType<typeof laserCorrection>>;
-export type CalibrateTab = "position" | "ruler" | "lens" | "redDot" | "timing" | "camera" | "rotary";
+export type CalibrateTab = "position" | "ruler" | "lens" | "redDot" | "timing" | "camera" | "rotary" | "rotaryLine";
 type Tab = CalibrateTab;
 
 /** What kind of camera a laser has, for calibrating. */
@@ -53,6 +55,8 @@ function tabsFor(m: Machine, hasCalib: boolean): Tab[] {
   if (c === "other") tabs.push("camera");
   // the rotary's scale round the object, while the rotary is on (galvos only where the driver turns one)
   if (m.rotary.enabled && rotaryFix(m) && (m.motion !== "galvo" || capsFor(m).galvoRotary)) tabs.push("rotary");
+  // where to put the rotary: a galvo burns rotary jobs on the field's middle line (the user, 2026-12-11)
+  if (m.rotary.enabled && m.motion === "galvo" && capsFor(m).galvoRotary) tabs.push("rotaryLine");
   return tabs;
 }
 
@@ -73,6 +77,7 @@ const TAB_ABOUT: Record<Tab, () => string> = {
   timing: () => t("Burns small squares at different delays, so lines start and stop cleanly and corners stay sharp."),
   camera: () => t("Lines a camera over the bed up with the laser, so its photos show exactly where things will burn."),
   rotary: () => t("Burns a square round the object for you to measure, so designs come out the right size around it (the rotary's steps per rotation)."),
+  rotaryLine: () => t("Frames a red line where rotary jobs burn, so you can set the rotary under it: the object's axis right below the line."),
 };
 
 const TAB_LABEL: Record<Tab, () => string> = {
@@ -83,6 +88,7 @@ const TAB_LABEL: Record<Tab, () => string> = {
   timing: () => t("Laser timing"),
   camera: () => t("Camera"),
   rotary: () => t("Rotary"),
+  rotaryLine: () => t("Rotary position"),
 };
 
 export function CalibrateDialog() {
@@ -132,6 +138,7 @@ export function CalibrateDialog() {
           {cur === "timing" && <DelayTest m={m} set={saveGalvo} />}
           {cur === "camera" && <CameraTab hasCalib={!!calib} rms={calib?.rmsMm} />}
           {cur === "rotary" && <RotaryTab m={m} page={page} />}
+          {cur === "rotaryLine" && <RotaryLineTab m={m} />}
         </div>
         <footer>
           <span className="calibrate-about">{cur ? TAB_ABOUT[cur]() : ""}</span>
@@ -560,6 +567,74 @@ function RotaryTab({ m, page }: { m: Machine; page: PageRef }) {
           <button className="btn small" disabled={running} onClick={restart}>{t("Start Over")}</button>
         )}
         <p className="muted-text">{t("Only the size round the object is measured: the size along it is the laser's own (Scale, or for a galvo, focus on the object).")}</p>
+      </CalSteps>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- rotary position
+
+/** The line a galvo burns rotary jobs on: across the field's middle (front to back with the object lying that way),
+ *  90 % of the field long. */
+function rotaryLine(m: Machine): [number, number][] {
+  const ftb = !!m.rotary.frontToBack;
+  const len = (ftb ? m.bedH : m.bedW) * 0.9;
+  const mid = (ftb ? m.bedW : m.bedH) / 2;
+  const a = ((ftb ? m.bedH : m.bedW) - len) / 2;
+  const at = (u: number): [number, number] => (ftb ? [mid, u] : [u, mid]);
+  return [at(a), at(a + len), at(a)];
+}
+
+/** Frame a red line down the axis of rotation (the user, 2026-12-11: "All it really has to do is frame a red line
+ *  down the axis of rotation"): rotary jobs burn on the field's middle line, so the rotary goes with the object's
+ *  axis right under it. Laser off; the frame loops until stopped, like every galvo frame. */
+function RotaryLineTab({ m }: { m: Machine }) {
+  const connected = useStore((s) => s.connected);
+  const running = useStore((s) => !!s.progress?.running);
+  const framing = useStore((s) => !!s.framing);
+  const [seen, setSeen] = useState(false);
+  const frame = async () => {
+    if (framing) return stopLaser();
+    try {
+      await api.frameXtoolV2(getState().session, rotaryLine(m), flat(m), 0);
+      setState({ framing: true });
+      setSeen(true);
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
+  // closing the tab stops the frame
+  const framingRef = useRef(framing);
+  framingRef.current = framing;
+  useEffect(() => () => { if (framingRef.current) stopLaser(); }, []);
+  const ftb = !!m.rotary.frontToBack;
+  const steps: CalStep[] = [
+    {
+      done: seen,
+      title: t("Frame the red line: it's where rotary jobs burn"),
+      body: (
+        <button className="btn small" disabled={!connected || (running && !framing)} onClick={frame}>{framing ? t("Stop Frame") : t("Frame")}</button>
+      ),
+    },
+    {
+      done: false,
+      title: ftb
+        ? t("Move the rotary until the line runs front to back along the top of the object, right above its axis, the whole length")
+        : t("Move the rotary until the line runs left to right along the top of the object, right above its axis, the whole length"),
+      body: <p className="muted-text">{t("Turn the object a little: the line should stay on the same line of it. Then stop the frame.")}</p>,
+    },
+  ];
+  const W = 100, H = 70;
+  return (
+    <div className="calibrate-position">
+      <svg className="calibrate-bed" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet">
+        <g transform={ftb ? `rotate(90 ${W / 2} ${H / 2})` : undefined}>
+          <rect x={6} y={H / 2 - 19} width={W - 12} height={38} rx={4} className="bed" />
+          <line x1={10} y1={H / 2} x2={W - 10} y2={H / 2} className="red-frame" />
+        </g>
+      </svg>
+      <CalSteps steps={steps}>
+        {!connected && <p className="muted-text">{t("Connect to the laser to frame the line.")}</p>}
       </CalSteps>
     </div>
   );

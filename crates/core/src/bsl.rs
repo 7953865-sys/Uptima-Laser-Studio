@@ -450,7 +450,7 @@ pub fn z_closer(mm: f64) -> Vec<u8> {
 /// The speed bytes, timed on the same card (one turn each): 10–11 the start speed, steps/s (Studio's Z: 2000);
 /// 12–13 the top speed, steps/s (10000; at 3000 a turn took 1.2 s, not 0.6 s); 14 the acceleration time (255, the
 /// longest: any lower turned faster). Studio's Z values were too harsh for a rotary (the user), so a turn runs up to
-/// `rotary_top` (a full turn of the roller / chuck in about 1.5 s, the user's choice) with the gentlest acceleration,
+/// `rotary_top` (a full turn of the roller / chuck in about 2.5 s, the user's choice) with the gentlest acceleration,
 /// starting at `rotary_start`. Bytes 15–23 as Studio sent them (changing 15–19, 20–21, 22–23 changed nothing seen).
 pub fn rotary_turn(steps: i64, steps_per_rotation: f64) -> Vec<u8> {
     let mut d = vec![0u8; 24];
@@ -464,14 +464,17 @@ pub fn rotary_turn(steps: i64, steps_per_rotation: f64) -> Vec<u8> {
     [record(3, 0xa0, &d), record(0x0a, 0, &[0, 0, 0x07, 0xd0])].concat()
 }
 
-/// The rotary's top speed, steps a second, for one turn in about 1.5 s: timed on the COX's card, a 3200-step turn up
-/// to 2370 steps/s from 500 took 1.5 s with its acceleration.
+/// The rotary's top speed, steps a second, for one turn in about 2.5 s: timed on the COX's card, a 3200-step turn up
+/// to 2370 steps/s from 500 took 1.5 s with its acceleration (÷ 1.35), and 1.5 s was still a bit fast (the user,
+/// 2026-12-11), so ÷ 2.25 for 2.5 s.
 pub fn rotary_top(steps_per_rotation: f64) -> u16 {
-    (steps_per_rotation / 1.35).round().clamp(100.0, 10000.0) as u16
+    (steps_per_rotation / 2.25).round().clamp(100.0, 10000.0) as u16
 }
-/// The speed a turn starts at, steps a second (500, as LightBurn's rotary default, or less on a slow rotary).
+/// The speed a turn starts at, steps a second: a quarter of the top speed, at most 300 (it was 500, LightBurn's
+/// rotary default, or half the top; the user, 2026-12-11: the turn still jolted, and the card's acceleration is
+/// already at its gentlest, 255), so the motor eases in.
 pub fn rotary_start(top: u16) -> u16 {
-    500.min(top / 2)
+    300.min(top / 4).max(1)
 }
 
 /// The status commands sent before a motor record.
@@ -531,11 +534,19 @@ mod tests {
     #[test]
     fn rotary_turns_as_tried_on_the_card() {
         // what turned the COX's rotary one turn clockwise, then counterclockwise, gently (500 → 2370 steps/s,
-        // 1.5 s a turn of a 3200-step motor; 2026-12-09)
-        assert_eq!(packet(1, &rotary_turn(3200, 3200.0)), hex("fe ff 00 2c 01 00 03 a0 1c 00 01 00 00 00 0c 80 00 00 00 00 01 f4 09 42 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
-        assert_eq!(packet(1, &rotary_turn(-3200, 3200.0)), hex("fe ff 00 2c 01 00 03 a0 1c 00 00 00 00 00 0c 80 00 00 00 00 01 f4 09 42 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
+        // 1.5 s a turn of a 3200-step motor; 2026-12-09). Turns are slower now (2.5 s), so a rotary of 5333 steps a
+        // turn gets the speed those 3200 steps had.
+        // and the start speed it had then (500; now 300), put back before the packet's check byte
+        let tried = |r: Vec<u8>| {
+            let mut r = r;
+            let at = r.windows(4).position(|w| w == [0x01, 0x2c, 0x09, 0x42]).expect("start and top speed");
+            r[at..at + 2].copy_from_slice(&500u16.to_be_bytes());
+            r
+        };
+        assert_eq!(packet(1, &tried(rotary_turn(3200, 5333.33))), hex("fe ff 00 2c 01 00 03 a0 1c 00 01 00 00 00 0c 80 00 00 00 00 01 f4 09 42 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
+        assert_eq!(packet(1, &tried(rotary_turn(-3200, 5333.33))), hex("fe ff 00 2c 01 00 03 a0 1c 00 00 00 00 00 0c 80 00 00 00 00 01 f4 09 42 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
         // a slow rotary starts slower than it runs
-        assert_eq!((rotary_top(400.0), rotary_start(rotary_top(400.0))), (296, 148));
+        assert_eq!((rotary_top(400.0), rotary_start(rotary_top(400.0))), (178, 44));
     }
 
     #[test]

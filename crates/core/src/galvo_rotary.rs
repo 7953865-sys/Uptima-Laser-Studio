@@ -42,8 +42,10 @@ fn swapped(job: &Job) -> Job {
 
 /// Motor steps per mm along the object's surface, with the turn's direction as the sign. A chuck turns the object
 /// with the motor, rollers turn it the other way, so they start opposite. On the COX (2026-12-09) a chuck mounted the
-/// usual way, motor on the left, turns clockwise between strips; mounted the other way round it needs Reverse (else
-/// the strips burn in reverse order, the design's top lowest). Reverse flips either.
+/// usual way, motor on the left, took the strips in order turning clockwise; mounted the other way round it needs
+/// Reverse (else the strips burn in reverse order, the design's top lowest). Reverse flips either. Since 2026-12-11
+/// the strips are cut the other way round (`turned_round`), so the turns between them take the opposite sign and the
+/// burned part rolls toward the front.
 pub fn steps_per_mm(m: &Machine) -> f64 {
     let r = &m.rotary;
     let k = r.steps() / r.surface_per_rotation().max(1e-9);
@@ -55,8 +57,24 @@ pub fn steps_per_mm(m: &Machine) -> f64 {
     }
 }
 
+/// The job turned half round about the field's middle (a turn, never a mirror), so its start, the design's left edge,
+/// comes last in the field's y: the strips are cut from there up, and the burned part rolls toward the front of the
+/// object, where it can be seen (the user, 2026-12-11; it used to roll away behind it).
+fn turned_round(job: &Job, m: &Machine) -> Job {
+    let mut j = job.clone();
+    for s in &mut j.sections {
+        for mv in &mut s.moves {
+            mv.x = m.bed_w - mv.x;
+            mv.y = m.bed_h - mv.y;
+        }
+    }
+    j.start = Pt::new(m.bed_w - job.start.x, m.bed_h - job.start.y);
+    j
+}
+
 /// Cut a planned job into strips. Strips with nothing to burn are left out (their turn is added to the next).
 pub fn strips(job: &Job, m: &Machine) -> Vec<Strip> {
+    let job = &turned_round(job, m);
     if m.rotary.front_to_back {
         let mut s = strips_across(&swapped(job), m, m.bed_w / 2.0);
         for st in &mut s {
@@ -67,7 +85,9 @@ pub fn strips(job: &Job, m: &Machine) -> Vec<Strip> {
     strips_across(job, m, m.bed_h / 2.0)
 }
 
-/// Strips across the design's y, each burned centred on `centre`.
+/// Strips across the job's y, each burned centred on `centre`, from its bottom (the design's left edge, after
+/// `turned_round`) up; each strip's turn is the other way from a strip cut top down, so the object rolls the burned
+/// part toward the front.
 fn strips_across(job: &Job, m: &Machine, centre: f64) -> Vec<Strip> {
     let burns = job.sections.iter().flat_map(|s| s.moves.iter()).filter(|mv| !mv.rapid && mv.power > 0.0);
     let (mut top, mut bottom) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -85,9 +105,9 @@ fn strips_across(job: &Job, m: &Machine, centre: f64) -> Vec<Strip> {
     let mut out = Vec::new();
     let mut turned = 0i64;
     for i in 0..n {
-        let a = top + i as f64 * w;
-        // the last strip takes its bottom edge too
-        let b = if i + 1 == n { bottom + 1e-9 } else { a + w };
+        // the first strip takes its bottom edge too
+        let b = if i == 0 { bottom + 1e-9 } else { bottom - i as f64 * w };
+        let a = bottom - (i + 1) as f64 * w;
         let shift = centre - (a + w / 2.0);
         let mut sections = Vec::new();
         for s in &job.sections {
@@ -99,7 +119,7 @@ fn strips_across(job: &Job, m: &Machine, centre: f64) -> Vec<Strip> {
         if sections.is_empty() {
             continue;
         }
-        let at = (i as f64 * w * k).round() as i64;
+        let at = -(i as f64 * w * k).round() as i64;
         out.push(Strip { job: Job { sections, start: Pt::new(job.start.x, centre) }, turn: at - turned });
         turned = at;
     }
@@ -147,10 +167,10 @@ fn clip_segment(p: Pt, q: Pt, a: f64, b: f64) -> Option<(Pt, Pt)> {
     Some((at(t0), at(t1)))
 }
 
-/// Roughly how long the turns take, s: a full turn of the roller / chuck takes about 1.5 s (a BSL card's rotary
+/// Roughly how long the turns take, s: a full turn of the roller / chuck takes about 2.5 s (a BSL card's rotary
 /// speed), plus a moment for each strip to start, and the turn back to where the job began.
 pub fn turn_time_s(strips: &[Strip], steps_per_rotation: f64) -> f64 {
-    let per_step = 1.5 / steps_per_rotation.max(1.0);
+    let per_step = 2.5 / steps_per_rotation.max(1.0);
     strips.iter().map(|s| s.turn.unsigned_abs() as f64 * per_step + 0.4).sum::<f64>()
         + strips.iter().map(|s| s.turn).sum::<i64>().unsigned_abs() as f64 * per_step
 }
@@ -183,7 +203,8 @@ mod tests {
 
     #[test]
     fn a_tall_line_is_cut_into_strips_burned_at_the_middle() {
-        // a vertical line 25 mm long, from y 100 to 125: three strips (10, 10, 5)
+        // a vertical line 25 mm long, from y 100 to 125: three strips (10, 10, 5), turned half round (x 90, y 40 to 15)
+        // and cut from its bottom (the design's start) up
         let s = strips(&job(vec![rapid(50.0, 100.0), burn(50.0, 125.0)]), &galvo());
         assert_eq!(s.len(), 3);
         let spans: Vec<(f64, f64)> = s.iter().map(|st| {
@@ -191,13 +212,14 @@ mod tests {
             (ys[0], *ys.last().unwrap())
         }).collect();
         // each strip's piece is centred on its strip, and the strip on the field's middle (70)
-        assert_eq!(spans[0], (65.0, 75.0));
-        assert_eq!(spans[1], (65.0, 75.0));
-        assert_eq!(spans[2], (65.0, 70.0));
-        // 32 steps per mm: 320 steps between strips, none before the first; a chuck turns clockwise
-        assert_eq!(s.iter().map(|st| st.turn).collect::<Vec<_>>(), vec![0, 320, 320]);
-        // x is untouched
-        assert!(s.iter().flat_map(|st| st.job.sections[0].moves.iter()).all(|m| m.x == 50.0));
+        assert_eq!(spans[0], (75.0, 65.0));
+        assert_eq!(spans[1], (75.0, 65.0));
+        assert_eq!(spans[2], (75.0, 70.0));
+        // 32 steps per mm: 320 steps between strips, none before the first; a chuck turns counterclockwise, rolling
+        // the burned part toward the front
+        assert_eq!(s.iter().map(|st| st.turn).collect::<Vec<_>>(), vec![0, -320, -320]);
+        // x is only turned round
+        assert!(s.iter().flat_map(|st| st.job.sections[0].moves.iter()).all(|m| m.x == 90.0));
     }
 
     #[test]
@@ -206,10 +228,10 @@ mod tests {
         let s = strips(&job(vec![rapid(10.0, 0.0), burn(30.0, 0.0), rapid(10.0, 35.0), burn(30.0, 35.0)]), &galvo());
         assert_eq!(s.len(), 2);
         assert_eq!(s[0].turn, 0);
-        assert_eq!(s[1].turn, 960); // three strips on, 30 mm × 32
+        assert_eq!(s[1].turn, -960); // three strips on, 30 mm × 32
         let m = &s[1].job.sections[0].moves;
-        assert_eq!((m[0].rapid, m[0].x, m[0].y), (true, 10.0, 70.0));
-        assert_eq!((m[1].rapid, m[1].x, m[1].y), (false, 30.0, 70.0));
+        assert_eq!((m[0].rapid, m[0].x, m[0].y), (true, 130.0, 70.0));
+        assert_eq!((m[1].rapid, m[1].x, m[1].y), (false, 110.0, 70.0));
     }
 
     #[test]
@@ -218,8 +240,8 @@ mod tests {
         m.rotary.reverse = true;
         let s = strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 40.0)]), &m);
         assert_eq!(s.len(), 4);
-        assert!(s[1..].iter().all(|st| st.turn == -320));
-        assert_eq!(s.iter().map(|st| st.turn).sum::<i64>(), -960);
+        assert!(s[1..].iter().all(|st| st.turn == 320));
+        assert_eq!(s.iter().map(|st| st.turn).sum::<i64>(), 960);
     }
 
     #[test]
@@ -231,8 +253,9 @@ mod tests {
         let s = strips(&job(vec![rapid(100.0, 30.0), burn(125.0, 30.0)]), &m);
         assert_eq!(s.len(), 3);
         let m0 = &s[0].job.sections[0].moves;
-        assert_eq!((m0[0].x, m0[0].y, m0[1].x, m0[1].y), (55.0, 30.0, 65.0, 30.0));
-        assert_eq!(s[1].turn, 320);
+        // turned half round (x 20 to −5, y 110), cut from x 20 down
+        assert_eq!((m0[0].x, m0[0].y, m0[1].x, m0[1].y), (65.0, 110.0, 55.0, 110.0));
+        assert_eq!(s[1].turn, -320);
     }
 
     #[test]
@@ -241,11 +264,11 @@ mod tests {
         m.rotary.kind = RotaryKind::Roller;
         m.rotary.roller_diameter = 50.0 / std::f64::consts::PI; // 50 mm round: 64 steps a mm
         let s = strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m);
-        assert_eq!(s[1].turn, -640); // rollers turn the object the other way, so they start opposite a chuck
+        assert_eq!(s[1].turn, 640); // rollers turn the object the other way, so they start opposite a chuck
         // the chuck's own steps don't change the rollers'
         m.rotary.chuck_steps_per_rotation = Some(6400.0);
-        assert_eq!(strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m)[1].turn, -640);
+        assert_eq!(strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m)[1].turn, 640);
         m.rotary.kind = RotaryKind::Chuck;
-        assert_eq!(strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m)[1].turn, 640); // 100 mm round, 6400 steps
+        assert_eq!(strips(&job(vec![rapid(0.0, 0.0), burn(0.0, 15.0)]), &m)[1].turn, -640); // 100 mm round, 6400 steps
     }
 }

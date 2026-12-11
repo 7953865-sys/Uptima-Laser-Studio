@@ -18,7 +18,7 @@ import { onStart } from "../series";
 import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
 import type { Item, Machine, TextSpec } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
-import { frameMoves } from "../frame";
+import { frameMoves, galvoRotaryLoop } from "../frame";
 import { isGrbl } from "../macros";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { textToPaths } from "./text";
@@ -295,6 +295,13 @@ async function startJobNow() {
     return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the manufacturer's software setting the power.`, "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
+  // a frame still running (galvos loop theirs until stopped) is stopped first, and the job waits for the laser to
+  // stop (the user, 2026-12-11). Not through stopLaser: that also ends a series and logs a stopped job.
+  if (s.framing) {
+    setState({ framing: false });
+    await api.stopJob(s.session).catch(() => {});
+    for (let i = 0; i < 50 && getState().status?.state === "Run"; i++) await new Promise((r) => setTimeout(r, 100));
+  }
   if (!(await heightReady())) return;
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
   const out = await generateNow();
@@ -376,10 +383,13 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   if (linkCaps(s).plannedJob) {
     // xTool V2 (X1…): the machine traces the outline with its red dot, started on its button;
     // galvo cards on USB (BSL): the session traces it laser-off until Stop
-    const loop: [number, number][] =
+    // a galvo's rotary frame starts on the line its strips burn on (galvoRotaryLoop, frame.ts)
+    const loop = galvoRotaryLoop(
       s.frameMode === "outline" && out.hull && out.hull.length >= 3
         ? out.hull.map(([x, y]) => [x, y] as [number, number])
-        : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]];
+        : [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]],
+      m,
+    );
     // galvo lasers (USB cards, xTool galvos) keep tracing until stopped: the Frame button then reads "Framing…"
     const loops = s.connKind === "usb-galvo" || m.motion === "galvo";
     return api
