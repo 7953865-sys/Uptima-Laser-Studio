@@ -1,5 +1,6 @@
 // The Align / Calibrate burn: nine filled squares and the small marker (camSquares.ts) on a layer of their own, with a
 // first setting for black scratch paper; on the Calibrate dialog's own page, removed again when it closes.
+import { workArea } from "./workArea";
 import { rotarySteps } from "./rotarySteps";
 import { commit, getState, makeLayer, newId } from "./store";
 import { squareBurn, squareLayout, squarePaths } from "./camSquares";
@@ -89,7 +90,7 @@ export const rotaryLayer = (m: Machine, at = 0): Layer =>
 export function withRotarySquare(m: Machine): Doc {
   const doc = getState().doc;
   const layer = doc.layers.find((l) => l.name === ROTARY_LAYER) ?? rotaryLayer(m, doc.layers.length);
-  const s = rotarySide(m), x = m.bedW / 2 - s / 2, y = m.bedH / 2 - s / 2;
+  const s = rotarySide(m), x = workArea(m).w / 2 - s / 2, y = workArea(m).h / 2 - s / 2;
   const square: Item = {
     kind: "vector", id: newId(), layerId: layer.id, name: "Rotary square",
     paths: [{ closed: true, pts: [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }] }],

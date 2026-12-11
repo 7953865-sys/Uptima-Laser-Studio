@@ -187,29 +187,15 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   let cyl: THREE.Mesh | null = null;
   let surfaceY = 0; // height of the line the laser works on
   if (rot) {
-    // the object at its own length when given (the Rotary pane's Object length; along X, in the middle of the
-    // work area, as on the canvas), else the work area's width; the rollers stay the work area's width
-    const given = (m.rotary.objectLength ?? 0) > 0 && !(galvo && m.rotary.frontToBack);
-    const R = m.rotary.objectDiameter / 2, rr = m.rotary.rollerDiameter / 2, L = given ? m.rotary.objectLength! : W, RL = W;
-    const cx = 0;
+    const R = m.rotary.objectDiameter / 2, rr = m.rotary.rollerDiameter / 2, L = W;
     const roller = m.rotary.kind === "roller";
     const spread = 0.55; // rollers sit at ±55 % of (R + rr) either side of the axis
     const cylY = roller ? rr + (R + rr) * Math.sqrt(1 - spread * spread) : R + 30;
     surfaceY = cylY + R;
     const geo = new THREE.CylinderGeometry(R, R, L, 192, 1, false);
     geo.rotateZ(-Math.PI / 2);
-    if (given) {
-      // the texture covers the work area's width: map this stretch of it onto the shorter object
-      const pos = geo.getAttribute("position"), uv = geo.getAttribute("uv");
-      const inc = (uv.getY(0) < 0.5) === (pos.getX(0) < 0);
-      for (let i = 0; i < uv.count; i++) {
-        const f = (cx + pos.getX(i) + W / 2) / W;
-        uv.setY(i, inc ? f : 1 - f);
-      }
-      uv.needsUpdate = true;
-    }
     cyl = new THREE.Mesh(geo, [topMat, sideMat, sideMat]);
-    cyl.position.set(cx, cylY, 0);
+    cyl.position.set(0, cylY, 0);
     scene.add(cyl);
     // index marks (the user, 2026-12-05): faint ticks round the material near each end, on its surface where
     // the camera sees them (and on the flat ends), a longer one every quarter turn, so it can be seen turning
@@ -234,24 +220,24 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     cyl.add(new THREE.LineSegments(tickGeo, tickMat));
     const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.7, roughness: 0.35 });
     const rubber = new THREE.MeshStandardMaterial({ color: 0x202226, roughness: 0.9 });
-    box(RL + 120, 8, Math.max(2 * R, 60) + 40, metal, 0, 4, 0); // rotary base
+    box(L + 120, 8, Math.max(2 * R, 60) + 40, metal, 0, 4, 0); // rotary base
     if (roller) {
       for (const z of [-1, 1]) {
-        const rg = new THREE.CylinderGeometry(rr, rr, RL + 60, 48);
+        const rg = new THREE.CylinderGeometry(rr, rr, L + 60, 48);
         rg.rotateZ(-Math.PI / 2);
         const rm = new THREE.Mesh(rg, rubber);
         rm.position.set(0, rr + 8, z * (R + rr) * spread);
         scene.add(rm);
       }
-      for (const x of [-1, 1]) box(16, rr * 2 + 20, Math.max(2 * R, 60) + 30, metal, x * (RL / 2 + 40), rr + 10, 0);
+      for (const x of [-1, 1]) box(16, rr * 2 + 20, Math.max(2 * R, 60) + 30, metal, x * (L / 2 + 40), rr + 10, 0);
     } else {
       const chuck = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.35, R * 1.35, 34, 48).rotateZ(-Math.PI / 2), steel);
-      chuck.position.set(cx - L / 2 - 20, cylY, 0);
+      chuck.position.set(-L / 2 - 20, cylY, 0);
       scene.add(chuck);
       const tail = new THREE.Mesh(new THREE.ConeGeometry(R * 0.5, 40, 32).rotateZ(Math.PI / 2), steel);
-      tail.position.set(cx + L / 2 + 22, cylY, 0);
+      tail.position.set(L / 2 + 22, cylY, 0);
       scene.add(tail);
-      for (const x of [cx - L / 2 - 20, cx + L / 2 + 30]) box(30, cylY, 50, metal, x, cylY / 2 + 4, 0);
+      for (const x of [-L / 2 - 20, L / 2 + 30]) box(30, cylY, 50, metal, x, cylY / 2 + 4, 0);
     }
   } else {
     scene.add(slab);
@@ -368,7 +354,6 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   const travelGroup = new THREE.Group();
   // rotary: travel lies on the cylinder and turns with it
   (cyl ?? scene).add(travelGroup);
-  if (cyl) travelGroup.position.x = -cyl.position.x; // its points are in work-area X
 
   // ---- state
   const cur = new THREE.Vector2();

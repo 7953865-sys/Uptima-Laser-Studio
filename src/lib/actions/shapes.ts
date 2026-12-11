@@ -1,4 +1,5 @@
 // Shape clean-up: break apart, combine, convert to path or to a picture, image masks, join / dedupe, nesting.
+import { workArea } from "../workArea";
 import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
@@ -255,7 +256,7 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
   }
   const list = [...parts.values()];
   const outline = (it: Item): Path[] => (it.kind === "image" ? [{ closed: true, pts: imageCorners(it) }] : it.paths);
-  const sheet = s.sheet === "bed" && m ? { sheetX: 0, sheetY: 0, sheetW: m.bedW, sheetH: m.bedH } : { sheetX: s.sheetX, sheetY: s.sheetY, sheetW: s.sheetW, sheetH: s.sheetH };
+  const sheet = s.sheet === "bed" && m ? { sheetX: 0, sheetY: 0, sheetW: workArea(m).w, sheetH: workArea(m).h } : { sheetX: s.sheetX, sheetY: s.sheetY, sheetW: s.sheetW, sheetH: s.sheetH };
   toast("Nesting…");
   try {
     const res = await api.nestParts(list.map((p) => p.flatMap(outline)), { ...sheet, margin: s.margin, spacing: s.spacing, rotations: s.rotations, sheetOutline: scrap });

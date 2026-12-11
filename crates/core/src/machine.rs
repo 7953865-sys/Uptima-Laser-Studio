@@ -398,9 +398,6 @@ pub struct Rotary {
     /// galvo lasers: the object lies front to back in the field (its surface runs along the design's X), not left
     /// to right (along the design's Y)
     pub front_to_back: bool,
-    /// the object's length, mm, for the canvas overlay and the Virtual Laser; `None`: not given (nothing shown)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub object_length: Option<f64>,
 }
 
 impl Default for Rotary {
@@ -417,7 +414,6 @@ impl Default for Rotary {
             reverse: false,
             strip_width: 5.0,
             front_to_back: false,
-            object_length: None,
         }
     }
 }

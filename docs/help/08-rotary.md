@@ -52,15 +52,17 @@ of paper round the object and measure it). Changing one changes the other.
 Under the fields, the pane tells you how much design height fits once round the object. If your design is taller than
 that, PiLight warns you when it prepares the job: it would wrap over itself.
 
-### Object length
+### The work area on a rotary
 
-Optional. Type the object's length, and the canvas shows its surface unrolled flat in the middle of the work area
-while the rotary is on: a dashed outline as long as the object and as tall as once round it, so you can lay the
-design out on it. The dotted far edge is where the surface comes back round to the start, so keep the design inside
-the outline. Round the object the outline is a guide only: the job starts wherever the object is turned when you
-press **Start**. Leave the length at 0 to hide it.
+While the rotary is on, the canvas shows the object's surface unrolled flat instead of the bed. Across, it is as wide
+as the laser's work area, the longest object it can reach. Down, it is once round the object (its circumference), even
+when that's more than the bed. **ROTARY** sits on the top edge, and the dotted bottom edge is where the surface comes
+back round to the start, so keep the design above it. For a galvo with the object lying front to back, the two swap:
+across is round the object, and the dotted edge is on the right.
 
-The Virtual Laser draws the object at the same length.
+Round the object the position is a guide only: the job starts wherever the object is turned when you press
+**Start**. On a gantry laser PiLight keeps the head's travel on the bed, moving the job up or down only if it would
+run off the end.
 
 ### Roller diameter
 

@@ -459,8 +459,6 @@ export interface Rotary {
   stripWidth?: number;
   /** galvo lasers: the object lies front to back in the field (the design's X runs round it) */
   frontToBack?: boolean;
-  /** the object's length, mm, for the canvas overlay and the Virtual Laser (not set: nothing shown) */
-  objectLength?: number;
 }
 
 export interface BBox {

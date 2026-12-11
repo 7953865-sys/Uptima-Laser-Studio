@@ -1,4 +1,5 @@
 // Text: glyphs to paths, editing text, text on a path, QR codes and barcodes.
+import { workArea } from "../workArea";
 import { getPrefs } from "../prefs";
 import { api } from "../api";
 import { itemBox, turnPaths, unionBox, uprightText } from "../geom";
@@ -210,7 +211,7 @@ export const defaultBarcode = (): BarcodeSpec => ({ kind: "qr", data: "https://"
 
 export async function addBarcode(spec: BarcodeSpec) {
   const m = getState().machine;
-  const x = m ? m.bedW / 2 - 15 : 20, y = m ? m.bedH / 2 - 15 : 20;
+  const x = m ? workArea(m).w / 2 - 15 : 20, y = m ? workArea(m).h / 2 - 15 : 20;
   try {
     const paths = await barcodePaths(spec, x, y);
     const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("fill"), name: `${BAR_NAMES[spec.kind]} “${spec.data.slice(0, 20)}”`, paths, barcode: { ...spec, x, y } };

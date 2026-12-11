@@ -2,6 +2,7 @@
 // shape tools), Position & Size, and Text. Each has a grip on its left: drag
 // it to reorder, move it to another row, or start a new row. Right-click the
 // toolbar area to show or hide toolbars.
+import { workArea } from "../lib/workArea";
 import { objectsOf } from "../lib/groups";
 import { anchorOf, loadAnchor, onAnchor, saveAnchor, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -203,7 +204,7 @@ export function PagesBar() {
   const current = pages.find((p) => p.id === pageId)!;
   const liveDoc = useStore((s) => s.doc);
   const machine = useStore((s) => s.machine);
-  const [bedW, bedH] = [machine?.bedW ?? 400, machine?.bedH ?? 400];
+  const { w: bedW, h: bedH } = workArea(machine);
   // the open page's design is the live one; the others are stored on their page
   const docOf = (p: Page) => (p.id === pageId ? liveDoc : p.doc);
   const [listOpen, setListOpen] = useState(false);

@@ -4,6 +4,7 @@
 // Every change is a normal edit: on the canvas straight away, and undoable.
 // Assistants never start the laser: there's no tool for it, and Rust refuses anything that
 // could fire the beam while a tool runs (moving the head only if the user allows it).
+import { workArea } from "./workArea";
 import { findLayer as findLayerOrSub, fullName, isSubKey, splitKey, subKey } from "./subLayers";
 import { listen } from "@tauri-apps/api/event";
 import { api, inTauri } from "./api";
@@ -227,7 +228,7 @@ function canMove() {
 
 async function renderDesign(a: Args): Promise<Result> {
   const s = getState();
-  const bedW = s.machine?.bedW ?? 400, bedH = s.machine?.bedH ?? 400;
+  const { w: bedW, h: bedH } = workArea(s.machine);
   let W = Math.round(Math.max(200, Math.min(1600, a.width_px ?? 900)));
   let k = W / bedW;
   if (bedH * k > 1600) { k = 1600 / bedH; W = Math.round(bedW * k); }
@@ -301,10 +302,10 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       unsaved_changes: s.dirty,
       page: s.pages.find((p) => p.id === s.pageId)?.name, pages: s.pages.length,
       units_note: `All values are mm (the user sees ${s.units === "in" ? "inches" : "mm"}).`,
-      work_area: m ? { width: m.bedW, height: m.bedH } : null,
+      work_area: m ? { width: r2(workArea(m).w), height: r2(workArea(m).h) } : null,
       laser: m ? {
         name: m.name, type: m.kind, watts: m.watts, motion: m.motion,
-        ...(m.rotary?.enabled ? { rotary: { kind: m.rotary.kind, object_diameter: m.rotary.objectDiameter, note: "the design's height wraps round the object" } } : {}),
+        ...(m.rotary?.enabled ? { rotary: { kind: m.rotary.kind, object_diameter: m.rotary.objectDiameter, note: "the work area is the object's surface: its height (a galvo's object lying front to back: its width) is once round the object" } } : {}),
         connected: s.connected, state: s.status?.state ?? null,
       } : null,
       layers: s.doc.layers.map((l) => layerOut(l, counts.get(l.id) ?? 0)),
@@ -597,7 +598,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const fin = (v: number) => typeof v === "number" && isFinite(v);
     const box = fin(st.bbox.minX) && st.moves ? boxOut(st.bbox) : null;
     const m = s.machine;
-    const fits = !!box && box.x >= -0.01 && box.y >= -0.01 && box.x + box.width <= m.bedW + 0.01 && box.y + box.height <= m.bedH + 0.01;
+    const fits = !!box && box.x >= -0.01 && box.y >= -0.01 && box.x + box.width <= workArea(m).w + 0.01 && box.y + box.height <= workArea(m).h + 0.01;
     if (box) toast("The assistant prepared the job. Check it, then press Start when you're ready.");
     return {
       empty: !box,

@@ -39,7 +39,6 @@ export function RotaryPanel() {
             )}
             <Num label={t("Object diameter")} unit="mm" value={r.objectDiameter} min={1} step={1} onChange={(objectDiameter) => set({ objectDiameter })} hint={t("Measure where you'll engrave — tapered tumblers differ top to bottom")} />
             <Num label={t("Object circumference")} unit="mm" value={circ} min={Math.PI} step={1} onChange={(c) => set({ objectDiameter: c / Math.PI })} hint={t("Or wrap a tape or a strip of paper round it where you'll engrave — the diameter follows")} />
-            <Num label={t("Object length")} unit="mm" value={r.objectLength ?? 0} min={0} step={1} onChange={(v) => set({ objectLength: v > 0 ? v : undefined })} hint={t("Optional: shows the object's surface on the canvas, so you can lay the design out on it. 0 hides it.")} />
             {r.kind === "roller" && <Num label={t("Roller diameter")} unit="mm" value={r.rollerDiameter} min={1} step={0.5} onChange={(rollerDiameter) => set({ rollerDiameter })} hint={t("The driven roller the object rests on")} />}
             {galvo && (
               <div>

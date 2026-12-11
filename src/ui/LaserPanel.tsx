@@ -6,10 +6,10 @@ import { clearConsole, getState, setState, toast, useStore, type ConnKind } from
 import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
-import { upY } from "../lib/coords";
+import { bedUpY } from "../lib/coords";
 
 // design points shown with 0,0 at the lower left
-const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).toFixed(2)}, ${(upY(y) / 25.4).toFixed(2)} in` : `${x.toFixed(1)}, ${upY(y).toFixed(1)} mm`);
+const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).toFixed(2)}, ${(bedUpY(y) / 25.4).toFixed(2)} in` : `${x.toFixed(1)}, ${bedUpY(y).toFixed(1)} mm`);
 import { CameraRow } from "./CameraRow";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";

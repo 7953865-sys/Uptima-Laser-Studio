@@ -10,7 +10,7 @@ import { Num, PopSelect } from "./fields";
 import { getState, setState, toast, useStore } from "../lib/store";
 import type { Pt } from "../lib/types";
 import { Toggle } from "./fields";
-import { upY } from "../lib/coords";
+import { bedUpY } from "../lib/coords";
 import { fmtLenU } from "../lib/units";
 
 type Step = "source" | "marks" | "click" | "result";
@@ -329,7 +329,7 @@ export function CameraAlign() {
             <div className="click-wrap">
               <div className="click-guide">
                 {nextMark ? (
-                  <>Click the centre of square <b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? `${(nextMark.x / 25.4).toFixed(2)}, ${(upY(nextMark.y) / 25.4).toFixed(2)} in` : `${nextMark.x.toFixed(0)}, ${upY(nextMark.y).toFixed(0)} mm`} on the bed)</span></>
+                  <>Click the centre of square <b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? `${(nextMark.x / 25.4).toFixed(2)}, ${(bedUpY(nextMark.y) / 25.4).toFixed(2)} in` : `${nextMark.x.toFixed(0)}, ${bedUpY(nextMark.y).toFixed(0)} mm`} on the bed)</span></>
                 ) : (
                   <>All {N} squares placed — click near one to move it, or continue.</>
                 )}

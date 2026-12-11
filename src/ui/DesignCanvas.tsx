@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fmtLenU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
+import { rotaryArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, fixedAlong, loadAnchor } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
 
@@ -114,8 +115,9 @@ export function DesignCanvas() {
   };
   useEffect(() => { if (getState().nodeSel.length) setState({ nodeSel: [] }); }, [sel[0], tool]);
 
-  const bedW = machine?.bedW ?? 400;
-  const bedH = machine?.bedH ?? 400;
+  // the bed, or on a rotary the object's surface (lib/workArea)
+  const { w: bedW, h: bedH } = workArea(machine);
+  const onRotary = rotaryArea(machine);
   const PAD = 46;
 
   // Keep the work area centered on any axis where it fits, and never let it
@@ -235,7 +237,7 @@ export function DesignCanvas() {
     ctx.fillStyle = col("--bed");
     ctx.fillRect(view.ox, view.oy, bedW * s, bedH * s);
     // camera view of the material, under the grid and the design
-    if (camShow && cam.overlay && machine && cam.currentCalib()) {
+    if (camShow && !onRotary && cam.overlay && machine && cam.currentCalib()) {
       ctx.save();
       ctx.globalAlpha = camOpacity;
       ctx.imageSmoothingQuality = "high";
@@ -271,63 +273,81 @@ export function DesignCanvas() {
     ctx.strokeStyle = col("--grid-major");
     ctx.strokeRect(view.ox + 0.5, view.oy + 0.5, bedW * s, bedH * s);
 
-    // origin marker
-    if (machine) {
+    // origin marker (the bed's: not on a rotary's surface)
+    if (machine && !onRotary) {
       const o = machine.origin === "frontLeft" ? { x: 0, y: bedH } : machine.origin === "center" ? { x: bedW / 2, y: bedH / 2 } : machine.origin === "rearRight" ? { x: bedW, y: 0 } : { x: 0, y: 0 };
       const p = toPx(o);
       ctx.fillStyle = col("--accent-2");
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // rotary: the object's surface unrolled flat (its length along, one turn round), a guide only (the user,
-    // 2026-12-11), in the middle of the work area (the user). Along X (galvo front to back: along Y); round the
-    // object it's a reference only, as the job starts wherever the object is turned. The dotted far edge is where
-    // the surface comes round to the start.
+    // rotary: the work area is the object's surface unrolled flat (lib/workArea). ROTARY on the top edge and the
+    // circumference on the far one, dotted: where the surface comes round to the start (the user, 2026-12-11)
     const rot = machine?.rotary;
-    if (rot?.enabled && (rot.objectLength ?? 0) > 0) {
+    if (onRotary && rot) {
       const fb = machine!.motion === "galvo" && !!rot.frontToBack;
-      const len = rot.objectLength!, round = Math.PI * rot.objectDiameter;
-      const ow = fb ? round : len, oh = fb ? len : round;
-      const a = toPx({ x: (bedW - ow) / 2, y: (bedH - oh) / 2 });
-      const z = toPx({ x: (bedW + ow) / 2, y: (bedH + oh) / 2 });
+      const a = toPx({ x: 0, y: 0 }), z = toPx({ x: bedW, y: bedH });
       const x0 = Math.min(a.x, z.x), y0 = Math.min(a.y, z.y), w = Math.abs(z.x - a.x), h = Math.abs(z.y - a.y);
       const accent = col("--accent");
       ctx.save();
-      ctx.fillStyle = accent;
-      ctx.globalAlpha = 0.07;
-      ctx.fillRect(x0, y0, w, h);
-      ctx.globalAlpha = 0.85;
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeRect(x0 + 0.5, y0 + 0.5, w, h);
-      // the seam: where one turn ends
+      ctx.globalAlpha = 0.85;
       ctx.lineWidth = 2.5;
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
       if (fb) { ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w, y0 + h); } else { ctx.moveTo(x0, y0 + h); ctx.lineTo(x0 + w, y0 + h); }
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = accent;
-      // the title centered on the top line and the sizes on the bottom one (the user, 2026-12-11), each on a patch
-      // of the outline's own tinted background so the line doesn't run through it
+      // centered on the edge, on a patch of the work area's own background so the line doesn't run through it
       const onLine = (text: string, y: number, font: string) => {
         ctx.font = font;
         const tw = ctx.measureText(text).width, cxp = x0 + w / 2;
         ctx.globalAlpha = 1;
         ctx.fillStyle = col("--bed");
         ctx.fillRect(cxp - tw / 2 - 6, y - 9, tw + 12, 18);
-        ctx.globalAlpha = 0.07;
-        ctx.fillStyle = accent;
-        ctx.fillRect(cxp - tw / 2 - 6, y - 9, tw + 12, 18);
         ctx.globalAlpha = 0.9;
+        ctx.fillStyle = accent;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(text, cxp, y + 0.5);
       };
       onLine(t("Rotary").toLocaleUpperCase(), y0, "600 13px ui-sans-serif, system-ui");
-      const label = t("Object: {len} long, {round} circumference", { len: fmtLenU(len, units, units === "in" ? 2 : 0), round: fmtLenU(round, units, units === "in" ? 2 : 0) });
-      onLine(label, y0 + h, "11px ui-sans-serif, system-ui");
+      const round = fmtLenU(Math.PI * rot.objectDiameter, units, units === "in" ? 2 : 0);
+      onLine(`${t("Object circumference")}: ${round}`, y0 + h, "11px ui-sans-serif, system-ui");
+      // the way round the object: an arrow with "Rotation" just outside the work area, along its right edge (a
+      // galvo's object lying front to back: above its top edge), pointing the way the surface moves under the laser:
+      // to the back, so up (front to back: left), the word vertical along it (the user, 2026-12-11)
+      {
+        const word = t("Rotation");
+        ctx.font = "600 12px ui-sans-serif, system-ui";
+        const tw = ctx.measureText(word).width;
+        const span = (fb ? w : h) * 0.7, gap = tw + 16, half = span / 2;
+        ctx.save();
+        // drawn along +x: from -half to +half, the word in the middle, the head at +half; turned to point up, or
+        // left with the word kept upright
+        if (fb) { ctx.translate(x0 + w / 2, y0 - 16); ctx.scale(-1, 1); }
+        else { ctx.translate(x0 + w + 16, y0 + h / 2); ctx.rotate(-Math.PI / 2); }
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = accent;
+        ctx.fillStyle = accent;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
+        const showWord = span > gap + 40;
+        ctx.beginPath();
+        if (showWord) { ctx.moveTo(-half, 0); ctx.lineTo(-gap / 2, 0); ctx.moveTo(gap / 2, 0); ctx.lineTo(half - 8, 0); }
+        else { ctx.moveTo(-half, 0); ctx.lineTo(half - 8, 0); }
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(half + 2, 0); ctx.lineTo(half - 12, -7); ctx.lineTo(half - 12, 7); ctx.closePath();
+        ctx.fill();
+        if (showWord) {
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          if (fb) ctx.scale(-1, 1); // the word reads left to right again
+          ctx.fillText(word, 0, 0.5);
+        }
+        ctx.restore();
+      }
       ctx.restore();
     }
 
@@ -641,8 +661,8 @@ export function DesignCanvas() {
       ctx.fillText(t("Click to look here"), tp.x + 14, tp.y - 12);
     }
 
-    // laser head
-    if (connected && jobHere && status?.hasPos) {
+    // laser head (bed positions: not on a rotary's surface)
+    if (connected && jobHere && !onRotary && status?.hasPos) {
       const p = toPx({ x: status.x, y: status.y });
       ctx.strokeStyle = "#ff3d1a"; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke();

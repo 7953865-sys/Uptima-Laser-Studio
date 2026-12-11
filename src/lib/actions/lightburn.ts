@@ -1,6 +1,7 @@
 // LightBurn projects (.lbrn2 / .lbrn): opened as a new design, or imported into the open one.
 // Each LightBurn layer becomes a PiLight layer with its settings; shapes, text (as the outlines
 // LightBurn saved with it) and pictures keep their place and groups.
+import { workArea } from "../workArea";
 import { toSub } from "../subLayers";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
@@ -71,7 +72,8 @@ async function itemsOf(p: LbProject, layers: Map<number, Layer>, at: Pt): Promis
 /** where the design goes on this laser's bed */
 function placing(p: LbProject) {
   const m = getState().machine;
-  return lbrnPlace(p, m?.bedW ?? 400, m?.bedH ?? 400);
+  const { w, h } = workArea(m);
+  return lbrnPlace(p, w, h);
 }
 
 function summary(name: string, p: LbProject, layers: number, items: Item[], moved: boolean) {

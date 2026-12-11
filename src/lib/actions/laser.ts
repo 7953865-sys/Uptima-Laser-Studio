@@ -1,4 +1,5 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
+import { workArea } from "../workArea";
 import { rotarySteps } from "../rotarySteps";
 import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
@@ -145,7 +146,7 @@ export async function materialTestGrid(spec: TestSpec) {
   }
   // the whole test (squares and labels) goes in the middle of the work area
   const box = unionBox(items);
-  const placed = box && m ? items.map((it) => translate(it, m.bedW / 2 - (box.minX + box.maxX) / 2, m.bedH / 2 - (box.minY + box.maxY) / 2)) : items;
+  const placed = box && m ? items.map((it) => translate(it, workArea(m).w / 2 - (box.minX + box.maxX) / 2, workArea(m).h / 2 - (box.minY + box.maxY) / 2)) : items;
   commit({ ...getState().doc, layers, items: [...getState().doc.items, ...placed] }, { selection: placed.map((i) => i.id) });
   const r = PARAM_INFO[spec.rows.param].label.toLowerCase(), c = PARAM_INFO[spec.cols.param].label.toLowerCase();
   toast(`Added “${testName(spec)}”, a ${spec.rows.count}×${spec.cols.count} test: rows = ${r}, columns = ${c}${plan.labels.length ? ", labels on their own layer" : ""}.`);

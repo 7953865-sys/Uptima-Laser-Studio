@@ -99,11 +99,12 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
         }
     };
 
+    // on a rotary only along the object: round it the design is once round the object, not the bed
+    let round_x = machine.rotary.enabled && machine.motion == machine::Motion::Galvo && machine.rotary.front_to_back;
+    let round_y = machine.rotary.enabled && !round_x;
     if !stats.bbox.is_empty()
-        && (stats.bbox.min_x < -0.01
-            || stats.bbox.min_y < -0.01
-            || stats.bbox.max_x > machine.bed_w + 0.01
-            || stats.bbox.max_y > machine.bed_h + 0.01)
+        && ((!round_x && (stats.bbox.min_x < -0.01 || stats.bbox.max_x > machine.bed_w + 0.01))
+            || (!round_y && (stats.bbox.min_y < -0.01 || stats.bbox.max_y > machine.bed_h + 0.01)))
     {
         warnings.push("Part of the job is outside the machine's work area.".into());
     }

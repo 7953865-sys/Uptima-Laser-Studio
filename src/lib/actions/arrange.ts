@@ -1,4 +1,5 @@
 // Arranging and design tools: clipboard, align, flip, rotate, trace, groups, weld / offset, arrays, shapes.
+import { workArea } from "../workArea";
 import { fmtLen } from "../units";
 import { api } from "../api";
 import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
@@ -62,7 +63,7 @@ export function align(how: string) {
   const m = getState().machine;
   if (!items.length) return;
   const all = unionBox(items)!;
-  const target = how === "centerBed" && m ? { minX: 0, minY: 0, maxX: m.bedW, maxY: m.bedH } : all;
+  const target = how === "centerBed" && m ? { minX: 0, minY: 0, maxX: workArea(m).w, maxY: workArea(m).h } : all;
   // a group moves as one object, by its own outline: nothing inside it is aligned on its own
   const delta = new Map<string, [number, number]>();
   for (const obj of objectsOf(items)) {
@@ -90,8 +91,8 @@ export function moveSelectionTo(fx: number | null, fy: number | null) {
   const m = getState().machine;
   const b = unionBox(items);
   if (!b || !m) return;
-  const dx = fx === null ? 0 : fx * m.bedW - (b.minX + fx * (b.maxX - b.minX));
-  const dy = fy === null ? 0 : fy * m.bedH - (b.minY + fy * (b.maxY - b.minY));
+  const dx = fx === null ? 0 : fx * workArea(m).w - (b.minX + fx * (b.maxX - b.minX));
+  const dy = fy === null ? 0 : fy * workArea(m).h - (b.minY + fy * (b.maxY - b.minY));
   updateItems(items.map((i) => i.id), (it) => translate(it, dx, dy));
 }
 

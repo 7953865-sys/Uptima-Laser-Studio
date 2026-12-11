@@ -217,7 +217,46 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     }
     let mut job = Job { sections, start };
     place(&mut job, machine);
+    keep_on_bed(&mut job, machine);
     Ok(job)
+}
+
+/// A gantry's rotary job: the design's height is once round the object (the work area is the object's surface,
+/// the user 2026-12-11), which can be more than the bed. The head stays at the job's top edge on an A axis and runs
+/// on from there along Y on the Y port (`gcode::RotaryMap`), so move the job up or down just enough that the head's
+/// travel stays on the bed; a job that fits isn't moved. Not when it starts from a chosen point (Start From).
+pub fn keep_on_bed(job: &mut Job, m: &Machine) {
+    let r = &m.rotary;
+    if !r.enabled || m.motion != crate::machine::Motion::Gantry || m.start_from.target().is_some() {
+        return;
+    }
+    let (mut top, mut bottom) = (f64::INFINITY, f64::NEG_INFINITY);
+    for mv in job.sections.iter().flat_map(|s| s.moves.iter()) {
+        top = top.min(mv.y);
+        bottom = bottom.max(mv.y);
+    }
+    if !top.is_finite() {
+        return;
+    }
+    // the Y the head covers: the top edge, and on the Y port as far as the surface takes it
+    let reach = if r.axis == crate::machine::RotaryAxis::Y {
+        (if r.reverse { -1.0 } else { 1.0 }) * r.units_per_surface_mm() * (bottom - top)
+    } else {
+        0.0
+    };
+    let (lo, hi) = (top + reach.min(0.0), top + reach.max(0.0));
+    let mut dy = 0.0;
+    if hi > m.bed_h {
+        dy = m.bed_h - hi;
+    }
+    if lo + dy < 0.0 {
+        dy = -lo;
+    }
+    if dy != 0.0 {
+        for mv in job.sections.iter_mut().flat_map(|s| s.moves.iter_mut()) {
+            mv.y += dy;
+        }
+    }
 }
 
 /// Whether any part of an item lies inside the work area (design mm, 0..bed_w × 0..bed_h).
@@ -1171,4 +1210,56 @@ pub fn row_segments(row: &[f32], pw: &dyn Fn(f32) -> f64, x_at: &dyn Fn(usize) -
     }
     segs.retain(|s| s.1 - s.0 > 1e-9);
     segs
+}
+
+#[cfg(test)]
+mod keep_on_bed_tests {
+    use super::*;
+    use crate::machine::{Motion, RotaryAxis};
+
+    fn job(ys: &[f64]) -> Job {
+        let moves = ys.iter().map(|&y| Mv { x: 10.0, y, power: 1.0, feed: 1000.0, rapid: false }).collect();
+        Job { sections: vec![Section { layer: Layer::default(), moves, depth: 0.0, repeat: 1 }], start: Pt::new(0.0, 0.0) }
+    }
+    fn ys(j: &Job) -> Vec<f64> {
+        j.sections[0].moves.iter().map(|m| m.y).collect()
+    }
+    fn gantry(axis: RotaryAxis) -> Machine {
+        let mut m = Machine { motion: Motion::Gantry, bed_w: 300.0, bed_h: 200.0, ..Machine::default() };
+        m.rotary.enabled = true;
+        m.rotary.axis = axis;
+        m.rotary.object_diameter = 300.0 / std::f64::consts::PI; // 300 mm round: more than the bed's 200
+        m
+    }
+
+    #[test]
+    fn a_job_that_fits_stays() {
+        let m = gantry(RotaryAxis::A);
+        let mut j = job(&[20.0, 180.0]);
+        keep_on_bed(&mut j, &m);
+        assert_eq!(ys(&j), vec![20.0, 180.0]);
+    }
+
+    #[test]
+    fn an_a_axis_head_comes_back_onto_the_bed() {
+        // the top edge low on a surface longer than the bed: the head would sit past the bed's end
+        let m = gantry(RotaryAxis::A);
+        let mut j = job(&[250.0, 290.0]);
+        keep_on_bed(&mut j, &m);
+        assert_eq!(ys(&j), vec![200.0, 240.0]);
+    }
+
+    #[test]
+    fn a_y_port_run_ends_on_the_bed() {
+        let mut m = gantry(RotaryAxis::Y);
+        // one Y mm per surface mm: the head runs as far as the design is tall
+        m.rotary.kind = crate::machine::RotaryKind::Roller;
+        m.rotary.roller_diameter = m.rotary.object_diameter;
+        m.rotary.y_steps_per_mm = 80.0;
+        m.rotary.steps_per_rotation = 80.0 * 300.0;
+        let mut j = job(&[150.0, 250.0]);
+        keep_on_bed(&mut j, &m);
+        let y = ys(&j);
+        assert!((y[0] - 100.0).abs() < 1e-6 && (y[1] - 200.0).abs() < 1e-6, "{y:?}");
+    }
 }

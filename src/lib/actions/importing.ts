@@ -1,4 +1,5 @@
 // Opening files: pictures (cached, turned gray) and vector imports placed on the work area.
+import { workArea } from "../workArea";
 import { fmtSizeU } from "../units";
 import { getPrefs } from "../prefs";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -71,7 +72,7 @@ export async function importFile(path: string) {
   const name = path.split(/[\\/]/).pop() || path;
   const ext = name.split(".").pop()?.toLowerCase();
   const m = getState().machine;
-  const bedW = m?.bedW ?? 400, bedH = m?.bedH ?? 400;
+  const { w: bedW, h: bedH } = workArea(m);
   try {
     if (ext === "lbrn" || ext === "lbrn2") return await importLightBurn(path);
     // a laser device file dropped on the window installs it, after checking it and showing what it adds
@@ -131,7 +132,7 @@ export type VectorImport = Awaited<ReturnType<typeof api.importVector>>;
  */
 export function placeVector(name: string, parts: { label: string; r: VectorImport }[]) {
   const m = getState().machine;
-  const bedW = m?.bedW ?? 400, bedH = m?.bedH ?? 400;
+  const { w: bedW, h: bedH } = workArea(m);
   const gap = 10;
   const totalW = parts.reduce((w, p) => w + p.r.widthMm, 0) + gap * (parts.length - 1);
   const totalH = Math.max(...parts.map((p) => p.r.heightMm));

@@ -1,4 +1,5 @@
 // The art library: saved artwork to insert again.
+import { workArea } from "../workArea";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
@@ -53,7 +54,7 @@ export async function saveSelectionToArt(name: string) {
 export async function insertArt(e: ArtEntry) {
   const st = getState();
   const m = st.machine;
-  const x = m ? Math.max(0, (m.bedW - e.width) / 2) : 10, y = m ? Math.max(0, (m.bedH - e.height) / 2) : 10;
+  const x = m ? Math.max(0, (workArea(m).w - e.width) / 2) : 10, y = m ? Math.max(0, (workArea(m).h - e.height) / 2) : 10;
   for (const [id, url] of Object.entries(e.images)) {
     if (!imageCache.has(id)) {
       await api.importImage(url, id);

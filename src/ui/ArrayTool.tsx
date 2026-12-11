@@ -1,5 +1,6 @@
 // Arrays: a left-toolbar button whose flyout makes copies of the selection
 // in a grid, round a circle, or along a path, with a live preview.
+import { workArea } from "../lib/workArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getState, setState, useStore } from "../lib/store";
 import { unionBox } from "../lib/geom";
@@ -182,7 +183,7 @@ function NestPanel({ onDone }: { onDone: () => void }) {
   return (
     <>
       <div className="mini-title">{machine && s.sheet === "bed"
-        ? sel.length ? t("Nest the selection onto the {w}×{h} bed", { w: machine.bedW, h: machine.bedH }) : t("Nest everything onto the {w}×{h} bed", { w: machine.bedW, h: machine.bedH })
+        ? sel.length ? t("Nest the selection onto the {w}×{h} bed", { w: Math.round(workArea(machine).w), h: Math.round(workArea(machine).h) }) : t("Nest everything onto the {w}×{h} bed", { w: Math.round(workArea(machine).w), h: Math.round(workArea(machine).h) })
         : sel.length ? t("Nest the selection") : t("Nest everything")}</div>
       <Segmented<"bed" | "custom" | "shape">
         value={s.sheet}
