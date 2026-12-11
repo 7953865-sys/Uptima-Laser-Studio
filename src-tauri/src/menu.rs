@@ -231,7 +231,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&panel_item(app, "view.panel.move", &tr("Move"))?)
         .item(&panel_item(app, "view.panel.history", &tr("History"))?)
         .item(&panel_item(app, "view.panel.printcut", &tr("Print & Cut"))?)
-        .item(&panel_item(app, "view.panel.camera", &tr("Camera"))?)
         .item(&panel_item(app, "view.panel.rotary", &tr("Rotary"))?)
         .separator()
         .fullscreen_with_text(tr("Toggle Full Screen"))

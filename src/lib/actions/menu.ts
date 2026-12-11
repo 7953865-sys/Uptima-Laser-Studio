@@ -1,7 +1,7 @@
 // The native menus: what each menu id does; units switching.
 import { clearSim, openSimWindow } from "../simLink";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
+import { PANES, closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
 import { pickable, getState, redo, setState, toast, undo } from "../store";
 import { closeTabAsking, newLaserTab } from "../tabs";
 import { t } from "../i18n";
@@ -147,6 +147,7 @@ export function handleMenu(id: string) {
   // View ▸ Panels toggles: show a hidden pane, or close a shown one.
   if (id.startsWith("view.panel.")) {
     const pane = id.slice("view.panel.".length) as PaneId;
+    if (!(pane in PANES)) return; // a pane that's gone (an old menu): adding it would break the dock
     return placeOf(getLayout(), pane) ? closePane(pane) : showPane(pane);
   }
   map[id]?.();
