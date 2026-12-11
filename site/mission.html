@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiLight - Our mission</title>
+<meta name="description" content="PiLight's mission, an invitation to laser manufacturers, and how PiLight supports xTool lasers.">
+<link rel="icon" href="img/favicon.png">
+<style>
+  :root {
+    --bg: hsl(212 28% 97%); --panel: #fff; --ink: hsl(212 30% 16%); --weak: hsl(212 14% 40%);
+    --line: hsl(212 22% 86%); --accent: hsl(208 68% 42%); --accent-ink: #fff; --soft: hsl(208 60% 94%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: hsl(212 24% 11%); --panel: hsl(212 22% 15%); --ink: hsl(212 20% 92%); --weak: hsl(212 12% 70%);
+      --line: hsl(212 18% 26%); --accent: hsl(208 72% 66%); --accent-ink: hsl(212 40% 10%); --soft: hsl(208 30% 20%);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    background: var(--bg); color: var(--ink); }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+    h2 { font-size: 28px; margin: 48px 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--weak); font-size: 15.5px; }
+  .card.big { grid-column: 1 / -1; padding: 24px 28px; border-color: var(--accent); background: var(--soft); }
+  .card.big h3 { font-size: 24px; }
+  .card.big p { font-size: 18px; color: var(--ink); }
+  .note { background: var(--soft); border-radius: 12px; padding: 16px 20px; font-size: 15.5px; }
+  footer { margin: 64px 0 40px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--weak);
+    font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+  .top { padding: 20px 0 0; font-size: 15px; }
+  h1 { font-size: 40px; margin: 24px 0 8px; }
+  h3 { font-size: 20px; margin: 28px 0 8px; }
+  .lead { font-size: 20px; color: var(--weak); margin: 0 0 8px; }
+  main p, main li { max-width: 760px; }
+  main li { margin: 6px 0; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 24px 18px; margin-top: 16px; }
+  .box h2 { margin-top: 24px; }
+  table { border-collapse: collapse; width: 100%; max-width: 760px; font-size: 15.5px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--weak); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="top"><a href="index.html">← PiLight home</a></p>
+  <main>
+  <h1>Our mission</h1>
+  <p class="lead">Free laser software for everyone, and an open door for the manufacturers who build the lasers.</p>
+
+  <h2>Mission</h2>
+  <p>PiLight is a free laser design and control app for Mac, Windows and Linux, always free, now and forever. Its
+    home market is people who run LightBurn or a laser manufacturer's basic tool today: makers and small shops with
+    diode, CO2, fiber, MOPA and UV lasers from many manufacturers, who want one app for every machine on their
+    bench.</p>
+  <p>PiLight's aim is to make lasers more approachable to everyone, from a first-time maker to a small business, so
+    more people buy them and continue to use them in their hobby or small business.</p>
+
+  <h2>An invitation to laser manufacturers</h2>
+  <p>PiLight invites laser manufacturers to support their own lasers in PiLight, and to ship PiLight with them.
+    Every machine a manufacturer supports officially works better for its owners from day one.</p>
+  <ul>
+    <li><b>Support without code:</b> each laser in PiLight is described by a small device file: its work area,
+      connection, power, camera, layer settings and Laser Settings pages. A manufacturer can write or check that
+      file for each model, with no change to PiLight itself.</li>
+    <li><b>Official and verified:</b> device files from a manufacturer can be marked as its own and as verified, so
+      owners know the setup came from the people who built the machine.</li>
+    <li><b>Updates reach owners:</b> PiLight's online device list is signed, and new or corrected device files reach
+      owners from inside the app. An owner's own changes are kept.</li>
+    <li><b>Material settings:</b> a manufacturer can ship its tested speed and power settings for each material, so
+      owners start from numbers that work.</li>
+    <li><b>Connection details:</b> a manufacturer that shares how its lasers connect and take jobs lets PiLight drive
+      them exactly as intended, with no guesswork.</li>
+    <li><b>Ship it with your lasers:</b> PiLight is free, now and forever, on Mac, Windows and Linux, currently in
+      English, German, Spanish, French and Chinese, and more languages can be added any time. A manufacturer can
+      include PiLight with its lasers or point new owners to the PiLight website, giving them a modern app with a
+      guided setup, a Virtual Laser to practise on and plain-language help.</li>
+  </ul>
+  <!-- at go-live (CLAUDE.md step 6): replace the issues link with the project's partners@ address -->
+  <p>Manufacturers interested in any of this can contact the PiLight project through
+    <a href="https://github.com/stevemakeseverything/PiLight-issues/issues">its issues page</a>.</p>
+
+  <div class="box">
+  <h2>Special disclaimer for xTool support</h2>
+
+  <h3>Why PiLight supports xTool</h3>
+  <p>PiLight offers basic support for xTool lasers to show that one app can drive very different machines, and to
+    put xTool hardware in front of people who have made a big investment in LightBurn projects and want to move to
+    xTool without abandoning that investment.</p>
+  <ul>
+    <li><b>Flexibility:</b> xTool's newer lasers talk over Wi-Fi and USB with their own job format, unlike the G-code
+      lasers most of the LightBurn market runs. Driving xTool jobs shows PiLight isn't limited to one kind of
+      machine.</li>
+    <li><b>Reach:</b> a LightBurn user who tries PiLight sees xTool lasers listed and supported. When they buy their
+      next laser, an xTool is an easy step, because the app they already use works with it without leaving their
+      existing projects behind.</li>
+    <li><b>Mixed shops:</b> many small shops own an xTool laser and other brands. PiLight runs all of them from one
+      window, with a tab per laser, so the xTool stays in daily use.</li>
+  </ul>
+
+  <h3>Scope of xTool support</h3>
+  <p>PiLight's xTool support is deliberately basic: connect, frame, run a job, and use the camera and auto focus
+    where the laser has them. It covers the everyday work of a mixed shop, but is not designed or intended to replace
+    xTool Studio.</p>
+  <table>
+    <tr><th>Laser</th><th>Status in PiLight 0.18.0</th></tr>
+    <tr><td>F2 Ultra</td><td>Tried on the laser: jobs, framing, camera, auto focus</td></tr>
+    <tr><td>F2 Ultra UV</td><td>Tried on the laser: connect, frame, burn</td></tr>
+    <tr><td>P3</td><td>Tried on the laser: jobs (vectors, fills, pictures), camera, material height</td></tr>
+    <tr><td>X1 CO2</td><td>CO2 only. Tried on the laser: jobs, framing, camera, material height. The X1's diode,
+      fiber, MOPA and UV lasers are not supported</td></tr>
+    <tr><td>P2 / P2S</td><td>Built; not yet tried on a laser</td></tr>
+    <tr><td>D1 / D1 Pro, S1</td><td>Built; not yet tried on a laser</td></tr>
+    <tr><td>F1 / F1 Ultra, F2, M1 / M1 Ultra, M2</td><td>Listed for designing and the Virtual Laser only; PiLight
+      can't run jobs on them yet</td></tr>
+  </table>
+
+  <h3>How the xTool support was built</h3>
+  <p>No part of xTool Studio was decompiled, disassembled or copied. PiLight's xTool support was built from what the
+    lasers themselves send and receive, plus public sources, under a clean-room rule. For the newer lasers, details
+    came from the owner's own machines in everyday use: the messages they exchange, the job files they keep and
+    their own log files. The D1 and S1 came from public documentation and xTool's published LightBurn profiles.</p>
+  <ul>
+    <li><b>No borrowed code:</b> no code was taken from xTool's software or from open-source xTool projects.
+      PiLight's xTool drivers are its own.</li>
+    <li><b>No guessing:</b> a command that hasn't been seen working on a real laser isn't sent. Where a feature
+      hasn't been recorded, PiLight leaves it out rather than risk the machine.</li>
+    <li><b>Published details first:</b> wherever xTool shares an official description, PiLight will use it.</li>
+  </ul>
+  </div>
+
+  <h2>Working together</h2>
+  <p>PiLight would welcome guidance from xTool or any other laser manufacturer on how their lasers should be driven,
+    so that what PiLight sends is always what the manufacturer intends.</p>
+  <ul>
+    <li><b>Published details:</b> where the manufacturer can share a public or partner description of a laser's
+      connection and job format, PiLight will follow it in place of what it has learned from its own lasers.</li>
+    <li><b>Corrections:</b> if PiLight does anything the manufacturer would rather it didn't, they can say so and it
+      will be changed or removed.</li>
+    <li><b>Device files:</b> the manufacturer is welcome to review, or supply, the device files that describe its
+      lasers in PiLight.</li>
+    <li><b>Credit:</b> PiLight will point laser owners to the manufacturer's own app as the official,
+      full-featured app for their hardware.</li>
+  </ul>
+  </main>
+
+  <footer>
+    <span>Given freely to the world by <a href="https://youtube.com/@stevemakeseverything">Steve Makes Everything</a></span>
+    <span><a href="index.html">Home</a> · <a href="help/index.html">Help</a> · <a href="https://github.com/stevemakeseverything/PiLight-issues/issues">Report a problem</a></span>
+  </footer>
+</div>
+</body>
+</html>
