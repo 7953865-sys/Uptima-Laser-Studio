@@ -1,12 +1,12 @@
 {
   "pidev": 1,
   "id": "com.xtool.p3",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "xTool",
   "model": "P3",
   "author": "PiLight",
   "app": "xTool Studio",
-  "about": "Connects over Wi-Fi or USB. Jobs, framing and its camera are still being added.",
+  "about": "Connects over Wi-Fi or USB. Jobs (vectors, fills, pictures), camera and material height work.",
   "verified": true,
   "laser": {
     "kind": "co2",

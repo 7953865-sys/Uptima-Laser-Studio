@@ -1,12 +1,12 @@
 {
   "pidev": 1,
   "id": "com.xtool.x1",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "manufacturer": "xTool",
   "model": "X1 CO2",
   "author": "PiLight",
   "app": "xTool Studio",
-  "about": "CO2 only: PiLight runs the X1's CO2 laser; its fiber laser isn't supported. Connects over Wi-Fi; its camera lines itself up from the bed targets.",
+  "about": "CO2 only: PiLight runs the X1's CO2 laser; its diode, fiber, MOPA and UV lasers aren't supported. Connects over Wi-Fi; its camera lines itself up from the bed targets.",
   "verified": true,
   "laser": {
     "kind": "co2",
