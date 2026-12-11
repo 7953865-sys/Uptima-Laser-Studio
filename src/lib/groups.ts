@@ -3,6 +3,17 @@
 import type { Item } from "./types";
 import { newId } from "./store";
 
+/** The objects a selection holds: one per outer group (all its members), one per loose item. A group is one
+ *  object to Align, Distribute and Group (the user, 2026-12-11): nothing inside it moves on its own. */
+export function objectsOf<T extends Item>(items: T[]): T[][] {
+  const out = new Map<string, T[]>();
+  for (const it of items) {
+    const k = it.groupId ?? `#${it.id}`;
+    out.set(k, [...(out.get(k) ?? []), it]);
+  }
+  return [...out.values()];
+}
+
 /** Put an object into a new outer group, keeping the group it was in underneath. */
 export function pushGroup<T extends Item>(it: T, gid: string): T {
   const c = { ...it, groupId: gid } as T;

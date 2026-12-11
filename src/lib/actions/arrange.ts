@@ -6,7 +6,7 @@ import { anchorPoint } from "../anchor";
 import { addItems, commit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
-import { freshGroups, noGroups, popGroup, pushGroup } from "../groups";
+import { freshGroups, noGroups, objectsOf, popGroup, pushGroup } from "../groups";
 import { imageCache } from "./importing";
 
 // ---------------------------------------------------------------- arrange
@@ -63,10 +63,10 @@ export function align(how: string) {
   if (!items.length) return;
   const all = unionBox(items)!;
   const target = how === "centerBed" && m ? { minX: 0, minY: 0, maxX: m.bedW, maxY: m.bedH } : all;
-  const ids = new Set(items.map((i) => i.id));
-  const moved = getState().doc.items.map((it) => {
-    if (!ids.has(it.id)) return it;
-    const b = how === "centerBed" ? all : itemBox(it);
+  // a group moves as one object, by its own outline: nothing inside it is aligned on its own
+  const delta = new Map<string, [number, number]>();
+  for (const obj of objectsOf(items)) {
+    const b = how === "centerBed" ? all : unionBox(obj)!;
     let dx = 0, dy = 0;
     if (how === "alignLeft") dx = target.minX - b.minX;
     if (how === "alignRight") dx = target.maxX - b.maxX;
@@ -74,7 +74,11 @@ export function align(how: string) {
     if (how === "alignTop") dy = target.minY - b.minY;
     if (how === "alignBottom") dy = target.maxY - b.maxY;
     if (how === "alignVCenter" || how === "alignCenter" || how === "centerBed") dy = (target.minY + target.maxY) / 2 - (b.minY + b.maxY) / 2;
-    return translate(it, dx, dy);
+    for (const it of obj) delta.set(it.id, [dx, dy]);
+  }
+  const moved = getState().doc.items.map((it) => {
+    const d = delta.get(it.id);
+    return d ? translate(it, d[0], d[1]) : it;
   });
   commit({ ...getState().doc, items: moved });
 }
@@ -154,7 +158,8 @@ export function withGroups(ids: string[], items = getState().doc.items): string[
 
 export function groupSelection() {
   const sel = getState().selection;
-  if (sel.length < 2) return toast("Select two or more objects to group.");
+  // a group counts as one object: grouping a lone group again would only wrap it
+  if (objectsOf(selectedItems()).length < 2) return toast("Select two or more objects to group.");
   const gid = newId("g");
   updateItems(sel, (it) => pushGroup(it, gid));
 }
@@ -166,14 +171,15 @@ export function ungroupSelection() {
 }
 
 export function distribute(horizontal: boolean) {
-  const items = selectedItems();
-  if (items.length < 3) return toast("Select three or more objects to distribute.");
-  const boxes = items.map((it) => ({ it, b: itemBox(it) }));
+  // a group is one object, spaced by its own outline
+  const objs = objectsOf(selectedItems());
+  if (objs.length < 3) return toast("Select three or more objects to distribute.");
+  const boxes = objs.map((obj) => ({ obj, b: unionBox(obj)! }));
   const key = (b: ReturnType<typeof itemBox>) => (horizontal ? (b.minX + b.maxX) / 2 : (b.minY + b.maxY) / 2);
   boxes.sort((a, c) => key(a.b) - key(c.b));
   const first = key(boxes[0].b), last = key(boxes[boxes.length - 1].b);
   const step = (last - first) / (boxes.length - 1);
-  const moves = new Map(boxes.map(({ it, b }, i) => [it.id, first + i * step - key(b)]));
+  const moves = new Map(boxes.flatMap(({ obj, b }, i) => obj.map((it) => [it.id, first + i * step - key(b)] as const)));
   commit({
     ...getState().doc,
     items: getState().doc.items.map((it) => {

@@ -828,6 +828,7 @@
  "then onto this one": "puis sur celui-ci",
  "There's nothing to calibrate on this laser: it has no camera and isn't a galvo.": "Il n'y a rien à calibrer sur ce laser : il n'a pas de caméra et n'est pas un galvo.",
  "Thickness": "Épaisseur",
+ "This is in a group. Ungroup it to edit its shapes or text.": "Cet élément fait partie d'un groupe. Dissociez-le pour modifier ses formes ou ses textes.",
  "This laser pauses and carries on with its own button. PiLight can't stop or pause it.": "Ce laser se met en pause et reprend avec son propre bouton. PiLight ne peut ni l'arrêter ni le mettre en pause.",
  "This laser takes {min}–{max} kHz": "Ce laser accepte {min}–{max} kHz",
  "This laser takes jobs as a G-code file (send it with {maker}'s app, or copy it to the laser's card or USB stick). The manufacturer's start and end code are added for you.": "Ce laser reçoit les tâches sous forme de fichier G-code (envoyez-le avec l'application de {maker}, ou copiez-le sur la carte ou la clé USB du laser). Le code de début et de fin du fabricant est ajouté pour vous.",

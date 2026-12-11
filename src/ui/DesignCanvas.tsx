@@ -90,7 +90,8 @@ export function DesignCanvas() {
   const camShow = useStore((s) => s.cameraOverlay);
   const camOpacity = useStore((s) => s.cameraOpacity);
   useStore((s) => s.cameraFrameSeq);
-  const editItem = tool === "node" ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector") as VectorItem | undefined) : undefined;
+  // a group is one object (the user, 2026-12-11): its pieces' nodes and text can't be edited until it's ungrouped
+  const editItem = tool === "node" ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector" && !i.groupId) as VectorItem | undefined) : undefined;
   const editNodes = editItem ? editItem.paths.map(nodesOf) : [];
   /** Handles are shown for selected nodes and their neighbors. */
   const visibleHandles = (): { pi: number; ki: number; which: "in" | "out"; at: Pt }[] => {
@@ -746,7 +747,7 @@ export function DesignCanvas() {
 
   const onNodeDown = (e: React.PointerEvent, p: Pt) => {
     if (!editItem) {
-      const hit = pickAt(p, (it) => it.kind === "vector");
+      const hit = pickAt(p, (it) => it.kind === "vector" && !it.groupId);
       setState({ selection: hit ? [hit.id] : [], nodeSel: [] });
       return;
     }
@@ -766,7 +767,7 @@ export function DesignCanvas() {
       return;
     }
     if (!segmentAt(p)) {
-      const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id);
+      const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id && !it.groupId);
       if (other) { setState({ selection: [other.id], nodeSel: [] }); return; }
     }
     drag.current = { kind: "nodeMarquee", start: p, cur: p, add: e.shiftKey };
@@ -1148,6 +1149,8 @@ export function DesignCanvas() {
           }
           if (tool === "select") {
             const hit = pickAt(p, (it) => it.kind === "vector");
+            // a group stays one object: ungroup it to edit what's inside (the user, 2026-12-11)
+            if (hit?.groupId) return toastMsg(t("This is in a group. Ungroup it to edit its shapes or text."));
             // text: type into it where it is; other shapes: edit their nodes
             if (hit?.kind === "vector" && hit.text) setState({ selection: [hit.id], textEditId: hit.id });
             else if (hit) setState({ tool: "node", selection: [hit.id] });

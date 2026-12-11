@@ -828,6 +828,7 @@
  "then onto this one",
  "There's nothing to calibrate on this laser: it has no camera and isn't a galvo.",
  "Thickness",
+ "This is in a group. Ungroup it to edit its shapes or text.",
  "This laser pauses and carries on with its own button. PiLight can't stop or pause it.",
  "This laser takes {min}–{max} kHz",
  "This laser takes jobs as a G-code file (send it with {maker}'s app, or copy it to the laser's card or USB stick). The manufacturer's start and end code are added for you.",

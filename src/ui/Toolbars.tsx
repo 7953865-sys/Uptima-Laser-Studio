@@ -2,6 +2,7 @@
 // shape tools), Position & Size, and Text. Each has a grip on its left: drag
 // it to reorder, move it to another row, or start a new row. Right-click the
 // toolbar area to show or hide toolbars.
+import { objectsOf } from "../lib/groups";
 import { anchorOf, loadAnchor, onAnchor, saveAnchor, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
@@ -82,13 +83,14 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   ],
 };
 
-function enabledFor(needs: Cmd["needs"], n: number, vecs: number, connected: boolean) {
+/** n: selected items; objs: selected objects (a group is one, the user 2026-12-11) for Group, Align, Distribute */
+function enabledFor(needs: Cmd["needs"], n: number, objs: number, vecs: number, connected: boolean) {
   if (!needs) return true;
   // a test burned on the laser (Calibrate…): only while it's connected, so never a file-only laser (the user, 2026-12-08)
   if (needs === "laser") return connected;
   if (needs === "sel") return n > 0;
-  if (needs === "two") return n > 1;
-  if (needs === "three") return n > 2;
+  if (needs === "two") return objs > 1;
+  if (needs === "three") return objs > 2;
   return vecs > 1;
 }
 
@@ -103,7 +105,7 @@ function CommandBar({ id }: { id: ToolbarId }) {
   return (
     <>
       {CMDS[id]!.map((c) => (
-        <button key={c.id} className="tb-btn" title={tip(c.id, c.title, c.more)} disabled={!enabledFor(c.needs, picked.length, vecs, connected)} onClick={() => handleMenu(c.id)}>
+        <button key={c.id} className="tb-btn" title={tip(c.id, c.title, c.more)} disabled={!enabledFor(c.needs, picked.length, objectsOf(picked).length, vecs, connected)} onClick={() => handleMenu(c.id)}>
           <MenuIcon id={c.id} />
         </button>
       ))}

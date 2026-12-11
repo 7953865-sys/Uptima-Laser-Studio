@@ -1,3 +1,4 @@
+import { objectsOf } from "../lib/groups";
 // Right-click on the design: a native OS context menu for what was clicked.
 // Items run the same commands as the main menus (handleMenu ids), so they
 // behave exactly the same.
@@ -106,20 +107,22 @@ export async function showCanvasMenu(hit: Item | null) {
       SEP,
     );
     // grouping, arranging and layers come right after the edit commands (the user, 2026-12-07)
-    if (sel.length > 1) items.push({ text: t("Group"), action: run("arrange.group"), ...key("arrange.group"), ...ic("arrange.group") });
+    // a group is one object (the user, 2026-12-11): one group alone can't be grouped or aligned
+    const objs = objectsOf(sel).length;
+    if (objs > 1) items.push({ text: t("Group"), action: run("arrange.group"), ...key("arrange.group"), ...ic("arrange.group") });
     if (grouped) items.push({ text: t("Ungroup"), action: run("arrange.ungroup"), ...key("arrange.ungroup"), ...ic("arrange.ungroup") });
     items.push({
       text: t("Arrange"),
       items: [
-        { text: t("Center on Each Other"), action: run("arrange.alignCenter"), ...key("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: sel.length > 1 },
+        { text: t("Center on Each Other"), action: run("arrange.alignCenter"), ...key("arrange.alignCenter"), ...ic("arrange.alignCenter"), enabled: objs > 1 },
         SEP,
-        { text: t("Align Left"), action: run("arrange.alignLeft"), ...key("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: sel.length > 1 },
-        { text: t("Align Centers Horizontally"), action: run("arrange.alignHCenter"), ...key("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: sel.length > 1 },
-        { text: t("Align Right"), action: run("arrange.alignRight"), ...key("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: sel.length > 1 },
+        { text: t("Align Left"), action: run("arrange.alignLeft"), ...key("arrange.alignLeft"), ...ic("arrange.alignLeft"), enabled: objs > 1 },
+        { text: t("Align Centers Horizontally"), action: run("arrange.alignHCenter"), ...key("arrange.alignHCenter"), ...ic("arrange.alignHCenter"), enabled: objs > 1 },
+        { text: t("Align Right"), action: run("arrange.alignRight"), ...key("arrange.alignRight"), ...ic("arrange.alignRight"), enabled: objs > 1 },
         SEP,
-        { text: t("Align Top"), action: run("arrange.alignTop"), ...key("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: sel.length > 1 },
-        { text: t("Align Centers Vertically"), action: run("arrange.alignVCenter"), ...key("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: sel.length > 1 },
-        { text: t("Align Bottom"), action: run("arrange.alignBottom"), ...key("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: sel.length > 1 },
+        { text: t("Align Top"), action: run("arrange.alignTop"), ...key("arrange.alignTop"), ...ic("arrange.alignTop"), enabled: objs > 1 },
+        { text: t("Align Centers Vertically"), action: run("arrange.alignVCenter"), ...key("arrange.alignVCenter"), ...ic("arrange.alignVCenter"), enabled: objs > 1 },
+        { text: t("Align Bottom"), action: run("arrange.alignBottom"), ...key("arrange.alignBottom"), ...ic("arrange.alignBottom"), enabled: objs > 1 },
         SEP,
         { text: t("Center on Work Area"), action: run("arrange.centerBed"), ...key("arrange.centerBed"), ...ic("arrange.centerBed") },
         { text: t("Flip Horizontal"), action: run("arrange.flipH"), ...key("arrange.flipH"), ...ic("arrange.flipH") },

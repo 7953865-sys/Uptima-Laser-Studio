@@ -828,6 +828,7 @@
  "then onto this one": "然后点动到此处",
  "There's nothing to calibrate on this laser: it has no camera and isn't a galvo.": "此激光器无需校准：它没有摄像头，也不是振镜。",
  "Thickness": "厚度",
+ "This is in a group. Ungroup it to edit its shapes or text.": "这在一个组中。取消组合后才能编辑其中的形状或文字。",
  "This laser pauses and carries on with its own button. PiLight can't stop or pause it.": "此激光器通过自身的按钮暂停和继续。PiLight 无法停止或暂停它。",
  "This laser takes {min}–{max} kHz": "此激光器支持 {min}–{max} kHz",
  "This laser takes jobs as a G-code file (send it with {maker}'s app, or copy it to the laser's card or USB stick). The manufacturer's start and end code are added for you.": "此激光器以 G-code 文件接收作业（用 {maker} 的应用发送，或复制到激光器的存储卡或 U 盘）。制造商的起始和结束代码会自动添加。",
