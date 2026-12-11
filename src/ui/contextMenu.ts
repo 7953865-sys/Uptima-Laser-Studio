@@ -4,11 +4,12 @@
 import { Menu, type IconMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
 import { Image } from "@tauri-apps/api/image";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import ICONS from "../lib/icons.json";
 import { getState, selectedItems, setState } from "../lib/store";
 import {
   breakAtNode, convertToBitmap, deleteNodes, joinEnds, parseKey, setNodeKind, simplifyNodes, smoothSelection, toggleClosed,
-  fitsLayer, handleMenu, removeMask, maskImage, maskPair, moveSelectionToLayer, pasteHasContent, putTextOnPath, textAndGuide, traceSelection, withGroups,
+  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, removeMask, maskImage, maskPair, moveSelectionToLayer, pasteHasContent, putTextOnPath, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
 import type { Item } from "../lib/types";
@@ -19,6 +20,22 @@ import { t } from "../lib/i18n";
 type Entry = MenuItemOptions | IconMenuItemOptions | PredefinedMenuItemOptions | SubmenuOptions;
 const SEP: PredefinedMenuItemOptions = { item: "Separator" };
 const run = (id: string) => () => handleMenu(id);
+
+// Weld / Subtract / Intersect / Exclude preview their result while highlighted in a menu (right-click or menu bar).
+// The Mac reports the highlighted item's title (menu_hover.rs); elsewhere nothing arrives and menus act as before.
+const BOOL_TITLES = () => ({ [t("Weld / Union")]: "union", [t("Subtract")]: "subtract", [t("Intersect")]: "intersect", [t("Exclude")]: "exclude" }) as const;
+let hoverOp: string | null = null;
+void (async () => {
+  // the menu delegate class exists once the menu bar is made: try until it does
+  for (let i = 0; i < 20 && !(await invoke<boolean>("watch_menu_highlight").catch(() => true)); i++) await new Promise((r) => setTimeout(r, 500));
+  await listen<string | null>("menu-highlight", (e) => {
+    const op = (e.payload && (BOOL_TITLES() as Record<string, "union" | "subtract" | "intersect" | "exclude">)[e.payload]) || null;
+    if (op === hoverOp) return;
+    hoverOp = op;
+    if (op) void previewBoolean(op);
+    else clearBooleanPreview();
+  });
+})();
 
 // the toolbar icons, drawn by the app to suit a light or dark menu (cached per appearance)
 const iconCache = new Map<string, Image | null>();

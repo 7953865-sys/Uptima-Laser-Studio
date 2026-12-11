@@ -17,6 +17,7 @@ mod jcz_session;
 mod galvo_cal_cmd;
 mod menu;
 mod menu_images;
+mod menu_hover;
 mod session;
 mod connect;
 mod mcp;
@@ -1252,6 +1253,7 @@ fn main() {
             set_language,
             restart_app,
             print_window,
+            menu_hover::watch_menu_highlight,
             trace_centerline,
             system_fonts,
             themes_list,

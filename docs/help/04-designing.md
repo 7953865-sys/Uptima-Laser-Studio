@@ -277,7 +277,8 @@ Select two or more shapes, then:
 The result is one new object on the layer of the first shape you selected, and the originals are removed.
 
 On the Shape Tools toolbar, rest the pointer on one of these buttons to see the result on the canvas before you
-click: it's shaded in, and the shapes it replaces fade back. Move to another button to compare.
+click: it's shaded in, and the shapes it replaces fade back. Move to another button to compare. On a Mac, highlighting
+them in the **Tools** menu or the right-click **Shape Tools** menu shows the result the same way.
 
 ### Combine and Break Apart
 
