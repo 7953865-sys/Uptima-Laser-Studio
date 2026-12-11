@@ -9,7 +9,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   but it stays out of the way until you need it.
 - **Finding your laser actually works.** Find My Laser works on USB and also on your Wifi or Ethernet network at the same time and names
   what it finds. Adding a laser never asks about ports, protocols or baud rates: PiLight works them out.
-- **More lasers than "GRBL over USB".** xTool's newer lasers on Wi-Fi or USB (X1, F2 Ultra, F2 Ultra UV, P3), the
+- **More lasers than "GRBL over USB".** xTool's newer lasers on Wi-Fi or USB (X1 CO2, F2 Ultra, F2 Ultra UV, P3), the
   ComMarker COX (BSL galvo card) and the ComMarker Omni 1 (JCZ / EZCAD galvo card), alongside GRBL diode lasers.
 - **Smart galvo field calibration.** Burn a grid of 81 dots, take one photo and make a single ruler measurement:
   PiLight finds every dot and corrects the lens. Manufacturers' EZCAD settings and lens-correction files load
@@ -420,7 +420,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 | xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and pictures not yet tried |
 | xTool P2 / P2S | Wi-Fi | Built from logs; not yet tried on the laser |
 | xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, pictures), camera, material height |
-| xTool X1 | Wi-Fi | ✓ Jobs, framing, camera, material height. Fiber jobs not yet |
+| xTool X1 CO2 | Wi-Fi | ✓ Jobs, framing, camera, material height. CO2 only: the X1's fiber laser isn't supported |
 
 xTool's newer lasers were built from recordings of the owner's own machines (clean room); the D1's Wi-Fi API from
 public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xTool's published LightBurn profiles.

@@ -352,7 +352,7 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
 {
   const xm = (model: string) => fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === model)!)!;
   const v2 = driverById("xtool-v2")!;
-  const p3 = xm("P3"), p2 = xm("P2 / P2S"), x1m = xm("X1"), f2u = xm("F2 Ultra");
+  const p3 = xm("P3"), p2 = xm("P2 / P2S"), x1m = xm("X1 CO2"), f2u = xm("F2 Ultra");
   ok(p3.profile === "p3" && p3.options?.rasterRules === "pSeries" && p3.options.jobFormat === "gcode" && p3.options.camera === "lidOpen" && p3.options.focus === "bedLift" && p3.options.jobStart === "liftTable", "the P3 has the P-series rules, G-code jobs, the lid camera and bed-lift focus");
   ok(p2.options?.rasterRules === "pSeries" && p2.options.camera === "overview" && p2.options.jobStart === "upload", "the P2 / P2S: P-series rules, overview camera, plain upload");
   ok(same(x1m.options, driverOptions(v2, "x1")) && x1m.options?.rasterRules === "x1" && f2u.options?.jobFormat === "xf", "the X1 and F2 Ultra keep the driver's defaults");
@@ -369,7 +369,7 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   grblOpt.driver.settings = { ...(grblOpt.driver.settings ?? {}), options: { camera: "auto" } };
   ok(/has no options/.test(checkDevice({ json: grblOpt, read: ortur.read }).errors.join(" ")), "drivers without options refuse them");
   // the editor writes an option that differs from the profile, and nothing else
-  const w = deviceFromMachine(profiles, { ...x1m, options: { ...x1m.options!, camera: "lidOpen" } }, { manufacturer: "xTool", model: "X1" });
+  const w = deviceFromMachine(profiles, { ...x1m, options: { ...x1m.options!, camera: "lidOpen" } }, { manufacturer: "xTool", model: "X1 CO2" });
   ok(same(w.json.driver.settings.options, { camera: "lidOpen" }) && deviceFromMachine(profiles, p3, { manufacturer: "xTool", model: "P3" }).json.driver.settings.options === undefined, "the editor writes only options that differ from the profile");
   // lasers saved before options get them: their device's, else the profile their model fits
   const { options: _o, profile: _p, ...oldP3 } = { ...p3, id: "old-p3", device: undefined };
