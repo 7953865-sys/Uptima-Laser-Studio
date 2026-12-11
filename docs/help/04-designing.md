@@ -276,6 +276,9 @@ Select two or more shapes, then:
 
 The result is one new object on the layer of the first shape you selected, and the originals are removed.
 
+On the Shape Tools toolbar, rest the pointer on one of these buttons to see the result on the canvas before you
+click: it's shaded in, and the shapes it replaces fade back. Move to another button to compare.
+
 ### Combine and Break Apart
 
 - **Combine** (**Arrange ▸ Combine**, **⌥⌘C**, Ctrl+Alt+C) makes several objects into one, so shapes inside other

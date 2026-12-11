@@ -3,7 +3,7 @@ import { fmtLen } from "../units";
 import { api } from "../api";
 import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
 import { anchorPoint } from "../anchor";
-import { addItems, commit, getState, layerFor, newId, selectedItems, toast, updateItems } from "../store";
+import { addItems, commit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
 import { freshGroups, noGroups, popGroup, pushGroup } from "../groups";
@@ -185,7 +185,27 @@ export function distribute(horizontal: boolean) {
 
 const OP_NAMES = { union: "Weld", subtract: "Subtract", intersect: "Intersect", exclude: "Exclude" } as const;
 
+let boolSeq = 0;
+/** Work out a Weld / Subtract / Intersect / Exclude result for the selection and show it, without changing anything. */
+export async function previewBoolean(op: keyof typeof OP_NAMES) {
+  const seq = ++boolSeq;
+  const s = getState();
+  const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");
+  if (items.length < 2) return setState({ boolPreview: null });
+  try {
+    const paths = await api.booleanOp(items.map((i) => i.paths), op);
+    if (seq === boolSeq) setState({ boolPreview: { ids: items.map((i) => i.id), paths } });
+  } catch {
+    if (seq === boolSeq) setState({ boolPreview: null });
+  }
+}
+export function clearBooleanPreview() {
+  boolSeq++;
+  if (getState().boolPreview) setState({ boolPreview: null });
+}
+
 export async function booleanSelection(op: keyof typeof OP_NAMES) {
+  clearBooleanPreview();
   const s = getState();
   // keep click order so "subtract" removes later picks from the first one
   const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");

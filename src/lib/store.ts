@@ -153,6 +153,8 @@ export interface AppState {
   cameraFrameSeq: number;
   /** preview outlines (e.g. array copies) drawn dashed on the canvas */
   ghosts: import("./types").Item[];
+  /** Weld / Subtract / Intersect / Exclude result shown while the pointer is on its button */
+  boolPreview: { ids: string[]; paths: import("./types").Path[] } | null;
   /** open the page picker for a multi-page PDF / AI file */
   pdfPicker: { path: string; name: string; count: number } | null;
   /** shape drawn by the Shapes tool */
@@ -332,6 +334,7 @@ let state: AppState = {
   calibrateOpen: false,
   cameraFrameSeq: 0,
   ghosts: [],
+  boolPreview: null,
   pdfPicker: null,
   libShape: "heart",
   nodeSel: [],

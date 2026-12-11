@@ -9,7 +9,7 @@ import { addPage, getState, removePage, type Page, renamePage, selectedItems, se
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
-  booleanSelection, breakApart, cleanUp, combineSelection, handleMenu, maskImage, maskPair, moveLaserToSelection,
+  booleanSelection, clearBooleanPreview, previewBoolean, breakApart, cleanUp, combineSelection, handleMenu, maskImage, maskPair, moveLaserToSelection,
   moveSelectionTo, moveSelectionToLaser, putTextOnPath, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
 import { isGrbl } from "../lib/macros";
@@ -346,15 +346,16 @@ function ShapeBar() {
   const [tol, setTol] = useState(0.05);
   const tip = useKeyTip();
   /** a command's button: its icon, and its key (if it has one) in the tooltip after `label` */
-  const btn = (id: string, label: string, more: string, onClick: () => void, enabled: boolean) => (
-    <button className="tb-btn" title={tip(id, label, more)} disabled={!enabled} onClick={onClick}><MenuIcon id={id} /></button>
+  const btn = (id: string, label: string, more: string, onClick: () => void, enabled: boolean, hover?: () => void) => (
+    <button className="tb-btn" title={tip(id, label, more)} disabled={!enabled} onClick={onClick}
+      onMouseEnter={hover} onMouseLeave={hover && clearBooleanPreview}><MenuIcon id={id} /></button>
   );
   return (
     <>
-      {btn("tools.union", t("Weld"), t(": merge into one outline"), () => booleanSelection("union"), vecs > 1)}
-      {btn("tools.subtract", t("Subtract"), t(": cut later picks out of the first one you selected"), () => booleanSelection("subtract"), vecs > 1)}
-      {btn("tools.intersect", t("Intersect"), t(": keep only the overlap"), () => booleanSelection("intersect"), vecs > 1)}
-      {btn("tools.exclude", t("Exclude"), t(": keep everything except the overlap"), () => booleanSelection("exclude"), vecs > 1)}
+      {btn("tools.union", t("Weld"), t(": merge into one outline"), () => booleanSelection("union"), vecs > 1, () => previewBoolean("union"))}
+      {btn("tools.subtract", t("Subtract"), t(": cut later picks out of the first one you selected"), () => booleanSelection("subtract"), vecs > 1, () => previewBoolean("subtract"))}
+      {btn("tools.intersect", t("Intersect"), t(": keep only the overlap"), () => booleanSelection("intersect"), vecs > 1, () => previewBoolean("intersect"))}
+      {btn("tools.exclude", t("Exclude"), t(": keep everything except the overlap"), () => booleanSelection("exclude"), vecs > 1, () => previewBoolean("exclude"))}
       <span className="tb-sep" />
       {btn("arrange.breakApart", t("Break apart"), t(": one object per outline, holes stay with their shape"), breakApart, vecs > 0)}
       {btn("arrange.combine", t("Combine"), t(": one object, so inner shapes act as holes"), combineSelection, vecs > 1)}

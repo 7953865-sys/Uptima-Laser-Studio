@@ -86,6 +86,7 @@ export function DesignCanvas() {
   const units = useStore((s) => s.units);
   const nodeSel = useStore((s) => s.nodeSel);
   const ghosts = useStore((s) => s.ghosts);
+  const boolPreview = useStore((s) => s.boolPreview);
   const camShow = useStore((s) => s.cameraOverlay);
   const camOpacity = useStore((s) => s.cameraOpacity);
   useStore((s) => s.cameraFrameSeq);
@@ -277,7 +278,9 @@ export function DesignCanvas() {
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // items
+    // items (the ones a Weld / Subtract / … preview replaces fade back)
+    const bp = boolPreview && boolPreview.ids.every((id) => sel.includes(id)) ? boolPreview : null;
+    const fading = new Set(bp?.ids ?? []);
     const layers = new Map(doc.layers.map((l) => [l.id, l]));
     pruneLooks(new Set(doc.items.map((i) => i.id)));
     for (const it of doc.items) {
@@ -285,7 +288,7 @@ export function DesignCanvas() {
       if (l?.hidden) continue;
       const color = l?.color ?? "#888";
       const off = l && !l.enabled;
-      ctx.globalAlpha = off ? 0.3 : 1;
+      ctx.globalAlpha = (off ? 0.3 : 1) * (fading.has(it.id) ? 0.25 : 1);
       if (it.kind === "image") {
         const img = imageCache.get(it.imageId)?.el;
         const c = toPx({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
@@ -347,6 +350,34 @@ export function DesignCanvas() {
       }
     }
     ctx.globalAlpha = 1;
+
+    // Weld / Subtract / Intersect / Exclude result, while the pointer is on its button
+    if (bp) {
+      ctx.save();
+      ctx.beginPath();
+      for (const p of bp.paths) {
+        p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+        if (p.closed) ctx.closePath();
+      }
+      ctx.fillStyle = col("--accent");
+      ctx.globalAlpha = 0.25;
+      ctx.fill("evenodd");
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = col("--accent");
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      if (!bp.paths.length) {
+        const b0 = unionBox(doc.items.filter((i) => fading.has(i.id)));
+        if (b0) {
+          const m = toPx({ x: (b0.minX + b0.maxX) / 2, y: (b0.minY + b0.maxY) / 2 });
+          ctx.font = "12px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = col("--text");
+          ctx.fillText(t("Nothing left: the shapes don't overlap that way"), m.x, m.y);
+        }
+      }
+      ctx.restore();
+    }
 
     // previews (e.g. array copies), dashed
     if (ghosts.length) {
