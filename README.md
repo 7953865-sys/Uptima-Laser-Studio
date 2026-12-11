@@ -47,6 +47,25 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.18.0
+
+- **User guide:** 13 help pages covering the whole app, from getting started to troubleshooting. They'll go online
+  with the website.
+- **Shape settings button:** a selected shape shows a small pencil button by its corner. It opens that shape's
+  settings: corner radius, sides, points, teeth, scallops or turns, and the inner size, whichever the shape has.
+  The Radius and count boxes have left the tool rail.
+- **Live preview for Weld, Subtract, Intersect and Exclude:** rest the pointer on one of their toolbar buttons to
+  see the result shaded on the canvas before you click. On a Mac, highlighting them in the Tools menu or the
+  right-click Shape Tools menu does the same.
+- **Tool rail:** Select and Pan share a button, and Line and Pen share another; click again for the other tool.
+  The order is now Select, Shapes, Line / Pen, Text, Edit nodes, Measure.
+- **Shape counts:** polygons go up to 10 sides; scalloped circles and gears go down to 3.
+- **Rotary:** chuck and roller steps per rotation are kept apart, so changing one no longer changes the other.
+- **Virtual Laser and 3D slices:** slice jobs count their real moves, and the Virtual Laser shows engraving
+  building up pass by pass.
+- **Fixed:** View ▸ Camera, left over from the old Camera panel, hung the window. It's gone; the camera buttons
+  are in the Job panel.
+
 ### 0.17.0
 
 - **3D slices (relief) on galvo lasers:** a new image mode that burns a picture one depth level per pass, each pass
