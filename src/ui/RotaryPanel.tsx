@@ -21,7 +21,7 @@ export function RotaryPanel() {
   const k = perTurn / Math.max(surfacePerTurn, 1e-9);
   const circ = Math.PI * r.objectDiameter;
   return (
-    <Section title={t("Rotary")} right={<Toggle label={t("On")} value={r.enabled} onChange={(enabled) => set({ enabled })} />}>
+    <Section right={<Toggle label={t("On")} value={r.enabled} onChange={(enabled) => set({ enabled })} />}>
       {!r.enabled ? (
         <div className="muted-text">{t("Engrave cylindrical objects — tumblers, glasses, rolling pins. Turn on when the rotary attachment is fitted.")}</div>
       ) : (
@@ -39,6 +39,7 @@ export function RotaryPanel() {
             )}
             <Num label={t("Object diameter")} unit="mm" value={r.objectDiameter} min={1} step={1} onChange={(objectDiameter) => set({ objectDiameter })} hint={t("Measure where you'll engrave — tapered tumblers differ top to bottom")} />
             <Num label={t("Object circumference")} unit="mm" value={circ} min={Math.PI} step={1} onChange={(c) => set({ objectDiameter: c / Math.PI })} hint={t("Or wrap a tape or a strip of paper round it where you'll engrave — the diameter follows")} />
+            <Num label={t("Object length")} unit="mm" value={r.objectLength ?? 0} min={0} step={1} onChange={(v) => set({ objectLength: v > 0 ? v : undefined })} hint={t("Optional: shows the object's surface on the canvas, so you can lay the design out on it. 0 hides it.")} />
             {r.kind === "roller" && <Num label={t("Roller diameter")} unit="mm" value={r.rollerDiameter} min={1} step={0.5} onChange={(rollerDiameter) => set({ rollerDiameter })} hint={t("The driven roller the object rests on")} />}
             {galvo && (
               <div>
@@ -64,13 +65,13 @@ export function RotaryPanel() {
             <button className="btn small" disabled={!connected} onClick={rotaryTest} title={connected ? t("Turn the object once round, then back to where it started. Mark the object first: the mark should come right round to where it began.") : t("Connect to the laser first")}>
               {t("Test rotation")}
             </button>
-            <span className="muted-text">{t("One full turn, then back")}</span>
+            <span className="muted-text">{t("One full turn of the chuck or roller, then back")}</span>
           </div>
           <div className="row">
             <button className="btn small" disabled={!connected} onClick={() => openCalibrate("rotary")} title={connected ? undefined : t("Connect to the laser first")}>
               {t("Calibrate the Scale…")}
             </button>
-            <span className="muted-text">{t("Burn a square round the object and measure it")}</span>
+            <span className="muted-text">{t("Engrave a square on an object to improve scale")}</span>
           </div>
           <div className="muted-text">
             {t("Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.", {

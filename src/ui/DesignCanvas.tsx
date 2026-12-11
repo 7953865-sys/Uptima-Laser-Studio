@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { rulerSteps, snapPitch, type Units } from "../lib/units";
+import { fmtLenU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { anchorOf, anchorPoint, fixedAlong, loadAnchor } from "../lib/anchor";
@@ -276,6 +276,58 @@ export function DesignCanvas() {
       const p = toPx(o);
       ctx.fillStyle = col("--accent-2");
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // rotary: the object's surface unrolled flat (its length along, one turn round), a guide only (the user,
+    // 2026-12-11), in the middle of the work area (the user). Along X (galvo front to back: along Y); round the
+    // object it's a reference only, as the job starts wherever the object is turned. The dotted far edge is where
+    // the surface comes round to the start.
+    const rot = machine?.rotary;
+    if (rot?.enabled && (rot.objectLength ?? 0) > 0) {
+      const fb = machine!.motion === "galvo" && !!rot.frontToBack;
+      const len = rot.objectLength!, round = Math.PI * rot.objectDiameter;
+      const ow = fb ? round : len, oh = fb ? len : round;
+      const a = toPx({ x: (bedW - ow) / 2, y: (bedH - oh) / 2 });
+      const z = toPx({ x: (bedW + ow) / 2, y: (bedH + oh) / 2 });
+      const x0 = Math.min(a.x, z.x), y0 = Math.min(a.y, z.y), w = Math.abs(z.x - a.x), h = Math.abs(z.y - a.y);
+      const accent = col("--accent");
+      ctx.save();
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.07;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x0 + 0.5, y0 + 0.5, w, h);
+      // the seam: where one turn ends
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      if (fb) { ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w, y0 + h); } else { ctx.moveTo(x0, y0 + h); ctx.lineTo(x0 + w, y0 + h); }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = accent;
+      // the title centered on the top line and the sizes on the bottom one (the user, 2026-12-11), each on a patch
+      // of the outline's own tinted background so the line doesn't run through it
+      const onLine = (text: string, y: number, font: string) => {
+        ctx.font = font;
+        const tw = ctx.measureText(text).width, cxp = x0 + w / 2;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = col("--bed");
+        ctx.fillRect(cxp - tw / 2 - 6, y - 9, tw + 12, 18);
+        ctx.globalAlpha = 0.07;
+        ctx.fillStyle = accent;
+        ctx.fillRect(cxp - tw / 2 - 6, y - 9, tw + 12, 18);
+        ctx.globalAlpha = 0.9;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, cxp, y + 0.5);
+      };
+      onLine(t("Rotary").toLocaleUpperCase(), y0, "600 13px ui-sans-serif, system-ui");
+      const label = t("Object: {len} long, {round} circumference", { len: fmtLenU(len, units, units === "in" ? 2 : 0), round: fmtLenU(round, units, units === "in" ? 2 : 0) });
+      onLine(label, y0 + h, "11px ui-sans-serif, system-ui");
+      ctx.restore();
     }
 
     // items (the ones a Weld / Subtract / … preview replaces fade back)

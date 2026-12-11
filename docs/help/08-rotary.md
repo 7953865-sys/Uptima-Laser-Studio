@@ -52,6 +52,16 @@ of paper round the object and measure it). Changing one changes the other.
 Under the fields, the pane tells you how much design height fits once round the object. If your design is taller than
 that, PiLight warns you when it prepares the job: it would wrap over itself.
 
+### Object length
+
+Optional. Type the object's length, and the canvas shows its surface unrolled flat in the middle of the work area
+while the rotary is on: a dashed outline as long as the object and as tall as once round it, so you can lay the
+design out on it. The dotted far edge is where the surface comes back round to the start, so keep the design inside
+the outline. Round the object the outline is a guide only: the job starts wherever the object is turned when you
+press **Start**. Leave the length at 0 to hide it.
+
+The Virtual Laser draws the object at the same length.
+
 ### Roller diameter
 
 Shown for roller rotaries. Measure the driven roller, the one the motor turns and the object rests on. With rollers,
@@ -105,7 +115,7 @@ rotary that turns the other way round, for example one mounted with its motor on
 
 ### Test rotation
 
-**Test rotation** turns the rotary one full turn, then back to where it started. Put a pencil or tape mark on the
+**Test rotation** turns the chuck or roller one full turn, then back to where it started. Put a pencil or tape mark on the
 object first and watch it.
 
 - On a gantry laser, it turns the object once round: the mark should come right round to where it began.
