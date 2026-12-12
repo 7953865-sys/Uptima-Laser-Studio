@@ -43,13 +43,18 @@ struct Builder {
     moves: Vec<Mv>,
     pos: Pt,
     rapid_feed: f64,
+    /// whether this section has moved to its start yet: each section begins with a laser-off move, even to where the
+    /// beam should already be. The head may be anywhere when a job starts, and a driver may leave out the section
+    /// before (0 % power) or burn it in strips; without the move the first burn ran from there (review, 2026-12-12).
+    placed: bool,
 }
 
 impl Builder {
     fn rapid(&mut self, p: Pt) {
-        if p.dist(self.pos) < 1e-6 {
+        if self.placed && p.dist(self.pos) < 1e-6 {
             return;
         }
+        self.placed = true;
         self.moves.push(Mv { x: p.x, y: p.y, power: 0.0, feed: self.rapid_feed, rapid: true });
         self.pos = p;
     }
@@ -57,12 +62,20 @@ impl Builder {
         if p.dist(self.pos) < 1e-9 {
             return;
         }
+        if !self.placed {
+            self.rapid(self.pos);
+        }
         self.moves.push(Mv { x: p.x, y: p.y, power, feed, rapid: false });
         self.pos = p;
     }
+    /// The moves so far, as a section's; the next section starts with its own laser-off move.
+    fn take_section(&mut self) -> Vec<Mv> {
+        self.placed = false;
+        std::mem::take(&mut self.moves)
+    }
     /// Short hops stay as laser-off G1 moves so raster rows flow smoothly.
     fn travel(&mut self, p: Pt, feed: f64, near: f64) {
-        if p.dist(self.pos) <= near {
+        if self.placed && p.dist(self.pos) <= near {
             self.cut(p, 0.0, feed);
         } else {
             self.rapid(p);
@@ -101,7 +114,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     // the laser's plug-in sets its rules: travel speed, speed caps and run-ups (docs/PLUGINS.md §4.3)
     let plugin = crate::plugin::plugin_for(machine);
     let rapid_feed = plugin.rapid_feed(machine);
-    let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed };
+    let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed, placed: false };
     let mut sections = Vec::new();
 
     for layer in doc.layers.iter().filter(|l| l.burns()) {
@@ -212,13 +225,13 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
                 }
             }
             if z_moves {
-                let moves = std::mem::take(&mut b.moves);
+                let moves = b.take_section();
                 if !moves.is_empty() {
                     sections.push(Section { layer: layer.clone(), moves, depth: z_offset + (pass / layer.z_every.max(1)) as f64 * z_step, repeat: 1 });
                 }
             }
         }
-        let moves = std::mem::take(&mut b.moves);
+        let moves = b.take_section();
         if !moves.is_empty() {
             sections.push(Section { layer: layer.clone(), moves, depth: 0.0, repeat });
         }
@@ -1116,12 +1129,13 @@ fn plan_image_at(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageS
         })
         .collect();
     let turned = ImageItem { rotation: im.rotation - angle, mask, ..im.clone() };
-    let mut t = Builder { moves: Vec::new(), pos: turn(b.pos, -angle), rapid_feed: b.rapid_feed };
+    let mut t = Builder { moves: Vec::new(), pos: turn(b.pos, -angle), rapid_feed: b.rapid_feed, placed: b.placed };
     plan_image(&mut t, &turned, layer, images, slice)?;
     for mv in t.moves {
         let p = turn(Pt::new(mv.x, mv.y), angle);
         b.moves.push(Mv { x: p.x, y: p.y, ..mv });
         b.pos = p;
+        b.placed = true;
     }
     Ok(())
 }

@@ -99,6 +99,18 @@ export function jobProgress(p: Progress) {
   endListeners.forEach((f) => f(result));
 }
 
+/** The connection closed with a job on: it ended here, as "stopped" (PiLight was sending it) or "unknown" (the laser
+ *  has the whole job and may carry on). Without this the record stayed open, and the next frame's end closed it. */
+export function jobLost(result: "stopped" | "unknown") {
+  if (!current) return;
+  const id = current;
+  current = null;
+  stopping = false;
+  jobs = jobs.map((j) => (j.id === id ? { ...j, result } : j));
+  changed();
+  endListeners.forEach((f) => f(result));
+}
+
 export function clearJobs() {
   jobs = [];
   current = null;

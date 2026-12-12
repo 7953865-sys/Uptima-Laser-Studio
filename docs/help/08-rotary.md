@@ -35,8 +35,9 @@ While the rotary is on, every job on that laser is a rotary job. Switch it off a
 
 <!-- screenshot: the Rotary pane switched on, on a gantry laser, with Roller picked -->
 
-> **Note:** On a galvo laser whose card PiLight can't turn a rotary with yet, the Rotary pane says so instead of
-> showing the fields.
+> **Note:** PiLight can't turn a rotary on every laser yet: not on some galvo cards, the newer xTool network models, or
+> Aliencell lasers on Wi-Fi (use USB for those). The Rotary pane says so instead of showing the fields, and if the
+> rotary is still on, jobs and frames aren't sent until you turn it off.
 
 ## The Rotary pane
 

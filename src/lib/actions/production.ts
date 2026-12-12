@@ -4,10 +4,10 @@ import { api } from "../api";
 import { itemBox } from "../geom";
 import { commit, getState, inTab, setState, toast } from "../store";
 import { onJobEnd } from "../jobLog";
-import { afterRun } from "../series";
+import { afterRun, type SeriesState } from "../series";
 import { advance, defaultVars, hasTokens, parseCsv, type VarText } from "../variableText";
 import type { Doc, Item, Path, VectorItem } from "../types";
-import { startJob } from "./laser";
+import { cancelStart, seriesKey, startJob } from "./laser";
 import { barcodePaths, keepAnchor, textToPaths } from "./text";
 
 // ---------------------------------------------------------------- production runs
@@ -16,7 +16,13 @@ import { barcodePaths, keepAnchor, textToPaths } from "./text";
 export function initSeries() {
   return onJobEnd((r) => {
     const s = getState();
-    const next = afterRun(s.series, r === "unknown" || r === "running" ? "stopped" : r, s.seriesCfg, Date.now());
+    let next = afterRun(s.series, r === "unknown" || r === "running" ? "stopped" : r, s.seriesCfg, Date.now());
+    // another page (or laser) since this run began: the rest of the series isn't for it
+    if ((next.kind === "countdown" || next.kind === "waiting") && moved(next)) {
+      setState({ series: { kind: "idle" } });
+      toast(MOVED, "info");
+      return;
+    }
     setState({ series: next });
     if (s.series.kind === "running" && next.kind === "idle" && r !== "finished") toast(`Series stopped after run ${s.series.run} of ${s.series.total}.`, "error");
     else if (s.series.kind === "running" && next.kind === "idle") toast(`Series done: ${s.series.total} runs.`);
@@ -24,26 +30,41 @@ export function initSeries() {
       // the next run starts in its own tab: at once if it's in front, else when it next comes to the front (starting
       // a job waits on things, which only the front tab can do)
       const tab = getState().tabId;
+      const at = next.at;
       setTimeout(() => {
         if (getState().tabId !== tab) {
           if (inTab(tab, () => getState().series.kind === "countdown")) toast("A series' next run is waiting: it starts when you go to its tab.");
           return;
         }
         const c = getState().series;
-        if (c.kind === "countdown" && c.at === next.at) startJob();
-      }, Math.max(0, next.at - Date.now()));
+        if (c.kind === "countdown" && c.at === at) startDue(c);
+      }, Math.max(0, at - Date.now()));
     }
   });
+}
+
+const MOVED = "The series ended: its next run was for another laser or page.";
+const moved = (s: SeriesState & { key?: string }) => s.key !== undefined && s.key !== seriesKey();
+
+/** A countdown has run out: start the next run, if the laser, connection and page are still the ones it's for. */
+function startDue(c: SeriesState) {
+  if (moved(c) || !getState().connected) {
+    setState({ series: { kind: "idle" } });
+    toast(MOVED, "info");
+    return;
+  }
+  startJob();
 }
 
 /** A tab came to the front: a series' next run that came due while it was in the back starts now. */
 export function resumeSeriesIfDue() {
   const c = getState().series;
-  if (c.kind === "countdown" && c.at <= Date.now()) startJob();
+  if (c.kind === "countdown" && c.at <= Date.now()) startDue(c);
 }
 
 /** Give up on the rest of a series (between runs). */
 export function cancelSeries() {
+  cancelStart();
   setState({ series: { kind: "idle" } });
 }
 

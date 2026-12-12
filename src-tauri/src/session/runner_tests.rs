@@ -219,3 +219,86 @@ fn a_command_thread_speaks_for_a_connection_only_while_it_opens_it() {
     }
     assert_eq!(THIS_SESSION.with(|g| g.get()), 0, "back to no connection after connecting");
 }
+
+/// The virtual laser, with everything written to it kept.
+struct Wire {
+    inner: crate::link::VirtualLink,
+    sent: Arc<Mutex<Vec<u8>>>,
+}
+impl Link for Wire {
+    fn describe(&self) -> String {
+        self.inner.describe()
+    }
+    fn write_all(&mut self, b: &[u8]) -> std::io::Result<()> {
+        self.sent.lock().unwrap().extend_from_slice(b);
+        self.inner.write_all(b)
+    }
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.read(buf)
+    }
+}
+
+#[test]
+fn a_running_grbl_job_isnt_replaced_and_stops_with_the_connection() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-progress"]);
+    let machine: Machine = serde_json::from_str(r#"{"bedW":100,"bedH":100,"maxRate":6000}"#).unwrap();
+    let speed = Arc::new(AtomicU64::new(1.0f64.to_bits()));
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let link: Box<dyn Link> = Box::new(Wire { inner: crate::link::VirtualLink::new(100.0, 100.0, 6000.0, speed, Box::new(|_| {})), sent: sent.clone() });
+    let (tx, rx) = channel();
+    let h2 = h.clone();
+    let t = std::thread::spawn(move || run_grbl(h2, link, machine, rx, Flow::grbl()));
+    // constant power: the beam would stay on if the lines just ended
+    let mut job: Vec<String> = vec!["M3 S0".into()];
+    job.extend((0..200).map(|i| format!("G1 X{} Y{} S50 F600", 10 + i % 80, 10 + (i * 7) % 80)));
+    tx.send(Cmd::Job(job)).unwrap();
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-progress" && p.contains("\"running\":true"))));
+    // a second job, and a frame: refused
+    tx.send(Cmd::Job(vec!["G0 X77.7".into()])).unwrap();
+    tx.send(Cmd::Frame(vec!["G0 X88.8".into()])).unwrap();
+    assert!(wait_for(&log, |ev| ev.iter().filter(|(n, p)| n == "laser-console" && p.contains("still busy")).count() == 2));
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
+    let wire = sent.lock().unwrap().clone();
+    assert_eq!(wire.last(), Some(&0x18), "the last thing sent is the reset");
+    let text = String::from_utf8_lossy(&wire).to_string();
+    assert!(!text.contains("X77.7") && !text.contains("X88.8"));
+}
+
+#[test]
+fn an_idle_grbl_laser_isnt_reset_on_disconnect() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let machine: Machine = serde_json::from_str(r#"{"bedW":100,"bedH":100,"maxRate":6000}"#).unwrap();
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let link: Box<dyn Link> =
+        Box::new(Wire { inner: crate::link::VirtualLink::new(100.0, 100.0, 6000.0, Arc::new(AtomicU64::new(1.0f64.to_bits())), Box::new(|_| {})), sent: sent.clone() });
+    let (tx, rx) = channel();
+    tx.send(Cmd::Disconnect).unwrap();
+    run_grbl(h, link, machine, rx, Flow::grbl());
+    assert!(!sent.lock().unwrap().contains(&0x18));
+}
+
+#[test]
+fn stop_and_disconnect_are_heard_while_a_session_waits() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let (tx, rx) = channel();
+    let host = Host { app: &h, rx: &rx };
+    let mut heard = Heard::Nothing;
+    heard.listen(&host, "busy");
+    assert_eq!(heard, Heard::Nothing);
+    tx.send(Cmd::Line("G0 X1".into())).unwrap();
+    heard.listen(&host, "busy");
+    assert_eq!(heard, Heard::Nothing, "other commands are refused");
+    tx.send(Cmd::Stop).unwrap();
+    heard.listen(&host, "busy");
+    assert_eq!(heard, Heard::Stop);
+    heard.listen(&host, "busy");
+    assert_eq!(heard, Heard::Stop, "and remembered");
+    tx.send(Cmd::Disconnect).unwrap();
+    heard.listen(&host, "busy");
+    assert_eq!(heard, Heard::Quit);
+}

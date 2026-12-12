@@ -55,7 +55,7 @@ import { reportedModelPatch } from "./lib/pidev/deviceUpdates";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
 import { watchFirstJobs } from "./lib/verifyLaser";
-import { autoConnect, setMaterialHeight } from "./lib/actions";
+import { autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
 import { showFieldMenu } from "./ui/contextMenu";
 
 /** Node editing: a curve with a node at each end. */
@@ -219,10 +219,15 @@ export default function App() {
         }),
       ),
       // a looping frame ends when the laser goes idle again (stopped, or it ended by itself)
-      events.status((status, sid) => route(sid, () => setState(status?.state === "Idle" ? { status, framing: false } : { status }))),
+      events.status((status, sid) => route(sid, () => setState({
+        status,
+        ...(status?.state === "Idle" ? { framing: false } : {}),
+        // Pause / Resume follows the laser, whoever paused it (its own button, a key, PiLight)
+        ...(status?.state === "Hold" ? { paused: true } : status?.state === "Run" ? { paused: false } : {}),
+      }))),
       events.progress((progress, sid) =>
         route(sid, () => {
-          setState({ progress });
+          setState(progress.running ? { progress } : { progress, paused: false });
           jobProgress(progress);
         }),
       ),
@@ -230,9 +235,11 @@ export default function App() {
       events.burns((b, sid) => route(sid, () => burnBus.forEach((f) => f(b)), true)),
       events.closed((sid) =>
         route(sid, () =>
-          setState({ connected: false, status: null, framing: false, measuring: false, heightPicking: false, laserModel: "", upload: null }),
+          connectionClosed(),
         ),
       ),
+      // a Stop that didn't get through: over the app, not only in the Console (a background tab's error already is)
+      events.alert((text, sid) => route(sid, () => { if (!inBackground()) showToast(text, "error"); })),
       events.upload((u, sid) =>
         route(sid, () => setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null })),
       ),

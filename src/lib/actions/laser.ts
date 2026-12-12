@@ -4,16 +4,17 @@ import { rotarySteps } from "../rotarySteps";
 import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
 import { fmtLen, speedUnitFor } from "../units";
-import { capsFor, linkCaps, measureHow } from "../caps";
+import { capsFor, linkCaps, measureHow, rotaryRefused } from "../caps";
 import { hideSimWindow, openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
 import { connectionOf } from "../connKinds";
 import { getPrefs } from "../prefs";
+import { t } from "../i18n";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { rectPath, translate, unionBox } from "../geom";
 import { commit, getState, holdTab, inTab, makeLayer, newId, newSessionId, setState, tabLocal, toast, log, type ConnKind } from "../store";
-import { jobStarted, jobStopping } from "../jobLog";
+import { jobLost, jobStarted, jobStopping } from "../jobLog";
 import { onStart } from "../series";
 import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
 import type { Item, Machine, TextSpec } from "../types";
@@ -29,15 +30,13 @@ import { heldToRanges } from "../pidev/layerFields";
 let genSeq = 0;
 let outputMachine: unknown = null;
 let outputHead = "";
-let paused = false;
-// each laser tab has its own job preview and pause
+// each laser tab has its own job preview
 tabLocal({
-  save: () => ({ genSeq, outputMachine, outputHead, paused }),
+  save: () => ({ genSeq, outputMachine, outputHead }),
   load: (v) => {
     genSeq = v?.genSeq ?? 0;
     outputMachine = v?.outputMachine ?? null;
     outputHead = v?.outputHead ?? "";
-    paused = v?.paused ?? false;
   },
 });
 
@@ -269,11 +268,50 @@ export async function autoConnect() {
   }
 }
 
-export async function disconnectLaser() {
-  await api.disconnect(getState().session);
+/** Goes up with every Stop, End series and Disconnect: a job or frame still being got ready checks it, and isn't sent
+ *  once it has changed. */
+let stops = 0;
+export const cancelStart = () => void stops++;
+/** a job is being got ready (one at a time: its tab is held in front) */
+let starting = false;
+
+const ROTARY_REFUSED = "PiLight can't turn a rotary on this connection yet, and the design would burn flat. Turn Rotary off first.";
+
+/** What a series repeats: the same laser, connection and page (`SeriesState.key`). */
+export const seriesKey = (s = getState()) => `${s.session}|${s.machine?.id ?? ""}|${s.pageId}`;
+
+/** A connection closed, however it did: nothing here runs any more, so nothing may start from it by itself. */
+export function connectionClosed() {
+  const s = getState();
+  const running = !!s.progress?.running;
+  // a laser that has the whole job carries on by itself; one PiLight was sending lines to stopped
+  const own = linkCaps(s).upload;
+  setState({
+    connected: false, status: null, framing: false, paused: false, measuring: false, heightPicking: false, laserModel: "", upload: null,
+    ...(running ? { progress: { ...s.progress!, running: false } } : {}),
+  });
+  jobLost(own ? "unknown" : "stopped");
+  if (getState().series.kind === "countdown") {
+    setState({ series: { kind: "idle" } });
+    toast("The laser disconnected, so the series ended.", "error");
+  }
+}
+
+/** False if the user decided not to (a job PiLight is sending stops with the connection). */
+export async function disconnectLaser(): Promise<boolean> {
+  const s = getState();
+  if (s.progress?.running && s.connKind !== "virtual" && !linkCaps(s).upload) {
+    const go = await ask(t("A job is running on {laser}. Disconnecting stops it. Disconnect anyway?", { laser: s.machine?.name ?? "" }), {
+      title: t("Job running"), kind: "warning", okLabel: t("Stop and disconnect"), cancelLabel: t("Keep it running"),
+    });
+    if (!go) return false;
+  }
+  cancelStart();
+  await api.disconnect(s.session);
   // the Virtual Laser window goes with the virtual laser (it comes back, burns and all, on Connect)
   if (getState().connKind === "virtual") hideSimWindow();
   setState({ connected: false, status: null });
+  return true;
 }
 
 /** Galvo cards whose power control PiLight hasn't learned for this source (the driver's `powerKnown`; mirrors Rust
@@ -284,15 +322,33 @@ export function galvoPowerUnknown(m: Machine): boolean {
 }
 
 /** Start: the tab is held in front until the job has gone to its laser (it reads the design, then sends it). */
-export const startJob = () => holdTab(startJobNow);
+export const startJob = () => holdTab(async () => {
+  // Start has a key (⌘↩) as well as its button: never twice, and never over a running job
+  if (starting) return toast("The job is already on its way to the laser.", "info");
+  starting = true;
+  try {
+    await startJobNow();
+  } finally {
+    starting = false;
+  }
+});
 
 async function startJobNow() {
   const s = getState();
+  const before = stops;
+  /** Stop (or End series, Disconnect) was pressed since Start: the job isn't sent */
+  const stopped = () => {
+    if (stops === before) return false;
+    toast("Stopped: the job wasn't sent.", "info");
+    return true;
+  };
   if (s.upload) return toast("The job is still on its way to the laser.", "info");
+  if (s.connected && s.progress?.running && !s.framing) return toast("The laser is still running a job. Stop it or wait for it to finish.", "info");
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
   if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
     return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the manufacturer's software setting the power.`, "error");
+  if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
   // a frame still running (galvos loop theirs until stopped) is stopped first, and the job waits for the laser to
@@ -301,11 +357,13 @@ async function startJobNow() {
     setState({ framing: false });
     await api.stopJob(s.session).catch(() => {});
     for (let i = 0; i < 50 && getState().status?.state === "Run"; i++) await new Promise((r) => setTimeout(r, 100));
+    if (getState().status?.state === "Run") return toast("The laser is still framing. Press Stop, then Start again.", "error");
   }
+  if (stopped()) return;
   if (!(await heightReady())) return;
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
   const out = await generateNow();
-  if (!out) return;
+  if (!out || stopped()) return;
   if (!out.stats.moves) return toast("Nothing to burn — add shapes and enable a layer.", "error");
   // values outside what this laser takes go at its limit: say which
   const held = s.machine ? heldToRanges(s.doc.layers, s.machine).held : [];
@@ -314,6 +372,7 @@ async function startJobNow() {
     toast(`${held.length === 1 ? "One setting is" : `${held.length} settings are`} outside this laser's range and will be sent at its limit: ${held.slice(0, 3).join("; ")}${held.length > 3 ? "…" : ""}`, "info");
   }
   if (s.connKind === "virtual") await openSimWindow(); // watch it burn, from the first move
+  if (stopped()) return;
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)
   const uploads = linkCaps(s).upload;
   if (uploads) setState({ upload: { state: "preparing", since: Date.now() } });
@@ -330,9 +389,16 @@ async function startJobNow() {
     if (uploads) setState({ upload: null });
     throw e;
   }
+  // Stop pressed while the job was being planned and handed over reached the laser before the job did: again
+  if (stops !== before) {
+    if (uploads) setState({ upload: null });
+    await api.stopJob(s.session).catch(() => {});
+    toast("Stopped.", "info");
+    return;
+  }
   const st = getState();
   // the next Start asks about the material height again
-  setState({ series: onStart(st.series, st.seriesCfg), heightOk: false, jobPageId: st.pageId });
+  setState({ series: onStart(st.series, st.seriesCfg, seriesKey(st)), heightOk: false, paused: false, jobPageId: st.pageId });
   jobStarted({
     project: st.projectPath ? st.projectPath.split(/[\\/]/).pop()!.replace(/\.(pilight|smeb)$/, "") : "Untitled",
     machine: st.machine?.name ?? "",
@@ -370,8 +436,16 @@ export const frameJob = (opts: { laserOff?: boolean } = {}) => holdTab(() => fra
 async function frameJobNow(opts: { laserOff?: boolean }) {
   const s = getState();
   if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
+  // Frame has a key (⌘F) as well as its button: never over a running job, which it would end
+  const busy = () => starting || !!getState().upload || !!getState().progress?.running;
+  const BUSY = "The laser is running a job. Frame when it's done, or stop it first.";
+  if (busy()) return toast(BUSY, "info");
+  if (s.framing) return; // already tracing
+  if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
+  const before = stops;
   const out = await frameOutput();
-  if (!out || !s.machine) return;
+  if (!out || !s.machine || stops !== before) return;
+  if (busy()) return toast(BUSY, "info");
   const b = out.stats.bbox;
   // An empty job's bbox comes back as Infinity, which JSON turns into null —
   // and isFinite(null) is true, so guard on the move count and real numbers.
@@ -461,9 +535,19 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   await api.frameJob(s.session, lines.join("\n"));
 }
 
+/** Pause, or carry on when paused: by what the laser reports (Hold), else by what was asked last. */
 export async function pauseResume() {
-  paused = !paused;
-  await api.realtime(getState().session, paused ? 0x21 : 0x7e);
+  const s = getState();
+  const held = s.status?.state === "Hold";
+  if (!s.connected || (!s.progress?.running && !held)) return;
+  const link = linkCaps(s);
+  if (link.controlsOnLaser) return toast("Use the button on the laser to pause and carry on.", "info");
+  if (link.noPause) return toast("PiLight can't pause this laser. Use Stop.", "error");
+  // these only go on from their own button
+  if (link.buttonResumes) return held ? toast("Press the button on the laser to carry on (lid closed).", "info") : api.realtime(s.session, 0x21);
+  const resume = held || s.paused;
+  setState({ paused: !resume });
+  await api.realtime(s.session, resume ? 0x7e : 0x21);
 }
 
 /** Lasers with auto focus on a link that has it (ComMarker COX on USB): the head finds the best height with its sensor. */
@@ -482,11 +566,13 @@ export async function focusLaser() {
 }
 
 export async function stopLaser() {
-  paused = false;
-  setState({ framing: false });
+  cancelStart();
   jobStopping();
-  setState({ series: { kind: "idle" } });
-  await api.stopJob(getState().session).catch(() => {});
+  setState({ framing: false, paused: false, series: { kind: "idle" } });
+  const s = getState();
+  await api.stopJob(s.session).catch((e) => {
+    if (getState().connected) toast(`Stop didn't reach the laser: stop it at the laser. (${e})`, "error");
+  });
 }
 
 export const home = () => api.sendLine(getState().session, "$H").catch((e) => toast(String(e), "error"));

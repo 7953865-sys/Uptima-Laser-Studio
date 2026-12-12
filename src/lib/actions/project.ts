@@ -7,7 +7,7 @@ import { api } from "../api";
 import { syncLanguageMenu, t } from "../i18n";
 import { getPrefs, setPrefs } from "../prefs";
 import { addTab, defaultDoc, freshTab, getState, holdTab, inTab, makeLayer, resetHistory, setState, switchTab, toast, allPages, newPageId, setPages, type ConnKind } from "../store";
-import { tabForOpening, tabLabels } from "../tabs";
+import { tabForOpening, tabLabels, type TabLabel } from "../tabs";
 import type { Doc, ImageItem } from "../types";
 import { cacheImage, imageCache } from "./importing";
 import { isLightBurnFile, openLightBurn } from "./lightburn";
@@ -34,7 +34,8 @@ export async function newProject() {
   resetHistory();
   clearAutosave();
   setPages([{ id: newPageId(), name: "Page 1", doc }], "");
-  setState({ projectPath: null, dirty: false });
+  // a series repeats the design it began with
+  setState({ projectPath: null, dirty: false, series: { kind: "idle" } });
 }
 
 export async function saveProject(as = false) {
@@ -78,7 +79,7 @@ async function loadProjectFile(f: ProjectFile, path: string | null, dirty: boole
   const m = getState().machines.find((x) => x.id === f.machineId);
   resetHistory();
   setPages(pages, f.page ?? "");
-  setState({ projectPath: path, dirty, ...(m ? { machine: m } : {}) });
+  setState({ projectPath: path, dirty, series: { kind: "idle" }, ...(m ? { machine: m } : {}) });
 }
 
 // ---------------------------------------------------------------- autosave / recovery, per laser tab
@@ -156,6 +157,26 @@ async function sessionOnQuit() {
   await writeSession(false);
 }
 
+/** Jobs are running: ask before PiLight goes. A laser PiLight sends the job to stops then (Rust `end_all_sessions`);
+ *  one that has the whole job carries on. */
+async function leaveJobs(labels: TabLabel[]): Promise<boolean> {
+  const running = labels.filter((l) => l.running);
+  if (!running.length) return true;
+  const laser = running[0].laser || running[0].file;
+  const n = running.length;
+  const stops = running.some((l) => !l.ownJob);
+  return ask(
+    n === 1
+      ? stops
+        ? t("A job is running on {laser}. Closing PiLight stops it. Close anyway?", { laser })
+        : t("A job is running on {laser}. It carries on, but PiLight stops watching it. Close anyway?", { laser })
+      : stops
+        ? t("{n} jobs are running. Closing PiLight stops them, except on lasers that run a job by themselves. Close anyway?", { n })
+        : t("{n} jobs are running. They carry on, but PiLight stops watching them. Close anyway?", { n }),
+    { title: t("Jobs running"), kind: "warning", okLabel: t("Close anyway"), cancelLabel: t("Keep PiLight open") },
+  );
+}
+
 /**
  * Quit / close the window: with unsaved changes, ask first. Leaving without
  * saving forgets the autosave too, so there's no recovery prompt next time.
@@ -163,16 +184,7 @@ async function sessionOnQuit() {
 export async function requestClose() {
   // every laser tab counts: a job running in any, unsaved work in any
   const labels = tabLabels();
-  const running = labels.filter((l) => l.running);
-  if (running.length) {
-    const go = await ask(
-      running.length === 1
-        ? t("A job is running on {laser}. Closing PiLight stops watching it. Close anyway?", { laser: running[0].laser || running[0].file })
-        : t("{n} jobs are running. Closing PiLight stops watching them. Close anyway?", { n: running.length }),
-      { title: t("Jobs running"), kind: "warning", okLabel: t("Close anyway"), cancelLabel: t("Keep PiLight open") },
-    );
-    if (!go) return;
-  }
+  if (!(await leaveJobs(labels))) return;
   const unsaved = labels.filter((l) => l.dirty);
   if (unsaved.length) {
     const leave = await ask(
@@ -194,6 +206,7 @@ export async function requestClose() {
 
 /** Restart PiLight (a new language shows from the start), asking first if there's unsaved work. */
 export async function requestRestart() {
+  if (!(await leaveJobs(tabLabels()))) return;
   if (tabLabels().some((l) => l.dirty)) {
     const go = await ask(t("You have unsaved changes. Restart without saving them?"), {
       title: t("Unsaved changes"),

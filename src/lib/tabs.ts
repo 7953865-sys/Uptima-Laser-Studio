@@ -3,6 +3,7 @@
 // series' run that came due, and closing a tab's connection.
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
+import { linkCaps } from "./caps";
 import { t } from "./i18n";
 import { addTab, freshTab, getState, removeTab, switchTab, tabHeld, tabState, toast } from "./store";
 import { resumeSeriesIfDue } from "./actions/production";
@@ -55,6 +56,8 @@ export interface TabLabel {
   laser: string;
   connected: boolean;
   running: boolean;
+  /** the laser has the whole job and carries on without PiLight */
+  ownJob: boolean;
   /** 0–100 while running */
   pct: number;
   /** the laser reports an alarm */
@@ -72,6 +75,7 @@ export function tabLabels(): TabLabel[] {
       laser: ts.machine?.name ?? "",
       connected: ts.connected,
       running: !!p?.running,
+      ownJob: linkCaps(ts).upload,
       pct: p?.running && p.total ? Math.min(100, Math.round((100 * p.acked) / p.total)) : 0,
       alarm: ts.connected && /^alarm/i.test(ts.status?.state ?? ""),
       dirty: ts.dirty && (ts.doc.items.length > 0 || ts.pages.length > 1 || !!ts.projectPath),

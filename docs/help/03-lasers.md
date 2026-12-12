@@ -156,6 +156,10 @@ on the **Machine & Work Area** tab is the same as the wizard's step.
    laser's state.
 3. When you're done, press **Disconnect**.
 
+Disconnecting, or quitting PiLight, while a job runs stops the job on lasers PiLight feeds as they burn (most USB
+lasers); it asks first. Lasers that hold the whole job themselves, such as many xTool models on Wi-Fi, carry on: stop
+those with **Stop**, or at the laser.
+
 Some xTool lasers ask before they let PiLight in. A window **Allow PiLight on your laser** appears: press the button
 on the laser or accept it on its screen.
 

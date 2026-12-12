@@ -40,7 +40,7 @@ pub(crate) enum Paired {
 }
 
 /// Pair with the machine: instant with a saved token, otherwise one button press.
-pub(crate) fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, key: &str, rx: &Receiver<Cmd>) -> Paired {
+pub(crate) fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, key: &str, rx: &Receiver<Cmd>, stop: &mut bool) -> Paired {
     let console = |dir: &'static str, text: String| {
         crate::session::emit(&app, "laser-console", ConsoleMsg { dir, text });
     };
@@ -50,6 +50,7 @@ pub(crate) fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &s
     };
     let saved = load_pairing(app, key, host);
     let quit = std::cell::Cell::new(false);
+    let stop_heard = std::cell::Cell::new(false);
     let result = client.pair(
         &saved,
         Duration::from_secs(120),
@@ -63,11 +64,13 @@ pub(crate) fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &s
                     quit.set(true);
                     return true;
                 }
+                Ok(Cmd::Stop) => stop_heard.set(true), // sent once we're paired, if the caller was connected before
                 Ok(_) => continue, // other commands wait until we're paired
                 Err(TryRecvError::Empty) => return false,
             }
         },
     );
+    *stop |= stop_heard.get();
     match result {
         Ok(token) => {
             if !token.is_empty() {

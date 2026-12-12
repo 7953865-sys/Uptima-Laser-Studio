@@ -63,6 +63,8 @@ export interface Caps {
   galvoCard: boolean;
   /** a galvo card that turns a rotary: rotary jobs burn in strips (Rust `galvo_rotary`) */
   galvoRotary: boolean;
+  /** PiLight can't turn a rotary on this (gantry) laser */
+  noRotary: boolean;
   /** the controller's name in a laser's summary ("" on no driver) */
   label: string;
   /** the manufacturer's usual app, if the driver says */
@@ -92,7 +94,7 @@ export function capsFor(m: M | null | undefined): Caps {
   const more = {
     jog: !!c.jog, grblCommands: !!c.grblCommands, gcodeJobs: !!c.gcodeJobs, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
     buttonStart: !!c.buttonStart, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
-    corFile: !!c.corFile, galvoCard: !!d?.galvoCard, galvoRotary: !!c.galvoRotary, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
+    corFile: !!c.corFile, galvoCard: !!d?.galvoCard, galvoRotary: !!c.galvoRotary, noRotary: !!c.noRotary, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
   };
   if (!m) return { ownFocus: false, measure: "none", bedZ: 0, autoFocusSetting: false, camera: "none", cameraData: null, ...more };
   const cameraData = xtoolProfileFor(m);
@@ -105,13 +107,14 @@ export function capsFor(m: M | null | undefined): Caps {
 
 /** What a connection does (by `connKind`): a laser that takes the whole job as a file (Start uploads it first),
  *  whose button resumes a paused job, and over which the driver's tools (Measure, the head camera) work. */
-const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; controlsOnLaser?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean }> = {
+const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; controlsOnLaser?: boolean; noPause?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean }> = {
   "xtool-v2": { upload: true, buttonResumes: true, tools: true, plannedJob: true },
   "xtool-wifi": { upload: true },
   // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
   // pause, carry on and stop only with the laser's button: Aliencell Space has none either (the user, 2026-12-08)
   aliencell: { upload: true, plannedJob: true, tools: true, controlsOnLaser: true },
-  "usb-galvo": { autoFocus: true, plannedJob: true },
+  // no pause was ever recorded on a galvo card: Stop is all PiLight has
+  "usb-galvo": { autoFocus: true, plannedJob: true, noPause: true },
 };
 
 export interface LinkCaps {
@@ -119,6 +122,8 @@ export interface LinkCaps {
   buttonResumes: boolean;
   /** PiLight can't pause or stop a job: the laser's own button does both */
   controlsOnLaser: boolean;
+  /** PiLight can stop a job but not pause it */
+  noPause: boolean;
   /** Measure and the head camera work now */
   tools: boolean;
   /** the Focus button (the laser has auto focus, and it's on this link) */
@@ -134,11 +139,19 @@ export function linkCaps(s: { connKind?: string | null; machine?: Machine | null
     upload: !!l.upload,
     buttonResumes: !!l.buttonResumes,
     controlsOnLaser: !!l.controlsOnLaser,
+    noPause: !!l.noPause,
     tools: !!l.tools,
     autoFocus: !!l.autoFocus && !!m && capsFor(m).autoFocusSetting && !!m.autoFocus,
     // only on a connection the laser's driver offers (an xTool D can't take the V2's planned job)
     plannedJob: !!l.plannedJob && !!m && connKindsFor(m).some(([k]) => k === s.connKind),
   };
+}
+
+/** The rotary is on, but a real job over this connection can't turn it (its job file has no rotary moves): it would burn
+ *  flat, so Start and Frame refuse. Over USB an Aliencell runs G-code, which can. */
+export function rotaryRefused(s: { connKind?: string | null; machine?: Machine | null }): boolean {
+  const m = s.machine;
+  return !!m?.rotary?.enabled && s.connKind !== "virtual" && linkCaps(s).plannedJob && !capsFor(m).galvoRotary;
 }
 
 /** Lasers with a galvo card (JCZ, BSL…; not G-code galvos): their setup tools are in Laser Settings ▸ Advanced. */

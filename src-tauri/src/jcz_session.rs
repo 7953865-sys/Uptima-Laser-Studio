@@ -34,7 +34,7 @@ impl crate::connect::Connect for ConnectJcz {
         Ok(())
     }
 }
-use crate::session::{Cmd, ConsoleMsg, Host, MeasureHow, Next, Progress, Session, Status};
+use crate::session::{Cmd, ConsoleMsg, Heard, Host, MeasureHow, Next, Progress, Session, Status};
 
 /// Frame loops per refill.
 const FRAME_LOOPS: usize = 40;
@@ -252,8 +252,11 @@ impl Session for Jcz {
     }
 
     fn realtime(&mut self, h: &Host, byte: u8) {
-        if byte == 0x18 {
-            self.stop(h);
+        match byte {
+            0x18 => self.stop(h),
+            // no pause was ever recorded on this card
+            0x21 => h.console("error", "PiLight can't pause this laser; use Stop.".into()),
+            _ => {}
         }
     }
 
@@ -263,7 +266,7 @@ impl Session for Jcz {
             h.console("error", "The laser is busy; stop it first.".into());
             return;
         }
-        match turn(&mut self.link, &mut self.axis_at, &mut self.axis_read, steps, per_rotation) {
+        match turn(&mut self.link, &mut self.axis_at, &mut self.axis_read, steps, per_rotation, &mut |_| {}) {
             Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
             Err(e) => h.console("error", e),
         }
@@ -339,13 +342,18 @@ impl Session for Jcz {
                             let more = r.rotary.as_ref().is_some_and(|x| !x.rest.is_empty()) && !r.stopping;
                             if more {
                                 let r = self.run.as_mut().unwrap();
-                                if let Err(e) = next_strip(link, &mut self.axis_at, &mut self.axis_read, r, &|d, t| h.console(d, t)) {
+                                let mut heard = Heard::Nothing;
+                                let next = next_strip(link, &mut self.axis_at, &mut self.axis_read, r, h, &mut heard);
+                                if heard == Heard::Quit {
+                                    return Next::Quit;
+                                }
+                                if let Err(e) = next {
                                     h.console("error", e);
                                     r.stopping = true;
                                     if let Some(rot) = r.rotary.as_mut() {
                                         rot.rest.clear();
                                     }
-                                } else {
+                                } else if heard == Heard::Nothing {
                                     return Next::Go;
                                 }
                             }
@@ -363,7 +371,7 @@ impl Session for Jcz {
                             let (back, per) = r.rotary.as_ref().map_or((0, 1.0), |x| (-x.turned, x.per_rotation));
                             if back != 0 {
                                 h.console("info", "Turning the rotary back to where the job began…".into());
-                                if let Err(e) = turn(link, &mut self.axis_at, &mut self.axis_read, back, per) {
+                                if let Err(e) = turn(link, &mut self.axis_at, &mut self.axis_read, back, per, &mut |_| {}) {
                                     h.console("error", e);
                                 }
                             }
@@ -451,7 +459,9 @@ fn lists_for(job: &pilight_core::plan::Job, m: &Machine) -> Result<jcz::Lists, S
 /// keeps track of where it sent it (`at`, from where the axis was on connecting). Untried on a laser: the first
 /// time, the card's own idea of the position is read into the connection log, and the wait says if the card never
 /// reported the axis moving.
-fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotation: f64) -> Result<(), String> {
+/// `listen` is called while it waits; setting its flag gives up waiting (the motor finishes the turn it was given:
+/// the card has no known way to halt it).
+fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotation: f64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
     if steps == 0 {
         return Ok(());
     }
@@ -470,7 +480,13 @@ fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotat
     let end = Instant::now() + Duration::from_secs_f64(5.0 + turns * 3.0);
     let began = Instant::now();
     let mut seen = false;
+    let mut give_up = false;
     loop {
+        listen(&mut give_up);
+        if give_up {
+            *at = to;
+            return Ok(());
+        }
         let st = link.status()?;
         if st & jcz::ST_AXIS != 0 {
             seen = true;
@@ -490,7 +506,8 @@ fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotat
 }
 
 /// A rotary job's strip has run out: end it as any burn ends, turn the object, and start the next strip.
-fn next_strip(link: &mut JczLink, at: &mut i64, read: &mut bool, r: &mut Run, console: &dyn Fn(&'static str, String)) -> Result<(), String> {
+/// `heard`: a Stop or Disconnect pressed while the object turned; nothing more burns then.
+fn next_strip(link: &mut JczLink, at: &mut i64, read: &mut bool, r: &mut Run, h: &Host, heard: &mut Heard) -> Result<(), String> {
     let Some(rot) = r.rotary.as_mut() else { return Ok(()) };
     let Some((lists, steps)) = rot.rest.pop_front() else { return Ok(()) };
     let fiber = jcz::is_fiber(&r.machine);
@@ -500,10 +517,22 @@ fn next_strip(link: &mut JczLink, at: &mut i64, read: &mut bool, r: &mut Run, co
     for c in jcz::after_burn() {
         link.command(&c)?;
     }
-    turn(link, at, read, steps, rot.per_rotation)?;
+    turn(link, at, read, steps, rot.per_rotation, &mut |give_up| {
+        let before = *heard;
+        heard.listen(h, "The laser is busy; stop it first.");
+        if *heard == Heard::Stop && before != Heard::Stop {
+            h.console("info", "Stopping… the rotary finishes this turn; nothing more burns.".into());
+        }
+        *give_up = *heard == Heard::Quit;
+    })?;
     rot.turned += steps;
+    if *heard != Heard::Nothing {
+        r.stopping = true;
+        rot.rest.clear();
+        return Ok(());
+    }
     let n = rot.strips - rot.rest.len();
-    console("info", format!("Split {n} of {}…", rot.strips));
+    h.console("info", format!("Split {n} of {}…", rot.strips));
     begin(link, false)?;
     if fiber {
         link.command(&jcz::fiber_mo(true))?;

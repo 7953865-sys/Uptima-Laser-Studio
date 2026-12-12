@@ -87,7 +87,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         }
     }
     crate::session::emit(&app, "laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
-    if let Paired::Quit = v2_pair(&app, &mut client, &host, &pair_key, &rx) {
+    if let Paired::Quit = v2_pair(&app, &mut client, &host, &pair_key, &rx, &mut false) {
         crate::session::closed(&app);
         console("info", "Disconnected.".into());
         return;
@@ -130,6 +130,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         last_prog: Instant::now(),
         last_action: String::new(),
         framing: false,
+        stop_failed: None,
     };
     if let Some((m, sub, desc)) = &gs_busy_at_connect {
         if m == "Work" {
@@ -181,6 +182,8 @@ pub(super) struct XtoolV2 {
     last_action: String,
     /// a red-dot frame is armed or running (its start/finish aren't a job's)
     framing: bool,
+    /// when a Stop couldn't be sent (the link was going): it's sent again once reconnected
+    stop_failed: Option<Instant>,
 }
 
 impl XtoolV2 {
@@ -199,6 +202,22 @@ impl XtoolV2 {
         if self.bed_focus_v.is_none() {
             self.bed_focus_v = v2_bed_focus(&mut self.client, &|d, t| h.console(d, t));
         }
+    }
+
+    fn send_stop(&mut self, h: &Host) {
+        h.console("info", if self.framing { "Stopping the frame…" } else { "Stopping the job…" }.into());
+        let stopped = if self.gs {
+            self.gs_stop_sent = true;
+            self.client.gs_processing("stop")
+        } else {
+            self.client.cancel_job()
+        };
+        self.stop_failed = None;
+        if let Err(e) = stopped {
+            self.stop_failed = Some(Instant::now());
+            h.alert(format!("Stop didn't reach the laser, so it may still be running: press Stop on the laser or open its lid. ({e})"));
+        }
+        self.awaiting_ready = None;
     }
 
     /// the laser answered: don't count the time as silence, and no ping is due
@@ -297,17 +316,7 @@ impl Session for XtoolV2 {
             return;
         }
         if self.gs || self.mode == "WorkPlay" || self.mode == "WorkPause" || self.mode == "WorkReady" || self.awaiting_ready.is_some() || self.framing {
-            h.console("info", if self.framing { "Stopping the frame…" } else { "Stopping the job…" }.into());
-            let stopped = if self.gs {
-                self.gs_stop_sent = true;
-                self.client.gs_processing("stop")
-            } else {
-                self.client.cancel_job()
-            };
-            if let Err(e) = stopped {
-                h.console("error", format!("Couldn't stop the job: {e}. Press Stop on the laser or open the lid."));
-            }
-            self.awaiting_ready = None;
+            self.send_stop(h);
         }
         self.last_heard = Instant::now();
     }
@@ -328,6 +337,13 @@ impl Session for XtoolV2 {
                 h.console("info", "Press the button on the laser to carry on with the job (lid closed).".into());
             }
             _ => {}
+        }
+    }
+
+    /// A looping frame would go on tracing with nobody to stop it; a job is the laser's own and carries on.
+    fn close(&mut self, h: &Host) {
+        if self.framing && self.client.is_paired() {
+            self.send_stop(h);
         }
     }
 

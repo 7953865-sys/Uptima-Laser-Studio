@@ -23,7 +23,7 @@ import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { canMeasureHeight, cancelHeightPick, measureMaterial, setMaterialHeight, setsOwnFocus, startHeightPick } from "../lib/actions";
-import { capsFor, linkCaps } from "../lib/caps";
+import { capsFor, linkCaps, rotaryRefused } from "../lib/caps";
 import { ownDriver } from "../lib/pidev/drivers";
 import { cancelSeries, addRegistrationMarks, alignToPrint, exportArtworkSvg, hasVariableText, useSelectedAsMarks } from "../lib/actions";
 import { lengthError } from "../lib/printCut";
@@ -226,7 +226,7 @@ export function LaserPane() {
     if (connected) {
       if (!auto || m?.id === machine?.id) return;
       if (progress?.running) return toast(t("Wait for the job to finish (or stop it) before switching lasers."), "info");
-      await disconnectLaser();
+      if (!(await disconnectLaser())) return;
     }
     setState({ machine: m, output: null });
     if (!m) return;
@@ -460,7 +460,9 @@ export function JobPane() {
   const frameMode = useStore((s) => s.frameMode);
   const framing = useStore((s) => s.framing);
   const hasVar = useStore((s) => hasVariableText(s.doc));
-  const [paused, setPaused] = useState(false);
+  const paused = useStore((s) => s.paused);
+  // USB galvo cards: Stop only
+  const noPause = useStore((s) => linkCaps(s).noPause);
   const running = !!progress?.running;
   const pct = progress && progress.total ? (progress.acked / progress.total) * 100 : 0;
   // xTool network lasers pause from PiLight but only go on from their own button
@@ -518,10 +520,12 @@ export function JobPane() {
             </>
           ) : buttonResumes ? (
             <button className="btn" disabled={!running || held} onClick={() => void api.realtime(getState().session, 0x21)} title={held ? t("Press the button on the laser to carry on (lid closed)") : t("Pause the job; carry on with the laser's button")}>{held ? t("Paused") : t("Pause")}</button>
+          ) : noPause ? (
+            <button className="btn" disabled title={t("PiLight can't pause this laser. Use Stop.")}>{t("Pause")}</button>
           ) : (
-            <button className="btn" disabled={!running} onClick={() => { setPaused(!paused); pauseResume(); }}>{paused ? t("Resume") : t("Pause")}</button>
+            <button className="btn" disabled={!running} onClick={pauseResume}>{paused ? t("Resume") : t("Pause")}</button>
           )}
-          {!onLaser && <button className="btn danger" disabled={!connected} onClick={() => { setPaused(false); stopLaser(); }}>{t("Stop")}</button>}
+          {!onLaser && <button className="btn danger" disabled={!connected} onClick={stopLaser}>{t("Stop")}</button>}
         </div>}
         {!toFile && onLaser && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
         {/* the row under Start: Focus (auto focus lasers) and the camera; the four-column row above stays Frame, Start,
@@ -558,6 +562,18 @@ export function PrintCutPane() {
 }
 export function RotaryPane() {
   const machine = useStore((s) => s.machine);
+  const refused = useStore((s) => rotaryRefused(s));
+  const caps = capsFor(machine);
+  // its job files can't turn a rotary (on this laser, or over this connection): say so, and a way to turn it off
+  if (machine && ((machine.motion === "gantry" && caps.noRotary) || refused))
+    return (
+      <div className="muted-text pane-note">
+        {caps.noRotary ? t("PiLight can't turn a rotary on this laser yet.") : t("PiLight can't turn a rotary over this connection yet. Connect with USB to use it.")}
+        {machine.rotary?.enabled && (
+          <p><button className="btn small" onClick={() => patchMachine({ rotary: { ...machine.rotary, enabled: false } })}>{t("Turn Rotary off")}</button></p>
+        )}
+      </div>
+    );
   return machine?.motion === "gantry" || capsFor(machine).galvoRotary ? <RotaryPanel /> : <div className="muted-text pane-note">{t("Rotary for galvo lasers is coming. PiLight needs one recording of your laser's own software turning a rotary to learn its commands. If you have a rotary for this laser and can help, get in touch with Help ▸ Report a Problem….")}</div>;
 }
 export { JobHistory as HistoryPane, ConsoleBox as ConsolePane };

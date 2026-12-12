@@ -68,6 +68,8 @@ export interface AppState {
   frameMode: "box" | "outline";
   /** a frame that loops until stopped is running (galvo lasers): the Frame button reads "Framing…" and stops it */
   framing: boolean;
+  /** the job is paused (asked for, or the laser reports Hold): the Pause button reads "Resume" */
+  paused: boolean;
   /** this laser's connection number (`newSessionId`): laser commands go to it, and only its events count here
    *  (an older connection closing doesn't disconnect the UI); 0 = never connected */
   session: number;
@@ -277,6 +279,7 @@ let state: AppState = {
   simSpeed: 10,
   frameMode: "box",
   framing: false,
+  paused: false,
   session: 0,
   materialHeight: (() => {
     try {
@@ -505,7 +508,7 @@ export function setPages(pages: Page[], activeId: string) {
 export const TAB_KEYS = [
   "doc", "pages", "pageId", "selection", "activeLayerId", "view", "machine", "output", "outputFor", "generating", "genError",
   "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "jobPageId", "console", "simSpeed",
-  "frameMode", "framing", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "headCam",
+  "frameMode", "framing", "paused", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "headCam",
   "heightTarget", "laserModel", "upload", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",
   "editItemId", "pdfPicker", "cameraDevice",
 ] as const satisfies readonly (keyof AppState)[];

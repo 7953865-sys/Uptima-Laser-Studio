@@ -423,7 +423,7 @@ function Wizard({ start }: { start: Machine }) {
           setRecBusy(true);
           try {
             // PiLight lets go of the laser so the manufacturer's app can connect to it
-            if (getState().connected) { await disconnectLaser(); see(`PiLight disconnected so ${app} can connect`); }
+            if (getState().connected) { if (!(await disconnectLaser())) return; see(`PiLight disconnected so ${app} can connect`); }
             try {
               see(await api.recorderStart(machine.address ?? "", recordPorts(machine), way ?? "redirect", machine.baud));
             } catch (e) {
@@ -444,7 +444,7 @@ function Wizard({ start }: { start: Machine }) {
         const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
         // newer xTools keep the last job they ran: PiLight asks for it back (no recording needed)
         const fetchJob = () => act("Fetch the job", async () => {
-          if (getState().connected) { await disconnectLaser(); see(`PiLight disconnected so ${app} can connect`); }
+          if (getState().connected) { if (!(await disconnectLaser())) return; see(`PiLight disconnected so ${app} can connect`); }
           const what = await api.makerJobFetch(machine.address ?? "", machine.id);
           see(what);
           setJob(what);

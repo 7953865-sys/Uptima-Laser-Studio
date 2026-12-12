@@ -60,6 +60,11 @@ struct Grbl {
 
 impl Grbl {
     fn start<R: Runtime>(&mut self, h: &Host<R>, lines: Vec<String>, framing: bool) {
+        // never in place of a running one: the rest of it would be lost, with its buffered lines still burning
+        if self.prog.running {
+            h.console("error", "The laser is still busy; stop it or wait for it to finish.".into());
+            return;
+        }
         self.job = lines.into_iter().map(|l| strip(&l)).filter(|l| !l.is_empty()).collect();
         self.job_idx = 0;
         self.prog = Progress { running: true, total: self.job.len(), ..Default::default() };
@@ -99,6 +104,17 @@ impl<R: Runtime> Session<R> for Grbl {
         }
         self.unlock_after_reset = true;
         h.console("info", "Stopped (soft reset).".into());
+    }
+
+    /// A job or frame still running is stopped: GRBL would finish the lines it has, and with constant power (M3) the
+    /// beam would then stay on with the head still.
+    fn close(&mut self, h: &Host<R>) {
+        if self.prog.running {
+            let _ = self.link.write_all(&[0x18]);
+            h.console("info", "Stopped the laser (soft reset).".into());
+            // let the byte leave before the port closes
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     fn poll(&mut self, h: &Host<R>) -> Next {

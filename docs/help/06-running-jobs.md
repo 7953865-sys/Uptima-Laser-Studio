@@ -86,6 +86,9 @@ laser.
   skips the wait.
 - **End series** stops repeating.
 
+A series belongs to the laser, connection and page it began on. If you switch to another one, open another project, or
+the laser disconnects before the next run, the series ends and nothing starts by itself.
+
 If your design has variable text (serial numbers or rows from a CSV file), it moves on to the next value with each
 run.
 
@@ -126,7 +129,9 @@ button; the Console tells you when.
 - **Start** runs the job (see [What happens when you press Start](#what-happens-when-you-press-start)). While the job
   goes to the laser it reads **Sending…**.
 - **Pause** holds the job and becomes **Resume**. Press **Resume** to carry on.
-- **Stop** ends the job and any repeat series.
+- **Stop** ends the job and any repeat series. Press it while the job is still being prepared and the job isn't sent.
+
+While a job runs, **Start** and **Frame** do nothing, from the keyboard either.
 
 Under the buttons a bar shows progress, how long it's been running, about how long is left, and the estimate. When
 it ends it says **Finished** or **Stopped**. While a job runs, a red circle and cross on the design shows where the
@@ -145,6 +150,8 @@ Some lasers are run partly from their own button:
   button then reads **Paused**.
 - On some (such as Aliencell lasers on Wi-Fi), only the laser's button pauses, carries on and stops. PiLight's
   **Pause** and **Stop** are greyed out, and the pane says so.
+- On galvo lasers connected by USB, PiLight can't pause a job: **Pause** is greyed out. Use **Stop**. On a rotary, a
+  turn that has begun is finished first; nothing more burns.
 
 Read the Console when you start a job on a laser you haven't used with PiLight before: it tells you when the laser
 is waiting for you.

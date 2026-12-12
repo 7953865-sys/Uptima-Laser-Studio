@@ -144,7 +144,19 @@ impl Session for XtoolD {
     }
 
     fn stop(&mut self, h: &Host) {
-        let _ = self.client.control("stop");
+        // asked again if the laser doesn't answer; never called stopped when it didn't hear
+        let mut sent = self.client.control("stop");
+        for _ in 0..2 {
+            if sent.is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+            sent = self.client.control("stop");
+        }
+        if let Err(e) = sent {
+            h.alert(format!("Stop didn't reach the laser, so it may still be burning: stop it at the laser. ({e})"));
+            return;
+        }
         if self.prog.running {
             self.prog.running = false;
             crate::session::emit(&h.app, "laser-progress", self.prog.clone());

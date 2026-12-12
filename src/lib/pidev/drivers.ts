@@ -49,6 +49,8 @@ export type MeasureKind = "none" | "atPoint" | "center" | "bedLift";
 export interface DriverCaps {
   /** a galvo card that turns a rotary itself: rotary jobs burn in strips with the object turned between them */
   galvoRotary?: boolean;
+  /** gantries: its job files have no rotary moves (Rust `LaserPlugin::no_rotary`) */
+  noRotary?: boolean;
   /** the laser sets its own focus from the material height (the Material height box) */
   ownFocus?: boolean;
   /** how it measures the material, by motion */
@@ -293,7 +295,7 @@ export const DRIVERS: DriverDescriptor[] = [
     },
     settings: XTOOL_V2_SETTINGS,
     // the F2 Ultra's bare-bed lift, measured 2026-12-01 (bare bed 7.62, a 5.94 mm jig plate 13.56)
-    caps: { ownFocus: true, measure: { gantry: "atPoint", galvo: "center" }, bedZ: 7.62, cameras: true, headOrigin: true, buttonStart: true, lastJob: true, recorder: "xtool" },
+    caps: { ownFocus: true, measure: { gantry: "atPoint", galvo: "center" }, bedZ: 7.62, cameras: true, headOrigin: true, buttonStart: true, lastJob: true, recorder: "xtool", noRotary: true },
     // the galvos (F2 Ultra …) on their USB cable show up as a network adapter; PiLight finds them (address "usb")
     connect: {
       kinds: [["xtool-v2", "Wi-Fi"]],

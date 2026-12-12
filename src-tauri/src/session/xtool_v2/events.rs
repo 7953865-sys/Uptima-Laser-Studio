@@ -63,12 +63,20 @@ impl XtoolV2 {
         h.console("error", format!("Lost contact with the xTool ({why}). Reconnecting…"));
         let until = Instant::now() + RECONNECT_FOR;
         let mut tries = 0;
+        // a Stop pressed now, or just before the link was known to be gone, is sent as soon as the laser is back
+        let mut stop = self.stop_failed.take().is_some_and(|t| t.elapsed() < Duration::from_secs(30));
         while Instant::now() < until {
             // hear Disconnect; anything else can't be done until the laser is back
             loop {
                 match h.rx.try_recv() {
                     Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => return Next::Quit,
                     Err(TryRecvError::Empty) => break,
+                    Ok(Cmd::Stop) => {
+                        if !stop {
+                            h.alert("PiLight isn't connected to the laser right now. Stop goes to it as soon as it's back; to stop it now, press Stop on the laser or open its lid.".into());
+                        }
+                        stop = true;
+                    }
                     Ok(_) => h.console("error", "Not connected to the laser right now (reconnecting); try again in a moment.".into()),
                 }
             }
@@ -82,7 +90,7 @@ impl XtoolV2 {
             if client.ping().is_err() {
                 continue;
             }
-            match v2_pair(h.app, &mut client, &host, &self.pair_key, h.rx) {
+            match v2_pair(h.app, &mut client, &host, &self.pair_key, h.rx, &mut stop) {
                 Paired::Quit => return Next::Quit,
                 Paired::No => continue,
                 Paired::Yes => {}
@@ -91,12 +99,18 @@ impl XtoolV2 {
             self.host = host;
             self.heard();
             h.console("info", "Reconnected ✓".into());
+            if stop {
+                self.send_stop(h);
+            }
             return Next::Go;
         }
         h.console(
             "error",
             "Couldn't reconnect to the xTool. Check that it's on and its cable or Wi-Fi, then Connect again. If xTool Studio is open, close it: the laser may talk to one program at a time.".into(),
         );
+        if stop {
+            h.alert("Stop never reached the laser: PiLight couldn't reconnect. Stop it at the laser.".into());
+        }
         Next::Quit
     }
 

@@ -105,7 +105,7 @@ export async function openLightBurn(path: string) {
     clearAutosave();
     setPages([{ id: newPageId(), name: name.replace(/\.lbrn2?$/i, ""), doc }], "");
     // not a PiLight file: Save asks where to keep it
-    setState({ projectPath: null, dirty: true });
+    setState({ projectPath: null, dirty: true, series: { kind: "idle" } });
     toast(summary(name, p, layers.size, items, at.centered));
   } catch (e) {
     toast(`Could not open ${path.split(/[\\/]/).pop()}: ${e instanceof Error ? e.message : e}`, "error");

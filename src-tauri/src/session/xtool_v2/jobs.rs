@@ -21,13 +21,21 @@ impl XtoolV2 {
             self.send_gs_job(h, job, machine, thickness, task_id);
             return Next::Go;
         }
+        // a Stop that failed was for a job before this one
+        self.stop_failed = None;
+        let mut stop = false;
         let paired = self.client.is_paired()
-            || match v2_pair(h.app, &mut self.client, &self.host, &self.pair_key, h.rx) {
+            || match v2_pair(h.app, &mut self.client, &self.host, &self.pair_key, h.rx, &mut stop) {
                 Paired::Yes => true,
                 Paired::No => false,
                 Paired::Quit => return Next::Quit,
             };
         if !paired {
+            return Next::Go;
+        }
+        if stop {
+            upload_event(h.app, "failed", 0);
+            h.console("info", "Stopped: the job wasn't sent.".into());
             return Next::Go;
         }
         if machine.motion == pilight_core::machine::Motion::Gantry {
@@ -60,6 +68,7 @@ impl XtoolV2 {
 
     /// F2 Ultra and the P-series: a `.xf` or packed G-code job, armed for the machine's button
     fn send_gs_job(&mut self, h: &Host, job: &pilight_core::plan::Job, machine: &Machine, thickness: f64, task_id: &str) {
+        self.stop_failed = None;
         self.est_s = pilight_core::xtool_v2::estimate_seconds(job, machine);
         self.framing = false;
         let tid36 = &task_id[..task_id.len().min(36)];
@@ -127,6 +136,8 @@ impl XtoolV2 {
                     // it starts by itself; its "working" report can come before the answer
                     self.gs_prev = "P_WORKING".into();
                     self.mode = "WorkPlay".into();
+                    // Start waits for this to turn Idle before it sends the job
+                    crate::session::emit(h.app, "laser-status", Status { state: "Run".into(), has_pos: false, ..Default::default() });
                     h.console("info", "Framing — the laser traces the outline until you press Stop.".into());
                 }
                 Err(e) => h.console("error", format!("Could not send the frame: {e}")),

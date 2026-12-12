@@ -214,6 +214,9 @@ pub fn encode_job(job: &Job, m: &Machine) -> JobRecords {
     let mut moves = Vec::new();
     let mut times = Vec::new();
     let mut at = (job.start.x, job.start.y);
+    // the header parks the beam at the card's own center, which isn't the design's where the field has an offset (or
+    // the job starts from another point), so the first move always goes out, timed from there
+    let mut parked = true;
     let mut first_settings = None;
     let push = |mark: bool, t: f64, delay: f64, p: (f64, f64), moves: &mut Vec<Vec<u8>>, times: &mut Vec<u32>| {
         let (x, y) = f.units(p.0, p.1);
@@ -239,11 +242,15 @@ pub fn encode_job(job: &Job, m: &Machine) -> JobRecords {
         let g = &g.for_layer(&s.layer);
         for (i, mv) in s.moves.iter().enumerate() {
             let to = (mv.x, mv.y);
-            let d = ((to.0 - at.0).powi(2) + (to.1 - at.1).powi(2)).sqrt();
-            if d < 1e-6 {
+            let mut d = ((to.0 - at.0).powi(2) + (to.1 - at.1).powi(2)).sqrt();
+            let burning = !mv.rapid && mv.power > 0.0;
+            if parked && !burning {
+                let (x, y) = f.units(to.0, to.1);
+                d = (x as f64 - CENTRE as f64).hypot(y as f64 - CENTRE as f64) / f.units_per_mm();
+            } else if d < 1e-6 {
                 continue;
             }
-            let burning = !mv.rapid && mv.power > 0.0;
+            parked = false;
             if !burning {
                 let t = d / g.jump_speed.max(1.0) * 1e6;
                 let delay = if d > g.jump_distance_limit { g.max_jump_delay } else { g.min_jump_delay };

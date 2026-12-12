@@ -314,6 +314,8 @@ fn set_language(app: tauri::AppHandle, strings: std::collections::HashMap<String
 /// Start PiLight again (after choosing another language).
 #[tauri::command]
 fn restart_app(app: tauri::AppHandle) {
+    // restarting from a command skips the exit event
+    end_all_sessions(&app.state::<AppState>());
     app.restart();
 }
 
@@ -362,6 +364,9 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
 /// X1/M2/… session, which pairs (button press) and uploads it.
 #[tauri::command]
 async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, session: u64, doc: Doc, machine: Machine, thickness: f64) -> R<()> {
+    if let Some(why) = pilight_core::plugin::plugin_for(&machine).no_rotary(&machine) {
+        return Err(why);
+    }
     let images = state.images.clone();
     // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
     // lasers on P-series rules (P3) have their own raster rules, applied by the planner (`xtool_p3`)
@@ -979,8 +984,28 @@ fn connect(app: AppHandle, state: State<AppState>, session: u64, replace: Option
 fn stop_session(state: &State<AppState>, id: u64) {
     let live = state.sessions.lock().unwrap().remove(&id);
     if let Some(live) = live {
-        let _ = live.tx.send(Cmd::Disconnect);
-        let _ = live.done.recv_timeout(Duration::from_millis(1500));
+        end_session(live);
+    }
+}
+
+/// How long a session may take to leave its laser safe (`Session::close`) before PiLight goes on without it.
+const CLOSE_WAIT: Duration = Duration::from_secs(5);
+
+fn end_session(live: Live) {
+    let _ = live.tx.send(Cmd::Disconnect);
+    let _ = live.done.recv_timeout(CLOSE_WAIT);
+}
+
+/// PiLight is quitting or restarting: every laser's session ends as on Disconnect, so a streamed job or a looping
+/// frame is stopped (lasers that run a job by themselves carry on with it). All at once, so the wait is one laser's.
+fn end_all_sessions(state: &AppState) {
+    let all: Vec<Live> = state.sessions.lock().unwrap().drain().map(|(_, l)| l).collect();
+    for l in &all {
+        let _ = l.tx.send(Cmd::Disconnect);
+    }
+    let until = std::time::Instant::now() + CLOSE_WAIT;
+    for l in &all {
+        let _ = l.done.recv_timeout(until.saturating_duration_since(std::time::Instant::now()));
     }
 }
 
@@ -1027,9 +1052,14 @@ fn send(state: &State<AppState>, session: u64, cmd: Cmd) -> R<()> {
     live.tx.send(cmd).map_err(|_| "Connection closed".to_string())
 }
 
+/// Off the main thread: a session stops a running job before it goes (a BSL card runs out of moves in ~2 s).
 #[tauri::command]
-fn disconnect(state: State<AppState>, session: u64) {
-    stop_session(&state, session);
+async fn disconnect(state: State<'_, AppState>, session: u64) -> R<()> {
+    let live = state.sessions.lock().unwrap().remove(&session);
+    if let Some(live) = live {
+        tauri::async_runtime::spawn_blocking(move || end_session(live)).await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1050,6 +1080,9 @@ fn start_job(state: State<AppState>, session: u64, gcode: String) -> R<()> {
 /// xTool V2: trace a closed path (design mm) with the red dot, as xTool Studio frames.
 #[tauri::command]
 fn frame_xtool_v2(state: State<AppState>, session: u64, path: Vec<(f64, f64)>, machine: Machine, thickness: f64) -> R<()> {
+    if let Some(why) = pilight_core::plugin::plugin_for(&machine).no_rotary(&machine) {
+        return Err(why);
+    }
     send(&state, session, Cmd::FrameV2(path, Box::new(machine), thickness))
 }
 
@@ -1311,8 +1344,14 @@ fn main() {
             xtool_look_at,
             xtool_camera_learn,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running PiLight");
+        .build(tauri::generate_context!())
+        .expect("error while running PiLight")
+        .run(|app, e| {
+            // however PiLight quits (its window, ⌘Q, an update), no laser is left running from it
+            if let tauri::RunEvent::Exit = e {
+                end_all_sessions(&app.state::<AppState>());
+            }
+        });
 }
 
 #[cfg(test)]

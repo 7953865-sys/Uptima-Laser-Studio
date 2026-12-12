@@ -964,7 +964,7 @@ export function ConnectStep({ m, up, onTested, auto = true }: { m: Machine; up: 
           {test && <span className={test.busy ? "muted-text" : test.ok ? "ok" : "err"}>{test.text}</span>}
           {test?.fix && !test.busy && <button className="btn" onClick={() => applyFound(test.fix!)}>{test.fix === "tcp" ? "Use it as a GRBL laser" : "Use that connection"}</button>}
           {test && !test.ok && !test.busy && connected && /disconnect it first/i.test(test.text) && (
-            <button className="btn" onClick={async () => { await disconnectLaser(); runTest(); }}>Disconnect {current?.name ?? "it"} and test</button>
+            <button className="btn" onClick={async () => { if (await disconnectLaser()) runTest(); }}>Disconnect {current?.name ?? "it"} and test</button>
           )}
           {!test && !canTest && <span className="muted-text">{link === "usb" ? "Choose the port to test it." : "Enter the IP address to test it."}</span>}
         </div>

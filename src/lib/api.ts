@@ -163,6 +163,8 @@ export const events = {
   progress: (f: (p: Progress, session: number) => void) => listenLaser<Progress>("laser-progress", f),
   burns: (f: (b: number[][], session: number) => void) => listenLaser<number[][]>("laser-burns", f),
   /** a connection closed: its number */
+  /** a problem to act on at the laser now (a Stop that didn't reach it) */
+  alert: (f: (text: string, session: number) => void) => listenLaser<string>("laser-alert", f),
   closed: (f: (session: number) => void) => listenLaser<null>("laser-closed", (_, session) => f(session)),
   /** a job file going to the laser: "sending" (with its size), then "done" or "failed" */
   upload: (f: (u: { state: "sending" | "done" | "failed"; kb: number }, session: number) => void) =>

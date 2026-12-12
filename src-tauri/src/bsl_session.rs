@@ -32,7 +32,7 @@ impl crate::connect::Connect for ConnectBsl {
         Ok(())
     }
 }
-use crate::session::{Cmd, ConsoleMsg, HeightMsg, Host, MeasureHow, Next, Progress, Session, Status};
+use crate::session::{Cmd, ConsoleMsg, Heard, HeightMsg, Host, MeasureHow, Next, Progress, Session, Status};
 
 /// How far ahead of the laser PiLight sends, µs of moves.
 const LEAD_US: u64 = 2_000_000;
@@ -220,8 +220,26 @@ impl Session for Bsl {
     }
 
     fn realtime(&mut self, h: &Host, byte: u8) {
-        if byte == 0x18 {
-            self.stop(h);
+        match byte {
+            0x18 => self.stop(h),
+            // no pause was ever recorded on this card
+            0x21 => h.console("error", "PiLight can't pause this laser; use Stop.".into()),
+            _ => {}
+        }
+    }
+
+    /// A job or frame still running is stopped, and its end goes out, before the link closes (the laser runs out of
+    /// moves within ~2 s). A rotary stays where it is.
+    fn close(&mut self, h: &Host) {
+        self.stop(h);
+        if let Some(r) = self.run.as_mut() {
+            r.rotary = None;
+        }
+        let until = Instant::now() + Duration::from_secs(4);
+        while self.run.is_some() && Instant::now() < until {
+            if self.poll(h) == Next::Quit {
+                break;
+            }
         }
     }
 
@@ -248,7 +266,7 @@ impl Session for Bsl {
             h.console("error", "The laser is busy; stop it first.".into());
             return;
         }
-        match turn(&mut self.link, &mut self.seq, steps, per_rotation) {
+        match turn(&mut self.link, &mut self.seq, steps, per_rotation, &mut |_| {}) {
             Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
             Err(e) => h.console("error", e),
         }
@@ -294,7 +312,12 @@ impl Session for Bsl {
                         // the moves have run out: finish as Studio does
                         if all_sent && st.done && r.started.elapsed() > Duration::from_millis(150) {
                             // a rotary job: the next strip, after turning the object
-                            if let Err(e) = next_strip(&mut self.link, &mut self.seq, &mut self.screen, self.run.as_mut().unwrap(), &|d, t| h.console(d, t)) {
+                            let mut heard = Heard::Nothing;
+                            let next = next_strip(&mut self.link, &mut self.seq, &mut self.screen, self.run.as_mut().unwrap(), h, &mut heard);
+                            if heard == Heard::Quit {
+                                return Next::Quit;
+                            }
+                            if let Err(e) = next {
                                 h.console("error", e);
                                 if let Some(r) = self.run.as_mut() {
                                     r.stopping = true;
@@ -320,7 +343,7 @@ impl Session for Bsl {
                             let (back, per) = r.rotary.as_ref().map_or((0, 1.0), |x| (-x.turned, x.per_rotation));
                             if back != 0 {
                                 h.console("info", "Turning the rotary back to where the job began…".into());
-                                if let Err(e) = turn(&mut self.link, &mut self.seq, back, per) {
+                                if let Err(e) = turn(&mut self.link, &mut self.seq, back, per, &mut |_| {}) {
                                     h.console("error", e);
                                 }
                             }
@@ -368,8 +391,9 @@ fn records(job: &pilight_core::plan::Job, m: &pilight_core::machine::Machine) ->
     }
 }
 
-/// Turn the rotary by motor steps and wait until it has stopped.
-fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64) -> Result<(), String> {
+/// Turn the rotary by motor steps and wait until it has stopped. `listen` is called while it waits; setting its flag
+/// gives up waiting (the motor finishes the turn it was given: the card has no known way to halt it).
+fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
     if steps == 0 {
         return Ok(());
     }
@@ -381,12 +405,13 @@ fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64) -> Resu
     // the time at the card's top speed, which is capped (10,000 steps a second), so a rotary geared very finely
     // takes longer than 2.5 s a turn
     let turns = steps.unsigned_abs() as f64 / pilight_core::bsl::rotary_top(per_rotation) as f64 / 1.5;
-    wait_idle(link, Duration::from_secs_f64(5.0 + turns * 3.0)).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
+    wait_idle(link, Duration::from_secs_f64(5.0 + turns * 3.0), listen).map_err(|_| "The rotary didn't finish turning in time, so PiLight stopped the job.".to_string())
 }
 
 /// A rotary job's strip has run out: end it as Studio ends a job, turn the object, and queue the next strip; after
 /// the last one (or a Stop) it does nothing: the job ends as any job, then turns back. Leaves the queue empty then.
-fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, console: &dyn Fn(&'static str, String)) -> Result<(), String> {
+/// `heard`: a Stop or Disconnect pressed while the object turned; nothing more burns then.
+fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, h: &Host, heard: &mut Heard) -> Result<(), String> {
     let Some(rot) = r.rotary.as_mut() else { return Ok(()) };
     // the last strip (or a Stop): the job ends as any job, then turns back
     if r.stopping || rot.rest.is_empty() {
@@ -400,10 +425,22 @@ fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, co
     }
     *screen = screen.wrapping_add(2);
     let (recs, steps) = rot.rest.pop_front().unwrap();
-    turn(link, seq, steps, rot.per_rotation)?;
+    turn(link, seq, steps, rot.per_rotation, &mut |give_up| {
+        let before = *heard;
+        heard.listen(h, "The laser is busy; stop it first.");
+        if *heard == Heard::Stop && before != Heard::Stop {
+            h.console("info", "Stopping… the rotary finishes this turn; nothing more burns.".into());
+        }
+        *give_up = *heard == Heard::Quit;
+    })?;
     rot.turned += steps;
+    if *heard != Heard::Nothing {
+        r.stopping = true;
+        rot.rest.clear();
+        return Ok(());
+    }
     let n = rot.strips - rot.rest.len();
-    console("info", format!("Split {n} of {}…", rot.strips));
+    h.console("info", format!("Split {n} of {}…", rot.strips));
     for p in bsl::before_job(*screen) {
         link.status(&p)?;
     }
@@ -433,11 +470,16 @@ fn read_distance(link: &mut BslLink, n: &mut u8) -> Result<f64, String> {
 }
 
 /// Wait until the card has finished a head move (its flag goes back to 1), at most `max`.
-fn wait_idle(link: &mut BslLink, max: Duration) -> Result<(), String> {
+fn wait_idle(link: &mut BslLink, max: Duration, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
     let end = Instant::now() + max;
     // the flag drops to 0 while moving; give it a moment to start
     std::thread::sleep(Duration::from_millis(100));
+    let mut give_up = false;
     while Instant::now() < end {
+        listen(&mut give_up);
+        if give_up {
+            return Ok(());
+        }
         if let Some(st) = link.poll()? {
             if st.done {
                 return Ok(());
@@ -476,7 +518,7 @@ fn focus(link: &mut BslLink, n: &mut u8, seq: &mut u8, console: &dyn Fn(&'static
         let p = bsl::packet(bump(seq), &bsl::z_closer(off));
         link.command(&p)?;
         // ~2 s for the recorded 15.6 mm move
-        wait_idle(link, Duration::from_secs(5 + off as u64 / 3))?;
+        wait_idle(link, Duration::from_secs(5 + off as u64 / 3), &mut |_| {})?;
         let before = d;
         d = read_distance(link, n)?;
         let moved = before - d;
@@ -544,7 +586,7 @@ mod axis_try {
                 let body = [bsl::record(3, 0xa0, &d), bsl::record(0x0a, 0, &[0, 0, 0x07, 0xd0])].concat();
                 link.command(&bsl::packet(bump(&mut seq), &body)).unwrap();
                 let t = Instant::now();
-                let done = wait_idle(&mut link, Duration::from_secs(10));
+                let done = wait_idle(&mut link, Duration::from_secs(10), &mut |_| {});
                 println!("move {}: {head:04x} {steps} → {done:?} after {:.1} s", i + 1, t.elapsed().as_secs_f64());
                 std::thread::sleep(Duration::from_secs(2));
             }
@@ -588,7 +630,7 @@ mod axis_try {
         let r = link.command(&p).unwrap();
         println!("answer  {}", r.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
         let t = Instant::now();
-        let done = wait_idle(&mut link, Duration::from_secs(10));
+        let done = wait_idle(&mut link, Duration::from_secs(10), &mut |_| {});
         println!("{done:?} after {:.1} s; status {:?}", t.elapsed().as_secs_f64(), link.poll().unwrap());
     }
 }

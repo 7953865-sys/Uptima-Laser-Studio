@@ -339,6 +339,9 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
     l.push(cmd(0x8051, [0; 5]), 0.0);
     let mut at = (CENTRE, CENTRE);
     let mut at_mm = (m.bed_w / 2.0, m.bed_h / 2.0);
+    // the beam starts at the card's own center, which isn't the design's where the field has an offset: the first move
+    // always goes out
+    let mut parked = true;
     let mut marking = false;
     let mut last_set: Option<(u16, u16, Option<FiberSet>)> = None;
     let unit = |p: (f64, f64)| to_units(&f, m, p);
@@ -360,10 +363,11 @@ pub fn encode_job(job: &Job, m: &Machine) -> Lists {
         for mv in &s.moves {
             let to_mm = (mv.x, mv.y);
             let d_mm = (to_mm.0 - at_mm.0).hypot(to_mm.1 - at_mm.1);
-            if d_mm < 1e-6 {
+            let burn = !mv.rapid && mv.power > 0.0;
+            if d_mm < 1e-6 && (burn || !parked) {
                 continue;
             }
-            let burn = !mv.rapid && mv.power > 0.0;
+            parked = false;
             if burn {
                 let speed = (mv.feed / 60.0).max(0.1);
                 let set = (period_word(khz), speed_word(speed, k), fiber_set(&s.layer, mv.power));

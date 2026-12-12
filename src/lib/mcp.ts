@@ -221,6 +221,7 @@ function canMove() {
   const s = getState();
   if (!getPrefs().mcpAllowMotion) throw new Error("Moving the laser is switched off for assistants (PiLight ▸ Preferences ▸ Assistant).");
   if (!s.connected || !s.machine) throw new Error("PiLight isn't connected to a laser.");
+  if (s.progress?.running || s.upload || s.framing) throw new Error("The laser is busy with a job or a frame. Wait until it's idle.");
   return s.machine;
 }
 

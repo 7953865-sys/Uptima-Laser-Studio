@@ -119,6 +119,42 @@ impl<R: Runtime> Host<'_, R> {
     pub fn console(&self, dir: &'static str, text: String) {
         emit(self.app, "laser-console", ConsoleMsg { dir, text });
     }
+    /// A problem the user must act on at the laser now (a Stop that didn't get through): in the Console, and shown
+    /// over the app.
+    pub fn alert(&self, text: String) {
+        self.console("error", text.clone());
+        emit(self.app, "laser-alert", text);
+    }
+}
+
+/// What the user asked for while a session was busy waiting (a rotary turning, a link coming back).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Heard {
+    Nothing,
+    Stop,
+    Quit,
+}
+
+impl Heard {
+    /// Read the waiting commands: Stop and Disconnect are remembered (Disconnect over Stop), anything else is
+    /// refused with `busy`.
+    pub fn listen<R: Runtime>(&mut self, h: &Host<R>, busy: &str) {
+        loop {
+            match h.rx.try_recv() {
+                Ok(Cmd::Disconnect) | Err(TryRecvError::Disconnected) => {
+                    *self = Heard::Quit;
+                    return;
+                }
+                Ok(Cmd::Stop) | Ok(Cmd::Realtime(0x18)) => {
+                    if *self == Heard::Nothing {
+                        *self = Heard::Stop;
+                    }
+                }
+                Ok(_) => h.console("error", busy.into()),
+                Err(TryRecvError::Empty) => return,
+            }
+        }
+    }
 }
 
 /// A laser's session (docs/PLUGINS.md §4.2): the `Cmd` set as methods. The host runs it on its own thread

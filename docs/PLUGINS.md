@@ -205,7 +205,10 @@ Order (each step leaves PiLight working and tested):
    `learn_camera`, `prompt_ok`, `stop`), plus `poll` (send ahead, listen, keep alive) and `close` (leave the laser
    safe). A command a session doesn't take is ignored, as the loops did. One runner, `session::run`, owns the thread's
    loop: each command to its method, then `poll`; it ends on Disconnect or when a method or `poll` says
-   `Next::Quit`, calls `close`, then tells the UI. Every session is on it: GRBL (and the virtual laser), xTool D
+   `Next::Quit`, calls `close`, then tells the UI. (2026-12-12: `close` also stops a running job on the lasers PiLight feeds, and
+   `main.rs` `end_all_sessions` runs it for every laser when PiLight quits. `LaserPlugin::no_rotary(m)`: why a
+   driver's job files can't turn a rotary; its jobs are then refused. In the UI: `noRotary` in the driver's caps.)
+   Every session is on it: GRBL (and the virtual laser), xTool D
    over Wi-Fi, xTool V2, BSL, JCZ (whose clean-up at disconnect is its `close`). The 790-line `run_xtool_v2` loop is
    now `session/xtool_v2/`: `mod.rs` (connect, pair, state, the small commands), `jobs.rs`, `measure.rs`,
    `photos.rs`, `events.rs` (what the laser reports); `is_gs()` stays inside it. The code moved as it was: the

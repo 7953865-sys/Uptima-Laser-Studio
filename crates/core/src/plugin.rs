@@ -84,6 +84,11 @@ pub trait LaserPlugin: Send + Sync {
     fn min_overscan(&self, _m: &Machine, _speed_mm_s: f64) -> Option<f64> {
         None
     }
+    /// Why a job with the rotary on can't go to this laser as its session sends it, if it can't: its job file has no
+    /// rotary moves, so the design would burn flat, turned a quarter turn (review, 2026-12-12).
+    fn no_rotary(&self, _m: &Machine) -> Option<String> {
+        None
+    }
     /// Travel speed, mm/min.
     fn rapid_feed(&self, m: &Machine) -> f64 {
         m.max_rate
@@ -200,6 +205,11 @@ impl LaserPlugin for XtoolGcode {
 /// (the device's `rasterRules` option) and a job zip; galvos: jobs built by their session (`.xf`).
 struct XtoolV2;
 
+/// What `no_rotary` says, with the rotary on.
+fn rotary_refused(m: &Machine) -> Option<String> {
+    m.rotary.enabled.then(|| "PiLight can't turn a rotary on this connection yet, and the design would burn flat. Turn Rotary off first.".to_string())
+}
+
 impl XtoolV2 {
     fn gantry(m: &Machine) -> bool {
         m.motion == Motion::Gantry
@@ -222,13 +232,22 @@ impl LaserPlugin for XtoolV2 {
     fn file_ext(&self) -> &'static str {
         "gcode"
     }
+    fn no_rotary(&self, m: &Machine) -> Option<String> {
+        rotary_refused(m)
+    }
     fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
+        if let Some(why) = self.no_rotary(m) {
+            return Err(why);
+        }
         if !Self::gantry(m) {
             return Err("This xTool galvo model uses the V2 protocol; PiLight has no captured job format for the galvo head yet.".to_string());
         }
         Ok(Payload::Binary(crate::xtool_v2::build_job_zip(job, m, Default::default())?))
     }
     fn job_file(&self, job: &Job, m: &Machine, ctx: &JobCtx) -> Result<JobFile, String> {
+        if let Some(why) = self.no_rotary(m) {
+            return Err(why);
+        }
         Ok(JobFile::Upload(if m.option("jobFormat") == "gcode" {
             // P2, P2S, P3: one packed G-code file
             crate::xtool_p3::build_bgcode(job, m, ctx.thickness)?
@@ -310,7 +329,14 @@ impl LaserPlugin for Aliencell {
     fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
         Ok(Payload::Text(crate::gcode::emit_grbl(job, m)))
     }
+    fn no_rotary(&self, m: &Machine) -> Option<String> {
+        // its Wi-Fi job file only: over USB it runs G-code, which turns a rotary (`emit`)
+        rotary_refused(m)
+    }
     fn job_file(&self, job: &Job, m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
+        if let Some(why) = self.no_rotary(m) {
+            return Err(why);
+        }
         let (date, time) = now_utc();
         Ok(JobFile::Upload(crate::aliencell::build_al(job, m, (&date, &time), env!("CARGO_PKG_VERSION"))?))
     }
