@@ -167,7 +167,7 @@ Galvo lasers have no head to move, so the Move pane is greyed out on them. Use *
 > **Start from** set to **User origin**). On GRBL lasers, **Go to origin** (one of the ready-made macros under
 > **＋ New macro…**) moves the head back to 0, 0.
 
-You can also move the head from the design: select something, open the ▾ move menu at the end of the Arrange
+You can also move the head from the design: select something, open the {{arrange.move}} ▾ move menu at the end of the Arrange
 toolbar, and pick a point under **Move laser to the selection's…** (the laser must be connected).
 
 ## What happens when you press Start

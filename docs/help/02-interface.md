@@ -24,23 +24,30 @@ Every button has a tooltip: rest the pointer on it to see what it does and its k
 
 Out of the box there are two rows of toolbars:
 
-- **File:** New, Open…, Save, Import artwork… and Save machine code….
-- **Edit:** Undo, Redo, Cut, Copy, Paste and Delete.
-- **Settings:** **Preferences…**, **Laser Settings…** (work area, origin, power and speed limits),
-  **Calibrate Laser…** (only while a laser is connected) and **Material Test…**.
-- **Design / Preview:** switch between drawing your design and previewing the job (see
+- **File:** {{file.new}} New, {{file.open}} Open…, {{file.save}} Save, {{file.import}} Import artwork… and
+  {{file.export}} Save machine code….
+- **Edit:** {{edit.undo}} Undo, {{edit.redo}} Redo, {{edit.cut}} Cut, {{edit.copy}} Copy, {{edit.paste}} Paste and
+  {{edit.delete}} Delete.
+- **Settings:** {{app.prefs}} **Preferences…**, {{app.settings}} **Laser Settings…** (work area, origin, power and speed
+  limits), {{tools.calibrate}} **Calibrate Laser…** (only while a laser is connected) and
+  {{tools.materialTest}} **Material Test…**.
+- **Design / Preview:** switch between {{view.design}} drawing your design and {{view.gcode}} previewing the job (see
   [Design and Preview](#design-and-preview)).
-- **Shape Tools:** combine and clean up shapes: Weld, Subtract, Intersect, Exclude, Break apart, Combine,
-  Auto-join, Delete duplicates, Offset, Smooth to curves, Mask image to shape and Put text on path.
-- **Position & Size:** the selection's **X**, **Y**, **Width**, **Height** and **Rotate**, with a lock to keep its
-  proportions and a 3 × 3 grid that picks the *anchor* (the point that X and Y refer to, and that stays put when
+- **Shape Tools:** combine and clean up shapes: {{tools.union}} Weld, {{tools.subtract}} Subtract, {{tools.intersect}} Intersect,
+  {{tools.exclude}} Exclude, {{arrange.breakApart}} Break apart, {{arrange.combine}} Combine, {{tools.join}} Auto-join,
+  {{tools.dedupe}} Delete duplicates, {{tools.offset}} Offset, {{tools.smooth}} Smooth to curves,
+  {{tools.mask}} Mask image to shape and {{tools.textOnPath}} Put text on path.
+- **Position & Size:** the selection's **X**, **Y**, **Width**, **Height** and **Rotate**, with a
+  {{props.lock}} lock to keep its proportions and a 3 × 3 grid that picks the *anchor* (the point that X and Y refer to, and that stays put when
   you resize).
-- **Arrange:** group, ungroup, flip, rotate 90°, align and space objects evenly, and a button that moves the
-  selection to a spot on the work area, such as its center or a corner.
+- **Arrange:** {{arrange.group}} group, {{arrange.ungroup}} ungroup, flip ({{arrange.flipH}} horizontal,
+  {{arrange.flipV}} vertical), {{arrange.rotate90}} rotate 90°, align and space objects evenly (each button is shown in
+  [Align and distribute](04-designing.md#align-and-distribute)), and a {{arrange.move}} button that moves the selection to a spot on the work area, such as its center or a corner.
 
 Buttons that need a selection stay greyed out until you select something.
 
-There is also a **Zoom** toolbar, hidden at first.
+There is also a **Zoom** toolbar, hidden at first: {{view.zoomIn}} zoom in, {{view.zoomOut}} zoom out,
+{{view.zoomFit}} zoom to the work area and {{view.zoomSel}} zoom to the selection.
 
 **To rearrange the toolbars:**
 
@@ -58,16 +65,16 @@ The column down the left side holds the drawing tools. Click one, or press its k
 
 | Tool | Key | What it does |
 |---|---|---|
-| Select & move / Pan | **V**, **H** | Select objects, then move, resize or rotate them; or drag to move your view of the work area. The top button shows the one you used last: click it again for the other |
-| Shapes | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star; click the button again for more shapes |
-| Line / polyline / Pen | **L**, **B** | Line: click to add points. Pen: click for corners, drag for curves. One button: it shows the one you used last, click it again for the other |
-| Text | **T** | Click on the design and type |
-| Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
-| Measure | **M** | Drag between two points to measure them |
+| {{tool.select}} Select & move / {{tool.pan}} Pan | **V**, **H** | Select objects, then move, resize or rotate them; or drag to move your view of the work area. The top button shows the one you used last: click it again for the other |
+| {{tool.rect}} Shapes | **R**, **E**, **O**, **S** | {{tool.rect}} Rectangle, {{tool.ellipse}} Ellipse, {{tool.polygon}} Polygon, {{tool.star}} Star; click the button again for more shapes |
+| {{tool.line}} Line / polyline / {{tool.pen}} Pen | **L**, **B** | Line: click to add points. Pen: click for corners, drag for curves. One button: it shows the one you used last, click it again for the other |
+| {{tool.text}} Text | **T** | Click on the design and type |
+| {{tool.node}} Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
+| {{tool.measure}} Measure | **M** | Drag between two points to measure them |
 
-Below them are **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly
-onto the bed) and **Apps** (QR code / barcode, Box Maker and your art library). A shape's corner radius, sides,
-points or teeth are changed with the small pencil button by the selected shape
+Below them are {{tools.array}} **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly
+onto the bed) and {{tool.apps}} **Apps** (QR code / barcode, Box Maker and your art library). A shape's corner radius, sides,
+points or teeth are changed with the small {{shape.settings}} pencil button by the selected shape
 ([Designing](04-designing.md#shapes)).
 
 > **Tip:** In [Preferences](#preferences) you can switch to LightBurn's keyboard shortcuts if your fingers already
@@ -98,9 +105,9 @@ A project can hold several *pages*: separate designs that share one file, for ex
 sign, or a set of parts for different materials. The **Pages** bar sits at the bottom left of the work area.
 
 - Click the current page's name (with its small picture) to see every page and pick another one.
-- Double-click a page's name to rename it, or use the pencil button.
-- The buttons beside it **add** a page (it starts empty, with this page's layer settings), **duplicate** this page,
-  and **remove** this page. The last page can't be removed.
+- Double-click a page's name to rename it, or use the {{page.rename}} pencil button.
+- The buttons beside it {{page.add}} **add** a page (it starts empty, with this page's layer settings),
+  {{page.duplicate}} **duplicate** this page, and {{page.remove}} **remove** this page. The last page can't be removed.
 
 Each page has its own layers and its own undo history. A job burns the page you're looking at.
 
@@ -123,8 +130,8 @@ The **Zoom** toolbar has buttons for all of these: right-click the toolbar area 
 
 PiLight has two views of your job, in the **View** menu and on the **Design / Preview** toolbar:
 
-- **Design** (**⌘1** / Ctrl+1): where you draw and arrange the job.
-- **Preview & Machine Code** (**⌘3** / Ctrl+3): the moves the laser will make, how long they take, and the machine
+- {{view.design}} **Design** (**⌘1** / Ctrl+1): where you draw and arrange the job.
+- {{view.gcode}} **Preview & Machine Code** (**⌘3** / Ctrl+3): the moves the laser will make, how long they take, and the machine
   code PiLight sends to the laser. Use it to check a job before you burn it.
 
 **View ▸ Virtual Laser** (**⌘2** / Ctrl+2) opens the Virtual Laser in a window of its own (see
@@ -253,7 +260,7 @@ files can be shared: put one in your themes folder and click **Reload** to use i
 ## Preferences
 
 Open Preferences with **PiLight ▸ Preferences…** on a Mac (**⌘,**), **File ▸ Preferences…** on Windows and Linux
-(**Ctrl+,**), or the **Preferences…** button on the **Settings** toolbar. It has two tabs, **General** and
+(**Ctrl+,**), or the {{app.prefs}} **Preferences…** button on the **Settings** toolbar. It has two tabs, **General** and
 **Canvas**. Your changes take effect when you click **OK**; **Cancel** leaves everything as it was.
 
 **Reset to Defaults** puts every preference, the toolbars, the panels and the window size back to how PiLight came.

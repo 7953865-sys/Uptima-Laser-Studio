@@ -4,7 +4,8 @@
 Run from the repo root:  python3 scripts/make-help.py
 Edit the Markdown, never the HTML: every page in site/help/ is written again on each run. No libraries needed: a
 small Markdown reader for what the guide uses (headings, paragraphs, lists, bold / italic / code, links, images,
-quotes with Tip / Note / Warning, tables, code blocks, rules; HTML comments are dropped).
+quotes with Tip / Note / Warning, tables, code blocks, rules; HTML comments are dropped), plus {{file.new}} for one of
+the app's button icons (see docs/help/README.md).
 """
 import html
 import json
@@ -14,6 +15,46 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "docs" / "help"
 OUT = ROOT / "site" / "help"
+
+
+def load_icons() -> dict[str, str]:
+    """Icon id → its <svg>. The toolbar and menu icons are the app's own (src/lib/icons.json); the ones the app draws
+    beside their buttons are copied in docs/help/icons.json, and each copy is checked against the app's source."""
+    icons = {}
+
+    def svg(body, box="0 0 24 24", attrs=""):
+        base = {"fill": "none", "stroke": "currentColor", "stroke-width": "1.6"}
+        base.update(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+        at = " ".join(f'{k}="{v}"' for k, v in base.items())
+        return (f'<span class="ic" aria-hidden="true"><svg viewBox="{box}" {at} stroke-linecap="round" '
+                f'stroke-linejoin="round">{body}</svg></span>')
+
+    for name, i in json.loads((ROOT / "src" / "lib" / "icons.json").read_text(encoding="utf-8")).items():
+        body = f'<path d="{i["d"]}"/>'
+        if i.get("dash"):
+            body += f'<path d="{i["dash"]}" stroke-dasharray="2 2.5"/>'
+        if i.get("fill"):
+            body += f'<path d="{i["fill"]}" fill="currentColor" stroke="none"/>'
+        icons[name] = svg(body)
+    app = "".join(p.read_text(encoding="utf-8") for p in [ROOT / "src" / "App.tsx", *(ROOT / "src" / "ui").glob("*.tsx")])
+    library = re.findall(r'type: "(\w+)"', (ROOT / "src" / "lib" / "shapeLibrary.ts").read_text(encoding="utf-8"))
+    for name, i in json.loads((SRC / "icons.json").read_text(encoding="utf-8")).items():
+        if name.split(".", 1)[1] not in library:  # the library's shapes are worked out in code, so there's no path to find
+            for d in re.findall(r' d="([^"]+)"', i["svg"]):
+                if d not in app:
+                    raise SystemExit(f"docs/help/icons.json: the app no longer draws {name} this way; copy its new icon")
+        icons[name] = svg(i["svg"], i.get("box", "0 0 24 24"), i.get("attrs", ""))
+    return icons
+
+
+ICONS = load_icons()
+
+
+def icon(m) -> str:
+    """{{file.new}} → the icon, kept on the same line as the word after it."""
+    if m.group(1) not in ICONS:
+        raise SystemExit(f"No icon called {m.group(1)} (src/lib/icons.json, docs/help/icons.json)")
+    return f'<span class="ic-keep">{ICONS[m.group(1)]}&nbsp;</span>' if m.group(2) else ICONS[m.group(1)]
 
 
 def slugify(text: str) -> str:
@@ -38,6 +79,7 @@ def inline(text: str) -> str:
     text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
     text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", text)
     text = re.sub(r"(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)", r"<em>\1</em>", text)
+    text = re.sub(r"\{\{([\w.]+)\}\}(\s?)", icon, text)
     return re.sub(r"\x00(\d+)\x00", lambda m: codes[int(m.group(1))], text)
 
 
@@ -63,7 +105,7 @@ def convert(md: str):
                            "text": re.sub(r"\s+", " ", " ".join(section["text"])).strip()})
 
     def plain(s: str) -> str:
-        return re.sub(r"<[^>]+>", "", inline(s))
+        return re.sub(r"<[^>]+>", "", inline(s)).replace("&nbsp;", " ")
 
     while i < len(lines):
         line = lines[i]
@@ -247,6 +289,11 @@ STYLE = """
   th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
   th { background: var(--soft); }
   img { max-width: 100%; }
+  /* one of the app's buttons, small enough to sit in a line of text */
+  .ic { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 1px 0;
+    vertical-align: middle; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .ic-keep { white-space: nowrap; }
+  .ic svg { width: 18px; height: 18px; }
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }

@@ -36,10 +36,10 @@ Each row shows the layer's color, its name, and a short summary: the mode, speed
 
 | Button | What it does |
 | --- | --- |
-| **+** (**Add layer**) | Adds a new layer with a free color, at the bottom of the list. |
-| **−** (**Delete layer**) | Deletes the selected layer. You can't delete the last layer, or a layer that still has objects on it: move or delete those first. With a sub-layer selected, it deletes that sub-layer. |
-| **Add sub-layer** (a branch with a plus) | Adds a sub-layer to the selected layer (see below). |
-| **Remove unused layers** (rows with a cross) | Removes every layer with nothing on it, sub-layers and all, in one step you can undo. A design always keeps at least one layer. |
+| {{layer.add}} **Add layer** | Adds a new layer with a free color, at the bottom of the list. |
+| {{layer.delete}} **Delete layer** | Deletes the selected layer. You can't delete the last layer, or a layer that still has objects on it: move or delete those first. With a sub-layer selected, it deletes that sub-layer. |
+| {{layer.sub}} **Add sub-layer** | Adds a sub-layer to the selected layer (see below). |
+| {{layer.unused}} **Remove unused layers** | Removes every layer with nothing on it, sub-layers and all, in one step you can undo. A design always keeps at least one layer. |
 
 PiLight adds layers as you pick settings, so empty ones can pile up; **Remove unused layers** clears them away.
 
@@ -50,7 +50,7 @@ PiLight adds layers as you pick settings, so empty ones can pile up; **Remove un
 - **Lock** (🔓 / 🔒): keeps the objects visible but stops them being selected or moved. Handy for jigs and templates.
 - **Output on / off** (● / ○): with output off, the job skips this layer completely. Use it to run only part of a
   design.
-- **Air assist** (the fan): turns air assist on or off for this layer. Air assist blows air at the spot being
+- {{layer.air}} **Air assist** (the fan): turns air assist on or off for this layer. Air assist blows air at the spot being
   burned, which keeps flames down and cuts cleaner. It's on for new layers.
 
 ### Sub-layers
@@ -60,7 +60,7 @@ example: engrave a shape on a **Fill** layer, then cut round it with a **Line** 
 onto a second layer.
 
 1. Select the layer.
-2. Click **Add sub-layer**. A new **Line** sub-layer appears under it, with the layer's speed and power and one pass.
+2. Click {{layer.sub}} **Add sub-layer**. A new **Line** sub-layer appears under it, with the layer's speed and power and one pass.
 3. Set its mode and settings like any layer.
 
 Things to know:
@@ -125,7 +125,7 @@ changed when you press **Start**.
 
 ### Air assist
 
-Set with the fan button on the layer's row (see [Buttons on each row](#buttons-on-each-row)).
+Set with the {{layer.air}} fan button on the layer's row (see [Buttons on each row](#buttons-on-each-row)).
 
 **Air strength** (%): on lasers that set the air per layer (for example xTool's network gantry lasers), this field
 shows while air assist is on. Lower it if light pieces get blown around.
@@ -388,7 +388,7 @@ on the same lasers, on Line layers. A laser's device file can hide or add fields
 ## Material Library
 
 The **Material Library** keeps settings that worked, by laser and material, so you can put them back on a layer in
-one click. Open it with **Tools ▸ Material Library…** (**⌘⇧L** (Ctrl+Shift+L)), or with the library button at the
+one click. Open it with **Tools ▸ Material Library…** (**⌘⇧L** (Ctrl+Shift+L)), or with the {{tools.library}} library button at the
 bottom of a layer's settings.
 
 <!-- screenshot: the Material Library with a laser's materials open and one setting selected -->
@@ -398,7 +398,7 @@ bottom of a layer's settings.
 When a test or a job comes out right:
 
 1. Select the layer.
-2. At the bottom of its settings, click the save button (**Save these settings to the library…**).
+2. At the bottom of its settings, click the {{file.save}} save button (**Save these settings to the library…**).
 3. Enter the **Material** (for example "Birch plywood"), an optional **Name** that tells settings of the same type
    apart (for example "Deep" or "Blue"), and the **Thickness**. Thickness starts at 3 mm on Line layers and 0 on
    others; 0 means it doesn't matter, as for engraving. Add **Notes** if you like: focus, air, supplier.
@@ -470,7 +470,7 @@ looks best on your material. Then you copy that square's settings into a layer a
 
 > **Warning:** Run tests on a scrap of the material you'll use, and stay with the laser while it runs.
 
-1. Choose **Tools ▸ Material Test…**.
+1. Choose **Tools ▸ Material Test…**, or press the {{tools.materialTest}} button on the **Settings** toolbar.
 2. Under **Down the rows**, pick the **Setting** that changes from row to row, with **From**, **To** and **Count**
    (up to 20). The values are listed under the fields.
 3. Under **Across the columns**, do the same for a second setting. You can vary **Speed**, **Power**, **Line

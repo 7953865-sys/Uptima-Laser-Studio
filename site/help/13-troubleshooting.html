@@ -62,6 +62,11 @@
   th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
   th { background: var(--soft); }
   img { max-width: 100%; }
+  /* one of the app's buttons, small enough to sit in a line of text */
+  .ic { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 1px 0;
+    vertical-align: middle; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .ic-keep { white-space: nowrap; }
+  .ic svg { width: 18px; height: 18px; }
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }

@@ -26,7 +26,7 @@ You can also drop files from your computer straight onto the window to import th
 
 ### Selecting, moving and resizing
 
-With the **Select & move** tool (**V**):
+With the {{tool.select}} **Select & move** tool (**V**):
 
 - Click an object to select it. Shift-click adds it to the selection, or takes it out.
 - Drag a box round objects to select the ones that sit completely inside it. Shift-drag adds them to what's selected.
@@ -48,14 +48,14 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 
 | Button | Key | What it does |
 |---|---|---|
-| Select & move / Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
-| Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
-| Pen / Line / polyline (flyout) | **B**, **L** | Pen draws curves and straight segments; Line draws straight lines from point to point |
-| **Text** | **T** | Place a line of text and type it |
-| **Edit nodes** | **N** | Change a shape's outline point by point |
-| **Measure** | **M** | Measure the distance between two points |
-| Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
-| Apps (flyout) | | QR code / barcode, Box Maker, Art library |
+| {{tool.select}} Select & move / {{tool.pan}} Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
+| {{tool.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
+| {{tool.pen}} Pen / {{tool.line}} Line / polyline (flyout) | **B**, **L** | Pen draws curves and straight segments; Line draws straight lines from point to point |
+| {{tool.text}} **Text** | **T** | Place a line of text and type it |
+| {{tool.node}} **Edit nodes** | **N** | Change a shape's outline point by point |
+| {{tool.measure}} **Measure** | **M** | Measure the distance between two points |
+| {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
+| {{tool.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
 
 The keys work whenever you aren't typing in a field. After you draw a shape, the tool stays on so you can draw
 several in a row. If you'd rather go back to Select & move each time, turn on **Preferences… ▸ Canvas ▸ Drawing ▸
@@ -74,17 +74,33 @@ circle, a regular polygon).
 
 The top row of the flyout has the basic shapes:
 
-- **Rectangle** (**R**)
-- **Ellipse** (**E**)
-- **Polygon** (**O**): six sides to start with; change them with the pencil button.
-- **Star** (**S**): five points to start with; change them with the pencil button.
+- {{tool.rect}} **Rectangle** (**R**)
+- {{tool.ellipse}} **Ellipse** (**E**)
+- {{tool.polygon}} **Polygon** (**O**): six sides to start with; change them with the pencil button.
+- {{tool.star}} **Star** (**S**): five points to start with; change them with the pencil button.
 
-Below them is the shape library: **Triangle**, **Right triangle**, **Diamond**, **Trapezoid**, **Arrow**, **Double
-arrow**, **Cross**, **Speech bubble**, **Gift tag** (a tag with a hole for the string), **Gear**, **Heart**,
-**Shield**, **Crescent**, **Ring / washer**, **Scalloped circle** and **Spiral**. Each is drawn to fill the box you
-drag out.
+Below them is the shape library:
 
-A selected shape that has settings shows a small pencil button at its top-right corner. Click it for a panel with
+- {{shape.triangle}} **Triangle**
+- {{shape.rtriangle}} **Right triangle**
+- {{shape.diamond}} **Diamond**
+- {{shape.trapezoid}} **Trapezoid**
+- {{shape.arrow}} **Arrow**
+- {{shape.darrow}} **Double arrow**
+- {{shape.cross}} **Cross**
+- {{shape.speech}} **Speech bubble**
+- {{shape.tag}} **Gift tag** (a tag with a hole for the string)
+- {{shape.gear}} **Gear**
+- {{shape.heart}} **Heart**
+- {{shape.shield}} **Shield**
+- {{shape.crescent}} **Crescent**
+- {{shape.ring}} **Ring / washer**
+- {{shape.scallop}} **Scalloped circle**
+- {{shape.spiral}} **Spiral**
+
+Each is drawn to fill the box you drag out.
+
+A selected shape that has settings shows a small {{shape.settings}} pencil button at its top-right corner. Click it for a panel with
 everything that shape can change: **Corner radius** for a rectangle, **Sides** for a polygon, **Points** and **Inner
 radius** for a star, **Teeth**, **Root depth** and **Corner radius** for a gear, and so on. The changes show on the
 design as you make them. Click elsewhere or press **Esc** to close it. An ellipse or a heart has nothing to change, so
@@ -100,7 +116,7 @@ radius.
 
 ### Pen
 
-The **Pen** (**B**) draws outlines made of curves and corners:
+The {{tool.pen}} **Pen** (**B**) draws outlines made of curves and corners:
 
 1. Click to place a corner point.
 2. Click and drag to place a smooth point; the drag pulls out the curve's handles.
@@ -108,24 +124,24 @@ The **Pen** (**B**) draws outlines made of curves and corners:
 
 ### Line / polyline
 
-**Line / polyline** (**L**) draws straight segments. Click to add each point. Click the first point to close it into a
+{{tool.line}} **Line / polyline** (**L**) draws straight segments. Click to add each point. Click the first point to close it into a
 shape (its pencil button then rounds the corners), or press **Esc**, **Enter** or double-click to finish an
 open line. Hold Shift for straight lines.
 
 ### Text
 
-**Text** (**T**): click where the text should go. PiLight places a word there with all of it selected, so just type
+{{tool.text}} **Text** (**T**): click where the text should go. PiLight places a word there with all of it selected, so just type
 to replace it. See [Text and fonts](#text-and-fonts).
 
 ### Measure
 
-**Measure** (**M**): drag between two points. The bar at the bottom of the design area shows the distance, how far
+{{tool.measure}} **Measure** (**M**): drag between two points. The bar at the bottom of the design area shows the distance, how far
 across (Δx) and down (Δy), and the angle. It snaps to objects and the grid (Alt skips that); Shift keeps the line
 straight or at 45°. **Esc** clears it. Measuring changes nothing in the design.
 
 ### Pan
 
-**Pan** (**H**): drag to move the view. It shares the top button of the tool rail with **Select & move**: click that
+{{tool.pan}} **Pan** (**H**): drag to move the view. It shares the top button of the tool rail with **Select & move**: click that
 button again (or its corner) and pick Pan. You can also hold Space and drag with any tool.
 
 ## The toolbars
@@ -150,8 +166,8 @@ The **Position & Size** toolbar shows where the selection is and how big it is, 
 - **X** and **Y**: where the anchor point is. X is measured from the left edge of the work area, Y up from the bottom.
   Type a value to move the selection there.
 - **Width** and **Height**: the size of the selection. Type a value to resize it.
-- The lock between them: when it's closed, width and height change together so nothing gets stretched. Click it to
-  unlock and set them separately.
+- The lock between them: when it's {{props.lock}} closed, width and height change together so nothing gets stretched.
+  Click it to {{props.unlock}} unlock and set them separately.
 - The **anchor** (the 3 × 3 grid of squares): picks which point of the selection X and Y refer to, and which point
   stays put when you resize or rotate. The middle square is the center; the corners and sides are the box's corners
   and sides. Each object remembers its own anchor; when the selected objects have different anchors, no square is
@@ -212,7 +228,7 @@ You can lay text along a curve, such as round a circle:
 
 1. Draw the text and the shape it should follow.
 2. Select both.
-3. Click **Put text on path** on the **Shape Tools** toolbar, or right-click and choose **Put Text on Path**.
+3. Click {{tools.textOnPath}} **Put text on path** on the **Shape Tools** toolbar, or right-click and choose **Put Text on Path**.
 
 The shape stays where it is; delete it or put it on a layer that doesn't burn if you only want the text. To adjust
 the text, right-click it and choose **Edit Text on Path…**:
@@ -233,7 +249,7 @@ then edit their nodes, but you can no longer type in the text or change the shap
 Every outline is made of nodes (points) joined by straight or curved segments. Node editing lets you change an outline
 point by point.
 
-To start, select one shape and choose **Edit nodes** (**N**), or double-click the shape. (Double-clicking a text types
+To start, select one shape and choose {{tool.node}} **Edit nodes** (**N**), or double-click the shape. (Double-clicking a text types
 in it instead; convert the text to a path first to edit its nodes.) Editing the nodes of a rectangle, polygon or other
 drawn shape turns it into a plain outline, so its corner radius can't be changed afterwards.
 
@@ -269,10 +285,10 @@ they start).
 
 Select two or more shapes, then:
 
-- **Weld** (**Tools ▸ Weld / Union**): merges them into one outline, with the lines where they overlap removed.
-- **Subtract**: cuts the shapes you selected later out of the first one you selected.
-- **Intersect**: keeps only the area where they overlap.
-- **Exclude**: keeps everything except where they overlap.
+- {{tools.union}} **Weld** (**Tools ▸ Weld / Union**): merges them into one outline, with the lines where they overlap removed.
+- {{tools.subtract}} **Subtract**: cuts the shapes you selected later out of the first one you selected.
+- {{tools.intersect}} **Intersect**: keeps only the area where they overlap.
+- {{tools.exclude}} **Exclude**: keeps everything except where they overlap.
 
 The result is one new object on the layer of the first shape you selected, and the originals are removed.
 
@@ -282,9 +298,9 @@ them in the **Tools** menu or the right-click **Shape Tools** menu shows the res
 
 ### Combine and Break Apart
 
-- **Combine** (**Arrange ▸ Combine**, **⌥⌘C**, Ctrl+Alt+C) makes several objects into one, so shapes inside other
+- {{arrange.combine}} **Combine** (**Arrange ▸ Combine**, **⌥⌘C**, Ctrl+Alt+C) makes several objects into one, so shapes inside other
   shapes act as holes when engraved. Unlike Weld, the outlines themselves don't change.
-- **Break Apart** (**Arrange ▸ Break Apart**, **⌥⌘B**, Ctrl+Alt+B) does the opposite: one object per outline. Holes
+- {{arrange.breakApart}} **Break Apart** (**Arrange ▸ Break Apart**, **⌥⌘B**, Ctrl+Alt+B) does the opposite: one object per outline. Holes
   stay with the shape they're in. Text isn't broken apart.
 
 ### Auto-join and Delete Duplicates
@@ -292,9 +308,9 @@ them in the **Tools** menu or the right-click **Shape Tools** menu shows the res
 These fix artwork from other programs, especially DXF and SVG files. They work on the selection, or on everything when
 nothing is selected.
 
-- **Auto-join** (**Tools ▸ Auto-join Shapes**) joins open lines whose ends touch (within 0.1 mm) into continuous
+- {{tools.join}} **Auto-join** (**Tools ▸ Auto-join Shapes**) joins open lines whose ends touch (within 0.1 mm) into continuous
   outlines.
-- **Delete Duplicates** (**Tools ▸ Delete Duplicates**) removes shapes and lines lying on top of each other, so nothing
+- {{tools.dedupe}} **Delete Duplicates** (**Tools ▸ Delete Duplicates**) removes shapes and lines lying on top of each other, so nothing
   is cut twice.
 
 Both join the selected objects on each layer into one object.
@@ -302,7 +318,7 @@ Both join the selected objects on each layer into one object.
 ### Offset
 
 An offset draws a copy of an outline a set distance further out or further in, for example a border round a sign or
-an allowance for the kerf (the width of material the beam burns away). Select the shapes, then click the Offset
+an allowance for the kerf (the width of material the beam burns away). Select the shapes, then click the {{tools.offset}} Offset
 button on the **Shape Tools** toolbar or choose **Tools ▸ Offset Shapes…** (**⇧⌘O**, Ctrl+Shift+O):
 
 - **Distance**: how far, in mm.
@@ -314,7 +330,7 @@ Click **Offset**. Both places remember the values you used last.
 
 ### Smooth to curves
 
-The Smooth button on the **Shape Tools** toolbar turns jagged outlines (from traced pictures, offsets, polylines) into
+The {{tools.smooth}} Smooth button on the **Shape Tools** toolbar turns jagged outlines (from traced pictures, offsets, polylines) into
 smooth curves; sharp corners stay sharp. **Tolerance** is how far the curve may stray from the outline: bigger gives
 fewer nodes and smoother curves. Click **Smooth**.
 
@@ -327,22 +343,22 @@ Image layer. Shapes on line layers come out as thin outlines, everything else fi
 
 Select two or more objects, then use the **Arrange** toolbar or the **Arrange** menu:
 
-- **Align Left**, **Align Right**, **Align Top**, **Align Bottom**: line up those edges with the edge of the whole
-  selection.
-- **Align Centers Horizontally**: lines the centers up in a column.
-- **Align Centers Vertically**: lines the centers up in a row.
-- **Center on Each Other**: lines the centers up both ways.
+- {{arrange.alignLeft}} **Align Left**, {{arrange.alignRight}} **Align Right**, {{arrange.alignTop}} **Align Top**,
+  {{arrange.alignBottom}} **Align Bottom**: line up those edges with the edge of the whole selection.
+- {{arrange.alignHCenter}} **Align Centers Horizontally**: lines the centers up in a column.
+- {{arrange.alignVCenter}} **Align Centers Vertically**: lines the centers up in a row.
+- {{arrange.alignCenter}} **Center on Each Other**: lines the centers up both ways.
 
 With three or more objects selected:
 
-- **Distribute Horizontally** (**Space evenly across** on the toolbar) and **Distribute Vertically** (**Space evenly
+- {{arrange.distH}} **Distribute Horizontally** (**Space evenly across** on the toolbar) and {{arrange.distV}} **Distribute Vertically** (**Space evenly
   down**) spread the centers evenly between the two outermost objects.
 
-**Center on Work Area** (**P** or **C**) moves the selection to the middle of the work area.
+{{arrange.centerBed}} **Center on Work Area** (**P** or **C**) moves the selection to the middle of the work area.
 
 ### Moving to a spot on the work area
 
-The button with a ▾ at the end of the **Arrange** toolbar moves the selection, as one block, to a spot on the work
+The {{arrange.move}} button with a ▾ at the end of the **Arrange** toolbar moves the selection, as one block, to a spot on the work
 area: **Center**, a corner, or an edge. **Laser Position** puts its center where the laser head is (connect to the
 laser first, so PiLight knows where that is).
 
@@ -352,8 +368,8 @@ needs the laser connected.
 
 ## Flip and rotate
 
-- **Flip Horizontal** and **Flip Vertical** (Arrange menu and toolbar) mirror the selection about its center.
-- **Rotate 90°** turns it a quarter turn clockwise.
+- {{arrange.flipH}} **Flip Horizontal** and {{arrange.flipV}} **Flip Vertical** (Arrange menu and toolbar) mirror the selection about its center.
+- {{arrange.rotate90}} **Rotate 90°** turns it a quarter turn clockwise.
 - For any other angle, use the **Rotate** box on the Position & Size toolbar, or drag the rotate handle above the
   selection.
 
@@ -363,8 +379,8 @@ Rotating turns the selection about its anchor point (the 3 × 3 grid on the Posi
 
 A group keeps objects together: a click selects them all, and they move, resize and copy as one.
 
-- **Arrange ▸ Group** (**⌘G**, Ctrl+G) groups the selected objects.
-- **Arrange ▸ Ungroup** (**⇧⌘G**, Ctrl+Shift+G) takes them apart again.
+- {{arrange.group}} **Arrange ▸ Group** (**⌘G**, Ctrl+G) groups the selected objects.
+- {{arrange.ungroup}} **Arrange ▸ Ungroup** (**⇧⌘G**, Ctrl+Shift+G) takes them apart again.
 
 Groups can sit inside other groups. Grouping a group with other objects keeps the first group inside the new one, and
 Ungroup takes off one level at a time, so the inner group comes back as it was.
@@ -373,8 +389,9 @@ Grouping doesn't change layers: objects in one group can be on different layers 
 
 ## Arrays and nesting
 
-The Arrays & nesting button on the rail makes copies of the selection in a pattern, with a live preview on the
-design. **Tools ▸ Grid / Circular Array…** opens it too. Pick the kind at the top of the flyout, change the settings,
+The {{tools.array}} Arrays & nesting button on the rail makes copies of the selection in a pattern, with a live preview on the
+design. **Tools ▸ Grid / Circular Array…** opens it too. Pick the kind at the top of the flyout
+({{tools.array}} grid, {{array.circular}} circular, {{array.path}} along a path or {{arrange.nest}} nest), change the settings,
 and click **OK** to add the copies. **Esc**, or clicking the button again, cancels.
 
 While the flyout is open you can still click on the design to change what's selected. When you copy several objects
@@ -425,7 +442,7 @@ Click **OK**. Groups nest as one piece. Nothing is placed inside holes, and part
 
 ## Importing artwork
 
-Choose **File ▸ Import Artwork…** (**⌘I**, Ctrl+I), the import button on the **File** toolbar, or drop files onto the
+Choose **File ▸ Import Artwork…** (**⌘I**, Ctrl+I), the {{file.import}} import button on the **File** toolbar, or drop files onto the
 window. You can pick several files at once. PiLight imports:
 
 - **SVG** drawings. Text and embedded pictures in an SVG are skipped; convert text to paths in the program that made
@@ -510,14 +527,14 @@ The picture stays; the outlines are added on top of it.
 ### Masking a picture to a shape
 
 To engrave a picture only inside a shape (a photo in a heart, for example), select the picture and one or more closed
-shapes, then click **Mask image to shape** on the Shape Tools toolbar or choose **Tools ▸ Mask Image to Shape**. The
+shapes, then click {{tools.mask}} **Mask image to shape** on the Shape Tools toolbar or choose **Tools ▸ Mask Image to Shape**. The
 shape stays, so you can cut the piece out round the photo. Right-click the picture and choose **Remove Mask** to undo
 it.
 
 ## Art Library
 
 The Art Library keeps designs you use again and again (a logo, a jig, a border) ready for every project, with their
-layer settings. Open it with **Tools ▸ Art Library…** (**⇧⌘A**, Ctrl+Shift+A), from the Apps button on the rail, or by
+layer settings. Open it with **Tools ▸ Art Library…** (**⇧⌘A**, Ctrl+Shift+A), from the {{tool.apps}} Apps button on the rail, or by
 right-clicking.
 
 - **To save:** select the objects, type a name in the Art Library and click **Save selection** (or right-click them
@@ -529,12 +546,12 @@ right-clicking.
 
 ## Apps
 
-The Apps button on the rail opens three built-in tools:
+The {{tool.apps}} Apps button on the rail opens three built-in tools:
 
-- **QR code / barcode**: makes a scannable code from text or a link. Right-click one later and choose **Edit
+- {{tools.barcode}} **QR code / barcode**: makes a scannable code from text or a link. Right-click one later and choose **Edit
   Barcode…** to change it.
-- **Box Maker**: designs boxes with finger joints, or tabs and slots, ready to cut.
-- **Art library**: see [Art Library](#art-library).
+- {{tools.boxMaker}} **Box Maker**: designs boxes with finger joints, or tabs and slots, ready to cut.
+- {{tools.artLibrary}} **Art library**: see [Art Library](#art-library).
 
 ## Pages
 
@@ -542,10 +559,10 @@ A project can hold several pages, each a design of its own with its own layers a
 a sign, or different jobs for the same customer. The page controls are at the bottom left of the design area.
 
 - Click the page name to see all pages with small pictures of them, and click one to switch to it.
-- **Rename this page** (the pencil button), or double-click the page name.
-- **Add a page**: a new empty page that starts with this page's layer settings.
-- **Duplicate this page**: a copy of everything on it.
-- **Remove this page**: asks first if the page has anything on it. The last page can't be removed.
+- {{page.rename}} **Rename this page** (the pencil button), or double-click the page name.
+- {{page.add}} **Add a page**: a new empty page that starts with this page's layer settings.
+- {{page.duplicate}} **Duplicate this page**: a copy of everything on it.
+- {{page.remove}} **Remove this page**: asks first if the page has anything on it. The last page can't be removed.
 
 The page you're on is the one you see, and the one the laser runs.
 

@@ -62,6 +62,11 @@
   th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
   th { background: var(--soft); }
   img { max-width: 100%; }
+  /* one of the app's buttons, small enough to sit in a line of text */
+  .ic { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 1px 0;
+    vertical-align: middle; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .ic-keep { white-space: nowrap; }
+  .ic svg { width: 18px; height: 18px; }
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
@@ -138,7 +143,7 @@
 <ul><li><strong>Laser Position</strong> shows where the head is (X and Y). <strong>Load from laser</strong> asks the laser again.</li><li>The arrows jog the head one step in that direction.</li><li><strong>⌂</strong> homes the head: it moves to its home switches so PiLight and the laser agree where it is. Your laser needs home (limit) switches for this.</li><li>The step buttons set how far each jog goes: <strong>0.1 mm</strong>, <strong>1 mm</strong>, <strong>10 mm</strong> or <strong>50 mm</strong> (or <strong>0.01 in</strong>, <strong>0.1 in</strong>, <strong>1 in</strong> and <strong>2 in</strong> if you work in inches; choose units in <strong>Preferences…</strong>).</li><li>With a rotary turned on, <strong>Rotary</strong> ▲ ▼ turns the object by the step size, measured on its surface.</li></ul>
 <p>Galvo lasers have no head to move, so the Move pane is greyed out on them. Use <strong>Frame</strong> to see where a job goes.</p>
 <div class="callout tip"><p><strong>Tip:</strong> To set a new origin, jog the head to the spot, then use <strong>Set origin here</strong> in the Job pane (with <strong>Start from</strong> set to <strong>User origin</strong>). On GRBL lasers, <strong>Go to origin</strong> (one of the ready-made macros under <strong>＋ New macro…</strong>) moves the head back to 0, 0.</p></div>
-<p>You can also move the head from the design: select something, open the ▾ move menu at the end of the Arrange toolbar, and pick a point under <strong>Move laser to the selection's…</strong> (the laser must be connected).</p>
+<p>You can also move the head from the design: select something, open the <span class="ic-keep"><span class="ic" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3" opacity="0.55"/><circle cx="8" cy="8" r="1.9" fill="currentColor" stroke="none"/></svg></span>&nbsp;</span>▾ move menu at the end of the Arrange toolbar, and pick a point under <strong>Move laser to the selection's…</strong> (the laser must be connected).</p>
 <h2 id="what-happens-when-you-press-start">What happens when you press Start<a class="anchor" href="#what-happens-when-you-press-start" aria-label="Link to this section">#</a></h2>
 <p>When you press <strong>Start</strong>, PiLight:</p>
 <ol><li>Checks you're connected, and that the head's position is known if <strong>Start from</strong> is <strong>Current position</strong>.</li><li>On lasers that focus themselves, checks the material height (see <a href="#height-and-measure">Height and Measure</a>).</li><li>Updates variable text such as dates and times to now.</li><li>Generates the job: turns your design into the moves and laser settings this laser understands. This is the same job the preview and the estimate come from.</li><li>Checks each layer's settings against what this laser accepts. A value outside its range is sent at the laser's limit, and PiLight tells you which ones.</li><li>Sends the job and records it in the <strong>History</strong> pane.</li></ol>

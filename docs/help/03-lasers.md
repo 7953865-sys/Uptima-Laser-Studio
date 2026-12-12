@@ -35,7 +35,7 @@ laser draws the burn.
 
 Open the wizard in any of these ways:
 
-- the **+** button in the **Laser** panel,
+- the {{laser.add}} **+** button in the **Laser** panel,
 - **PiLight ▸ Add Laser…** on a Mac, or **File ▸ Add Laser…** on Windows and Linux.
 
 The **Add a laser** window shows the ways in. Pick the one that fits.
@@ -166,12 +166,12 @@ To switch lasers, disconnect first. With **Laser automatically connects** switch
 **Features**), PiLight connects when it opens, and picking another laser in the **Laser** panel disconnects the old
 one and connects the new one. That switch is one setting for all your lasers.
 
-To take a laser off your list, pick it and press the **−** button next to **+** (disconnect first). Its laser
+To take a laser off your list, pick it and press the {{laser.remove}} **−** button next to **+** (disconnect first). Its laser
 settings go with it; its material settings stay in the Material Library.
 
 ## Laser Settings
 
-Laser Settings holds everything about the laser picked in the **Laser** panel. Open it with the **Laser Settings…**
+Laser Settings holds everything about the laser picked in the **Laser** panel. Open it with the {{app.settings}} **Laser Settings…**
 button in the **Laser** panel, or **PiLight ▸ Laser Settings…** on a Mac (**⇧⌘,**), **File ▸ Laser Settings…** on
 Windows and Linux (**Ctrl+Shift+,**). Press **Save** to keep your changes or **Cancel** to drop them.
 

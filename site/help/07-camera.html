@@ -62,6 +62,11 @@
   th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
   th { background: var(--soft); }
   img { max-width: 100%; }
+  /* one of the app's buttons, small enough to sit in a line of text */
+  .ic { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 1px 0;
+    vertical-align: middle; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .ic-keep { white-space: nowrap; }
+  .ic svg { width: 18px; height: 18px; }
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
@@ -100,7 +105,7 @@
 <p>Open <strong>Laser Settings…</strong> (<strong>⌘⇧,</strong>, Ctrl+Shift+,) and look at <strong>Features</strong> on the <strong>Machine &amp; Work Area</strong> tab:</p>
 <ul><li>If it says <strong>Camera: Internal</strong>, PiLight already knows your laser's camera. There's nothing to switch on.</li><li>Otherwise, turn on <strong>Camera</strong> if you've added a camera over the bed (or want to use photos of the bed). This shows the camera buttons in the Job pane. Then line the camera up as below.</li></ul>
 <h2 id="lining-up-the-camera">Lining up the camera<a class="anchor" href="#lining-up-the-camera" aria-label="Link to this section">#</a></h2>
-<p>Lining up (also called aligning or calibrating) teaches PiLight how the photo relates to where the laser burns, so a design placed on the photo burns on that spot. Everything to do with lining up lives in <strong>Tools ▸ Calibrate Laser…</strong>, which also has a button on the Settings toolbar. It only opens while the laser is connected, because its tests burn on the laser. Each thing your laser has gets its own tab.</p>
+<p>Lining up (also called aligning or calibrating) teaches PiLight how the photo relates to where the laser burns, so a design placed on the photo burns on that spot. Everything to do with lining up lives in <strong>Tools ▸ Calibrate Laser…</strong>, which also has a <span class="ic-keep"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 6v3.5M12 14.5V18M6 12h3.5M14.5 12H18M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"/></svg></span>&nbsp;</span>button on the Settings toolbar. It only opens while the laser is connected, because its tests burn on the laser. Each thing your laser has gets its own tab.</p>
 <h3 id="lasers-whose-camera-is-built-in">Lasers whose camera is built in<a class="anchor" href="#lasers-whose-camera-is-built-in" aria-label="Link to this section">#</a></h3>
 <p>A laser that sends a straightened photo needs no lining up for the camera itself. On a gantry laser with one of these cameras, the <strong>Position and scale</strong> tab uses the camera to check the laser instead: it burns nine small squares and measures them in a photo, so designs burn exactly where they're drawn and at the right size. It opens a page of its own called "Calibration" for the squares and puts your design back when you press <strong>Done</strong>.</p>
 <ol><li>Lay a letter sheet (8.5 × 11 in) of black scratch paper landscape in the middle of the bed, then press <strong>Take a Photo</strong>.</li><li>Press <strong>Add the Squares</strong>. If the burn settings don't suit your laser, change <strong>Speed</strong>, <strong>Power</strong> or <strong>DPI</strong> first.</li><li>Press <strong>Run</strong> to engrave the squares.</li><li>Press <strong>Measure</strong>. PiLight takes a new photo and finds where the squares burned.</li><li>Compare <strong>Now</strong> and <strong>Measured</strong> for <strong>Offset X</strong>, <strong>Offset Y</strong>, <strong>Scale X</strong> and <strong>Scale Y</strong>, then press <strong>Save Calibration</strong>.</li></ol>

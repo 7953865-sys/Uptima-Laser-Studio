@@ -33,8 +33,8 @@ The tables below are for the **PiLight** style; [LightBurn style](#lightburn-sty
 
 | Command | Mac | Windows / Linux |
 | --- | --- | --- |
-| Preferences… | ⌘, | Ctrl+, |
-| Laser Settings… | ⇧⌘, | Ctrl+Shift+, |
+| {{app.prefs}} Preferences… | ⌘, | Ctrl+, |
+| {{app.settings}} Laser Settings… | ⇧⌘, | Ctrl+Shift+, |
 | Quit PiLight | ⌘Q | (no key: **File ▸ Exit**) |
 | Hide PiLight | ⌘H | |
 | Hide Others | ⌥⌘H | |
@@ -54,22 +54,22 @@ On Windows and Linux, **Preferences…** and **Laser Settings…** are in the **
 | --- | --- | --- |
 | New Tab | ⌘T | Ctrl+T |
 | Close Tab | ⌘W | Ctrl+W |
-| New Project | ⌘N | Ctrl+N |
-| Open Project… | ⌘O | Ctrl+O |
-| Save Project | ⌘S | Ctrl+S |
+| {{file.new}} New Project | ⌘N | Ctrl+N |
+| {{file.open}} Open Project… | ⌘O | Ctrl+O |
+| {{file.save}} Save Project | ⌘S | Ctrl+S |
 | Save Project As… | ⇧⌘S | Ctrl+Shift+S |
-| Import Artwork… | ⌘I | Ctrl+I |
-| Export G-Code File… | ⌘E | Ctrl+E |
+| {{file.import}} Import Artwork… | ⌘I | Ctrl+I |
+| {{file.export}} Export G-Code File… | ⌘E | Ctrl+E |
 
 ## Edit
 
 | Command | Mac | Windows / Linux |
 | --- | --- | --- |
-| Undo | ⌘Z | Ctrl+Z |
-| Redo | ⇧⌘Z | Ctrl+Y |
-| Cut | ⌘X | Ctrl+X |
-| Copy | ⌘C | Ctrl+C |
-| Paste | ⌘V | Ctrl+V |
+| {{edit.undo}} Undo | ⌘Z | Ctrl+Z |
+| {{edit.redo}} Redo | ⇧⌘Z | Ctrl+Y |
+| {{edit.cut}} Cut | ⌘X | Ctrl+X |
+| {{edit.copy}} Copy | ⌘C | Ctrl+C |
+| {{edit.paste}} Paste | ⌘V | Ctrl+V |
 | Duplicate | ⌘D | Ctrl+D |
 | Select All | ⌘A | Ctrl+A |
 
@@ -77,34 +77,34 @@ On Windows and Linux, **Preferences…** and **Laser Settings…** are in the **
 
 | Command | Mac | Windows / Linux |
 | --- | --- | --- |
-| Group | ⌘G | Ctrl+G |
-| Ungroup | ⇧⌘G | Ctrl+Shift+G |
-| Break Apart | ⌥⌘B | Ctrl+Alt+B |
-| Combine | ⌥⌘C | Ctrl+Alt+C |
+| {{arrange.group}} Group | ⌘G | Ctrl+G |
+| {{arrange.ungroup}} Ungroup | ⇧⌘G | Ctrl+Shift+G |
+| {{arrange.breakApart}} Break Apart | ⌥⌘B | Ctrl+Alt+B |
+| {{arrange.combine}} Combine | ⌥⌘C | Ctrl+Alt+C |
 | Convert to Path | ⇧⌘P | Ctrl+Shift+P |
-| Nest Parts | ⌥⌘N | Ctrl+Alt+N |
+| {{arrange.nest}} Nest Parts | ⌥⌘N | Ctrl+Alt+N |
 
 ## Tools menu
 
 | Command | Mac | Windows / Linux |
 | --- | --- | --- |
-| Offset Shapes… | ⇧⌘O | Ctrl+Shift+O |
+| {{tools.offset}} Offset Shapes… | ⇧⌘O | Ctrl+Shift+O |
 | Trace Image Simple | ⌥T | Alt+T |
-| Box Maker (finger joints)… | ⇧⌘B | Ctrl+Shift+B |
-| Art Library… | ⇧⌘A | Ctrl+Shift+A |
-| Material Library… | ⇧⌘L | Ctrl+Shift+L |
+| {{tools.boxMaker}} Box Maker (finger joints)… | ⇧⌘B | Ctrl+Shift+B |
+| {{tools.artLibrary}} Art Library… | ⇧⌘A | Ctrl+Shift+A |
+| {{tools.library}} Material Library… | ⇧⌘L | Ctrl+Shift+L |
 
 ## View
 
 | Command | Mac | Windows / Linux |
 | --- | --- | --- |
-| Design | ⌘1 | Ctrl+1 |
-| Virtual Laser | ⌘2 | Ctrl+2 |
-| Preview & Machine Code | ⌘3 | Ctrl+3 |
-| Zoom to Selection | ⇧⌘0 | Ctrl+Shift+0 |
-| Zoom in | ⌘= | Ctrl+= |
-| Zoom out | ⌘- | Ctrl+- |
-| Zoom to the work area | ⌘0 | Ctrl+0 |
+| {{view.design}} Design | ⌘1 | Ctrl+1 |
+| {{view.sim}} Virtual Laser | ⌘2 | Ctrl+2 |
+| {{view.gcode}} Preview & Machine Code | ⌘3 | Ctrl+3 |
+| {{view.zoomSel}} Zoom to Selection | ⇧⌘0 | Ctrl+Shift+0 |
+| {{view.zoomIn}} Zoom in | ⌘= | Ctrl+= |
+| {{view.zoomOut}} Zoom out | ⌘- | Ctrl+- |
+| {{view.zoomFit}} Zoom to the work area | ⌘0 | Ctrl+0 |
 
 ## Laser
 
@@ -130,17 +130,17 @@ Press a single key on the canvas to pick a tool. These keys don't work while you
 
 | Key | Tool |
 | --- | --- |
-| V | Select & move |
-| N | Edit nodes |
-| B | Pen (curves) |
-| R | Rectangle |
-| E | Ellipse |
-| O | Polygon |
-| S | Star |
-| L | Line / polyline |
-| T | Text |
-| H | Pan |
-| M | Measure |
+| V | {{tool.select}} Select & move |
+| N | {{tool.node}} Edit nodes |
+| B | {{tool.pen}} Pen (curves) |
+| R | {{tool.rect}} Rectangle |
+| E | {{tool.ellipse}} Ellipse |
+| O | {{tool.polygon}} Polygon |
+| S | {{tool.star}} Star |
+| L | {{tool.line}} Line / polyline |
+| T | {{tool.text}} Text |
+| H | {{tool.pan}} Pan |
+| M | {{tool.measure}} Measure |
 
 ## Canvas
 

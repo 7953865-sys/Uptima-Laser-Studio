@@ -28,4 +28,8 @@ Each page is `NN-slug.md`; the number sets its place in the guide's contents. Th
 - Notes and warnings as a blockquote starting with **Tip:**, **Note:** or **Warning:**.
 - Link to other pages as `[Layers](05-layers.md)` and to a section as `[Line interval](05-layers.md#line-interval)`
   (the anchor is the heading in lowercase, spaces as hyphens, other punctuation dropped).
+- Put a button's icon before its name the first time a section describes it: `{{file.new}} New`. The names are the keys
+  of `src/lib/icons.json` (the toolbar and menu icons, always the app's own) and of `icons.json` here (icons the app
+  draws beside their button: tools, shapes, layers, pages). `make-help.py` stops if a name is wrong or if an icon in
+  `icons.json` no longer matches the app. Not in headings.
 - No screenshots yet: where one would help, leave a line `<!-- screenshot: what it should show -->`.

@@ -82,7 +82,7 @@ window opens by itself. It offers several ways to add one:
 
 Adding a laser is explained in full on the [Lasers](03-lasers.md) page. If your laser hasn't arrived yet, or you
 just want to look around, choose **Add a virtual laser**. You can add your real laser later with **Add Laser…** (in
-the **PiLight** menu on a Mac, the **File** menu on Windows and Linux) or the **+** button in the **Laser** panel.
+the **PiLight** menu on a Mac, the **File** menu on Windows and Linux) or the {{laser.add}} **+** button in the **Laser** panel.
 
 <!-- screenshot: the Add a laser window's first step, with its ways to add a laser -->
 
@@ -145,7 +145,7 @@ Here is the whole journey once, with a simple square. Each step is explained in 
 
 1. **Pick and connect your laser.** In the **Laser** panel, choose your laser in the **Laser** list and click
    **Connect** (**⌘K** / Ctrl+K). The panel shows **Connected**, or the laser's state, when it's ready.
-2. **Draw something.** Press **R** for the Rectangle tool and drag on the work area. Hold **Shift** while you drag
+2. **Draw something.** Press **R** for the {{tool.rect}} Rectangle tool and drag on the work area. Hold **Shift** while you drag
    for a square. Or bring in a file with **File ▸ Import Artwork…** (**⌘I** / Ctrl+I), or drop a file onto the
    window.
 3. **Set the laser settings.** In the **Layers** panel, the layer your square is on sets how it burns. Choose its

@@ -10,8 +10,8 @@ this page are in mm; you can switch to inches in **Preferences**.
 ## Opening Calibrate Laser…
 
 1. Connect to the laser. Calibrating needs the laser connected, since every test burns on it.
-2. Choose **Tools ▸ Calibrate Laser…**, or press the calibrate button on the Settings toolbar (corner brackets round a
-   crosshair).
+2. Choose **Tools ▸ Calibrate Laser…**, or press the {{tools.calibrate}} calibrate button on the Settings
+   toolbar.
 
 The dialog has a tab for each thing your laser can be calibrated for. Each tab is a short list of numbered steps beside
 a picture: the next step is outlined, and finished steps get a tick. The line at the bottom says what the tab's test

@@ -29,7 +29,7 @@ Open **Laser Settings…** (**⌘⇧,**, Ctrl+Shift+,) and look at **Features** 
 
 Lining up (also called aligning or calibrating) teaches PiLight how the photo relates to where the laser burns, so a
 design placed on the photo burns on that spot. Everything to do with lining up lives in **Tools ▸ Calibrate Laser…**,
-which also has a button on the Settings toolbar. It only opens while the laser is connected, because its tests burn
+which also has a {{tools.calibrate}} button on the Settings toolbar. It only opens while the laser is connected, because its tests burn
 on the laser. Each thing your laser has gets its own tab.
 
 ### Lasers whose camera is built in
