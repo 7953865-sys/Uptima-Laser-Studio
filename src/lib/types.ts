@@ -398,7 +398,7 @@ export interface Machine {
   homeOnConnect?: boolean;
   /** "Home when connected" was set by hand in Laser Settings: the laser's own $22 no longer changes it. */
   homeChosen?: boolean;
-  /** a virtual laser ("Add a virtual laser"): it shows its jobs burning in the Virtual Laser window, nothing else */
+  /** a virtual laser added before any laser could be simulated (until 2026-12-12): it can only be simulated */
   virtualLaser?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */
   connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "usb-galvo" | "file";

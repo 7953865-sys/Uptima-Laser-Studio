@@ -4,6 +4,7 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { linkCaps } from "./caps";
+import { simulating } from "./connKinds";
 import { t } from "./i18n";
 import { addTab, freshTab, getState, removeTab, switchTab, tabHeld, tabState, toast } from "./store";
 import { resumeSeriesIfDue } from "./actions/production";
@@ -60,6 +61,8 @@ export interface TabLabel {
   laser: string;
   connected: boolean;
   running: boolean;
+  /** it's a simulation: nothing burns */
+  simulated: boolean;
   /** the laser has the whole job and carries on without PiLight */
   ownJob: boolean;
   /** 0–100 while running */
@@ -79,6 +82,7 @@ export function tabLabels(): TabLabel[] {
       laser: ts.machine?.name ?? "",
       connected: ts.connected,
       running: !!p?.running,
+      simulated: simulating(ts),
       ownJob: linkCaps(ts).upload,
       pct: p?.running && p.total ? Math.min(100, Math.round((100 * p.acked) / p.total)) : 0,
       alarm: ts.connected && /^alarm/i.test(ts.status?.state ?? ""),

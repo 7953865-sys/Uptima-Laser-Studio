@@ -4,6 +4,7 @@
 const calls: [string, any][] = [];
 let genDelay = 0;
 let sendDelay = 0;
+let connectError = ""; // why connecting fails, if it does
 let answer = true; // what the "are you sure" dialogs say
 const bbox = { minX: 0, minY: 0, maxX: 10, maxY: 10 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -13,6 +14,8 @@ const invoke = async (cmd: string, a: any) => {
     await sleep(genDelay);
     return { gcode: "G90", hull: null, layerIds: [], warnings: [], stats: { moves: 5, timeS: 1, cutMm: 1, travelMm: 1, bbox } };
   }
+  if (cmd === "connect" && connectError) throw connectError;
+  if (cmd === "simulated_gcode") return "SIM";
   if (/barcode/.test(cmd)) return [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 2, y: 2 }] }];
   if (cmd === "start_job" || cmd === "send_xtool_v2_job") await sleep(sendDelay);
   // the dialog plugin answers with the pressed button's own label
@@ -207,8 +210,70 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   await L.startJob();
   await L.frameJob();
   check(order() === "", "neither the job nor the frame is sent");
-  check(!rotaryRefused({ machine: x1, connKind: "virtual" }) && !rotaryRefused({ machine: { ...m, rotary: { enabled: true } }, connKind: "tcp" }), "the virtual laser and G-code lasers take it");
+  check(!rotaryRefused({ machine: x1, connKind: "virtual" }) && !rotaryRefused({ machine: { ...m, rotary: { enabled: true } }, connKind: "tcp" }), "a simulation and G-code lasers take it");
   check(!rotaryRefused({ machine: { ...cox, rotary: { enabled: true } }, connKind: "usb-galvo" }), "a BSL galvo takes it");
+
+  // any laser simulated (Simulate): nothing meant for the laser itself goes out, and its own connection stays
+  const { realLink, simulating } = await import("../src/lib/connKinds");
+  const V = await import("../src/lib/verifyLaser");
+  V.watchFirstJobs();
+  const own = { ...x1, rotary: { enabled: false }, connKind: "xtool-v2", address: "10.0.0.7", homeOnConnect: true };
+  reset({ machine: own, machines: [own], connected: false, connKind: "xtool-v2", address: "10.0.0.7" });
+  await L.simulateLaser();
+  check(sent("connect").length === 1 && sent("connect")[0][1].kind === "virtual" && sent("connect")[0][1].address === "", "Simulate connects to the simulation only");
+  check(simulating(getState()) && getState().machine!.connKind === "xtool-v2" && getState().machine!.address === "10.0.0.7", "the laser keeps its own connection");
+  check(JSON.stringify(realLink(getState())) === JSON.stringify({ connKind: "xtool-v2", address: "10.0.0.7" }), "and that is what's remembered for the tab");
+  await L.simulateLaser();
+  check(sent("connect").length === 1, "Simulate again does nothing");
+  await L.startJob();
+  check(order() === "start_job" && sent("start_job")[0][1].gcode === "SIM", `an X1 simulated gets the simulation's G-code, not its job file (${order()})`);
+  prog({ running: true, acked: 1 });
+  prog({ acked: 5 });
+  check(!getState().machine!.jobDone, "a simulated job isn't the laser's first job");
+  await L.frameJob();
+  check(sent("frame_job").length === 1 && !sent("frame_xtool_v2").length, "Frame too");
+  await L.disconnectLaser();
+  check(!getState().connected && getState().connKind === "xtool-v2" && getState().address === "10.0.0.7", "Stop Simulating: back to its own connection, not connected");
+  // Connect finds no laser: it says why and offers to simulate, and doesn't by itself
+  calls.length = 0;
+  connectError = "Could not reach the xTool";
+  await L.connectOrOffer();
+  check(getState().connectFailed?.why === connectError && !getState().connected, "Connect fails: the dialog says why");
+  check(sent("connect").length === 1 && sent("connect")[0][1].kind === "xtool-v2", "and nothing is simulated unasked");
+  await L.connectLaser();
+  check(getState().toast?.text === connectError, "elsewhere it's only a message");
+  connectError = "";
+  calls.length = 0;
+  setState({ machine: { ...own, connKind: "tcp", controller: "grbl", family: "", address: "" }, connKind: "tcp", address: "" });
+  await L.connectOrOffer();
+  check(/no network address/.test(getState().connectFailed?.why ?? "") && !sent("connect").length, "no address yet: says so, without trying");
+  setState({ machine: own, connKind: "xtool-v2", address: "10.0.0.7" });
+  await L.connectOrOffer();
+  check(getState().connected && !simulating(getState()) && !getState().connectFailed, "Try Again connects, and the dialog closes");
+  handleMenu("view.sim");
+  await sleep(20);
+  check(!simulating(getState()), "View ▸ Virtual Laser leaves a connected laser alone");
+  await L.disconnectLaser();
+  handleMenu("view.sim");
+  await sleep(20);
+  check(simulating(getState()), "and simulates one that isn't");
+  await L.disconnectLaser();
+  // left on "virtual" somehow, Connect still goes to the laser
+  setState({ connKind: "virtual", address: "" });
+  calls.length = 0;
+  await L.connectLaser();
+  check(sent("connect")[0]?.[1].kind === "xtool-v2" && !simulating(getState()), "Connect never simulates");
+  prog({ running: true, acked: 1 });
+  // (no record of this one: a job on the laser itself counts)
+  reset({ machine: own, connKind: "xtool-v2" });
+  await L.startJob();
+  prog({ running: true, acked: 1 });
+  prog({ acked: 5 });
+  check(getState().machine!.jobDone, "a real job is");
+  reset({ machine: own });
+  setState({ connKind: "virtual" });
+  L.connectionClosed();
+  check(getState().connKind === "xtool-v2", "a simulation that ends by itself goes back too");
 
   if (failed) {
     console.error(`${failed} of ${checks} job checks failed.`);

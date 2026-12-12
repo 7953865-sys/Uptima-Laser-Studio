@@ -34,8 +34,8 @@ you through connecting, the laser's status, moving the head, framing, a tiny tes
 measuring and the camera, step by step. At the end you can send the report to PiLight's developer (see
 [The laser test report](#the-laser-test-report)).
 
-> **Tip:** To check that PiLight and your design are working without a real laser, choose **Virtual** in the Laser
-> panel and click **Connect**. **Help ▸ Testing with the Virtual Laser** has more.
+> **Tip:** To check that PiLight and your design are working without a real laser, choose
+> **View ▸ Virtual Laser**. **Help ▸ Testing with the Virtual Laser** has more.
 
 ## The laser stops with an alarm
 
@@ -72,7 +72,7 @@ GRBL lasers (a common type of controller board) report alarms in the **Console**
   design in from the edge, or lower **Overscan** on the layer.
 - **"The head runs … mm past the edge of the work area (overscan) …"**: the same, as a warning. The job still starts,
   but the head may hit the end of its travel. Stop it, then move the design in or lower **Overscan**.
-- **"Connect to a laser (or a virtual laser) first."**: **Start** and **Frame** need a connected laser.
+- **"Press Connect in the Laser panel first…"**: **Start** and **Frame** need a laser that's connected or simulated.
 
 ## It burns in the wrong place, mirrored or the wrong size
 

@@ -182,6 +182,34 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     Ok(Output { gcode, stats, preview, layer_ids, warnings, off_bed, hull })
 }
 
+/// Moves a simulated job may hold when the laser repeats its passes itself (`Section::repeat`): past it, one pass.
+const MAX_SIMULATED: usize = 3_000_000;
+
+/// The job for this laser simulated (the Laser pane's Simulate): planned as for the laser itself, but written as plain
+/// GRBL G-code, which is all the simulation takes. No driver's own format (the X1's is a file), none of the
+/// manufacturer's G-code, and full power is the simulation's S1000.
+pub fn simulated_gcode(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<String, String> {
+    let mut job = plan::plan(doc, machine, images)?;
+    // passes the laser would repeat itself: each one written out
+    let all: usize = job.sections.iter().map(|s| s.moves.len() * s.repeat.max(1) as usize).sum();
+    if all <= MAX_SIMULATED {
+        job.sections = job.sections.into_iter().flat_map(|s| {
+            let n = s.repeat.max(1) as usize;
+            std::iter::repeat_n(plan::Section { repeat: 1, ..s }, n)
+        }).collect();
+    }
+    let m = Machine {
+        controller: machine::Controller::Grbl,
+        family: String::new(),
+        s_max: 1000.0,
+        gcode: Default::default(),
+        custom_fields: Vec::new(),
+        page_sends: Vec::new(),
+        ..machine.clone()
+    };
+    Ok(gcode::emit_grbl(&job, &m))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,19 +445,25 @@ mod tests {
         }
     }
 
-    /// Every type a virtual laser comes in (`VIRTUAL_TYPES` in machineSettings.ts): its job runs on the simulated
-    /// controller without a refused line, and burns where the design is
+    /// Any laser can be simulated: every built-in laser's job, whatever its driver sends (the X1 takes a file), runs on
+    /// the simulated controller without a refused line, and burns where the design is, at its power
     #[test]
-    fn virtual_lasers_of_every_type_burn() {
-        for id in ["diode-10w", "co2-60w", "uv-5w", "fiber-30w", "mopa-60w"] {
-            let m = machine::presets().into_iter().find(|m| m.id == id).unwrap();
+    fn every_laser_can_be_simulated() {
+        for mut m in machine::presets() {
+            let id = m.id.clone();
+            // what a simulation leaves out
+            m.s_max = 255.0;
+            m.gcode.start = "M1234 P1".into();
+            m.page_sends.push(machine::PageSend { at: "start".into(), gcode: "M4321".into(), ..Default::default() });
             let mut doc = Doc::default();
-            doc.layers.push(Layer { id: "a".into(), ..Default::default() });
-            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 20.0, 30.0)] }));
-            let out = generate(&doc, &m, &ImageStore::new()).unwrap();
+            doc.layers.push(Layer { id: "a".into(), power_min: 80.0, power_max: 80.0, ..Default::default() });
+            doc.layers.push(Layer { id: "b".into(), mode: LayerMode::Fill, interval: 2.0, overscan: 0.0, ..Default::default() });
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(30.0, 35.0, 30.0)] }));
+            doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "b".into(), name: "in".into(), paths: vec![square(40.0, 45.0, 10.0)] }));
+            let gcode = simulated_gcode(&doc, &m, &ImageStore::new()).unwrap();
             let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
             emu.take_output();
-            for line in out.gcode.lines() {
+            for line in gcode.lines() {
                 emu.feed(format!("{line}\n").as_bytes());
                 let o = emu.take_output();
                 assert!(!o.contains("error") && !o.contains("ALARM"), "{id}: {line} -> {o}");
@@ -439,10 +473,12 @@ mod tests {
                 }
             }
             let burns = emu.take_burns();
-            let pts: Vec<_> = burns.iter().map(|b| m.to_design(b.x1 as f64, b.y1 as f64)).collect();
+            let pts: Vec<_> = burns.iter().filter(|b| b.power > 0.0).map(|b| m.to_design(b.x1 as f64, b.y1 as f64)).collect();
             let near = |v: f64, to: f64| (v - to).abs() < 0.2;
-            assert!(near(pts.iter().map(|p| p.0).fold(f64::INFINITY, f64::min), 10.0) && near(pts.iter().map(|p| p.0).fold(0.0, f64::max), 40.0), "{id}");
-            assert!(near(pts.iter().map(|p| p.1).fold(f64::INFINITY, f64::min), 20.0) && near(pts.iter().map(|p| p.1).fold(0.0, f64::max), 50.0), "{id}");
+            let (lo, hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            assert!(near(pts.iter().map(|p| p.0).fold(lo, f64::min), 30.0) && near(pts.iter().map(|p| p.0).fold(hi, f64::max), 60.0), "{id}");
+            assert!(near(pts.iter().map(|p| p.1).fold(lo, f64::min), 35.0) && near(pts.iter().map(|p| p.1).fold(hi, f64::max), 65.0), "{id}");
+            assert!(burns.iter().map(|b| b.power).fold(0.0, f32::max) > 0.75, "{id}: full power is S1000");
         }
     }
 

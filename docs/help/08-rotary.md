@@ -223,7 +223,7 @@ More on the dialog in [Calibrating your laser](10-calibration.md#rotary).
 
 ## Seeing it in the Virtual Laser
 
-A virtual laser shows a rotary job on a turning cylinder in 3D, in the window that opens when you connect it. With the rotary on, the scene shows the object on rollers or in a
+**View ▸ Virtual Laser** shows a rotary job on a turning cylinder in 3D. With the rotary on, the scene shows the object on rollers or in a
 chuck at the sizes you typed, and it rebuilds when you change them.
 
 - **Instant preview** shows the whole job burned on the cylinder, turned so its middle faces you.

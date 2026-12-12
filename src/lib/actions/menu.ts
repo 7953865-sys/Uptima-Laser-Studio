@@ -8,7 +8,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, flip, groupSelection, pasteClipboard, rotateSelection, traceSelection, ungroupSelection } from "./arrange";
 import { openLaserTest, openSetupChecklist, reportIssue } from "./help";
 import { importDialog } from "./importing";
-import { connectLaser, disconnectLaser, exportMachineFile, frameJob, home, materialTest, pauseResume, startJob, stopLaser } from "./laser";
+import { openSimWindow } from "../simLink";
+import { simulating } from "../connKinds";
+import { connectOrOffer, simulateLaser, disconnectLaser, exportMachineFile, frameJob, home, materialTest, pauseResume, startJob, stopLaser } from "./laser";
 import { exportArtworkSvg } from "./printAndCut";
 import { chooseLanguage, newProject, openProject, requestClose, saveProject } from "./project";
 import { breakApart, cleanUp, combineSelection, convertToPath, maskImage, nestSelection } from "./shapes";
@@ -109,7 +111,7 @@ export function handleMenu(id: string) {
     "tools.dedupe": () => cleanUp("dedupe"),
     "tools.library": () => setState({ libraryOpen: true }),
     "laser.add": () => setState({ addLaserOpen: true }),
-    "laser.connect": () => (getState().connected ? null : connectLaser()),
+    "laser.connect": () => (getState().connected ? null : connectOrOffer()),
     "laser.disconnect": disconnectLaser,
     "laser.home": home,
     "laser.frame": () => frameJob(),
@@ -118,6 +120,14 @@ export function handleMenu(id: string) {
     "laser.stop": stopLaser,
     "view.design": () => setState({ view: "design" }),
     "view.units": () => setUnits(getState().units === "mm" ? "in" : "mm"),
+    // simulate this tab's laser, or bring back its window if it was closed
+    "view.sim": () => {
+      const s = getState();
+      if (simulating(s)) return void openSimWindow().catch((e) => toast(String(e), "error"));
+      if (!s.machine) return setState({ addLaserOpen: true });
+      if (s.connected) return toast(t("{laser} is connected. Press Disconnect in the Laser panel first to simulate it.", { laser: s.machine.name }), "info");
+      void simulateLaser();
+    },
     "view.gcode": () => setState({ view: "gcode" }),
     "view.zoomIn": () => zoomBus.forEach((f) => f("in")),
     "view.zoomOut": () => zoomBus.forEach((f) => f("out")),
@@ -138,7 +148,7 @@ export function handleMenu(id: string) {
     "help.setup": openSetupChecklist,
     "help.suggest": () => reportIssue("feature"),
     "help.feedback": () => setState({ helpOpen: "feedback" }),
-    "help.virtualLaser": () => toast("Choose a virtual laser in the Laser panel (add one with its + button) and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
+    "help.virtualLaser": () => toast("Choose View ▸ Virtual Laser with any laser: its jobs burn in the Virtual Laser window. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
   };
   if (id.startsWith("arrange.align") || id === "arrange.centerBed") return align(id.split(".")[1]);
   // View ▸ Panels toggles: show a hidden pane, or close a shown one.

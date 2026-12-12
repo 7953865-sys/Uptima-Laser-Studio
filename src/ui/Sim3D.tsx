@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PopSelect } from "./fields";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { requestPreview, type SimSource } from "../lib/simLink";
+import { requestPreview, setSpeed, type SimSource } from "../lib/simLink";
 import { angleFor, aroundFraction, circumference, rotaryOn, surfaceFrom } from "../lib/rotarySim";
 import { themeColor, useThemeSeq } from "../lib/themes";
 import type { Machine } from "../lib/types";
@@ -40,6 +40,9 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
   const { machine } = src;
   const [matKey, setMatKey] = useState<string>("plywood");
   const [showTravel, setShowTravel] = useState(false);
+  // the slider's own value while it's dragged; the main window keeps the speed
+  const [speed, setSpeedNow] = useState(src.speed);
+  useEffect(() => setSpeedNow(src.speed), [src.speed]);
   // Instant preview waits for the job to be generated, which can take a while on a big design
   const [previewing, setPreviewing] = useState(false);
   const api = useRef<{ clear: () => void; preview: () => Promise<void>; setTravel: (b: boolean) => void; setBackdrop: () => void; setShown: (b: boolean) => void } | null>(null);
@@ -69,7 +72,6 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
     <div className={`sim-wrap ${shown ? "" : "away"}`}>
       <div ref={host} className="sim-host" />
       <div className="sim-toolbar">
-        <b>{machine.name}</b>
         <PopSelect className="auto" value={matKey} onChange={setMatKey} hint="Material on the bed" options={Object.entries(MATERIALS).map(([k, m]) => ({ value: k, label: m.name }))} />
         <button
           className="btn small"
@@ -84,8 +86,20 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
         </button>
         <button className="btn small" onClick={() => api.current?.clear()}>Fresh material</button>
         <label className="toggle"><input type="checkbox" checked={showTravel} onChange={(e) => setShowTravel(e.target.checked)} /> <span>Show travel moves</span></label>
+        <label className="sim-speed" title="How many times faster than real time jobs run">
+          <span>Speed</span>
+          <input
+            type="range" min={0} max={3} step={0.01} value={Math.log10(speed)}
+            onChange={(e) => {
+              const v = Math.round(10 ** parseFloat(e.target.value));
+              setSpeedNow(v);
+              setSpeed(src.tab, v);
+            }}
+          />
+          <b>{speed}×</b>
+        </label>
       </div>
-      <div className="sim-help">Drag to orbit · right-drag to pan · scroll to zoom. Connect the <b>Virtual laser</b> and press Start to watch the job run in real time.</div>
+      <div className="sim-help">Drag to orbit · right-drag to pan · scroll to zoom. Press <b>Start simulation</b> in the Job panel to watch the job run.</div>
     </div>
   );
 }
@@ -124,8 +138,10 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
   sun.position.set(-big, big * 2, big);
   scene.add(sun);
 
-  const metal = new THREE.MeshStandardMaterial({ color: 0x2b3442, metalness: 0.6, roughness: 0.45 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x151b24, metalness: 0.3, roughness: 0.8 });
+  // a light frame: a dark one was lost against the dark themes (the user, 2026-12-12). Hardly metallic: with nothing to
+  // reflect, metal comes out dark
+  const metal = new THREE.MeshStandardMaterial({ color: 0xc3c9d1, metalness: 0.1, roughness: 0.55 });
+  const bed = new THREE.MeshStandardMaterial({ color: 0x8b939e, metalness: 0.1, roughness: 0.8 });
   const accent = new THREE.MeshStandardMaterial({ color: 0xe5b225, metalness: 0.3, roughness: 0.5 });
   const box = (w: number, h: number, d: number, mt: THREE.Material, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt);
@@ -136,7 +152,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
 
   // machine bed / honeycomb
   const margin = galvo ? big * 0.6 : 50;
-  box(W + margin * 2, 12, H + margin * 2, dark, 0, -mat.thickness - 6, 0);
+  box(W + margin * 2, 12, H + margin * 2, galvo ? metal : bed, 0, -mat.thickness - 6, 0);
 
   // ---- material with burn texture
   // rotary: the texture wraps round a cylinder — columns go round (circumference), rows run along X
@@ -307,6 +323,8 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
   flare.scale.setScalar(Math.max(14, big * 0.035));
   scene.add(flare);
   let lensPos = new THREE.Vector3();
+  /** a galvo's column and arm: the view needn't fit them */
+  const tower: THREE.Object3D[] = [];
 
   if (!galvo) {
     const railY = 30;
@@ -324,15 +342,23 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
     nozzle.position.set(0, 14, 0);
     head.add(nozzle);
   } else {
-    const colH = big * 1.7;
-    box(70, colH, 70, metal, 0, colH / 2 - 10, -H / 2 - margin * 0.55);
-    box(70, 60, margin * 0.55 + H / 2, metal, 0, big * 1.25, (-H / 2 - margin * 0.55) / 2);
-    const g = box(110, 80, 110, accent, 0, big * 1.25 - 60, 0);
+    // the lens as far above the work as a real field lens sits: about 1.5 × its field (a 110 mm field: some 165 mm)
+    const lensY = surfaceY + Math.max(100, big * 1.5);
+    // the head and column in proportion, so they don't dwarf a small field
+    const k = Math.min(1, Math.max(0.5, big / 175));
+    const armY = lensY + 124 * k;
+    const backZ = -H / 2 - margin * 0.55;
+    const colH = armY + 60 * k;
+    tower.push(
+      box(70 * k, colH, 70 * k, metal, 0, colH / 2 - 10, backZ),
+      box(70 * k, 60 * k, -backZ, metal, 0, armY, backZ / 2),
+    );
+    const g = box(110 * k, 80 * k, 110 * k, accent, 0, armY - 60 * k, 0);
     g.name = "galvo";
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 24, 32), metal);
-    lens.position.set(0, big * 1.25 - 112, 0);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(30 * k, 30 * k, 24 * k, 32), metal);
+    lens.position.set(0, lensY + 12 * k, 0);
     scene.add(lens);
-    lensPos = new THREE.Vector3(0, big * 1.25 - 124, 0);
+    lensPos = new THREE.Vector3(0, lensY, 0);
     addLogo(Math.min(W * 1.1, margin * 0.6 * 7.4), -mat.thickness + 0.2, H / 2 + margin * 0.55);
     // marking-field outline
     const pts = [[0, 0], [W, 0], [W, H], [0, H], [0, 0]].map(([x, y]) => new THREE.Vector3(wx(x), 0.05, wz(y)));
@@ -341,10 +367,10 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
 
   const beamY0 = gantryBeam ? (gantryBeam as THREE.Mesh).position.y : 0;
 
-  // ---- frame the whole machine in view on start
+  // ---- frame the machine in view on start
   {
     const bb = new THREE.Box3();
-    scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) bb.expandByObject(o); });
+    scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && !tower.includes(o)) bb.expandByObject(o); });
     const sphere = bb.getBoundingSphere(new THREE.Sphere());
     const vfov = THREE.MathUtils.degToRad(camera.fov);
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);

@@ -8,7 +8,7 @@ import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import type { Installed } from "../lib/pidev/installed";
 import { api, type NetLaser, type UsbLaser, type XtoolIdentified } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { VIRTUAL_TYPES, addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
+import { catalog, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { addEntries } from "../lib/libraryActions";
 import { addMakerMaterials } from "../lib/makerMaterials";
@@ -21,7 +21,7 @@ import { capsFor, galvoCard } from "../lib/caps";
 import { tabForNewLaser } from "../lib/tabs";
 import { driverOf } from "../lib/pidev/drivers";
 import type { LaserKind, Machine } from "../lib/types";
-import { disconnectLaser, openLaserTest, openSetupChecklist } from "../lib/actions";
+import { disconnectLaser, openLaserTest, openSetupChecklist, simulateLaser } from "../lib/actions";
 import { Segmented, PopSelect } from "./fields";
 import { LaserDeviceEditor } from "./LaserDeviceEditor";
 import { LaserTree } from "./LaserTree";
@@ -29,7 +29,7 @@ import { devicesMatching, matchCatalog, reportsAs, type Match, type Seen } from 
 import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Path = "find" | "model" | "custom";
-type Step = "choose" | Path | "virtual" | "trouble" | "connect" | "name";
+type Step = "choose" | Path | "trouble" | "connect" | "name";
 type Found = Awaited<ReturnType<typeof api.findLasers>>[number];
 
 const KIND_BASE: Record<LaserKind, string> = { diode: "diode-10w", co2: "co2-60w", fiber: "fiber-30w", mopa: "mopa-60w", uv: "uv-5w" };
@@ -55,6 +55,8 @@ export function AddLaserWizard() {
   const [name, setName] = useState("");
   const [testAfter, setTestAfter] = useState(false);
   const [setupAfter, setSetupAfter] = useState(true);
+  /** no laser yet: pick the one to try, and it's simulated once added */
+  const [trial, setTrial] = useState(false);
   /** Find my Laser found an xTool that isn't in the list: the custom step starts from what was found */
   const [preset, setPreset] = useState<Partial<Machine> | null>(null);
   const [tested, setTested] = useState<boolean | null>(null);
@@ -63,7 +65,7 @@ export function AddLaserWizard() {
   const machines = useStore((s) => s.machines);
   const units = useStore((s) => s.units);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setSetupAfter(true); setPreset(null); setTested(null); setAlsoAdd([]); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setSetupAfter(true); setTrial(false); setPreset(null); setTested(null); setAlsoAdd([]); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -77,12 +79,6 @@ export function AddLaserWizard() {
     setDraft(m);
     setName(m.name);
     go(skipConnection ? "name" : "connect");
-  };
-  const addSim = (kind: LaserKind) => {
-    if (!tabForNewLaser()) return;
-    const m = addVirtualLaser(kind);
-    setState({ addLaserOpen: false, connKind: "virtual", address: "", connected: false });
-    toast(`Added “${m.name}”: its jobs burn in the Virtual Laser window.`);
   };
   const variants = draft ? variantsOf(LASER_CATALOG, draft.maker, draft.model) : [];
   const finish = () => {
@@ -119,13 +115,14 @@ export function AddLaserWizard() {
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
     if (materialCount) toast(`Added “${m.name}” with ${materialCount} material setting${materialCount === 1 ? "" : "s"} in the Material Library.`);
     else toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
+    if (trial) return void simulateLaser();
     const test = testAfter && !m.virtualLaser && !m.fileOnly;
     if (test) openLaserTest(m);
     // the setup checklist: under the laser test (drawn before it); a galvo card's is in Laser Settings, which would
     // open beside the test, so that waits for Help ▸ Set Up My Laser…
     if (setupAfter && !m.virtualLaser && !(test && galvoCard(m))) openSetupChecklist();
   };
-  const steps = step === "virtual" ? ["How", "Type"] : path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
+  const steps = trial ? ["How", "Laser", "Name"] : path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
   const at = step === "choose" ? 0 : step === "name" ? steps.length - 1 : step === "connect" ? 2 : 1;
 
   return (
@@ -144,18 +141,19 @@ export function AddLaserWizard() {
               <p className="wiz-lead">{hasLasers ? "How would you like to add it?" : "Let's set up your first laser. How would you like to add it?"}</p>
               <div className="wiz-paths">
                 {PATHS.map(([p, title, text, icon]) => (
-                  <button key={p} className="wiz-path" onClick={() => { setPath(p); go(p); }}>
+                  <button key={p} className="wiz-path" onClick={() => { setTrial(false); setPath(p); go(p); }}>
                     {icon}
                     <b>{title}</b>
                     <span>{text}</span>
                   </button>
                 ))}
-                <button className="wiz-path" onClick={() => go("virtual")} title="Nothing is burned. Handy before your laser arrives, or to try things out">
+                <button className="wiz-path" onClick={() => { setTrial(true); setPath("model"); go("model"); }} title="Nothing is burned. Handy before your laser arrives, or to try things out">
                   {VIRTUAL_ICON}
-                  <b>Add a virtual laser</b>
-                  <span>A laser that shows your jobs burning in a 3D window, so you can try PiLight without one.</span>
+                  <b>I don't have a laser yet</b>
+                  <span>Pick one you'd like to try. PiLight simulates it, with your jobs burning in a 3D window.</span>
                 </button>
                 <button className="wiz-path stop" onClick={() => {
+                  setTrial(false);
                   // no lasers yet: add it first (by model), then test it
                   if (!machines.some((x) => !x.virtualLaser && !x.fileOnly)) { setTestAfter(true); setPath("model"); go("model"); }
                   else go("trouble");
@@ -165,23 +163,6 @@ export function AddLaserWizard() {
                   <span>Test it step by step. If something doesn't work, PiLight sends a report so it can be fixed.</span>
                 </button>
               </div>
-            </>
-          )}
-          {step === "virtual" && (
-            <>
-              <p className="wiz-lead">What type of laser should it be?</p>
-              <div className="wiz-paths">
-                {VIRTUAL_TYPES.map(({ kind, base: id, label }) => {
-                  const b = base(id);
-                  return (
-                    <button key={kind} className="wiz-path" onClick={() => addSim(kind)}>
-                      <b>{label}</b>
-                      <span>{b.motion === "galvo" ? "Galvo" : "Gantry"} · {b.watts} W · {fmtSizeU(b.bedW, b.bedH, units)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="muted-text">Change its power and work area any time in Laser Settings. To run several at once, add one for each tab.</div>
             </>
           )}
           {step === "trouble" && (
@@ -196,7 +177,7 @@ export function AddLaserWizard() {
             </div>
           )}
           {step === "find" && <FindStep onPick={(m) => ready(m, true)} onCustom={(p) => { setPreset(p); go("custom"); }} base={base("diode-10w")} />}
-          {step === "model" && <ModelStep onPick={(m) => ready(m)} />}
+          {step === "model" && <ModelStep onPick={(m) => ready(m, trial)} />}
           {step === "custom" && <LaserDeviceEditor preset={path === "find" ? preset : null} onAdd={(m) => ready(m, path === "find" && !!preset)} />}
           {step === "connect" && draft && <ConnectStep m={draft} up={up} onTested={setTested} />}
           {step === "name" && draft && (
@@ -206,14 +187,14 @@ export function AddLaserWizard() {
                 <span className="field-label">Name</span>
                 <input autoFocus value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && finish()} placeholder="e.g. Workshop diode" />
               </label>
-              <div className="muted-text">It's shown in the Laser panel. Change it any time in Laser Settings.</div>
-              {!draft.virtualLaser && !draft.fileOnly && (
+              <div className="muted-text">It's shown in the Laser panel. Change it any time in Laser Settings{trial ? ", and how the laser connects once you have it" : ""}.</div>
+              {!trial && !draft.virtualLaser && !draft.fileOnly && (
                 <label className="toggle" title="Connect, frame and burn a tiny test, step by step. If something doesn't work, the report helps get it fixed">
                   <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />
                   <span>Test it step by step after adding (recommended if it's new to PiLight or won't connect)</span>
                 </label>
               )}
-              {!draft.virtualLaser && (
+              {!trial && !draft.virtualLaser && (
                 <label className="toggle" title="The things to do once with a new laser, in order (later: Help ▸ Set Up My Laser…)">
                   <input type="checkbox" checked={setupAfter} onChange={(e) => setSetupAfter(e.target.checked)} />
                   <span>Show the setup checklist after adding ({galvoCard(draft) ? "field calibration, red dot, timing" : "first burn, focus, material test"})</span>
@@ -702,7 +683,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
       <LaserTree makers={makers} maker={maker} mi={Math.min(mi, models.length - 1)} onPick={(mk, i) => { setMaker(mk); setMi(i); }} startFolded />
       {model.powers.length > 1 && (
         <div className="field">
-          <span className="field-label">Laser power (optional: used for the virtual laser and starting settings)</span>
+          <span className="field-label">Laser power (optional: used for simulating and starting settings)</span>
           <Segmented<string> value={String(watts)} onChange={(v) => setWatts(+v)} options={model.powers.map((p) => [String(p), `${p} W`])} />
         </div>
       )}

@@ -113,6 +113,8 @@ textarea { width: 100%; resize: vertical; }
 .laser-tab .tab-file { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .laser-tab .tab-laser { overflow: hidden; text-overflow: ellipsis; font-weight: 400; opacity: 0.8; }
 .laser-tab .tab-laser::before { content: "· "; }
+/* a laser being simulated: in its tab and the Laser pane */
+.sim-tag { flex: none; padding: 0 6px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent); font-size: 10.5px; font-weight: 600; line-height: 1.5; }
 .laser-tab .tab-pct { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
 .laser-tab .tab-dirty { color: var(--accent); font-size: 16px; line-height: 1; }
 .tab-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 0.5; }
@@ -213,7 +215,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .conn-dot.on { color: var(--text); }
 .conn-dot.on::before { background: var(--go); box-shadow: 0 0 6px var(--go); }
 .sim-speed { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-.sim-speed input { flex: 1; accent-color: var(--laser); }
+.sim-speed input { width: 110px; accent-color: var(--laser); }
 .sim-speed b { color: var(--text); min-width: 44px; text-align: right; }
 .pos-current { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .pos-xy { display: flex; gap: 6px; flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
@@ -282,7 +284,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 /* another tab's virtual laser is shown: this one keeps its size (and its burns) */
 .sim-wrap.away { visibility: hidden; }
 .sim-toolbar {
-  position: absolute; top: 10px; left: 10px; display: flex; gap: 8px; align-items: center;
+  position: absolute; top: 10px; left: 10px; max-width: calc(100% - 20px); display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   background: var(--overlay); border: 1px solid var(--line); padding: 6px 8px; border-radius: 9px;
 }
 .sim-help { position: absolute; bottom: 8px; left: 10px; font-size: 11px; color: var(--muted); background: var(--overlay); padding: 3px 8px; border-radius: 6px; }

@@ -1,13 +1,14 @@
 // The Virtual Laser runs in a window of its own ("sim"), loading
 // the same page in sim mode. Laser events from Rust reach both windows; this
-// file passes over what only the main window knows: the tabs' virtual lasers, with
+// file passes over what only the main window knows: the tabs' simulated lasers, with
 // their job outlines and layer speeds. Main side: initSimLink / openSimWindow.
 // Sim side: joinSimLink / requestPreview.
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { events } from "./api";
-import { getState, subscribeStore, tabState, type AppState, type TabState } from "./store";
+import { api, events } from "./api";
+import { getState, setState, subscribeStore, tabState, type AppState, type TabState } from "./store";
+import { simulating } from "./connKinds";
 import type { Layer, Machine, Output } from "./types";
 
 /** One tab's virtual laser, as the virtual laser window needs it. */
@@ -20,6 +21,8 @@ interface SimLaser {
   /** the generated job: just the outline the virtual laser draws */
   output: Pick<Output, "preview" | "layerIds"> | null;
   layers: Layer[];
+  /** how many times faster than real time it runs */
+  speed: number;
 }
 
 interface SimSync {
@@ -42,27 +45,26 @@ export const isSimWindow = () => {
 // ---------------------------------------------------------------- main window
 
 let simReady = false;
-/** The tabs whose virtual laser has the window open: from Connect, Start or Show Virtual Laser, until the user closes
- *  it there or disconnects (it's hidden, and keeps its burns) */
+/** The tabs whose simulated laser has the window open: from simulating, Start or View ▸ Virtual Laser, until the user
+ *  closes it there (it's hidden, and keeps its burns) or stops simulating */
 const open = new Set<string>();
-/** The virtual lasers connected a moment ago, to see one disconnect */
+/** The lasers simulated a moment ago, to see one stop */
 let wasLive: string[] = [];
 /** The window is meant to be showing */
 let visible = false;
 let readyWaiters: (() => void)[] = [];
 
-/** The tabs the window keeps: those opened or connected since it opened (each takes a good deal of memory) */
+/** The tabs the window keeps, with what they burned: those being simulated (each takes a good deal of memory) */
 const kept = new Set<string>();
 
 const tabNow = (id: string): TabState | undefined => (id === getState().tabId ? getState() : tabState(id));
-const isVirtual = (id: string) => !!tabNow(id)?.machine?.virtualLaser;
-const isLive = (id: string) => isVirtual(id) && !!tabNow(id)?.connected;
+const isLive = (id: string) => { const s = tabNow(id); return !!s?.machine && simulating(s); };
 
-/** The tab whose laser the window shows: the one in front, if it has a virtual laser with the window open. Otherwise
+/** The tab whose laser the window shows: the one in front, if its laser is being simulated and the window is open there. Otherwise
  *  null, and the window is hidden (the user, 2026-12-12); a job in a tab at the back goes on burning there, unseen. */
 export function simTab(): string | null {
   const { tabId } = getState();
-  return open.has(tabId) && isVirtual(tabId) ? tabId : null;
+  return open.has(tabId) && isLive(tabId) ? tabId : null;
 }
 
 /** The window is opened for the tab in front, or closed there. */
@@ -71,13 +73,13 @@ export const setSimOpen = (on: boolean) => void (on ? open.add(getState().tabId)
 function simTabs(): { shown: string | null; lasers: SimLaser[] } {
   const shown = simTab();
   const { tabs } = getState();
-  for (const id of tabs) if (isLive(id) || id === shown) kept.add(id);
-  for (const id of kept) if (!tabs.includes(id) || !isVirtual(id)) kept.delete(id);
+  for (const id of tabs) if (isLive(id)) kept.add(id);
+  for (const id of kept) if (!tabs.includes(id) || !isLive(id)) kept.delete(id);
   return {
     shown,
     lasers: [...kept].map((tab) => {
       const s = tabNow(tab)!;
-      return { tab, machine: s.machine!, connected: s.connected, session: s.session, output: s.output, layers: s.doc.layers };
+      return { tab, machine: s.machine!, connected: s.connected, session: s.session, output: s.output, layers: s.doc.layers, speed: s.simSpeed };
     }),
   };
 }
@@ -122,6 +124,13 @@ export function initSimLink(generate: () => Promise<Output | null>): () => void 
     }),
     listen("sim-gone", () => { simReady = false; kept.clear(); }),
     listen("sim-closed", () => { setSimOpen(false); visible = false; push(); }),
+    // its speed slider (the window shows only the front tab's)
+    listen<{ tab: string; speed: number }>("sim-speed", (e) => {
+      const { tab, speed } = e.payload;
+      if (tab !== getState().tabId) return;
+      setState({ simSpeed: speed });
+      api.setSimSpeed(speed, getState().session).catch(() => {});
+    }),
     // the virtual laser's Instant preview: generate here, where the design is (the window shows only the front tab's)
     listen<string>("sim-preview", async (e) => {
       const out = e.payload === getState().tabId ? await generate().catch(() => null) : null;
@@ -130,7 +139,7 @@ export function initSimLink(generate: () => Promise<Output | null>): () => void 
     }),
   ];
   const stop = subscribeStore(() => {
-    // a virtual laser disconnected: its window goes too
+    // a simulation ended: its window goes too
     const live = getState().tabs.filter(isLive);
     for (const id of wasLive) if (!live.includes(id)) open.delete(id);
     wasLive = live;
@@ -208,6 +217,9 @@ export function joinSimLink(show: (lasers: SimSource[], shown: string | null) =>
     unsubs.forEach((p) => p.then((u) => u()));
   };
 }
+
+/** Virtual laser window: run this laser so many times faster than real time. */
+export const setSpeed = (tab: string, speed: number) => void emitTo("main", "sim-speed", { tab, speed }).catch(() => {});
 
 /** Virtual laser window: have the main window generate this laser's job; false if there's none. */
 export async function requestPreview(tab: string): Promise<boolean> {

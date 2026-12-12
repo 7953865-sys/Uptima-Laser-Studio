@@ -6,6 +6,7 @@ import { getState, setState, toast } from "./store";
 import { rememberMachine } from "./machineSettings";
 import { onJobEnd } from "./jobLog";
 import { unverifiedModel } from "./laserCatalog";
+import { realLink, simulating } from "./connKinds";
 import type { Machine } from "./types";
 
 /** store a change to a saved laser without touching the planned job */
@@ -19,7 +20,8 @@ export function watchFirstJobs() {
   return onJobEnd((r) => {
     if (r !== "finished") return;
     const m = getState().machine;
-    if (!m || m.jobDone || m.virtualLaser) return;
+    // a simulated job says nothing about the laser
+    if (!m || m.jobDone || simulating(getState())) return;
     keep({ ...m, jobDone: true });
     if (unverifiedModel(m) && !m.worksSent)
       toast(`First job done on the ${m.maker} ${m.model}. This model isn't verified with PiLight yet: if it went well, say so in Laser Settings.`);
@@ -32,7 +34,7 @@ export async function sendWorks(m: Machine, extra: { comment?: string; contact?:
   const s = getState();
   await api.sendWorksReport({
     maker: m.maker, model: m.model, kind: m.kind, controller: m.controller,
-    connection: m.id === s.machine?.id ? s.connKind : m.connKind, link: m.link,
+    connection: m.id === s.machine?.id ? realLink(s).connKind : m.connKind, link: m.link,
     ...(extra.comment?.trim() ? { comment: extra.comment.trim() } : {}),
     ...(extra.contact?.trim() ? { contact: extra.contact.trim() } : {}),
   });

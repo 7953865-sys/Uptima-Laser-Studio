@@ -54,6 +54,8 @@ export const api = {
   /** one package from that list, checked against its listed checksum, as base64 */
   devicePackageFetch: (file: string) => invoke<string>("device_package_fetch", { file }),
   generate: (doc: Doc, machine: Machine) => invoke<Output>("generate", { doc, machine }),
+  /** the job as a simulation of this laser takes it: plain GRBL G-code, whatever the laser itself is sent */
+  simulatedGcode: (doc: Doc, machine: Machine) => invoke<string>("simulated_gcode", { doc, machine }),
   /** the shortest overscan the laser's driver allows at this speed (mm), or null: none */
   /** How the laser runs a layer: the speed it runs at (Overscan in % is of this) and its shortest run-up, mm. */
   layerRun: (machine: Machine, layer: Layer) => invoke<{ speed: number; minOverscan: number | null }>("min_overscan", { machine, layer }),

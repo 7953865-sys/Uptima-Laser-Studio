@@ -360,6 +360,18 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
     .map_err(|e| e.to_string())?
 }
 
+/// The job as a simulation of this laser takes it (plain GRBL G-code, whatever the laser itself is sent).
+#[tauri::command]
+async fn simulated_gcode(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<String> {
+    let images = state.images.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = images.lock().unwrap();
+        pilight_core::simulated_gcode(&doc, &machine, &store)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Build the xTool V2 job file (`PROCESSING.zip`) and queue it to the connected
 /// X1/M2/… session, which pairs (button press) and uploads it.
 #[tauri::command]
@@ -671,7 +683,7 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
         return Ok(());
     }
     let b = tauri::WebviewWindowBuilder::new(&app, "sim", tauri::WebviewUrl::App("index.html".into()))
-        .title("PiLight Virtual Laser")
+        .title("Virtual Laser") // then the laser's name (SimWindow.tsx)
         .inner_size(960.0, 720.0)
         .min_inner_size(480.0, 360.0)
         // hidden while its tab is in the back, it must go on taking the burns
@@ -691,14 +703,32 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
     Ok(())
 }
 
-/// The main window came to the front: put the Virtual Laser window, if it's showing, just in front of it, so it doesn't
-/// get lost behind (the user, 2026-12-12). Only in front of PiLight, not of other apps. Not a child window: macOS moves
-/// those along with their parent, and lets go of them when they're hidden.
+/// The Virtual Laser window, if it's showing, floats above the main window while PiLight is the app in use, so it doesn't
+/// get lost behind (the user, 2026-12-12); with another app in use it's an ordinary window just in front of PiLight's, and
+/// doesn't cover that app. A window level, not putting it back in front each time: every click on the main window raises
+/// that one, also when it has the keyboard already and no event says so (Pause hid the Virtual Laser). Not a child window:
+/// macOS moves those along with their parent, and lets go of them when they're hidden. Main thread only.
 #[cfg(target_os = "macos")]
 fn keep_sim_in_front(app: &AppHandle) {
+    use objc2::{class, msg_send, runtime::AnyObject};
     let (Some(main), Some(sim)) = (app.get_webview_window("main"), app.get_webview_window("sim")) else { return };
-    // ordering a hidden window would bring it back
-    if sim.is_visible().unwrap_or(false) && main.is_focused().unwrap_or(false) {
+    let Ok(win) = sim.ns_window() else { return };
+    let win = win as *mut AnyObject;
+    const NORMAL: isize = 0; // NSNormalWindowLevel
+    const FLOATING: isize = 3; // NSFloatingWindowLevel
+    // SAFETY: a live NSWindow and the shared NSApplication, on the main thread (window events, run_on_main_thread)
+    let changed = unsafe {
+        let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let active: bool = msg_send![ns_app, isActive];
+        let want = if active { FLOATING } else { NORMAL };
+        let level: isize = msg_send![win, level];
+        if level != want {
+            let _: () = msg_send![win, setLevel: want];
+        }
+        level != want
+    };
+    // a new level puts it in front of all windows there, other apps' too; ordering a hidden window would bring it back
+    if changed && sim.is_visible().unwrap_or(false) {
         order_sim_in_front(&main, &sim);
     }
 }
@@ -1276,10 +1306,11 @@ fn main() {
                 let _ = w.app_handle().emit_to("main", "sim-closed", ());
             }
             #[cfg(target_os = "macos")]
-            if let (tauri::WindowEvent::Focused(true), "main") = (e, w.label()) {
+            if let tauri::WindowEvent::Focused(_) = e {
+                // either window, coming or going: PiLight may have become, or stopped being, the app in use
                 let app = w.app_handle().clone();
                 keep_sim_in_front(&app);
-                // again once macOS has finished bringing the clicked window forward
+                // again once macOS has finished switching apps
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(60));
                     let a = app.clone();
@@ -1358,6 +1389,7 @@ fn main() {
             themes_delete,
             icons::menu_icon,
             generate,
+            simulated_gcode,
             write_text_file,
             read_text_file,
             read_file_b64,

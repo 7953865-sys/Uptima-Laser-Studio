@@ -173,7 +173,7 @@ function MoveMenu() {
 }
 
 // ---------------------------------------------------------------- design / preview
-// (the Virtual Laser has a window of its own, opened by connecting a virtual laser)
+// (the Virtual Laser has a window of its own, opened by simulating a laser: View ▸ Virtual Laser)
 
 const MODES: [View, string, string][] = [
   ["design", t("Design"), t(": draw and arrange the job")],

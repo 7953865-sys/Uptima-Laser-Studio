@@ -23,7 +23,7 @@ A laser can blind you, start a fire and fill a room with harmful smoke. Before y
 - **Know your material.** Never burn PVC, vinyl or anything else that contains chlorine: it gives off a corrosive,
   toxic gas. If you don't know what a material is made of, don't laser it.
 
-> **Tip:** The **Virtual Laser** lets you try everything in PiLight with no laser at all. Nothing burns, so it's the
+> **Tip:** **View ▸ Virtual Laser** lets you try everything in PiLight with no laser at all. Nothing burns, so it's the
 > safest way to learn. See [Try it with the Virtual Laser](#try-it-with-the-virtual-laser) below.
 
 ## Installing PiLight
@@ -77,11 +77,11 @@ window opens by itself. It offers several ways to add one:
 - **By manufacturer and model**: pick it from the list of lasers PiLight knows,
 - **Find my Laser**: switch it on, plugged in by USB or on your network, and PiLight finds it,
 - **Set it up myself**: describe it once, from scratch or from a LightBurn device file,
-- **Add a virtual laser**: a laser that shows your jobs burning in a 3D window, so you can try PiLight without one,
+- **I don't have a laser yet**: pick one you'd like to try, and PiLight simulates it, with your jobs burning in a 3D window,
 - **My laser won't connect**: a step-by-step test that sends a report if something doesn't work.
 
 Adding a laser is explained in full on the [Lasers](03-lasers.md) page. If your laser hasn't arrived yet, or you
-just want to look around, choose **Add a virtual laser**. You can add your real laser later with **Add Laser…** (in
+just want to look around, choose **I don't have a laser yet**. You can add another laser later with **Add Laser…** (in
 the **PiLight** menu on a Mac, the **File** menu on Windows and Linux) or the {{laser.add}} **+** button in the **Laser** panel.
 
 <!-- screenshot: the Add a laser window's first step, with its ways to add a laser -->
@@ -94,8 +94,8 @@ take you straight to the right place, and a step shows a ✓ once it's done.
 1. **Your machine:** the laser you're using and its work area size. **Check its settings…** opens Laser Settings
    for it; **Add my laser…** adds another one.
 2. **Millimeters or inches:** pick the units you want to work in. You can change this any time in Preferences.
-3. **Connect:** connect to your laser in the **Laser** panel. **Use a virtual laser** sets up the Virtual Laser and
-   connects it, so you can try everything safely first.
+3. **Connect:** connect to your laser in the **Laser** panel. **Simulate my laser** runs your jobs in
+   the Virtual Laser window instead, so you can try everything safely first.
 4. **A first design:** draw with the tools on the left, add text, or bring in a file. **Import artwork…** opens a
    file (SVG, DXF, PDF or a photo); **Open my art library…** shows designs you've saved to reuse.
 5. **Dial in your material:** **Make a material test…** burns a labeled grid of squares at different speeds and
@@ -109,20 +109,29 @@ Click **Let's go** to close it. It doesn't come back by itself, but you can open
 
 ## Try it with the Virtual Laser
 
-The Virtual Laser is a pretend laser that runs your job in a 3D window instead of burning anything. It moves like a
-real laser, takes the same time, and shows the marks your job would leave on the material. It's ideal for learning
-PiLight, checking a design before you burn it, or showing someone how a job will look.
+PiLight can simulate any laser: your jobs run in a 3D window, the Virtual Laser, instead of burning anything. It moves
+like a real laser, takes the same time, and shows the marks your job would leave on the material. The laser doesn't have
+to be connected, or even in the house. It's ideal for learning PiLight, checking a design before you burn it, or showing
+someone how a job will look.
 
 To use it:
 
-1. In the **Laser** panel, choose your virtual laser in the **Laser** list. (If you don't have one, add it with
-   **Add a virtual laser** in the **Add a laser** window, or **Use a virtual laser** in the Welcome window.)
-2. Click **Connect**. The **Virtual Laser** window opens.
-3. Make a design, then click **Start** in the **Job** panel and watch it run.
+1. In the **Laser** panel, choose a laser in the **Laser** list. (No laser yet? Add one with **I don't have a laser
+   yet** in the **Add a laser** window.)
+2. Choose **View ▸ Virtual Laser** (**⌘2** / Ctrl+2). The window opens, with the laser's name at the top.
+3. Make a design, then click **Start simulation** in the **Job** panel and watch it run.
+4. When you're done, click **Stop Simulating**. To use the laser itself, click **Connect**.
 
-**Help ▸ Testing with the Virtual Laser** gives a quick reminder of these steps. If you close the window,
-**Show Virtual Laser** in the **Laser** panel brings it back, burns and all. It also opens the window without connecting,
-to use **Instant preview**.
+**Connect** offers this too: if PiLight can't connect to your laser, it says why and asks whether to simulate it or try
+again.
+
+While a laser is simulated, its tab and the **Laser** panel say **Simulated**. PiLight never switches between the
+simulation and the laser by itself, and doesn't start simulating again the next time it opens.
+
+> **Note:** The simulation shows your design, the order and path it burns in and roughly how it will look. It doesn't test
+> the connection to your laser, or how your material really burns. Burn a small test on scrap first.
+
+If you close the window, **View ▸ Virtual Laser** (**⌘2** / Ctrl+2) brings it back, burns and all.
 
 In the Virtual Laser window, drag to turn the view, right-drag to move it, and scroll to zoom. Along the bottom:
 
@@ -134,13 +143,11 @@ In the Virtual Laser window, drag to turn the view, right-drag to move it, and s
 - **Fresh material** clears the burns and puts a clean piece on the bed.
 - **Show travel moves** draws the moves the laser makes with the beam off, between the parts it burns. It's a good
   way to see how much time a job spends just moving.
+- **Speed** runs jobs faster than real time, up to 1000×, so a long engraving doesn't keep you waiting.
 
-While the virtual laser is connected, the **Laser** panel has a **Sim speed** slider. Slide it to the right to run
-jobs faster than real time, up to 1000×, so a long engraving doesn't keep you waiting.
-
-The window shows only while the virtual laser's tab is in front, and stays in front of PiLight's main window. Switch to
-another tab and it's hidden, but its job carries on; switch back and you see what has burned meanwhile. With a virtual
-laser in each of several tabs, they can all run at once, and each tab shows its own. The laser's name is at the top of
+The window shows only while the simulated laser's tab is in front, and stays in front of PiLight's main window. Switch to
+another tab and it's hidden, but its job carries on; switch back and you see what has burned meanwhile. With a laser
+simulated in each of several tabs, they can all run at once, and each tab shows its own. The laser's name is at the top of
 the window.
 
 <!-- screenshot: the Virtual Laser window with a half-finished engraving on plywood and the controls along the bottom -->

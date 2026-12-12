@@ -102,6 +102,8 @@ export interface AppState {
   /** the main menu's keys by command id, for the current shortcut style (App sets it after set_shortcut_style) */
   menuKeys: Record<string, string>;
   /** which help window is open */
+  /** Connect didn't work: why, and for which laser (the dialog offers to simulate it) */
+  connectFailed: { laser: string; why: string } | null;
   helpOpen: "shortcuts" | "start" | "assistant" | "feedback" | null;
   /** Preferences dialog */
   prefsOpen: boolean;
@@ -324,6 +326,7 @@ let state: AppState = {
   boxMakerOpen: false,
   barcodeOpen: false,
   menuKeys: {},
+  connectFailed: null,
   helpOpen: null,
   seriesCfg: { count: 1, waitForUser: true, delayS: 5 },
   series: { kind: "idle" },

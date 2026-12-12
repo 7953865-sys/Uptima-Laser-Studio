@@ -24,15 +24,15 @@ The **Laser** pane says which laser you're working with and connects to it.
   **PiLight ▸ Laser Settings…** on a Mac, **File ▸ Laser Settings…** on Windows and Linux, **⌘⇧,** (Ctrl+Shift+,).
 - **Connects by …** says how PiLight reaches the laser, for example "Wi-Fi · 192.168.1.42" or "USB". To change it,
   go to **Laser Settings… ▸ Machine & Work Area ▸ Connection**.
-- **Connect** / **Disconnect**. If it won't connect, **Laser won't connect? Test it…** walks you through
-  connecting, framing and a tiny test burn, and can send a report.
+- **Connect** / **Disconnect**. If PiLight can't connect, it says why and offers to simulate the laser instead or try
+  again (see [The Virtual Laser](#the-virtual-laser)). While simulating, the button is **Stop Simulating**.
+- **Laser won't connect? Test it…** walks you through connecting, framing and a tiny test burn, and can send a report.
 
 Some lasers have extra lines here:
 
 - **Home before each job**: on lasers that offer it, the head goes to its home position before every job and frame,
   and designs are placed by where they sit on the bed. With it off, the top-left corner of the work area on screen
   is wherever the head is when you press **Start** or **Frame**, so move the head there first.
-- **Sim speed**: for the virtual laser (a laser that only exists on screen), how much faster than real time it runs.
 - Lasers that take jobs as a file rather than over a connection show **Save G-code file…** instead of **Connect**.
   See [Saving the job as a file](#saving-the-job-as-a-file).
 
@@ -227,12 +227,12 @@ Look at the job before you burn it. There are two ways.
 
 ### The Virtual Laser
 
-Connecting a virtual laser opens a 3D view of it in its own window. **Instant preview** draws
+**View ▸ Virtual Laser** opens a 3D view of your laser in its own window. **Instant preview** draws
 the whole job burned onto the material at once, so you can see roughly how dark and how deep it will look. Pick the
 material from the list, **Fresh material** clears the burn, and **Show travel moves** draws the laser-off moves in
 blue. Drag to turn the view, right-drag to pan and scroll to zoom.
 
-Press **Start** to watch the job run in real time.
+Press **Start simulation** to watch the job run, in real time or faster with the **Speed** slider.
 It's a safe way to try PiLight without burning anything.
 
 ## Saving the job as a file

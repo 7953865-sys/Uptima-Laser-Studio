@@ -4,7 +4,7 @@ import type { Machine } from "./types";
 import { DEFAULT_CONNECT, DRIVERS, ownDriver } from "./pidev/drivers";
 
 export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser"> | null): [ConnKind, string][] {
-  // a virtual laser is a laser of its own: it shows its jobs burning in the Virtual Laser window
+  // a virtual laser added before any laser could be simulated (until 2026-12-12): it can only be simulated
   if (m?.virtualLaser) return [["virtual", "Virtual Laser"]];
   // lasers that take a G-code file (e.g. Bambu Lab R1: sent from the manufacturer's app or a card)
   if (m?.fileOnly) return [["file", "Save G-code file"]];
@@ -37,6 +37,18 @@ export function familyFor(m: Pick<Machine, "controller">, kind: string): string 
  *  driver of its controller does (`familyFor`). */
 export function fitsFound(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser">, kind: string): boolean {
   return familyFor(m, kind) !== undefined || connKindsFor(m).some(([k]) => k === kind);
+}
+
+/** A tab whose laser is simulated (`simulateLaser`; any laser can be): connected to PiLight's own simulation,
+ *  shown in the Virtual Laser window. Nothing burns. */
+export const simulating = (s: { connected: boolean; connKind: string }) => s.connected && s.connKind === "virtual";
+
+/** A tab's connection to the laser itself: what to go back to when a simulation ends, and what to remember. A simulation
+ *  is never remembered, so PiLight doesn't start one by itself. */
+export function realLink(s: { machine: Machine | null; connKind: ConnKind; address: string }): { connKind: ConnKind; address: string } {
+  if (s.connKind !== "virtual" || !s.machine) return { connKind: s.connKind, address: s.address };
+  const c = connectionOf(s.machine);
+  return { connKind: c.kind, address: c.address };
 }
 
 export type LinkKind = "usb" | "wifi" | "ethernet";

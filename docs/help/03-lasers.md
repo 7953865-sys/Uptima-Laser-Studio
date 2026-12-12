@@ -21,11 +21,11 @@ your laser uses decides how it connects and which settings you see.
   way. The card inside is made by JCZ (the one EZCAD drives) or BSL, and it connects by USB.
 - **Lasers that take a file.** Some lasers don't take a live connection. For these PiLight saves each job as a G-code
   file, with the laser's own start and end code, for you to send with the manufacturer's app or copy to the laser.
-- **The virtual laser.** A pretend laser that shows your jobs burning in a 3D window. Nothing is burned, so it's a
-  safe way to try PiLight before your laser arrives.
+- **No laser at all.** PiLight can simulate any laser, with your jobs burning in a 3D window. Nothing is really
+  burned, so it's a safe way to try PiLight before your laser arrives.
 
-The laser's *type* (Diode, CO2, Fiber, MOPA or UV) matters too: it sets the starting settings and how the virtual
-laser draws the burn.
+The laser's *type* (Diode, CO2, Fiber, MOPA or UV) matters too: it sets the starting settings and how a
+simulation draws the burn.
 
 > **Note:** A laser being in PiLight's list doesn't promise that your exact model works. Many lasers in the list
 > are marked **Unverified**: nobody has told PiLight yet that that exact laser works with it. They use PiLight's
@@ -49,7 +49,7 @@ Use this for most lasers.
 1. Choose **By manufacturer and model**.
 2. Open the manufacturer in the list and pick your model. Some models come in versions (another lens, another
    laser module); pick yours.
-3. If the model comes in several powers, choose the **Laser power**. It's used for the virtual laser and the
+3. If the model comes in several powers, choose the **Laser power**. It's used for simulating and the
    starting settings.
 4. Check the summary under the list (laser type and power, work area, controller), then press **Next**.
 5. Choose how the laser is connected (see [Connection types](#connection-types)), then press **Next**.
@@ -91,12 +91,15 @@ list, and you can share the file.
 You can start from scratch, **From a LightBurn file…**, **From a laser device file (.pidev)…**, or from one of your
 lasers. The editor walks through naming it, the laser, its driver, its connections and more, then **Check and save**.
 
-### Add a virtual laser
+### I don't have a laser yet
 
-Choose **Add a virtual laser**, then its type: **Diode**, **CO2**, **UV**, **Fiber** or **MOPA**. It's added straight
-away with a name that says its type, such as "Virtual CO2 Laser", and you can change its power and work area in Laser
-Settings. Add as many as you like: to run several at once, give each its own tab. Its jobs burn in the Virtual Laser window,
-which opens when you connect it. **Help ▸ Testing with the Virtual Laser** says more.
+Choose **I don't have a laser yet**, then pick a laser you'd like to try, such as the one you're thinking of buying or
+have on order. PiLight adds it and simulates it straight away: its jobs burn in the Virtual Laser window, with that
+laser's work area and power. When the real one arrives, set how it connects in **Laser Settings… ▸ Machine & Work Area ▸
+Connection** and click **Connect**.
+
+Any laser on your list can be simulated, with **View ▸ Virtual Laser**. To run several at once, give each its
+own tab. See [Try it with the Virtual Laser](01-getting-started.md#try-it-with-the-virtual-laser).
 
 ### After you press Add Laser
 
@@ -192,7 +195,7 @@ and the features. Speeds show in mm/s; you can choose inches and per-minute spee
 - **Laser**: the type: Diode, CO2, MOPA fiber, Fiber or UV.
 - **Motion**: **Gantry (XY)** for a moving head, **Galvo (scan head)** for mirrors.
 - **Controller**: the board that runs the laser.
-- **Laser power**: the laser's output in watts. It's used by the virtual laser and for reference.
+- **Laser power**: the laser's output in watts. It's used when simulating and for reference.
 
 ### Motion & power
 
@@ -200,7 +203,7 @@ and the features. Speeds show in mm/s; you can choose inches and per-minute spee
   If it's wrong, every layer burns at the wrong power.
 - **Max speed**: used for travel moves and time estimates.
 - **Acceleration**: used for time estimates.
-- **Beam spot**: how wide a burned line is. Used by the virtual laser and for the default line spacing when
+- **Beam spot**: how wide a burned line is. Used when simulating and for the default line spacing when
   engraving.
 
 ### Work area
@@ -445,8 +448,8 @@ connected to another laser over USB in this tab, **Test link** asks you to disco
 
 ### Still stuck
 
-Send the report at the end of **Test My Laser…**, or use **Help ▸ Report a Problem…**. Meanwhile you can add a
-virtual laser and get your designs ready.
+Send the report at the end of **Test My Laser…**, or use **Help ▸ Report a Problem…**. Meanwhile you can
+choose **View ▸ Virtual Laser** to simulate it and get your designs ready.
 
 ## See also
 

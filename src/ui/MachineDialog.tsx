@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
+import { simulating } from "../lib/connKinds";
 import { openLaserTest, readDollars } from "../lib/actions";
 import { FRAME_POWER_MAX, framePowerPct } from "../lib/frame";
 import { capsFor, galvoCard } from "../lib/caps";
@@ -190,7 +191,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
             <Select<LaserKind> label="Laser" value={m.kind} onChange={(kind) => up({ kind })} options={[["diode", "Diode"], ["co2", "CO2"], ["fiber", "Fiber"], ["mopa", "MOPA fiber"], ["uv", "UV"]]} />
             <Select<Machine["motion"]> label="Motion" value={m.motion} onChange={(motion) => up({ motion })} options={[["gantry", "Gantry (XY)"], ["galvo", "Galvo (scan head)"]]} />
             <Select<Controller> label="Controller" value={m.controller} onChange={(controller) => up({ controller })} options={[["grbl", "GRBL / grblHAL"], ["xtool", "xTool"], ["ruida", "Ruida (planned)"], ["bjjcz", "BJJCZ / EZCAD"], ["bsl", "BSL galvo"]]} />
-            <Num label="Laser power" unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint="Optical output — used by the virtual laser and for reference" />
+            <Num label="Laser power" unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint="Optical output — used when simulating and for reference" />
           </div>
         </section>
         <section>
@@ -199,7 +200,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
             <Num label="Max power value" value={m.sMax} min={1} step={1} onChange={(sMax) => up({ sMax: Math.round(sMax) })} hint="The S value that means 100 % — GRBL's $30 (often 1000, or 255)" />
             <Num label="Max speed" unit="mm/s" speedUnit={su} value={m.maxRate / 60} min={0.1} step={1} onChange={(v) => up({ maxRate: v * 60 })} hint="Used for travel moves and time estimates (GRBL's $110/$111)" />
             <Num label="Acceleration" value={m.accel} min={1} step={100} onChange={(accel) => up({ accel })} hint="mm/s² — for time estimates ($120/$121)" />
-            <Num label="Beam spot" unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint="Burned line width, for the virtual laser and default line intervals" />
+            <Num label="Beam spot" unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint="Burned line width, for simulating and default line intervals" />
           </div>
         </section>
       </div>
@@ -327,6 +328,7 @@ function MakerValues({ m, up }: DeviceTabProps) {
 /** The connection side of the controller, and reading GRBL's own settings into the fields. */
 function ControllerSection({ m, up }: DeviceTabProps) {
   const connected = useStore((s) => s.connected);
+  const sim = useStore(simulating);
   const [reading, setReading] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
   const grbl = capsFor(m).grblCommands;
@@ -368,10 +370,10 @@ function ControllerSection({ m, up }: DeviceTabProps) {
                 </div>
               </div>
               <div className="row">
-                <button className="btn small" disabled={!connected || reading} onClick={readController} title="Send $$ and fill in the work area, max power, speed and acceleration">
+                <button className="btn small" disabled={!connected || sim || reading} onClick={readController} title="Send $$ and fill in the work area, max power, speed and acceleration">
                   {reading ? "Reading…" : "Read from controller ($$)"}
                 </button>
-                {!connected && <span className="muted-text">Connect first (a virtual laser works too).</span>}
+                {(!connected || sim) && <span className="muted-text">Connect to the laser first.</span>}
               </div>
             </>
           )}

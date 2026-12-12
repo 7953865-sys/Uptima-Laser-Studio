@@ -4,6 +4,7 @@ import { api } from "../api";
 import { getState, setState, toast } from "../store";
 import type { Machine } from "../types";
 import { galvoCard } from "../caps";
+import { simulating } from "../connKinds";
 import { disconnectLaser } from "./laser";
 
 // ---------------------------------------------------------------- bug reports
@@ -12,7 +13,7 @@ import { disconnectLaser } from "./laser";
 export const ISSUES_REPO = "https://github.com/stevemakeseverything/PiLight-issues";
 const CONNECTION: Record<string, string> = {
   serial: "USB", tcp: "Wi-Fi / network", "xtool-wifi": "Wi-Fi / network", "xtool-v2": "Wi-Fi / network",
-  file: "Not connected / saving files", virtual: "Virtual laser",
+  file: "Not connected / saving files", virtual: "Simulated",
 };
 
 /** Open a new report in the browser with PiLight's version, the computer and the laser filled in. */
@@ -30,6 +31,8 @@ export function openLaserTest(m?: Machine) {
   const s = getState();
   const machine = m ?? (s.machine ? { ...s.machine, connKind: s.connKind, address: s.address } : null);
   if (!machine) return toast("Add a laser first (the + button in the Laser panel).", "error");
+  // the test is of the laser itself
+  if (simulating(s)) return toast("Press Stop Simulating in the Laser panel first, then test the laser itself.", "info");
   if (s.connected && m && s.machine?.id !== m.id) disconnectLaser();
   setState({ laserTest: machine });
 }

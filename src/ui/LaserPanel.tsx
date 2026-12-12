@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { MacroButton } from "./Macros";
 import { isGrbl } from "../lib/macros";
-import { openSimWindow } from "../lib/simLink";
 import { clearConsole, getState, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
+import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { bedUpY } from "../lib/coords";
@@ -14,7 +13,7 @@ const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).to
 import { CameraRow } from "./CameraRow";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
-import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf } from "../lib/connKinds";
+import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf, simulating } from "../lib/connKinds";
 import type { Machine, StartFrom } from "../lib/types";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
@@ -198,10 +197,10 @@ export function LaserPane() {
   const machines = useStore((s) => s.machines);
   const connected = useStore((s) => s.connected);
   const kind = useStore((s) => s.connKind);
+  const sim = useStore(simulating);
   const address = useStore((s) => s.address);
   const status = useStore((s) => s.status);
   const progress = useStore((s) => s.progress);
-  const simSpeed = useStore((s) => s.simSpeed);
   const units = useStore((s) => s.units);
   const autoConnect = usePrefs().autoConnect;
   const mc = capsFor(machine);
@@ -225,7 +224,7 @@ export function LaserPane() {
   const pickLaser = async (m: Machine | null) => {
     const auto = getPrefs().autoConnect;
     if (connected) {
-      if (!auto || m?.id === machine?.id) return;
+      if ((!auto && !sim) || m?.id === machine?.id) return;
       if (progress?.running) return toast(t("Wait for the job to finish (or stop it) before switching lasers."), "info");
       if (!(await disconnectLaser())) return;
     }
@@ -233,8 +232,8 @@ export function LaserPane() {
     if (!m) return;
     const c = connectionOf(m);
     setState({ connKind: c.kind, address: c.address });
-    // only where it has connected before (a USB laser's port is found again)
-    if (auto && c.auto) await connectLaser();
+    // only where it has connected before (a USB laser's port is found again), and never from a simulation to a real laser
+    if (auto && c.auto && !sim) await connectLaser();
   };
   /** change the connection, and remember it on the laser */
   const setConn = (p: { connKind?: ConnKind; address?: string }) => {
@@ -253,7 +252,7 @@ export function LaserPane() {
             <PopSelect
               className="machine-select"
               value={machine?.id ?? ""}
-              disabled={connected && !autoConnect}
+              disabled={connected && !autoConnect && !sim}
               placeholder={machines.length ? t("Choose a laser") : t("No lasers yet")}
               onChange={(v) => void pickLaser(machines.find((m) => m.id === v) ?? null)}
               hint={t("Your lasers (add one with the + button below)")}
@@ -267,6 +266,7 @@ export function LaserPane() {
               <span>{machine.motion === "galvo" ? t("Galvo") : t("Gantry")}</span>
               <span>{fmtSizeU(machine.bedW, machine.bedH, units)}</span>
               <span>{machine.watts} W</span>
+              {sim && <span className="sim-tag" title={t("Simulated: nothing burns")}>{t("Simulated")}</span>}
               <span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? t("Connected") : t("Offline")}</span>
             </div>
           )}
@@ -324,21 +324,6 @@ export function LaserPane() {
         {kind === "tcp" && (
           <input className="wide" placeholder={t("host:port (e.g. 192.168.1.50:23)")} value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
         )}
-        {kind === "virtual" && (
-          <div className="sim-speed">
-            <span>{t("Sim speed")}</span>
-            <input
-              type="range" min={0} max={3} step={0.01}
-              value={Math.log10(simSpeed)}
-              onChange={(e) => {
-                const v = Math.round(10 ** parseFloat(e.target.value));
-                setState({ simSpeed: v });
-                api.setSimSpeed(v, getState().session).catch(() => {});
-              }}
-            />
-            <b>{simSpeed}×</b>
-          </div>
-        )}
         {kind === "file" ? (
           <>
             <div className="muted-text">
@@ -350,14 +335,9 @@ export function LaserPane() {
           </>
         ) : (
           <>
-            <button className={`btn wide ${connected ? "" : "primary"}`} onClick={connected ? disconnectLaser : connectLaser}>
-              {connected ? t("Disconnect") : t("Connect")}
+            <button className={`btn wide ${connected ? "" : "primary"}`} onClick={connected ? disconnectLaser : connectOrOffer}>
+              {sim ? t("Stop Simulating") : connected ? t("Disconnect") : t("Connect")}
             </button>
-            {machine?.virtualLaser && (
-              <button className="btn wide" onClick={() => openSimWindow().catch((e) => toast(String(e), "error"))} title={t("Bring back the window that shows this laser's jobs burning, if you closed it")}>
-                {t("Show Virtual Laser")}
-              </button>
-            )}
             {!connected && kind !== "virtual" && (
               <button className="link-btn conn-trouble" onClick={() => openLaserTest()} title={t("Walk through connecting, framing and a tiny test burn, and send a report")}>{t("Laser won't connect? Test it…")}</button>
             )}
@@ -482,6 +462,7 @@ export function JobPane() {
   const out = useStore((s) => s.output);
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc);
   const toFile = useStore((s) => s.connKind === "file" && !s.connected);
+  const sim = useStore(simulating);
   return (
       <Section>
         <div className="job-estimate" title={t("How long the job should take on this machine, from its speeds and acceleration")}>
@@ -518,7 +499,7 @@ export function JobPane() {
               {framing ? t("Framing…") : t("Frame")}
             </button>
           </span>
-          <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : t("Start")}</button>
+          <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : sim ? t("Start simulation") : t("Start")}</button>
           {onLaser ? (
             <>
               <button className="btn" disabled title={t("Use the button on the laser to pause and carry on")}>{held && running ? t("Paused") : t("Pause")}</button>

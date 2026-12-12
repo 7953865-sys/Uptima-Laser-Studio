@@ -5,10 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { getState, setState, useStore } from "../lib/store";
 import { api } from "../lib/api";
 import { canvasKeys, keysMatch, prettyKey, typedCombo } from "../lib/shortcuts";
-import { connectLaser, importDialog, setUnits } from "../lib/actions";
+import { importDialog, simulateLaser, setUnits } from "../lib/actions";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
-import { addVirtualLaser } from "../lib/machineSettings";
 
 const onMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { fmtSizeU } from "../lib/units";
@@ -173,13 +172,9 @@ export function GettingStarted() {
           ))}
           {step(3, "Connect", (
             <>
-              Add your laser (the + button in the Laser panel) and press Connect. No laser yet? A <b>virtual laser</b> shows its jobs burning in the Virtual Laser window, a safe way to try everything first.
+              Add your laser (the + button in the Laser panel) and press Connect. No laser yet, or not at hand? <b>Simulate</b> shows its jobs burning in the Virtual Laser window, a safe way to try everything first.
               <div className="row">
-                <button className="btn small" disabled={connected} onClick={() => {
-                  const sim = getState().machines.find((m) => m.virtualLaser) ?? addVirtualLaser();
-                  setState({ machine: sim, connKind: "virtual", address: "" });
-                  connectLaser();
-                }}>Use a virtual laser</button>
+                <button className="btn small" disabled={connected || !machine} onClick={simulateLaser}>Simulate my laser</button>
               </div>
             </>
           ), connected)}

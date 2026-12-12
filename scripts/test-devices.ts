@@ -224,6 +224,14 @@ ok(h.layers[0].speed === 10000 && h.layers[0].powerMax === 100 && h.layers[0].fr
 ok(h.held.length === 3, `says which values were held (${h.held.join("; ")})`);
 const fine = heldToRanges([makeLayer(0, { speed: 1000, powerMax: 50, frequencyKhz: 30 })], titan);
 ok(fine.layers[0] === fine.layers[0] && fine.held.length === 0, "values in range are sent unchanged");
+const twoPowers: string[] = [];
+// the power is in the name once, also when the model's own name has it
+for (const c of LASER_CATALOG) for (const model of c.models) for (const w of model.powers) {
+  const n = fromCatalog(profiles, c.maker, model, w)?.name ?? "";
+  if (model.model.includes(" / ")) twoPowers.push(n);
+  ok((n.match(new RegExp(`(^|[^\\d.])${w} ?W\\b`, "gi")) ?? []).length === 1, `${n}: says ${w} W once`);
+}
+ok(twoPowers.every((n) => (n.match(/\d ?W\b/g) ?? []).length === 1 && !/\([^)]*$/.test(n)), `one power, no cut-off bracket: ${twoPowers.join(", ")}`);
 const diode = fromCatalog(profiles, "Ortur", LASER_CATALOG.find((c) => c.maker === "Ortur")!.models.find((x) => x.model === "Aufero 2 S2")!, 10)!;
 ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 0, "fields a laser doesn't show aren't touched");
 

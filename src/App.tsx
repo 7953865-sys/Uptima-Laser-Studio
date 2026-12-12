@@ -38,6 +38,7 @@ import { ArtLibrary } from "./ui/ArtLibrary";
 import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
 import { EditItemDialog } from "./ui/EditItemDialog";
 import { LaserTestWizard } from "./ui/LaserTestWizard";
+import { ConnectFailed } from "./ui/ConnectFailed";
 import { PairingPrompt } from "./ui/PairingPrompt";
 import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
 import { AssistantHelp } from "./ui/AssistantHelp";
@@ -432,6 +433,7 @@ export default function App() {
       <LaserDevicesWindow />
       <DeviceOnlineWindow />
       <PairingPrompt />
+      <ConnectFailed />
       <ThemeEditor />
       <GettingStarted />
       <AssistantHelp />

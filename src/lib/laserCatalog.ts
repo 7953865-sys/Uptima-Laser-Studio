@@ -137,11 +137,15 @@ export function fromCatalog(profiles: Machine[], maker: string, model: CatalogMo
   const base = profiles.find((m) => m.id === model.base);
   if (!base) return null;
   const w = watts ?? model.patch?.watts ?? base.watts;
-  const power = model.powers.length ? ` ${w} W` : "";
+  // "Laser Master 3 (20 W / 40 W)" is one model at two powers: its name has only the one picked
+  const [short, more] = model.model.split(" / ");
+  const own = more && model.powers.length ? short.replace(/\s*\([^)]*$/, "").replace(/\s*\d+(\.\d+)? ?W$/i, "") : short;
+  // and not twice: "Delta 40 W" says it already
+  const power = model.powers.length && !new RegExp(`(^|[^\\d.])${w} ?W\\b`, "i").test(own) ? ` ${w} W` : "";
   // a model may change a few galvo settings (the lens field…) without wiping the rest
   const galvo = model.patch?.galvo && base.galvo ? { ...base.galvo, ...model.patch.galvo } : (model.patch?.galvo ?? base.galvo);
   const device = model.device ? { id: model.device.id, version: model.device.version, ...(model.device.variant ? { variant: model.device.variant } : {}) } : undefined;
-  return { ...base, ...model.patch, ...(galvo ? { galvo } : {}), watts: w, maker, model: model.model, name: `${maker} ${model.model.split(" / ")[0]}${power}`, ...(device ? { device } : {}) };
+  return { ...base, ...model.patch, ...(galvo ? { galvo } : {}), watts: w, maker, model: model.model, name: `${maker} ${own}${power}`, ...(device ? { device } : {}) };
 }
 
 /** The measured xTool profile for a laser added from the catalog (by maker and model), if any. */

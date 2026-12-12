@@ -4,6 +4,7 @@
 // Every change is a normal edit: on the canvas straight away, and undoable.
 // Assistants never start the laser: there's no tool for it, and Rust refuses anything that
 // could fire the beam while a tool runs (moving the head only if the user allows it).
+import { simulating } from "./connKinds";
 import { workArea } from "./workArea";
 import { findLayer as findLayerOrSub, fullName, isSubKey, splitKey, subKey } from "./subLayers";
 import { listen } from "@tauri-apps/api/event";
@@ -372,7 +373,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   get_laser_status: () => {
     const s = getState();
     return {
-      laser: s.machine?.name ?? null, connected: s.connected, connection: s.connKind, model: s.laserModel || undefined,
+      laser: s.machine?.name ?? null, connected: s.connected, connection: s.connKind, simulated: simulating(s) || undefined, model: s.laserModel || undefined,
       state: s.status?.state ?? null, head: s.status?.hasPos ? { x: r2(s.status.x), y: r2(s.status.y) } : null,
       job: s.progress ? { running: s.progress.running, sent: s.progress.sent, done: s.progress.acked, total: s.progress.total } : null,
       upload: s.upload?.state ?? null,

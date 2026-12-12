@@ -11,6 +11,7 @@ import { closeTabAsking, goToTab, newLaserTab, tabLabels, type TabLabel } from "
 function dotOf(l: TabLabel): { cls: string; tip: string } {
   if (l.alarm) return { cls: "alarm", tip: t("The laser reports an alarm") };
   if (l.running) return { cls: "running", tip: t("Running: {pct} % done", { pct: l.pct }) };
+  if (l.simulated) return { cls: "ready", tip: t("Simulated: nothing burns") };
   if (l.connected) return { cls: "ready", tip: t("Connected") };
   return { cls: "off", tip: t("Not connected") };
 }
@@ -72,6 +73,7 @@ export function LaserTabs() {
             <span className={`tab-dot ${dot.cls}`} />
             <span className="tab-file">{l.file}</span>
             {l.laser && <span className="tab-laser">{l.laser}</span>}
+            {l.simulated && <span className="sim-tag">{t("Simulated")}</span>}
             {l.running && <span className="tab-pct">{l.pct} %</span>}
             {l.dirty && <span className="tab-dirty" aria-label={t("unsaved changes")}>•</span>}
             {many && (

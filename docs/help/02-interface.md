@@ -134,7 +134,7 @@ PiLight has two views of your job, in the **View** menu and on the **Design / Pr
 - {{view.gcode}} **Preview & Machine Code** (**⌘3** / Ctrl+3): the moves the laser will make, how long they take, and the machine
   code PiLight sends to the laser. Use it to check a job before you burn it.
 
-A virtual laser shows its jobs burning in a window of its own, which opens when you connect it (see
+**View ▸ Virtual Laser** (**⌘2** / Ctrl+2) simulates your laser in a window of its own, or brings that window back if you closed it (see
 [Try it with the Virtual Laser](01-getting-started.md#try-it-with-the-virtual-laser)).
 
 ## Laser tabs

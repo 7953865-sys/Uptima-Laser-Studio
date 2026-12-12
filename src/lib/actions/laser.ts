@@ -7,7 +7,7 @@ import { fmtLen, speedUnitFor } from "../units";
 import { capsFor, linkCaps, measureHow, rotaryRefused } from "../caps";
 import { openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
-import { connectionOf } from "../connKinds";
+import { connectionOf, linkOf, realLink, simulating } from "../connKinds";
 import { getPrefs } from "../prefs";
 import { t } from "../i18n";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
@@ -218,30 +218,67 @@ async function openConnection(kind: ConnKind, address: string, m: Machine): Prom
   return session;
 }
 
-export async function connectLaser() {
+/** Connect to the laser itself; why it didn't work, or "" (connected, or nothing to connect to). */
+async function tryConnect(): Promise<string> {
   const s = getState();
-  if (!s.machine) return;
-  if (s.connKind === "file") return exportMachineFile();
+  if (!s.machine) return "";
+  if (s.machine.virtualLaser) return void simulateLaser(), "";
+  // never a simulation by mistake: the laser's own connection
+  const link = realLink(s);
+  if (link.connKind === "file") return void exportMachineFile(), "";
+  // a network laser whose address was never set: nothing to try
+  if (!link.address && linkOf({ ...s.machine, ...link }) !== "usb") return "It has no network address yet. Set it in Laser Settings ▸ Machine & Work Area ▸ Connection.";
   try {
-    let address = s.address;
-    if (s.connKind === "serial") {
-      address = await findSerialPort(s.address);
-      if (address !== s.address) {
+    let address = link.address;
+    if (link.connKind === "serial") {
+      address = await findSerialPort(link.address);
+      if (address !== link.address) {
         setState({ address });
         patchMachine({ connKind: "serial", address });
       }
     }
-    const session = await openConnection(s.connKind, address, s.machine);
-    setState({ connected: true, status: null, progress: null });
+    const session = await openConnection(link.connKind, address, s.machine);
+    setState({ connected: true, connKind: link.connKind, status: null, progress: null });
     void syncFromController(session);
-    // the virtual laser is watched in the Virtual Laser window
-    if (s.connKind === "virtual") openSimWindow().catch(() => {});
-    // lasers set to home when connected (not the virtual one, unless asked)
-    if (s.machine.homeOnConnect && s.connKind !== "virtual" && !capsFor(s.machine).grblCommands) home(); // GRBL: in syncFromController
+    // lasers set to home when connected
+    if (s.machine.homeOnConnect && !capsFor(s.machine).grblCommands) home(); // GRBL: in syncFromController
+    return "";
   } catch (e) {
-    toast(String(e), "error");
+    return String(e).replace(/^Error: /, "");
   }
 }
+
+/** Connect without offering a simulation: where PiLight does it by itself, and in the laser test. */
+export async function connectLaser() {
+  const why = await tryConnect();
+  if (why) toast(why, "error");
+}
+
+/** The Connect button and menu item: if it doesn't work, a dialog says why and offers to simulate the laser or try again
+ *  (`ConnectFailed`). The user chose the offer over simulating by itself (2026-12-12). Whether it connected, or there's
+ *  nothing more to say. */
+export const connectOrOffer = () => holdTab(async (): Promise<boolean> => {
+  const why = await tryConnect();
+  setState({ connectFailed: why ? { laser: getState().machine?.name ?? "", why } : null });
+  return !why;
+});
+
+/** Simulate (any laser, the user, 2026-12-12): its jobs run on PiLight's own simulation and burn in the Virtual Laser
+ *  window. Only when asked (the offer when Connect fails, or View ▸ Virtual Laser), never by itself: PiLight can't tell "no laser" from "switched off", and
+ *  nobody should take a real job for a simulated one. The laser's own connection stays as it is. */
+export const simulateLaser = () => holdTab(async () => {
+  const s = getState();
+  if (!s.machine || s.connected) return;
+  try {
+    await openConnection("virtual", "", s.machine);
+    // with `connected`, in one go: the Laser pane loads the laser's own connection while it's off
+    setState({ connected: true, connKind: "virtual", address: "", status: null, progress: null });
+  } catch (e) {
+    return toast(String(e), "error");
+  }
+  // not waited for: the tab is held only until it's connected
+  openSimWindow().catch((e) => toast(String(e), "error"));
+});
 
 /** At launch: connect to the last-used laser the way it connected before.
  * Quiet when it can't be reached (a note in the console, no error pop-up). */
@@ -252,6 +289,7 @@ export async function autoConnect() {
   // the same rule as picking it in the Laser pane: only a connection its driver offers, where it has connected before
   const c = connectionOf(m);
   if (!c.auto) return;
+  if (m.virtualLaser) return void simulateLaser();
   const k = c.kind;
   setState({ connKind: k, address: c.address });
   try {
@@ -260,9 +298,8 @@ export async function autoConnect() {
     const session = await openConnection(k, address, m);
     setState({ connected: true, status: null, progress: null });
     void syncFromController(session);
-    if (k === "virtual") openSimWindow().catch(() => {});
     log({ dir: "info", text: `Connected to ${m.name} automatically.` });
-    if (m.homeOnConnect && k !== "virtual" && !capsFor(m).grblCommands) home(); // GRBL: in syncFromController
+    if (m.homeOnConnect && !capsFor(m).grblCommands) home(); // GRBL: in syncFromController
   } catch (e) {
     log({ dir: "info", text: `Couldn't connect to ${m.name} automatically (${e}). Press Connect when it's ready.` });
   }
@@ -287,7 +324,7 @@ export function connectionClosed() {
   // a laser that has the whole job carries on by itself; one PiLight was sending lines to stopped
   const own = linkCaps(s).upload;
   setState({
-    connected: false, status: null, framing: false, paused: false, measuring: false, heightPicking: false, laserModel: "", upload: null,
+    connected: false, ...realLink(s), status: null, framing: false, paused: false, measuring: false, heightPicking: false, laserModel: "", upload: null,
     ...(running ? { progress: { ...s.progress!, running: false } } : {}),
   });
   jobLost(own ? "unknown" : "stopped");
@@ -308,7 +345,7 @@ export async function disconnectLaser(): Promise<boolean> {
   }
   cancelStart();
   await api.disconnect(s.session);
-  setState({ connected: false, status: null });
+  setState({ connected: false, ...realLink(s), status: null });
   return true;
 }
 
@@ -343,7 +380,7 @@ async function startJobNow() {
   if (s.upload) return toast("The job is still on its way to the laser.", "info");
   if (s.connected && s.progress?.running && !s.framing) return toast("The laser is still running a job. Stop it or wait for it to finish.", "info");
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
-  if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
+  if (!s.connected) return toast("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser.", "error");
   if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
     return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the manufacturer's software setting the power.`, "error");
   if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
@@ -375,7 +412,12 @@ async function startJobNow() {
     log({ dir: "error", text: out.offBed });
     toast(out.offBed, "error");
   }
-  if (s.connKind === "virtual") await openSimWindow(); // watch it burn, from the first move
+  let gcode = out.gcode;
+  if (simulating(s)) {
+    await openSimWindow(); // watch it burn, from the first move
+    // what the simulation can play (the laser's own code stays in the preview)
+    if (s.machine) gcode = await api.simulatedGcode(withinRanges(doc, s.machine), placedMachine(s.machine));
+  }
   if (stopped()) return;
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)
   const uploads = linkCaps(s).upload;
@@ -387,7 +429,7 @@ async function startJobNow() {
     const jobDoc = withinRanges(doc, s.machine);
     await api.sendXtoolV2Job(s.session, jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
-    await api.startJob(s.session, out.gcode);
+    await api.startJob(s.session, gcode);
   }
   } catch (e) {
     if (uploads) setState({ upload: null });
@@ -439,7 +481,7 @@ export const frameJob = (opts: { laserOff?: boolean } = {}) => holdTab(() => fra
 
 async function frameJobNow(opts: { laserOff?: boolean }) {
   const s = getState();
-  if (!s.connected) return toast("Connect to a laser (or a virtual laser) first.", "error");
+  if (!s.connected) return toast("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser.", "error");
   // Frame has a key (⌘F) as well as its button: never over a running job, which it would end
   const busy = () => starting || !!getState().upload || !!getState().progress?.running;
   const BUSY = "The laser is running a job. Frame when it's done, or stop it first.";
@@ -531,11 +573,12 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   // xTool jobs start with G92 X0 Y0 at the head's position, so a frame must
   // use the same origin and return there, or the next job would shift.
   // GRBL lasers (and the virtual laser, a GRBL simulation) may frame with a faint beam (Laser Settings ▸ "Frame with the laser on low")
+  const sim = simulating(s); // plain GRBL, whatever the laser is
   const laserOn = opts?.laserOff !== true && !!m.frameLowPower && isGrbl(m);
   const lines =
-    capsFor(m).headOrigin
+    capsFor(m).headOrigin && !sim
       ? [...(m.homeFirst ? ["M28"] : []), "G92 X0 Y0", "G90", "M5", ...moves, `G0 X0 Y0 F${f}`]
-      : ["G90", ...frameMoves(moves, m, laserOn)];
+      : ["G90", ...frameMoves(moves, sim ? { ...m, sMax: 1000 } : m, laserOn)];
   await api.frameJob(s.session, lines.join("\n"));
 }
 

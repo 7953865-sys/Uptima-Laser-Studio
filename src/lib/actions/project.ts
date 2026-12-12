@@ -1,5 +1,5 @@
 // Projects: new, open, save, autosave and recovery.
-import { connectionOf } from "../connKinds";
+import { connectionOf, realLink } from "../connKinds";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save, ask } from "@tauri-apps/plugin-dialog";
@@ -117,8 +117,7 @@ function session(unsaved: boolean): Session {
         const work = unsaved && ts.dirty && allPages().some((p) => p.doc.items.length);
         return {
           machineId: ts.machine?.id,
-          connKind: ts.connKind,
-          address: ts.address,
+          ...realLink(ts),
           projectPath: ts.projectPath,
           ...(work ? { project: projectFile() } : {}),
         };
