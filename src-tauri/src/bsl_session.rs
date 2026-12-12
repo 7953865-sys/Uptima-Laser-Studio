@@ -47,6 +47,8 @@ struct Run {
     queue: VecDeque<(Vec<u8>, u64)>,
     end: Vec<Vec<u8>>,
     started: Instant,
+    /// when this strip began (a rotary job; else the job): the card may take a moment to say it's busy
+    strip_started: Instant,
     sent_us: u64,
     total_us: u64,
     stopping: bool,
@@ -56,7 +58,8 @@ struct Run {
 
 struct RotaryRun {
     rest: VecDeque<(bsl::JobRecords, i64)>,
-    /// steps turned since the job began (turned back at the end)
+    /// steps turned since the job began (turned back at the end), counted once the card has taken the turn: it finishes
+    /// it whatever happens to the wait
     turned: i64,
     /// the rotary's steps per rotation (its speed: a turn in about 1.5 s)
     per_rotation: f64,
@@ -182,7 +185,7 @@ impl Session for Bsl {
         let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
         h.console("info", format!("Burning… (about {about}). The laser's emergency stop stops it at once; PiLight's Stop within ~2 s."));
         status_ev(h.app, "Run");
-        self.run = Some(Run { frame: None, queue: q, end: vec![], started: Instant::now(), sent_us: 0, total_us, stopping: false, rotary });
+        self.run = Some(Run { frame: None, queue: q, end: vec![], started: Instant::now(), strip_started: Instant::now(), sent_us: 0, total_us, stopping: false, rotary });
         Next::Go
     }
 
@@ -203,7 +206,7 @@ impl Session for Bsl {
         queue_records(&recs.moves, Some(&recs.moves_us), &mut self.seq, &mut q);
         h.console("info", "Framing (laser off) — press Stop when you're done.".into());
         status_ev(h.app, "Run");
-        self.run = Some(Run { frame: Some((path, machine)), queue: q, end: recs.end, started: Instant::now(), sent_us: 0, total_us: 0, stopping: false, rotary: None });
+        self.run = Some(Run { frame: Some((path, machine)), queue: q, end: recs.end, started: Instant::now(), strip_started: Instant::now(), sent_us: 0, total_us: 0, stopping: false, rotary: None });
     }
 
     fn stop(&mut self, h: &Host) {
@@ -266,7 +269,7 @@ impl Session for Bsl {
             h.console("error", "The laser is busy; stop it first.".into());
             return;
         }
-        match turn(&mut self.link, &mut self.seq, steps, per_rotation, &mut |_| {}) {
+        match turn(&mut self.link, &mut self.seq, steps, per_rotation, &mut 0, &mut |_| {}) {
             Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
             Err(e) => h.console("error", e),
         }
@@ -310,7 +313,7 @@ impl Session for Bsl {
                     if let Some(r) = self.run.as_ref() {
                         let all_sent = r.queue.is_empty() && r.frame.is_none();
                         // the moves have run out: finish as Studio does
-                        if all_sent && st.done && r.started.elapsed() > Duration::from_millis(150) {
+                        if all_sent && st.done && r.strip_started.elapsed() > Duration::from_millis(150) {
                             // a rotary job: the next strip, after turning the object
                             let mut heard = Heard::Nothing;
                             let next = next_strip(&mut self.link, &mut self.seq, &mut self.screen, self.run.as_mut().unwrap(), h, &mut heard);
@@ -343,7 +346,7 @@ impl Session for Bsl {
                             let (back, per) = r.rotary.as_ref().map_or((0, 1.0), |x| (-x.turned, x.per_rotation));
                             if back != 0 {
                                 h.console("info", "Turning the rotary back to where the job began…".into());
-                                if let Err(e) = turn(&mut self.link, &mut self.seq, back, per, &mut |_| {}) {
+                                if let Err(e) = turn(&mut self.link, &mut self.seq, back, per, &mut 0, &mut |_| {}) {
                                     h.console("error", e);
                                 }
                             }
@@ -392,8 +395,9 @@ fn records(job: &pilight_core::plan::Job, m: &pilight_core::machine::Machine) ->
 }
 
 /// Turn the rotary by motor steps and wait until it has stopped. `listen` is called while it waits; setting its flag
-/// gives up waiting (the motor finishes the turn it was given: the card has no known way to halt it).
-fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
+/// gives up waiting (the motor finishes the turn it was given: the card has no known way to halt it). `turned` gets
+/// the steps as soon as the card has taken the turn, so it's right even when the wait fails.
+fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64, turned: &mut i64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
     if steps == 0 {
         return Ok(());
     }
@@ -401,6 +405,7 @@ fn turn(link: &mut BslLink, seq: &mut u8, steps: i64, per_rotation: f64, listen:
         link.status(&p)?;
     }
     link.command(&bsl::packet(bump(seq), &bsl::rotary_turn(steps, per_rotation)))?;
+    *turned += steps;
     // a full turn in about 2.5 s
     // the time at the card's top speed, which is capped (10,000 steps a second), so a rotary geared very finely
     // takes longer than 2.5 s a turn
@@ -425,7 +430,7 @@ fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, h:
     }
     *screen = screen.wrapping_add(2);
     let (recs, steps) = rot.rest.pop_front().unwrap();
-    turn(link, seq, steps, rot.per_rotation, &mut |give_up| {
+    turn(link, seq, steps, rot.per_rotation, &mut rot.turned, &mut |give_up| {
         let before = *heard;
         heard.listen(h, "The laser is busy; stop it first.");
         if *heard == Heard::Stop && before != Heard::Stop {
@@ -433,7 +438,6 @@ fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, h:
         }
         *give_up = *heard == Heard::Quit;
     })?;
-    rot.turned += steps;
     if *heard != Heard::Nothing {
         r.stopping = true;
         rot.rest.clear();
@@ -449,6 +453,7 @@ fn next_strip(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: &mut Run, h:
     queue_records(&recs.end, None, seq, &mut r.queue);
     // send ahead from now (the turn took time the moves didn't)
     r.sent_us = r.started.elapsed().as_micros() as u64;
+    r.strip_started = Instant::now();
     Ok(())
 }
 

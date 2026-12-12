@@ -51,12 +51,24 @@ pub struct Output {
     pub preview: Vec<Seg>,
     pub layer_ids: Vec<String>,
     pub warnings: Vec<String>,
+    /// the job burns or runs off the work area: what to tell the user at Start (also in `warnings`)
+    pub off_bed: Option<String>,
     /// convex hull of everything that burns (design mm, clockwise on screen),
     /// for "rubber band" framing
     pub hull: Vec<[f64; 2]>,
 }
 
 const MAX_PREVIEW: usize = 3_000_000;
+
+/// How far the head goes past the work area on each axis, mm, travel and run-ups included.
+fn runs_over(job: &plan::Job, m: &Machine) -> (f64, f64) {
+    let (mut ox, mut oy) = (0.0_f64, 0.0_f64);
+    for mv in job.sections.iter().flat_map(|s| s.moves.iter()) {
+        ox = ox.max(-mv.x).max(mv.x - m.bed_w);
+        oy = oy.max(-mv.y).max(mv.y - m.bed_h);
+    }
+    (ox, oy)
+}
 
 /// Both ends of every burning move.
 fn burn_points(job: &plan::Job) -> Vec<model::Pt> {
@@ -102,12 +114,23 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     // on a rotary only along the object: round it the design is once round the object, not the bed
     let round_x = machine.rotary.enabled && machine.motion == machine::Motion::Galvo && machine.rotary.front_to_back;
     let round_y = machine.rotary.enabled && !round_x;
+    let mut off_bed = None;
     if !stats.bbox.is_empty()
         && ((!round_x && (stats.bbox.min_x < -0.01 || stats.bbox.max_x > machine.bed_w + 0.01))
             || (!round_y && (stats.bbox.min_y < -0.01 || stats.bbox.max_y > machine.bed_h + 0.01)))
     {
-        warnings.push("Part of the job is outside the machine's work area.".into());
+        off_bed = Some("Part of the job is outside the machine's work area.".to_string());
+    } else if !stats.bbox.is_empty() && machine.motion == machine::Motion::Gantry {
+        // what burns fits, but the head's run-up past it (overscan) doesn't: it would hit the end of the rail
+        let (ox, oy) = runs_over(&job, machine);
+        let over = (if round_x { 0.0 } else { ox }).max(if round_y { 0.0 } else { oy });
+        if over > 0.01 {
+            off_bed = Some(format!(
+                "The head runs {over:.1} mm past the edge of the work area (overscan). Move the design in from the edge, or turn overscan down."
+            ));
+        }
     }
+    warnings.extend(off_bed.clone());
     if machine.rotary.enabled {
         if galvo_rotary::applies(machine) {
             // burned in strips across the field's middle, with the object turned between them
@@ -156,7 +179,7 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     }
     let layer_ids = job.sections.iter().map(|s| s.layer.id.clone()).collect();
     let hull = geom::convex_hull(burn_points(&job));
-    Ok(Output { gcode, stats, preview, layer_ids, warnings, hull })
+    Ok(Output { gcode, stats, preview, layer_ids, warnings, off_bed, hull })
 }
 
 #[cfg(test)]

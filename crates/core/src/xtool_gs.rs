@@ -120,7 +120,8 @@ pub fn gs_frame_gcode(path: &[(f64, f64)], m: &Machine) -> String {
     let mut g = format!("\n# {mark} HEAD\nG0 F180000\nM4 S0\nG1 F180000\nM114 S1\n\n\n# {mark} VECTOR HEAD\n# motion_start\n\nG21\nG90\n\n");
     g.push_str(&format!("# blockConfig={{\"powerFactor\":{},\"isVector\":true,\"crossDot\":false}}\n", num(frame_s as f64 / 1000.0)));
     for (i, &(px, py)) in path.iter().enumerate() {
-        let (x, y) = (px, py);
+        // a P-series frame has the laser's offset and scale in it, like its jobs
+        let (x, y) = m.corrected(px, py);
         if i == 0 {
             g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
         } else if i == 1 {

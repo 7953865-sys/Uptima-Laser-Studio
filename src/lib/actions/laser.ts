@@ -371,6 +371,11 @@ async function startJobNow() {
     log({ dir: "info", text: `Outside this laser's range, sent at its limit: ${held.join("; ")}.` });
     toast(`${held.length === 1 ? "One setting is" : `${held.length} settings are`} outside this laser's range and will be sent at its limit: ${held.slice(0, 3).join("; ")}${held.length > 3 ? "…" : ""}`, "info");
   }
+  // burning or running up past the edge of the work area: said, not stopped (some lasers reach a little further)
+  if (out.offBed) {
+    log({ dir: "error", text: out.offBed });
+    toast(out.offBed, "error");
+  }
   if (s.connKind === "virtual") await openSimWindow(); // watch it burn, from the first move
   if (stopped()) return;
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)

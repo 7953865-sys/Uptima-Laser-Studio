@@ -7,7 +7,66 @@ use super::gs::gs_translate;
 /// How long a dropped link keeps trying to come back before the session ends.
 const RECONNECT_FOR: Duration = Duration::from_secs(60);
 
+/// What became of a job while the link was down, from the mode the laser gives when asked (F2 Ultra, P-series).
+#[derive(Debug, PartialEq)]
+pub(super) enum Away {
+    Running,
+    Ended,
+    /// it didn't answer, or its answer doesn't say (a P3 says "Work / workReady" both armed and running)
+    Unknown,
+}
+pub(super) fn away(cur: Option<(&str, &str)>) -> Away {
+    match cur {
+        Some(("Work", "working")) => Away::Running,
+        Some(("Work", _)) | Some(("", _)) | None => Away::Unknown,
+        Some(_) => Away::Ended,
+    }
+}
+
 impl XtoolV2 {
+    /// After a reconnect with a job or frame armed, running or paused: ask the laser what it's doing, where it can be
+    /// asked. Its report of the end was lost if it came while the link was down, and PiLight then took the laser for
+    /// busy for good (review, 2026-12-12).
+    fn catch_up(&mut self, h: &Host) {
+        if !(self.busy() || self.framing || self.run_start.is_some() || self.mode == "WorkReady") {
+            return;
+        }
+        self.unsure = true;
+        if !self.gs {
+            return; // the X1's reports say; no request for its mode was ever recorded
+        }
+        let cur = self.client.gs_cur_mode();
+        match away(cur.as_ref().map(|(m, s, _)| (m.as_str(), s.as_str()))) {
+            Away::Ended => self.ended_away(h, "The laser is idle: what it was doing ended while PiLight wasn't connected."),
+            Away::Running => {
+                let raw = serde_json::json!({"url": "/work/mode", "data": {"info": {"mode": "P_WORKING"}}});
+                for v in gs_translate(&raw, &mut self.gs_prev, &mut self.gs_stop_sent) {
+                    self.report(h, &v);
+                }
+                self.unsure = false;
+            }
+            Away::Unknown => {}
+        }
+        self.heard();
+    }
+
+    /// The job or frame is over, and no report will say so. Counted as stopped, not finished: how it ended isn't known.
+    pub(super) fn ended_away(&mut self, h: &Host, why: &str) {
+        if self.run_start.is_some() {
+            self.emit_prog(h.app, false, false);
+        }
+        self.run_start = None;
+        self.paused_at = None;
+        self.awaiting_ready = None;
+        self.framing = false;
+        self.unsure = false;
+        self.mode = "Idle".into();
+        self.gs_prev = "P_IDLE".into();
+        self.gs_stop_sent = false;
+        crate::session::emit(h.app, "laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
+        h.console("info", why.into());
+    }
+
     /// the job's progress: the X1 only says start / pause / finish, so it's the time against PiLight's estimate
     fn emit_prog(&self, app: &AppHandle, running: bool, done: bool) {
         let elapsed = self.run_start.map(|t| t.elapsed().saturating_sub(self.paused_for + self.paused_at.map(|p| p.elapsed()).unwrap_or_default())).unwrap_or_default();
@@ -52,6 +111,13 @@ impl XtoolV2 {
         if self.awaiting_ready.is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
             self.awaiting_ready = None;
             h.console("error", "The laser didn't confirm the job, so it probably didn't accept the file. Nothing will run.".into());
+        }
+        // a job the laser said nothing more about since the link came back, long past its time: it's over
+        if self.unsure && self.paused_at.is_none() {
+            let ran = self.run_start.map(|t| t.elapsed().saturating_sub(self.paused_for)).unwrap_or_default();
+            if ran.as_secs_f64() > self.est_s * 1.5 + 60.0 {
+                self.ended_away(h, "The laser hasn't said anything about the job since PiLight reconnected, and its time is long up, so PiLight takes it as ended. Check the laser.");
+            }
         }
         Next::Go
     }
@@ -102,6 +168,7 @@ impl XtoolV2 {
             if stop {
                 self.send_stop(h);
             }
+            self.catch_up(h);
             return Next::Go;
         }
         h.console(
@@ -118,6 +185,7 @@ impl XtoolV2 {
     fn report(&mut self, h: &Host, v: &serde_json::Value) {
         let app = h.app;
         if let Some(m) = v.pointer("/data/~1v1~1platform~1device~1state/mode").and_then(|m| m.as_str()) {
+            self.unsure = false;
             if m != self.mode {
                 self.mode = m.to_string();
                 let state = match m {
@@ -137,6 +205,7 @@ impl XtoolV2 {
         for ev in v.get("data").and_then(|d| d.as_array()).into_iter().flatten() {
             let name = ev.get("name").and_then(|n| n.as_str()).unwrap_or("");
             if name == "/v1/platform/device/process" {
+                self.unsure = false;
                 let action = ev.pointer("/content/action").and_then(|a| a.as_str()).unwrap_or("");
                 let prev_action = std::mem::replace(&mut self.last_action, action.to_string());
                 if self.framing {
@@ -211,5 +280,20 @@ impl XtoolV2 {
             "cancel" | "stop" => self.framing = false,
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_became_of_a_job_while_the_link_was_down() {
+        assert_eq!(away(Some(("Idle", ""))), Away::Ended);
+        assert_eq!(away(Some(("Work", "working"))), Away::Running);
+        // a P3 says this while armed and while running: not proof of either
+        assert_eq!(away(Some(("Work", "workReady"))), Away::Unknown);
+        assert_eq!(away(Some(("", ""))), Away::Unknown);
+        assert_eq!(away(None), Away::Unknown);
     }
 }

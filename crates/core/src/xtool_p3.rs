@@ -116,15 +116,17 @@ fn write_bitmap_block(g: &mut String, s: &crate::plan::Section, m: &Machine, lif
     g.push_str(&format!("G1F{}S0\n", num(feed)));
     let mut moves = s.moves.iter();
     let Some(first) = moves.next() else { return };
-    g.push_str(&format!("G0X{}Y{}\nG0Z40\n", num(first.x), num(first.y)));
-    let (mut x, mut y, mut sv) = (first.x, first.y, 0i64);
+    let (mut x, mut y) = m.corrected(first.x, first.y);
+    let mut sv = 0i64;
+    g.push_str(&format!("G0X{}Y{}\nG0Z40\n", num(x), num(y)));
     for mv in moves {
+        let (nx, ny) = m.corrected(mv.x, mv.y);
         let mut line = String::from("G1");
-        if (mv.x - x).abs() > 1e-6 {
-            line.push_str(&format!("X{}", num(mv.x)));
+        if (nx - x).abs() > 1e-6 {
+            line.push_str(&format!("X{}", num(nx)));
         }
-        if (mv.y - y).abs() > 1e-6 {
-            line.push_str(&format!("Y{}", num(mv.y)));
+        if (ny - y).abs() > 1e-6 {
+            line.push_str(&format!("Y{}", num(ny)));
         }
         let s_now = s_value(mv, m);
         if line.len() == 2 {
@@ -136,7 +138,7 @@ fn write_bitmap_block(g: &mut String, s: &crate::plan::Section, m: &Machine, lif
         }
         g.push_str(&line);
         g.push('\n');
-        (x, y) = (mv.x, mv.y);
+        (x, y) = (nx, ny);
     }
     g.push_str("# P100 BITMAP TAIL\n# motion_end\n");
 }
@@ -202,16 +204,17 @@ pub fn p3_gcode(job: &Job, m: &Machine, height: f64) -> String {
         let mut z_set = false;
         let mut sf: Option<(i64, f64)> = None;
         for mv in &s.moves {
+            let (x, y) = m.corrected(mv.x, mv.y);
             if mv.rapid || mv.power <= 0.0 {
-                g.push_str(&format!("G0X{}Y{}\n", num(mv.x), num(mv.y)));
+                g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
                 if !z_set {
                     // Studio's focus-lens move after the first travel, then the travel again
-                    g.push_str(&format!("G0Z40\nG0X{}Y{}\n", num(mv.x), num(mv.y)));
+                    g.push_str(&format!("G0Z40\nG0X{}Y{}\n", num(x), num(y)));
                     z_set = true;
                 }
             } else {
                 let sv = (mv.power * m.s_max).round().max(1.0) as i64;
-                let mut line = format!("G1X{}Y{}", num(mv.x), num(mv.y));
+                let mut line = format!("G1X{}Y{}", num(x), num(y));
                 if sf != Some((sv, mv.feed)) {
                     line.push_str(&format!("S{}F{}", sv, num(mv.feed)));
                     sf = Some((sv, mv.feed));

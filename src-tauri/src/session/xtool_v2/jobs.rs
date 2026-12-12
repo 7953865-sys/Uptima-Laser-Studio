@@ -14,7 +14,11 @@ fn job_upload(job: &pilight_core::plan::Job, m: &Machine, ctx: &JobCtx) -> Resul
 impl XtoolV2 {
     pub(super) fn send_job(&mut self, h: &Host, job: &pilight_core::plan::Job, machine: &Machine, thickness: f64, task_id: &str) -> Next {
         if self.busy() {
-            h.console("error", "The laser is still busy with a job (running or paused). Finish or cancel it on the machine first.".into());
+            h.console("error", if self.unsure {
+                "PiLight lost contact with the laser during its last job and hasn't heard whether that's done. If the laser is idle, press Stop, then Start again."
+            } else {
+                "The laser is still busy with a job (running or paused). Finish or cancel it on the machine first."
+            }.into());
             return Next::Go;
         }
         if self.gs {

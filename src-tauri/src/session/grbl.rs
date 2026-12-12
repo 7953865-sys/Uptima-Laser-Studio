@@ -36,6 +36,8 @@ pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Mac
         last_prog: Instant::now(),
         unlock_after_reset: false,
         idle_seen_after_job: 0,
+        idle_since: None,
+        welcomed: false,
     };
     super::run(&app, &rx, &mut s);
 }
@@ -56,7 +58,15 @@ struct Grbl {
     last_prog: Instant,
     unlock_after_reset: bool,
     idle_seen_after_job: u32,
+    /// the laser has reported Idle, with nothing else said, since then
+    idle_since: Option<Instant>,
+    /// its welcome line has come (GRBL sends one when it starts, often because PiLight connected)
+    welcomed: bool,
 }
+
+/// Idle this long with lines unanswered: their answers aren't coming (a line lost on the way, a reset PiLight didn't
+/// see). Longer than any pause (G4) jobs have, which GRBL also reports as Idle.
+const UNANSWERED: Duration = Duration::from_secs(20);
 
 impl Grbl {
     fn start<R: Runtime>(&mut self, h: &Host<R>, lines: Vec<String>, framing: bool) {
@@ -170,6 +180,9 @@ impl<R: Runtime> Session<R> for Grbl {
                 continue;
             }
             let prog = &mut self.prog;
+            if !line.starts_with('<') {
+                self.idle_since = None;
+            }
             if line == "ok" || line.starts_with("error") {
                 if let Some((_, is_job, _)) = self.inflight.pop_front() {
                     if is_job {
@@ -186,17 +199,38 @@ impl<R: Runtime> Session<R> for Grbl {
                     if prog.running && prog.acked >= prog.total && st.state == "Idle" {
                         self.idle_seen_after_job += 1;
                     }
+                    if st.state != "Idle" {
+                        self.idle_since = None;
+                    } else if self.idle_since.is_none() {
+                        self.idle_since = Some(Instant::now());
+                    }
                     crate::session::emit(&app, "laser-status", st);
                 }
             } else if line.starts_with("ALARM") {
                 h.console("error", format!("{line} — {}", grbl_alarm(&line)));
+                // GRBL resets itself after an alarm: what it had is gone, and so are the answers (a failed homing's
+                // would otherwise be waited for for good, and the next job never counted as done)
+                self.inflight.clear();
                 if prog.running {
                     self.job.clear();
-                    self.inflight.clear();
                     prog.running = false;
                     crate::session::emit(&app, "laser-progress", prog.clone());
                 }
             } else {
+                // another welcome line, not from connecting or PiLight's own reset: it restarted by itself, so nothing
+                // sent before will be answered. (The first can still be waiting to be read when a job starts.)
+                let welcome = line.starts_with("Grbl") && line.contains("for help");
+                let restarted = welcome && !self.unlock_after_reset && (self.welcomed || prog.acked > 0);
+                self.welcomed |= welcome;
+                if restarted {
+                    self.inflight.clear();
+                    if prog.running {
+                        self.job.clear();
+                        prog.running = false;
+                        crate::session::emit(&app, "laser-progress", prog.clone());
+                        h.console("error", "The laser restarted, so the job stopped.".into());
+                    }
+                }
                 if line.starts_with("Grbl") && self.unlock_after_reset {
                     self.unlock_after_reset = false;
                     self.manual.push_back("$X".into());
@@ -225,6 +259,17 @@ impl<R: Runtime> Session<R> for Grbl {
                 } else {
                     h.console("error", "No reply from the machine to that command.".into());
                 }
+            }
+        }
+
+        if !self.inflight.is_empty() && self.idle_since.is_some_and(|t| t.elapsed() > UNANSWERED) && self.inflight.iter().all(|l| l.2.elapsed() > UNANSWERED) {
+            let n = self.inflight.len();
+            self.inflight.clear();
+            h.console("error", format!("The laser is idle but never answered {n} line{}; PiLight carries on without.", if n == 1 { "" } else { "s" }));
+            // a job with every line sent: the laser has done what it got
+            if self.prog.running && self.job_idx >= self.job.len() {
+                self.prog.errors += 1;
+                self.prog.acked = self.prog.total;
             }
         }
 

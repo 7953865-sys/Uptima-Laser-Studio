@@ -125,6 +125,10 @@ pub fn decode(body: &[u8]) -> Option<(String, Fields)> {
 /// A ZeroMQ connection of one socket type ("REQ" or "SUB").
 pub struct Zmtp {
     s: TcpStream,
+    /// read but not yet used: a message can come in pieces, with a wait (and a timeout) between them
+    buf: Vec<u8>,
+    /// the frames so far of a message still coming
+    frames: Vec<Vec<u8>>,
 }
 
 impl Zmtp {
@@ -132,7 +136,7 @@ impl Zmtp {
         let s = TcpStream::connect_timeout(addr, Duration::from_secs(4)).map_err(|e| format!("no answer on port {}: {e}", addr.port()))?;
         let _ = s.set_nodelay(true);
         s.set_read_timeout(Some(Duration::from_secs(5))).ok();
-        let mut z = Zmtp { s };
+        let mut z = Zmtp { s, buf: Vec::new(), frames: Vec::new() };
         // greeting: signature, version 3.1, mechanism NULL, as-server 0, filler
         let mut g = vec![0xff, 0, 0, 0, 0, 0, 0, 0, 1, 0x7f, 3, 1];
         g.extend(b"NULL");
@@ -177,28 +181,41 @@ impl Zmtp {
         self.s.write_all(&f).map_err(|e| e.to_string())
     }
 
+    /// Read until `n` bytes are waiting in `buf`. What has come stays there when it times out.
+    fn fill(&mut self, n: usize) -> Result<(), String> {
+        let mut b = [0u8; 16 * 1024];
+        while self.buf.len() < n {
+            match self.s.read(&mut b) {
+                Ok(0) => return Err("the laser closed the connection".into()),
+                Ok(k) => self.buf.extend_from_slice(&b[..k]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Ok(())
+    }
+
     fn read_frame(&mut self) -> Result<(u8, Vec<u8>), String> {
-        let mut h = [0u8; 2];
-        self.s.read_exact(&mut h).map_err(|e| e.to_string())?;
-        let n = if h[0] & 0x02 != 0 {
-            let mut l = [0u8; 8];
-            l[0] = h[1];
-            self.s.read_exact(&mut l[1..]).map_err(|e| e.to_string())?;
-            u64::from_be_bytes(l) as usize
+        self.fill(2)?;
+        let flags = self.buf[0];
+        let (head, n) = if flags & 0x02 != 0 {
+            self.fill(9)?;
+            (9, u64::from_be_bytes(self.buf[1..9].try_into().unwrap()))
         } else {
-            h[1] as usize
+            (2, self.buf[1] as u64)
         };
         if n > 64 << 20 {
             return Err("a message too big to be the laser's".into());
         }
-        let mut b = vec![0u8; n];
-        self.s.read_exact(&mut b).map_err(|e| e.to_string())?;
-        Ok((h[0], b))
+        let end = head + n as usize;
+        self.fill(end)?;
+        let body = self.buf[head..end].to_vec();
+        self.buf.drain(..end);
+        Ok((flags, body))
     }
 
     /// The next message's frames (commands such as PING are answered or skipped).
     pub fn read_message(&mut self) -> Result<Vec<Vec<u8>>, String> {
-        let mut frames = Vec::new();
         loop {
             let (flags, b) = self.read_frame()?;
             if flags & 0x04 != 0 {
@@ -212,9 +229,9 @@ impl Zmtp {
                 }
                 continue;
             }
-            frames.push(b);
+            self.frames.push(b);
             if flags & 0x01 == 0 {
-                return Ok(frames);
+                return Ok(std::mem::take(&mut self.frames));
             }
         }
     }
@@ -527,6 +544,7 @@ pub fn md5_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn md5_matches_known_values() {
@@ -608,7 +626,7 @@ mod tests {
             mine.extend(b"NULL");
             mine.resize(64, 0);
             s.write_all(&mine).unwrap();
-            let mut z = Zmtp { s };
+            let mut z = Zmtp { s, buf: Vec::new(), frames: Vec::new() };
             let (fl, _) = z.read_frame().unwrap();
             assert_eq!(fl, 4);
             let mut ready = vec![5];
@@ -626,6 +644,47 @@ mod tests {
         let req = Zmtp::connect(&addr("127.0.0.1", port).unwrap(), "REQ").unwrap();
         let mut a = Aliencell { host: "127.0.0.1".into(), req, me: uuid(), n: 0 };
         a.cancel_ready_task().unwrap();
+    }
+
+    /// A report that comes in pieces, each after the 40 ms the feed waits, arrives whole, and so does the one after it.
+    #[test]
+    fn a_report_split_by_a_network_delay_still_arrives() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let body = encode("Status", &[("d.state".into(), Val::I32(2)), ("d.note".into(), Val::Str("x".repeat(400)))]);
+        let mut wire = Vec::new();
+        for _ in 0..2 {
+            // a topic frame with more to come, then a long one (its size in 8 bytes)
+            wire.extend([0x01, 1, b't', 0x02]);
+            wire.extend((body.len() as u64).to_be_bytes());
+            wire.extend(&body);
+        }
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            s.set_nodelay(true).unwrap();
+            // cut inside the first head, the size, and the body
+            let mut at = 0;
+            for cut in [1, 3, 7, 60, wire.len()] {
+                s.write_all(&wire[at..cut]).unwrap();
+                at = cut;
+                std::thread::sleep(Duration::from_millis(90));
+            }
+        });
+        let s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let sub = Zmtp { s, buf: Vec::new(), frames: Vec::new() };
+        sub.set_timeout(Duration::from_millis(40));
+        let mut feed = Feed { sub };
+        let t0 = Instant::now();
+        let mut got = Vec::new();
+        while got.len() < 2 && t0.elapsed() < Duration::from_secs(5) {
+            if let Some((name, f)) = feed.next().unwrap() {
+                got.push((name, f.i32("d.state")));
+            }
+        }
+        assert_eq!(got, [("Status".to_string(), Some(2)), ("Status".to_string(), Some(2))]);
+        // the laser hung up: an error, not silence
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(feed.next().is_err());
     }
 
     /// Read-only, against a real laser: `PILIGHT_ALIENCELL=192.168.4.76 cargo test -p pilight aliencell_live -- --ignored --nocapture`.

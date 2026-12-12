@@ -177,9 +177,16 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
                     } else {
                         plan_fill(&mut b, &paths, layer);
                     }
-                    // Fill + Line: a crisp edge round what was just filled
+                    // Fill + Line: a crisp edge round what was just filled, as a section of its own: a driver that sets
+                    // the speed or power once per section would run one of them at the other's (review, 2026-12-12)
                     if layer.mode == LayerMode::Fill && layer.outline {
+                        let depth = if z_moves { z_offset + (pass / layer.z_every.max(1)) as f64 * z_step } else { 0.0 };
+                        let moves = b.take_section();
+                        if !moves.is_empty() {
+                            sections.push(Section { layer: layer.clone(), moves, depth, repeat });
+                        }
                         let line = Layer {
+                            mode: LayerMode::Line,
                             speed: layer.outline_speed,
                             power_max: layer.outline_power,
                             tabs: false,
@@ -188,6 +195,10 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
                             ..layer.clone()
                         };
                         plan_lines(&mut b, &paths, &line);
+                        let moves = b.take_section();
+                        if !moves.is_empty() {
+                            sections.push(Section { layer: line, moves, depth, repeat });
+                        }
                     }
                 }
             }
@@ -367,7 +378,14 @@ pub fn place(job: &mut Job, machine: &Machine) {
     if bb.is_empty() {
         return;
     }
-    let (ax, ay) = machine.start_from.anchor_of(bb.min_x, bb.min_y, bb.max_x, bb.max_y);
+    let mut from = machine.start_from;
+    if turns_for_rotary(machine) {
+        // the job was turned a quarter turn clockwise (`turned_for_rotary`), so the corner picked on the design is
+        // the next one round: its top-left is the turned job's top-right (review, 2026-12-12)
+        let (col, row) = (from.anchor.min(8) % 3, from.anchor.min(8) / 3);
+        from.anchor = col * 3 + (2 - row);
+    }
+    let (ax, ay) = from.anchor_of(bb.min_x, bb.min_y, bb.max_x, bb.max_y);
     let (dx, dy) = (tx - ax, ty - ay);
     // the head is already there, and goes back there afterwards so the job can be repeated
     if machine.start_from.mode == crate::machine::StartMode::Current {

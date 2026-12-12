@@ -8,6 +8,7 @@
 //! which the recording used to end the frame; it wasn't recorded during a burn.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -47,6 +48,8 @@ struct Run {
     started_card: bool,
     finished_sending: bool,
     started: Instant,
+    /// when this strip's lists began (a rotary job; else the job): the card may take a moment to say it's busy
+    strip_started: Instant,
     total_us: u64,
     stopping: bool,
     /// where the frame's last queued jump ends
@@ -60,7 +63,8 @@ struct Run {
 
 struct RotaryRun {
     rest: VecDeque<(jcz::Lists, i64)>,
-    /// steps turned since the job began (turned back at the end)
+    /// steps turned since the job began (turned back at the end), counted once the card has taken the turn: it finishes
+    /// it whatever happens to the wait
     turned: i64,
     strips: usize,
     per_rotation: f64,
@@ -184,6 +188,7 @@ impl Session for Jcz {
             started_card: false,
             finished_sending: false,
             started: Instant::now(),
+            strip_started: Instant::now(),
             total_us,
             stopping: false,
             frame_at: (jcz::CENTRE, jcz::CENTRE),
@@ -222,6 +227,7 @@ impl Session for Jcz {
             started_card: false,
             finished_sending: false,
             started: Instant::now(),
+            strip_started: Instant::now(),
             total_us: 0,
             stopping: false,
             frame_at: at,
@@ -266,7 +272,7 @@ impl Session for Jcz {
             h.console("error", "The laser is busy; stop it first.".into());
             return;
         }
-        match turn(&mut self.link, &mut self.axis_at, &mut self.axis_read, steps, per_rotation, &mut |_| {}) {
+        match turn(&mut self.link, &mut self.axis_at, &mut self.axis_read, steps, per_rotation, &mut 0, &mut |_| {}) {
             Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
             Err(e) => h.console("error", e),
         }
@@ -333,7 +339,7 @@ impl Session for Jcz {
 
         // ---- done?
         if let Some(r) = self.run.as_ref() {
-            if r.finished_sending && r.started.elapsed() > Duration::from_millis(100) {
+            if r.finished_sending && r.strip_started.elapsed() > Duration::from_millis(100) {
                 match link.status() {
                     Ok(st) => {
                         self.failures = 0;
@@ -371,7 +377,7 @@ impl Session for Jcz {
                             let (back, per) = r.rotary.as_ref().map_or((0, 1.0), |x| (-x.turned, x.per_rotation));
                             if back != 0 {
                                 h.console("info", "Turning the rotary back to where the job began…".into());
-                                if let Err(e) = turn(link, &mut self.axis_at, &mut self.axis_read, back, per, &mut |_| {}) {
+                                if let Err(e) = turn(link, &mut self.axis_at, &mut self.axis_read, back, per, &mut 0, &mut |_| {}) {
                                     h.console("error", e);
                                 }
                             }
@@ -455,24 +461,43 @@ fn lists_for(job: &pilight_core::plan::Job, m: &Machine) -> Result<jcz::Lists, S
     }
 }
 
+/// Where PiLight last sent a JCZ card's axis, kept over a reconnect: the card moves to positions, and goes on counting
+/// from its own while it stays on.
+static AXIS_AT: AtomicI64 = AtomicI64::new(0);
+
+/// Where the axis is, for a new connection: the card's answer (its layout isn't recorded) is only trusted to say zero,
+/// which is a card just switched on, or one never turned. Otherwise it's where PiLight last sent it.
+fn axis_at_connect(reply: Option<&[u8]>, last: i64) -> i64 {
+    match reply {
+        Some(r) if r.len() >= 6 && r[2..6].iter().all(|&b| b == 0) => 0,
+        _ => last,
+    }
+}
+
 /// Turn the rotary by motor steps and wait until it has stopped. The card moves its axis to a position, so PiLight
 /// keeps track of where it sent it (`at`, from where the axis was on connecting). Untried on a laser: the first
 /// time, the card's own idea of the position is read into the connection log, and the wait says if the card never
 /// reported the axis moving.
 /// `listen` is called while it waits; setting its flag gives up waiting (the motor finishes the turn it was given:
-/// the card has no known way to halt it).
-fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotation: f64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
+/// the card has no known way to halt it). `turned` and `at` get the steps as soon as the card has taken the turn, so
+/// they're right even when the wait fails.
+#[allow(clippy::too_many_arguments)]
+fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotation: f64, turned: &mut i64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
     if steps == 0 {
         return Ok(());
     }
     if !*read {
         *read = true;
-        let _ = link.command(&jcz::c0(jcz::OP_AXIS_POS));
+        let reply = link.command(&jcz::c0(jcz::OP_AXIS_POS));
+        *at = axis_at_connect(reply.ok().as_deref(), AXIS_AT.load(Ordering::Relaxed));
     }
     let to = *at + steps;
     for c in jcz::rotary_move(to, per_rotation)? {
         link.command(&c)?;
     }
+    *at = to;
+    AXIS_AT.store(to, Ordering::Relaxed);
+    *turned += steps;
     // wait while the card says the axis moves (bit 0x40); a full turn takes about 1.5 s
     // the time at the card's top speed, which is capped (10,000 steps a second), so a rotary geared very finely
     // takes longer than 2.5 s a turn
@@ -484,7 +509,6 @@ fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotat
     loop {
         listen(&mut give_up);
         if give_up {
-            *at = to;
             return Ok(());
         }
         let st = link.status()?;
@@ -498,7 +522,6 @@ fn turn(link: &mut JczLink, at: &mut i64, read: &mut bool, steps: i64, per_rotat
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    *at = to;
     if !seen {
         crate::connlog::line("·", "the card never reported the axis moving (status bit 0x40)");
     }
@@ -517,7 +540,7 @@ fn next_strip(link: &mut JczLink, at: &mut i64, read: &mut bool, r: &mut Run, h:
     for c in jcz::after_burn() {
         link.command(&c)?;
     }
-    turn(link, at, read, steps, rot.per_rotation, &mut |give_up| {
+    turn(link, at, read, steps, rot.per_rotation, &mut rot.turned, &mut |give_up| {
         let before = *heard;
         heard.listen(h, "The laser is busy; stop it first.");
         if *heard == Heard::Stop && before != Heard::Stop {
@@ -525,7 +548,6 @@ fn next_strip(link: &mut JczLink, at: &mut i64, read: &mut bool, r: &mut Run, h:
         }
         *give_up = *heard == Heard::Quit;
     })?;
-    rot.turned += steps;
     if *heard != Heard::Nothing {
         r.stopping = true;
         rot.rest.clear();
@@ -541,5 +563,22 @@ fn next_strip(link: &mut JczLink, at: &mut i64, read: &mut bool, r: &mut Run, h:
     r.sent_lists = 0;
     r.started_card = false;
     r.finished_sending = false;
+    r.strip_started = Instant::now();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_axis_goes_on_from_where_it_was_after_a_reconnect() {
+        // still counting: where PiLight sent it
+        assert_eq!(axis_at_connect(Some(&[0, 0, 0x10, 0x27, 0, 0, 0x20, 0]), 10_000), 10_000);
+        // switched off and on meanwhile: the card counts from zero again
+        assert_eq!(axis_at_connect(Some(&[0, 0, 0, 0, 0, 0, 0x20, 0]), 10_000), 0);
+        // no answer
+        assert_eq!(axis_at_connect(None, 10_000), 10_000);
+        assert_eq!(axis_at_connect(Some(&[]), 0), 0);
+    }
 }

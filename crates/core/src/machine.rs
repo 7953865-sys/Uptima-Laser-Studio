@@ -825,6 +825,20 @@ impl Machine {
             Origin::Center => (x - self.bed_w / 2.0, self.bed_h / 2.0 - y),
         }
     }
+    /// A design point with the laser's Offset X / Y and Scale X / Y in it, still in design coordinates: for job files
+    /// written in those (xTool's P-series). Galvo cards have their own field settings, so there it's the point itself.
+    pub fn corrected(&self, x: f64, y: f64) -> (f64, f64) {
+        if self.motion != Motion::Gantry {
+            return (x, y);
+        }
+        let (mx, my) = self.to_machine(x, y);
+        match self.origin {
+            Origin::FrontLeft => (mx, self.bed_h - my),
+            Origin::RearLeft => (mx, my),
+            Origin::RearRight => (self.bed_w - mx, my),
+            Origin::Center => (mx + self.bed_w / 2.0, self.bed_h / 2.0 - my),
+        }
+    }
     /// Machine → design coordinates.
     pub fn to_design(&self, x: f64, y: f64) -> (f64, f64) {
         let (x, y) = (x / (1.0 + self.scale_x_pct / 100.0), y / (1.0 + self.scale_y_pct / 100.0));

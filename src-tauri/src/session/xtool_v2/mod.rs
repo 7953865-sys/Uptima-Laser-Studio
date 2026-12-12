@@ -131,6 +131,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         last_action: String::new(),
         framing: false,
         stop_failed: None,
+        unsure: false,
     };
     if let Some((m, sub, desc)) = &gs_busy_at_connect {
         if m == "Work" {
@@ -184,6 +185,8 @@ pub(super) struct XtoolV2 {
     framing: bool,
     /// when a Stop couldn't be sent (the link was going): it's sent again once reconnected
     stop_failed: Option<Instant>,
+    /// the link was lost with a job or frame on, and the laser hasn't said since whether it's still going
+    unsure: bool,
 }
 
 impl XtoolV2 {
@@ -218,6 +221,10 @@ impl XtoolV2 {
             h.alert(format!("Stop didn't reach the laser, so it may still be running: press Stop on the laser or open its lid. ({e})"));
         }
         self.awaiting_ready = None;
+        // nothing heard of the job since the link came back: if it had ended, no report of this Stop will come
+        if self.stop_failed.is_none() && self.unsure {
+            self.ended_away(h, "Stopped.");
+        }
     }
 
     /// the laser answered: don't count the time as silence, and no ping is due

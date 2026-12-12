@@ -484,6 +484,8 @@ export interface Output {
   preview: number[][];
   layerIds: string[];
   warnings: string[];
+  /** the job burns or runs off the work area: shown at Start (also in warnings) */
+  offBed?: string | null;
   /** convex hull of what burns (design mm), for rubber-band framing */
   hull: number[][];
 }

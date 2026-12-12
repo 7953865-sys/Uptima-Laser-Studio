@@ -51,6 +51,8 @@ fn a_job_on_the_virtual_laser_runs_to_the_end() {
     let job: Vec<String> = ["G90", "M4 S0", "G0 X10 Y10", "G1 X20 Y10 S100 F3000", "G1 X20 Y20", "G1 X10 Y20", "G1 X10 Y10", "M5"].iter().map(|s| s.to_string()).collect();
     tx.send(Cmd::Job(job)).unwrap();
     assert!(wait_for(&log, |ev| console_has(ev, "Job complete")), "the job finishes: {:?}", log.lock().unwrap());
+    // its last progress goes out just after that message
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-progress" && p.contains("\"running\":false"))));
     let ev = log.lock().unwrap().clone();
     assert!(console_has(&ev, "Connected via virtual laser"));
     assert!(console_has(&ev, "Job started: 8 lines"));
@@ -301,4 +303,115 @@ fn stop_and_disconnect_are_heard_while_a_session_waits() {
     tx.send(Cmd::Disconnect).unwrap();
     heard.listen(&host, "busy");
     assert_eq!(heard, Heard::Quit);
+}
+
+/// A laser that answers only what the test says: every line written is kept, and `says` is read back.
+struct Scripted {
+    sent: Arc<Mutex<Vec<u8>>>,
+    says: Arc<Mutex<Vec<u8>>>,
+}
+impl Link for Scripted {
+    fn describe(&self) -> String {
+        "a scripted laser".into()
+    }
+    fn write_all(&mut self, b: &[u8]) -> std::io::Result<()> {
+        self.sent.lock().unwrap().extend_from_slice(b);
+        Ok(())
+    }
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut s = self.says.lock().unwrap();
+        let n = s.len().min(buf.len());
+        buf[..n].copy_from_slice(&s[..n]);
+        s.drain(..n);
+        if n == 0 {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Ok(n)
+    }
+}
+
+/// A failed homing: GRBL raises an alarm and resets, and `$H` is never answered. The next job is still seen to end.
+#[test]
+fn a_job_after_a_failed_homing_is_seen_to_end() {
+    // the alarm alone, and a reset PiLight only sees the welcome line of
+    for trouble in ["ALARM:8\r\n", "\r\nGrbl 1.1f ['$' for help]\r\n"] {
+        let app = tauri::test::mock_app();
+        let h = app.handle().clone();
+        let log = record(&h, &["laser-console", "laser-progress"]);
+        let (sent, says) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+        let link: Box<dyn Link> = Box::new(Scripted { sent: sent.clone(), says: says.clone() });
+        let (tx, rx) = channel();
+        let t = std::thread::spawn(move || run_grbl(h, link, Machine::default(), rx, Flow::grbl()));
+        let say = |s: &str| says.lock().unwrap().extend_from_slice(s.as_bytes());
+        let wrote = |what: &str| {
+            let t0 = Instant::now();
+            while t0.elapsed() < Duration::from_secs(5) {
+                if String::from_utf8_lossy(&sent.lock().unwrap()).contains(what) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            false
+        };
+        say("\r\nGrbl 1.1f ['$' for help]\r\n");
+        assert!(wait_for(&log, |ev| console_has(ev, "Grbl 1.1f")));
+        tx.send(Cmd::Line("$H".into())).unwrap();
+        assert!(wrote("$H\n"));
+        say(trouble);
+        say("[MSG:Reset to continue]\r\n");
+        assert!(wait_for(&log, |ev| console_has(ev, "Reset to continue")));
+        tx.send(Cmd::Job(vec!["G0 X1".into(), "G0 X2".into()])).unwrap();
+        assert!(wrote("G0 X2\n"));
+        say("ok\r\nok\r\n<Idle|MPos:2,0,0>\r\n<Idle|MPos:2,0,0>\r\n");
+        assert!(wait_for(&log, |ev| console_has(ev, "Job complete")), "{trouble:?}: {:?}", log.lock().unwrap());
+        tx.send(Cmd::Disconnect).unwrap();
+        t.join().unwrap();
+    }
+}
+
+/// The laser restarts in the middle of a job (a brown-out): the job has stopped, and says so.
+#[test]
+fn a_laser_that_restarts_ends_its_job() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-progress"]);
+    let (sent, says) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+    let link: Box<dyn Link> = Box::new(Scripted { sent: sent.clone(), says: says.clone() });
+    let (tx, rx) = channel();
+    let t = std::thread::spawn(move || run_grbl(h, link, Machine::default(), rx, Flow::grbl()));
+    tx.send(Cmd::Job((0..200).map(|i| format!("G1 X{i} S100 F600")).collect())).unwrap();
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-progress" && p.contains("\"running\":true"))));
+    says.lock().unwrap().extend_from_slice(b"ok\r\n\r\nGrbl 1.1f ['$' for help]\r\n");
+    assert!(wait_for(&log, |ev| console_has(ev, "restarted") && ev.iter().any(|(n, p)| n == "laser-progress" && p.contains("\"running\":false"))));
+    let n = sent.lock().unwrap().iter().filter(|b| **b == b'G').count();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(sent.lock().unwrap().iter().filter(|b| **b == b'G').count(), n, "nothing more of it is sent");
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
+}
+
+/// A line whose answer got lost: once the laser has been idle for a while, the job is over all the same.
+#[test]
+fn a_lost_answer_doesnt_keep_a_job_running() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-progress"]);
+    let says = Arc::new(Mutex::new(Vec::new()));
+    let link: Box<dyn Link> = Box::new(Scripted { sent: Default::default(), says: says.clone() });
+    let (tx, rx) = channel();
+    let t = std::thread::spawn(move || run_grbl(h, link, Machine::default(), rx, Flow::grbl()));
+    tx.send(Cmd::Job(vec!["G0 X1".into(), "G0 X2".into()])).unwrap();
+    assert!(wait_for(&log, |ev| console_has(ev, "Job started")));
+    let t0 = Instant::now();
+    let mut first = true;
+    while t0.elapsed() < Duration::from_secs(30) && !console_has(&log.lock().unwrap(), "Job complete") {
+        says.lock().unwrap().extend_from_slice(if first { b"ok\r\n<Idle|MPos:2,0,0>\r\n" } else { b"<Idle|MPos:2,0,0>\r\n" });
+        first = false;
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let ev = log.lock().unwrap().clone();
+    assert!(console_has(&ev, "never answered 1 line;") && console_has(&ev, "Job complete"), "{ev:?}");
+    assert!(t0.elapsed() > Duration::from_secs(19), "not before a pause in the job could be over");
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
 }

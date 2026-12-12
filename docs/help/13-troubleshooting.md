@@ -61,6 +61,8 @@ GRBL lasers (a common type of controller board) report alarms in the **Console**
 - **"The job runs off the work area … Move it in, or turn overscan down."**: part of an engraving goes past the edge.
   Overscan is the extra distance the head travels past each engraved line so it's at full speed when it burns. Move the
   design in from the edge, or lower **Overscan** on the layer.
+- **"The head runs … mm past the edge of the work area (overscan) …"**: the same, as a warning. The job still starts,
+  but the head may hit the end of its travel. Stop it, then move the design in or lower **Overscan**.
 - **"Connect to a laser (or a virtual laser) first."**: **Start** and **Frame** need a connected laser.
 
 ## It burns in the wrong place, mirrored or the wrong size

@@ -20,6 +20,7 @@
 //! file upload + job start path is implemented from the single capture and is
 //! NOT yet hardware-verified. First real jobs: low power, scrap, button-start.
 
+use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
@@ -397,6 +398,9 @@ pub struct XtoolV2 {
     session_token: String,
     paired: bool,
     tid: u32,
+    /// reports that came while waiting for the pairing's answers, for `next_event`: on a reconnect they can be the
+    /// news that the job ended
+    held: VecDeque<Value>,
 }
 
 impl XtoolV2 {
@@ -404,7 +408,7 @@ impl XtoolV2 {
     pub fn connect(host: &str) -> Result<Self, String> {
         let conn_id = now_ms();
         let ws = WsConn::connect(host, "instruction", conn_id)?;
-        Ok(Self { host: host.to_string(), conn_id, ws, session_token: String::new(), paired: false, tid: 1 })
+        Ok(Self { host: host.to_string(), conn_id, ws, session_token: String::new(), paired: false, tid: 1, held: VecDeque::new() })
     }
 
     fn next_tid(&mut self) -> u32 {
@@ -416,6 +420,9 @@ impl XtoolV2 {
     /// The next message from the machine (state reports, process events,
     /// pongs…), waiting up to `wait`.
     pub fn next_event(&mut self, wait: Duration) -> Result<Option<Value>, String> {
+        if let Some(v) = self.held.pop_front() {
+            return Ok(Some(v));
+        }
         if let Some((_, b)) = self.ws.recv(wait)? {
             return Ok(Some(serde_json::from_slice(&b).unwrap_or(Value::Null)));
         }
@@ -444,7 +451,14 @@ impl XtoolV2 {
         self.ws.send(T_JSON, &body)
     }
 
-    /// Wait for the response to `tid`; other messages are dropped.
+    /// Keep a report that came before the pairing was done.
+    fn hold(&mut self, v: Value) {
+        if !self.paired && v.get("type").and_then(|t| t.as_str()) != Some("response") && self.held.len() < 200 {
+            self.held.push_back(v);
+        }
+    }
+
+    /// Wait for the response to `tid`; other messages are dropped (kept until paired, see `held`).
     fn wait_response(&mut self, tid: u32, wait: Duration) -> Result<Option<Value>, String> {
         let deadline = Instant::now() + wait;
         // long waits (a P3 moving its head, making a photo) keep pinging: the laser hangs up on a silent app
@@ -459,6 +473,7 @@ impl XtoolV2 {
                 if is_response_to(&v, tid) {
                     return Ok(Some(v));
                 }
+                self.hold(v);
             }
         }
         Ok(None)
@@ -921,6 +936,8 @@ impl XtoolV2 {
                     // answered without authorizing (e.g. its own timeout): ask again
                     wait_tid = self.next_tid();
                     self.send_request("GET", "/v1/user/auth-status", json!({}), wait_tid)?;
+                } else {
+                    self.hold(v);
                 }
             }
             // keep-alive, without waiting for the pong (it must not swallow the auth reply)
