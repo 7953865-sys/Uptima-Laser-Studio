@@ -21,7 +21,10 @@ pub(crate) fn gs_translate(raw: &serde_json::Value, prev: &mut String, stop_sent
             "WORK_STARTED" | "WORK_RESUMED" | "WORK_CONTINUED" => ("P_WORKING", "WorkPlay", Some("resume")),
             "WORK_PAUSED" => ("P_PAUSE", "WorkPause", Some("pause")),
             "WORK_FINISHED" => ("P_WORK_DONE", "Idle", Some(if std::mem::take(stop_sent) { "cancel" } else { "finish" })),
-            "WORK_STOPED" | "WORK_STOPPED" | "WORK_CANCELED" => ("P_IDLE", "Idle", Some("cancel")),
+            "WORK_STOPED" | "WORK_STOPPED" | "WORK_CANCELED" => {
+                *stop_sent = false; // this is its answer: the next job's end is its own
+                ("P_IDLE", "Idle", Some("cancel"))
+            }
             _ => return vec![],
         };
         if *prev == mode {
@@ -60,4 +63,31 @@ pub(crate) fn gs_translate(raw: &serde_json::Value, prev: &mut String, stop_sent
         out.push(json!({"data": [{"name": "/v1/platform/device/process", "content": {"action": a}}]}));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review finding 29: a stopped job's Stop was still remembered when the next job finished.
+    #[test]
+    fn a_job_after_a_stopped_one_finishes() {
+        let (mut prev, mut stop) = (String::new(), false);
+        let mut say = |t: &str, stop: &mut bool| {
+            let v = serde_json::json!({"url": "/work/status", "data": {"type": t}});
+            gs_translate(&v, &mut prev, stop).iter().find_map(|e| e.pointer("/data/0/content/action").and_then(|a| a.as_str()).map(String::from))
+        };
+        say("WORK_PREPARED", &mut stop);
+        say("WORK_STARTED", &mut stop);
+        stop = true;
+        assert_eq!(say("WORK_STOPED", &mut stop).as_deref(), Some("cancel"));
+        say("WORK_PREPARED", &mut stop);
+        say("WORK_STARTED", &mut stop);
+        assert_eq!(say("WORK_FINISHED", &mut stop).as_deref(), Some("finish"));
+        // a laser that answers a Stop with "finished": still stopped
+        say("WORK_PREPARED", &mut stop);
+        say("WORK_STARTED", &mut stop);
+        stop = true;
+        assert_eq!(say("WORK_FINISHED", &mut stop).as_deref(), Some("cancel"));
+    }
 }

@@ -13,6 +13,7 @@ const invoke = async (cmd: string, a: any) => {
     await sleep(genDelay);
     return { gcode: "G90", hull: null, layerIds: [], warnings: [], stats: { moves: 5, timeS: 1, cutMm: 1, travelMm: 1, bbox } };
   }
+  if (/barcode/.test(cmd)) return [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 2, y: 2 }] }];
   if (cmd === "start_job" || cmd === "send_xtool_v2_job") await sleep(sendDelay);
   // the dialog plugin answers with the pressed button's own label
   if (cmd.startsWith("plugin:dialog")) return answer ? a.buttons?.OkCancelCustom?.[0] ?? "Yes" : a.buttons?.OkCancelCustom?.[1] ?? "No";
@@ -42,7 +43,7 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   const P = await import("../src/lib/actions/production");
   const J = await import("../src/lib/jobLog");
   const { handleMenu } = await import("../src/lib/actions/menu");
-  const { rotaryRefused } = await import("../src/lib/caps");
+  const { capsFor, rotaryRefused } = await import("../src/lib/caps");
   P.initSeries();
   const m: any = {
     id: "g", name: "G", controller: "grbl", family: "", motion: "gantry", kind: "diode", bedW: 400, bedH: 400, maxRate: 6000, sMax: 1000,
@@ -188,6 +189,16 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   check(!(await L.disconnectLaser()) && sent("disconnect").length === 0, "Disconnect during a job: keeping it running disconnects nothing");
   answer = true;
   check((await L.disconnectLaser()) && sent("disconnect").length === 1, "and agreeing disconnects");
+
+  // date and time text: the planned job has the text as of now, not as it was when Start was pressed
+  const dated: any = { kind: "vector", id: "v", layerId: getState().doc.layers[0].id, name: "v", paths: [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }] };
+  dated.barcode = { kind: "qr", data: "{time}", size: 5 };
+  reset({ machine: { ...cox, kind: capsFor(cox as any).powerKnown?.[0] ?? "fiber" }, connKind: "usb-galvo", doc: { ...getState().doc, items: [dated] } });
+  await L.startJob();
+  const job = sent("send_xtool_v2_job")[0]?.[1];
+  check(job && job.doc.items[0] !== dated && job.doc.items[0].paths !== dated.paths, "a planned job burns the text worked out at Start");
+  check(job && JSON.stringify(job.doc.items) === JSON.stringify(sent("generate").at(-1)![1].doc.items), "the same design as the preview's");
+  reset({ doc: { ...getState().doc, items: [] } });
 
   // a rotary the job file can't turn
   const x1 = { ...m, id: "x", controller: "xtool", family: "xtool-v2", rotary: { enabled: true } };

@@ -4,7 +4,7 @@ import { fmtLen } from "../units";
 import { api } from "../api";
 import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
 import { anchorPoint } from "../anchor";
-import { addItems, commit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
+import { addItems, commit, finishEdit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
 import { autoGroupId, freshGroups, noGroups, objectsOf, popGroup, pushGroup } from "../groups";
@@ -125,9 +125,10 @@ export function rotateSelection(deg: number) {
 }
 
 export async function traceSelection(smooth = true, centerline = false) {
+  const st = getState();
   const imgs = selectedItems().filter((i): i is ImageItem => i.kind === "image");
   if (!imgs.length) return toast("Select a bitmap image to trace.", "error");
-  const made: Item[] = [];
+  const raws: Path[][] = [];
   for (const im of imgs) {
     // centerline: one line down the middle of each stroke (branches under 1 mm are dropped)
     let raw = centerline
@@ -139,12 +140,16 @@ export async function traceSelection(smooth = true, centerline = false) {
       const px = info?.naturalWidth ? im.w / info.naturalWidth : 0.1;
       raw = await api.fitCurves(raw, Math.min(0.25, Math.max(0.02, px)), 50);
     }
+    raws.push(raw);
+  }
+  const made: Item[] = [];
+  const trace = (im: ImageItem, raw: Path[]) => {
     // the tracer works in the unrotated picture; place outlines where the image actually is
     const toWorld = imageToWorld(im);
     const traced: Item = { kind: "vector", id: newId(), layerId: layerFor("line"), name: `${centerline ? "Centerline" : "Trace"} of ${im.name}`, paths: raw };
     made.push(im.rotation || im.flipX || im.flipY ? mapItem(traced, toWorld) : traced);
-  }
-  addItems(made);
+  };
+  if (!finishEdit(st, imgs, () => { imgs.forEach((im, i) => trace(im, raws[i])); addItems(made); })) return;
   const n = made.reduce((t, m) => t + (m.kind === "vector" ? m.paths.length : 0), 0);
   toast(centerline ? `Traced ${n} center lines — put them on a line layer to engrave each stroke once.` : `Traced ${n} outlines`);
 }
@@ -222,7 +227,10 @@ export async function booleanSelection(op: keyof typeof OP_NAMES) {
     if (!paths.length) return toast("The result is empty — the shapes don't overlap that way.", "error");
     const it: VectorItem = { kind: "vector", id: newId(), layerId: items[0].layerId, name: `${OP_NAMES[op]} result`, paths };
     const remove = new Set(items.map((i) => i.id));
-    commit({ ...s.doc, items: [...s.doc.items.filter((i) => !remove.has(i.id)), it] }, { selection: [it.id] });
+    finishEdit(s, items, () => {
+      const doc = getState().doc;
+      commit({ ...doc, items: [...doc.items.filter((i) => !remove.has(i.id)), it] }, { selection: [it.id] });
+    });
   } catch (e) {
     toast(String(e), "error");
   }
@@ -240,7 +248,10 @@ export async function offsetSelection(distance: number, round: boolean, keepOrig
     }
     if (!made.length) return toast("Nothing left — the inset is larger than the shape.", "error");
     const remove = keepOriginal ? new Set<string>() : new Set(items.map((i) => i.id));
-    commit({ ...s.doc, items: [...s.doc.items.filter((i) => !remove.has(i.id)), ...made] }, { selection: made.map((m) => m.id) });
+    finishEdit(s, items, () => {
+      const doc = getState().doc;
+      commit({ ...doc, items: [...doc.items.filter((i) => !remove.has(i.id)), ...made] }, { selection: made.map((m) => m.id) });
+    });
   } catch (e) {
     toast(String(e), "error");
   }

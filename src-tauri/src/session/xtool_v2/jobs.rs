@@ -73,6 +73,7 @@ impl XtoolV2 {
     /// F2 Ultra and the P-series: a `.xf` or packed G-code job, armed for the machine's button
     fn send_gs_job(&mut self, h: &Host, job: &pilight_core::plan::Job, machine: &Machine, thickness: f64, task_id: &str) {
         self.stop_failed = None;
+        self.gs_stop_sent = false; // a Stop before this job isn't this job's
         self.est_s = pilight_core::xtool_v2::estimate_seconds(job, machine);
         self.framing = false;
         let tid36 = &task_id[..task_id.len().min(36)];
@@ -133,6 +134,7 @@ impl XtoolV2 {
         }
         if self.gs {
             // F2 Ultra: the diode traces the outline at once, over and over, until Stop
+            self.gs_stop_sent = false;
             let g = pilight_core::xtool_gs::gs_frame_gcode(path, machine);
             match self.client.gs_send_frame(&g) {
                 Ok(()) => {

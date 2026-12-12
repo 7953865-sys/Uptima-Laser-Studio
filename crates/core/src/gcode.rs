@@ -165,10 +165,12 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
     for sec in &job.sections {
         let l = &sec.layer;
         if open_layer.map(|o| o.id != l.id).unwrap_or(true) {
+            let from = out.len();
             if let Some(o) = open_layer {
                 custom_gcode(&mut out, m, o, false);
             }
             custom_gcode(&mut out, m, l, true);
+            forget(&out[from..], &mut last_s, &mut last_f);
             open_layer = Some(l);
             last_g = -1;
         }
@@ -197,7 +199,9 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             // only lasers that repeat layers themselves get these (their job file holds one pass)
             let _ = writeln!(out, "; one pass below; the laser runs it {} times", sec.repeat);
         }
-        let _ = writeln!(out, "{}", if l.air_assist { &air_on } else { &air_off });
+        let air = if l.air_assist { &air_on } else { &air_off };
+        let _ = writeln!(out, "{air}");
+        forget(air, &mut last_s, &mut last_f);
         let moves = &sec.moves;
         if let Some(r) = &rotary {
             // rotary: straight segments only (arcs would be distorted), surface-speed feeds
@@ -216,6 +220,7 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
                     if !after_rapid.is_empty() {
                         for l in &after_rapid {
                             let _ = writeln!(out, "{l}");
+                            forget(l, &mut last_s, &mut last_f);
                         }
                         last_g = -1;
                     }
@@ -254,6 +259,7 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
                 if !after_rapid.is_empty() {
                     for l in &after_rapid {
                         let _ = writeln!(out, "{l}");
+                        forget(l, &mut last_s, &mut last_f);
                     }
                     last_g = -1;
                 }
@@ -348,6 +354,19 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
         }
     }
     out
+}
+
+/// Lines of the laser's own (a layer field's, air assist's) may set S or F for something else (M106 S255: a fan), and
+/// some firmware keeps that for the next cut too: that cut then states its own power and speed again.
+fn forget(lines: &str, last_s: &mut i64, last_f: &mut i64) {
+    for code in lines.lines().map(|l| l.split([';', '(']).next().unwrap_or("")) {
+        if code.contains(['S', 's']) {
+            *last_s = -1;
+        }
+        if code.contains(['F', 'f']) {
+            *last_f = -1;
+        }
+    }
 }
 
 /// The G-code a laser's own layer fields send before (or after) a layer, with the layer's values filled in.
@@ -651,6 +670,40 @@ mod custom_field_tests {
         let lines: Vec<&str> = g.lines().filter(|l| l.starts_with("M106") || l.starts_with("M107") || l.contains('$')).collect();
         assert_eq!(lines, ["M106 S102", "M107", "M106 S255", "M107"], "{g}");
     }
+    /// Review finding 30: a fan's S or F must not become the next cut's power or speed on firmware that keeps it.
+    #[test]
+    fn a_cut_states_its_power_again_after_the_lasers_own_lines() {
+        let field = |before: &str| CustomField {
+            key: "fan".into(),
+            default: 100.0,
+            send: CustomSend { gcode_before: before.into(), gcode_after: String::new() },
+            ..Default::default()
+        };
+        let two = |m: &Machine| {
+            let sec = |id: &str, x: f64| Section {
+                layer: Layer { id: id.into(), ..Default::default() },
+                moves: vec![Mv { x, y: 0.0, power: 0.0, feed: 0.0, rapid: true }, Mv { x: x + 1.0, y: 0.0, power: 0.5, feed: 600.0, rapid: false }],
+                depth: 0.0,
+                repeat: 1,
+            };
+            let job = Job { sections: vec![sec("a", 0.0), sec("b", 5.0)], ..Default::default() };
+            let g = emit_gcode(&job, m, &Dialect::grbl(&job, m), &mut 0);
+            g.lines().filter(|l| l.starts_with("G1X")).nth(1).unwrap().to_string()
+        };
+        let plain = two(&Machine::default());
+        assert!(!plain.contains('S') && !plain.contains('F'), "unchanged values aren't repeated: {plain}");
+        let fan = two(&Machine { custom_fields: vec![field("M106 S{fan*2.55} ; Full")], ..Default::default() });
+        assert!(fan.contains("S500") && !fan.contains('F'), "{fan}");
+        let slow = two(&Machine { custom_fields: vec![field("G1 Z1 F100")], ..Default::default() });
+        assert!(slow.contains("F600") && !slow.contains('S'), "{slow}");
+        let mut m = Machine::default();
+        (m.gcode.air_on, m.gcode.air_off) = ("M106 S255".into(), "M106 S0".into());
+        assert!(two(&m).contains("S500"));
+        let mut m = Machine::default();
+        m.gcode.after_rapid = "G4 P0.1 S1".into();
+        assert!(two(&m).contains("S500"));
+    }
+
     #[test]
     fn page_fields_send_at_the_start_and_end() {
         use crate::machine::PageSend;

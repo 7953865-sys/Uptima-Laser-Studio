@@ -36,6 +36,8 @@ use crate::session::{Cmd, ConsoleMsg, Heard, HeightMsg, Host, MeasureHow, Next, 
 
 /// How far ahead of the laser PiLight sends, µs of moves.
 const LEAD_US: u64 = 2_000_000;
+/// Sending ahead pauses after this long to hear Stop: very short moves can take longer to send than to burn.
+const SEND_FOR: Duration = Duration::from_millis(50);
 /// Body bytes per packet (Studio's packets were up to 506 bytes in all).
 const MAX_BODY: usize = 498;
 /// Frame loops queued at a time.
@@ -282,9 +284,15 @@ impl Session for Bsl {
 
     fn poll(&mut self, h: &Host) -> Next {
         // ---- send ahead of the laser
+        let mut behind = false;
         if let Some(r) = self.run.as_mut() {
             let elapsed = r.started.elapsed().as_micros() as u64;
+            let from = Instant::now();
             while r.sent_us.saturating_sub(elapsed) < LEAD_US {
+                if from.elapsed() > SEND_FOR {
+                    behind = true;
+                    break;
+                }
                 if r.queue.is_empty() {
                     // framing: another few loops until Stop
                     if let Some((path, m)) = r.frame.as_ref() {
@@ -381,7 +389,9 @@ impl Session for Bsl {
                 crate::session::emit(&h.app, "laser-progress", Progress { running: true, by_time: true, estimate_s: r.total_us as f64 / 1e6, sent: acked, acked, total: 1000, errors: 0, elapsed_s: el });
             }
         }
-        std::thread::sleep(Duration::from_millis(if self.run.is_some() { 2 } else { 20 }));
+        if !behind {
+            std::thread::sleep(Duration::from_millis(if self.run.is_some() { 2 } else { 20 }));
+        }
         Next::Go
     }
 }

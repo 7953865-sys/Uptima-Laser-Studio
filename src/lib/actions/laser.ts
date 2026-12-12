@@ -362,11 +362,12 @@ async function startJobNow() {
   if (stopped()) return;
   if (!(await heightReady())) return;
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
+  const { doc } = getState(); // the design as it burns, with that text
   const out = await generateNow();
   if (!out || stopped()) return;
   if (!out.stats.moves) return toast("Nothing to burn — add shapes and enable a layer.", "error");
   // values outside what this laser takes go at its limit: say which
-  const held = s.machine ? heldToRanges(s.doc.layers, s.machine).held : [];
+  const held = s.machine ? heldToRanges(doc.layers, s.machine).held : [];
   if (held.length) {
     log({ dir: "info", text: `Outside this laser's range, sent at its limit: ${held.join("; ")}.` });
     toast(`${held.length === 1 ? "One setting is" : `${held.length} settings are`} outside this laser's range and will be sent at its limit: ${held.slice(0, 3).join("; ")}${held.length > 3 ? "…" : ""}`, "info");
@@ -385,7 +386,7 @@ async function startJobNow() {
   if (s.machine && linkCaps(s).plannedJob) {
     // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
     // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
-    const jobDoc = withinRanges(s.doc, s.machine);
+    const jobDoc = withinRanges(doc, s.machine);
     await api.sendXtoolV2Job(s.session, jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
     await api.startJob(s.session, out.gcode);

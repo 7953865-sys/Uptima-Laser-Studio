@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { isSubKey, patchSub, splitKey, subKey, toSub } from "./subLayers";
 import { useSyncExternalStore } from "react";
 import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Output, Progress, SubLayer } from "./types";
@@ -174,8 +175,21 @@ export interface AppState {
 let sessionSeq = Date.now();
 export const newSessionId = () => ++sessionSeq;
 
-let uid = Date.now() % 100000;
+/** Counts on from the time the app started, so an id is never one already in a project made earlier (or copied from
+ *  another tab or the art library). */
+let uid = Date.now();
 export const newId = (p = "i") => `${p}${(uid++).toString(36)}`;
+
+/** Objects of a page read from a file: one with an id that's already taken gets its own (ids could repeat in projects
+ *  saved before 2026-12-12; two such objects moved and were deleted together). */
+export function ownIds(items: Item[]): Item[] {
+  const seen = new Set<string>();
+  return items.map((it) => {
+    const own = seen.has(it.id) ? { ...it, id: newId() } : it;
+    seen.add(own.id);
+    return own;
+  });
+}
 
 /** "Layer 01", "Layer 02"… for the `i`th layer (counting from 0). */
 export const layerName = (i: number) => `Layer ${String(i + 1).padStart(2, "0")}`;
@@ -577,6 +591,23 @@ export function inTab<T>(id: string, f: () => T): T | undefined {
     state = { ...state, tabsSeq: state.tabsSeq + 1 };
     subs.forEach((g) => g());
   }
+}
+
+/**
+ * Put in the result of something that took a while (Weld, Offset, nesting…), begun when the state was `start`: in the
+ * tab and on the page it was begun in, and only if the objects it was worked out from (`used`) are still as they were.
+ * Otherwise nothing changes, and a message says so. `f` starts from `getState().doc` as it is now, so edits made
+ * meanwhile stay.
+ */
+export function finishEdit(start: AppState, used: Item[], f: () => void): boolean {
+  const done = inTab(start.tabId, () => {
+    const now = new Set(state.doc.items);
+    if (state.pageId !== start.pageId || used.some((it) => !now.has(it))) return false;
+    f();
+    return true;
+  });
+  if (!done) toast(t("The design changed while PiLight was working on it, so nothing was done. Try again."), "error");
+  return !!done;
 }
 
 /** A background tab's state is in place (`inTab`): what's said now is about a tab that isn't in front. */

@@ -832,6 +832,7 @@
  "The biggest selected shape is the scrap (trace it with the camera, or draw round it); everything else is packed inside it, clear of any holes.",
  "The burn is turned {deg}° from the camera's photo. PiLight can't correct a turn: check the camera and the laser's axes are square.",
  "The burned target, and the red frame (its offset drawn ten times larger so a nudge shows)",
+ "The design changed while PiLight was working on it, so nothing was done. Try again.",
  "The design is burned in slices this wide (round the object), each across the middle of the field, turning the object between them. Smaller follows the curve more closely.",
  "The driven roller the object rests on",
  "The head's current position on the bed",

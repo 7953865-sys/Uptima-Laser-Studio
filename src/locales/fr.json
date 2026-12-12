@@ -832,6 +832,7 @@
  "The biggest selected shape is the scrap (trace it with the camera, or draw round it); everything else is packed inside it, clear of any holes.": "La plus grande forme sélectionnée est la chute (suivez-la avec la caméra, ou dessinez autour) ; tout le reste est placé dedans, à l'écart des trous.",
  "The burn is turned {deg}° from the camera's photo. PiLight can't correct a turn: check the camera and the laser's axes are square.": "La gravure est tournée de {deg}° par rapport à la photo de la caméra. PiLight ne peut pas corriger une rotation : vérifiez que la caméra et les axes du laser sont d'équerre.",
  "The burned target, and the red frame (its offset drawn ten times larger so a nudge shows)": "La cible gravée et le cadre rouge (son décalage dessiné dix fois plus grand pour qu'un ajustement se voie)",
+ "The design changed while PiLight was working on it, so nothing was done. Try again.": "Le dessin a changé pendant que PiLight y travaillait, donc rien n’a été fait. Réessayez.",
  "The design is burned in slices this wide (round the object), each across the middle of the field, turning the object between them. Smaller follows the curve more closely.": "Le motif est gravé en tranches de cette largeur (autour de l’objet), chacune au milieu du champ, en tournant l’objet entre elles. Plus petit suit mieux la courbe.",
  "The driven roller the object rests on": "Le rouleau entraîné sur lequel repose l'objet",
  "The head's current position on the bed": "Position actuelle de la tête sur le plateau",

@@ -4,7 +4,7 @@ import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { breakApartGroups, imageCorners, itemBox, rotateAbout, translate, unionBox } from "../geom";
-import { commit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
+import { commit, finishEdit, getState, layerFor, newId, pickable, selectedItems, setState, toast, updateItems } from "../store";
 import { getPrefs } from "../prefs";
 import { cacheImage } from "./importing";
 import type { ImageItem, Item, Path, VectorItem } from "../types";
@@ -112,17 +112,19 @@ export async function convertToBitmap() {
   try {
     const info = await api.importImage(dataUrl.slice(dataUrl.indexOf(",") + 1));
     await cacheImage(info.id, dataUrl);
-    const img: ImageItem = {
-      kind: "image", id: newId(), layerId: layerFor("image"), name: vecs.length === 1 ? `${vecs[0].name} (picture)` : "Picture",
-      imageId: info.id, x: b.minX - pad, y: b.minY - pad, w: W / pxPerMm, h: H / pxPerMm,
-      brightness: 0, contrast: 0, gamma: 1, invert: false,
-    };
-    const gone = new Set(vecs.map((v) => v.id));
-    const doc = getState().doc;
-    const at = doc.items.findIndex((i) => gone.has(i.id));
-    const items = doc.items.filter((i) => !gone.has(i.id));
-    items.splice(Math.max(0, Math.min(at, items.length)), 0, img);
-    commit({ ...doc, items }, { selection: [img.id] });
+    finishEdit(st, vecs, () => {
+      const img: ImageItem = {
+        kind: "image", id: newId(), layerId: layerFor("image"), name: vecs.length === 1 ? `${vecs[0].name} (picture)` : "Picture",
+        imageId: info.id, x: b.minX - pad, y: b.minY - pad, w: W / pxPerMm, h: H / pxPerMm,
+        brightness: 0, contrast: 0, gamma: 1, invert: false,
+      };
+      const gone = new Set(vecs.map((v) => v.id));
+      const doc = getState().doc;
+      const at = doc.items.findIndex((i) => gone.has(i.id));
+      const items = doc.items.filter((i) => !gone.has(i.id));
+      items.splice(Math.max(0, Math.min(at, items.length)), 0, img);
+      commit({ ...doc, items }, { selection: [img.id] });
+    });
   } catch (e) {
     toast(String(e), "error");
   }
@@ -159,12 +161,12 @@ export function removeMask(id: string) {
 
 /**
  * Auto-join / delete duplicates on the selected vector shapes (everything, if
- * nothing is selected). Shapes are combined per layer, so lines from
+ * nothing is selected, except on locked and hidden layers). Shapes are combined per layer, so lines from
  * different objects can be joined or de-duplicated against each other.
  */
 export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ? 0.1 : 0.05) {
   const st = getState();
-  const ids = st.selection.length ? withGroups(st.selection, st.doc.items) : st.doc.items.map((i) => i.id);
+  const ids = st.selection.length ? withGroups(st.selection, st.doc.items) : st.doc.items.filter((i) => pickable(i, st.doc)).map((i) => i.id);
   const vectors = st.doc.items.filter((i): i is VectorItem => ids.includes(i.id) && i.kind === "vector" && !i.barcode);
   if (!vectors.length) return toast("Select the vector shapes to clean up.", "error");
   const byLayer = new Map<string, VectorItem[]>();
@@ -188,8 +190,12 @@ export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ?
     return toast(`Clean-up failed: ${e}`, "error");
   }
   if (replace.size) {
-    const items = st.doc.items.flatMap((it) => (replace.has(it.id) ? (replace.get(it.id) ? [replace.get(it.id)!] : []) : [it]));
-    commit({ ...st.doc, items }, { selection: [...replace.entries()].filter(([, v]) => v).map(([k]) => k) });
+    const done = finishEdit(st, vectors.filter((v) => replace.has(v.id)), () => {
+      const doc = getState().doc;
+      const items = doc.items.flatMap((it) => (replace.has(it.id) ? (replace.get(it.id) ? [replace.get(it.id)!] : []) : [it]));
+      commit({ ...doc, items }, { selection: [...replace.entries()].filter(([, v]) => v).map(([k]) => k) });
+    });
+    if (!done) return;
   }
   if (op === "join") {
     toast(replace.size ? `Joined ${before} paths into ${after} · open ends ${openBefore} → ${openAfter}${openAfter ? " (some don't meet within " + fmtLen(tolerance, getState().units) + ")" : ""}.` : "Nothing to join — the ends don't meet within " + fmtLen(tolerance, getState().units) + ".");
@@ -232,14 +238,21 @@ export function saveNestSettings(s: NestSettings) {
 }
 
 /**
- * Pack the selected parts (everything, if nothing is selected) onto the sheet.
+ * Pack the selected parts (everything, if nothing is selected, except on locked and hidden layers) onto the sheet.
  * A group nests as one part, but a group an array or nesting made is opened first. Parts that don't fit stay where they were.
  */
 export async function nestSelection(s: NestSettings = nestSettings()) {
   const st = getState();
   const m = st.machine;
-  const chosen = st.selection.length ? withGroups(st.selection, st.doc.items) : st.doc.items.map((i) => i.id);
-  let items = st.doc.items.filter((i) => chosen.includes(i.id)).map(openAutoGroup);
+  const all = st.selection.length === 0;
+  const chosen = new Set(all ? st.doc.items.map((i) => i.id) : withGroups(st.selection, st.doc.items));
+  const before = new Map(st.doc.items.map((i) => [i.id, i]));
+  let items = st.doc.items.filter((i) => chosen.has(i.id)).map(openAutoGroup);
+  if (all) {
+    // what's locked or hidden stays put, and so does a group with such an object in it: it isn't pulled apart
+    const fixed = new Set(items.filter((i) => !pickable(i, st.doc)).map((i) => i.groupId ?? `#${i.id}`));
+    items = items.filter((i) => !fixed.has(i.groupId ?? `#${i.id}`));
+  }
   if (!items.length) return toast("Nothing to nest — add some parts first.", "error");
   const opened = items;
   // a scrap: the biggest selected closed shape is the sheet, the rest are parts
@@ -285,7 +298,8 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
     }
     // the scrap, and parts that didn't fit, stay put, out of the group they were opened from
     if (moved.size) for (const it of opened) if (!moved.has(it.id)) moved.set(it.id, it);
-    if (moved.size) commit({ ...getState().doc, items: getState().doc.items.map((it) => moved.get(it.id) ?? it) });
+    const put = () => commit({ ...getState().doc, items: getState().doc.items.map((it) => moved.get(it.id) ?? it) });
+    if (moved.size && !finishEdit(st, opened.map((it) => before.get(it.id)!), put)) return;
     const placed = list.length - missed;
     toast(missed ? `Nested ${placed} of ${list.length} parts — ${missed} didn't fit and were left where they were.` : `Nested ${placed} part${placed === 1 ? "" : "s"}.`, missed ? "error" : "info");
   } catch (e) {

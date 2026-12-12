@@ -306,7 +306,7 @@ them in the **Tools** menu or the right-click **Shape Tools** menu shows the res
 ### Auto-join and Delete Duplicates
 
 These fix artwork from other programs, especially DXF and SVG files. They work on the selection, or on everything when
-nothing is selected.
+nothing is selected, except objects on locked and hidden layers.
 
 - {{tools.join}} **Auto-join** (**Tools ▸ Auto-join Shapes**) joins open lines whose ends touch (within 0.1 mm) into continuous
   outlines.
@@ -431,7 +431,8 @@ The original and the path stay where they are; delete them afterwards if you don
 ### Nest parts
 
 Nesting packs parts tightly onto your material by their real shape, to save material. It works on the selection, or
-on everything when nothing is selected.
+on everything when nothing is selected. Then objects on locked and hidden layers stay where they are, and so does a
+group with such an object in it.
 
 - Where to pack them: **Whole bed** (the work area), **Sheet size** (set **Width**, **Height**, and **Left** and
   **Top** for where the sheet's top-left corner sits), or **Selected scrap**: the biggest selected shape is a leftover

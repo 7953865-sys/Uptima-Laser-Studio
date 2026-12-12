@@ -832,6 +832,7 @@
  "The biggest selected shape is the scrap (trace it with the camera, or draw round it); everything else is packed inside it, clear of any holes.": "选中的最大形状作为废料（用摄像头描摹或沿其绘制）；其他所有内容都排在其中，避开孔洞。",
  "The burn is turned {deg}° from the camera's photo. PiLight can't correct a turn: check the camera and the laser's axes are square.": "烧刻相对摄像头照片旋转了 {deg}°。PiLight 无法校正旋转：请检查摄像头和激光轴是否垂直对正。",
  "The burned target, and the red frame (its offset drawn ten times larger so a nudge shows)": "雕刻的目标和红框（偏移放大十倍显示，便于看到微调）",
+ "The design changed while PiLight was working on it, so nothing was done. Try again.": "PiLight 处理期间设计已更改，因此未执行任何操作。请重试。",
  "The design is burned in slices this wide (round the object), each across the middle of the field, turning the object between them. Smaller follows the curve more closely.": "设计按此宽度（绕物体一周方向）分条烧刻，每条都在视场中间，条与条之间转动物体。越小越贴合曲面。",
  "The driven roller the object rests on": "承托物体的驱动滚轮",
  "The head's current position on the bed": "激光头在工作台上的当前位置",

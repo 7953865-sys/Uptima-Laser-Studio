@@ -6,7 +6,7 @@ import { open, save, ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { syncLanguageMenu, t } from "../i18n";
 import { getPrefs, setPrefs } from "../prefs";
-import { addTab, defaultDoc, freshTab, getState, holdTab, inTab, makeLayer, resetHistory, setState, switchTab, toast, allPages, newPageId, setPages, type ConnKind } from "../store";
+import { ownIds, addTab, defaultDoc, freshTab, getState, holdTab, inTab, makeLayer, resetHistory, setState, switchTab, toast, allPages, newPageId, setPages, type ConnKind } from "../store";
 import { tabForOpening, tabLabels, type TabLabel } from "../tabs";
 import type { Doc, ImageItem } from "../types";
 import { cacheImage, imageCache } from "./importing";
@@ -68,7 +68,7 @@ function projectFile(): ProjectFile {
 async function loadProjectFile(f: ProjectFile, path: string | null, dirty: boolean) {
   if (f.app !== "PiLight" && f.app !== "SME-Burn") throw new Error("Not a PiLight project");
   // projects saved before a setting existed get its default
-  const fix = (d: Doc): Doc => ({ ...d, layers: d.layers.map((l, i) => makeLayer(i, l)) });
+  const fix = (d: Doc): Doc => ({ ...d, layers: d.layers.map((l, i) => makeLayer(i, l)), items: ownIds(d.items) });
   const pages = f.pages?.length
     ? f.pages.map((p, i) => ({ id: p.id || newPageId(), name: p.name || `Page ${i + 1}`, doc: fix(p.doc) }))
     : [{ id: newPageId(), name: "Page 1", doc: fix(f.doc) }];
