@@ -44,25 +44,10 @@
     background: var(--soft); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; }
   .current:hover { text-decoration: underline; }
   .version { text-align: center; color: var(--weak); font-size: 14px; margin: 0 0 32px; }
-  /* screenshot gallery: swipe / scroll sideways, ‹ › buttons, dots; moves on by itself until the visitor uses it */
-  .gallery { position: relative; max-width: 900px; margin: 0 auto 56px; }
-  .slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
-    scrollbar-width: none; border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
-    box-shadow: 0 12px 40px hsl(212 40% 20% / 0.18); }
-  .slides::-webkit-scrollbar { display: none; }
-  .slides figure { flex: 0 0 100%; margin: 0; scroll-snap-align: center; }
-  .slides img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
-  .slides figcaption { padding: 10px 16px 14px; text-align: center; color: var(--weak); font-size: 15px; }
-  .nav { position: absolute; top: calc(50% - 40px); width: 44px; height: 44px; border-radius: 50%;
-    border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 26px; line-height: 1;
-    cursor: pointer; box-shadow: 0 4px 14px hsl(212 40% 20% / 0.2); }
-  .nav.prev { left: -22px; } .nav.next { right: -22px; }
-  .nav:hover { filter: brightness(1.05); }
-  .dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
-  .dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 0; background: var(--line);
-    cursor: pointer; }
-  .dots button.on { background: var(--accent); }
-  @media (max-width: 960px) { .nav.prev { left: 8px; } .nav.next { right: 8px; } }
+  /* the promo film: starts only when the visitor presses play (it has music), nothing but the picture loads before */
+  .film { max-width: 900px; margin: 0 auto 56px; }
+  .film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #040a15;
+    box-shadow: 0 12px 40px hsl(212 40% 20% / 0.28); }
   h2 { font-size: 28px; margin: 48px 0 16px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
@@ -93,27 +78,13 @@
     <p class="version" id="version">Free. <a href="#" id="all">All versions and release notes</a> · <a href="help/index.html">Help and user guide</a> · <a href="mission.html">Our mission</a></p>
   </header>
 
-  <!-- the gallery: add a picture by adding a <figure> (an image in img/, alt text and a caption) -->
-  <div class="gallery" id="gallery" aria-roledescription="carousel" aria-label="Screenshots">
-    <div class="slides" id="slides">
-      <figure><img src="img/shot.png" alt="PiLight's main window: a design on the canvas, two laser tabs, the tools, and the Layers and Laser panels">
-        <figcaption>Design and run your laser from one window, with a tab for each laser.</figcaption></figure>
-      <figure><img src="img/virtual-laser.png" alt="PiLight's Virtual Laser: a 3D laser burning a material test into plywood" loading="lazy">
-        <figcaption>Watch a job run on the Virtual Laser before you burn anything.</figcaption></figure>
-      <figure><img src="img/material-test.png" alt="A material test grid in PiLight: squares down the rows by speed and across the columns by power, each on its own layer" loading="lazy">
-        <figcaption>Find the right speed and power with a Material Test: every square on its own layer.</figcaption></figure>
-      <figure><img src="img/add-laser.png" alt="PiLight's Add a laser window: by manufacturer and model, Find my Laser, Set it up myself, Add a virtual laser, and My laser won't connect" loading="lazy">
-        <figcaption>Add your laser in a few steps: pick it from the list, let PiLight find it, or set it up yourself.</figcaption></figure>
-      <figure><img src="img/pick-laser.png" alt="Picking a laser in PiLight: a list of manufacturers with xTool open, the F2 Ultra selected and its laser, work area, controller and connection shown" loading="lazy">
-        <figcaption>Pick your laser by manufacturer and model: PiLight already knows its work area, controller and connection.</figcaption></figure>
-      <figure><img src="img/laser-settings.png" alt="PiLight's Laser Settings for an Aliencell X1: machine, work area, motion and power, Z axis, connection and features on one page" loading="lazy">
-        <figcaption>All of a laser's settings on one page, starting from the manufacturer's own values.</figcaption></figure>
-      <figure><img src="img/laser-tabs.png" alt="PiLight's laser tabs: an Ortur, an Aliencell X1 and a ComMarker B4, each in its own tab" loading="lazy">
-        <figcaption>Run several lasers at once, each with its own design in its own tab.</figcaption></figure>
-    </div>
-    <button class="nav prev" id="prev" aria-label="Previous picture">‹</button>
-    <button class="nav next" id="next" aria-label="Next picture">›</button>
-    <div class="dots" id="dots"></div>
+  <!-- the promo film (44 s, music and sound effects, no speech) -->
+  <div class="film">
+    <video controls playsinline preload="none" width="1920" height="1080" poster="video/pilight-promo.jpg"
+      aria-label="PiLight in 44 seconds: finding a laser, designing a sign, a material test, several lasers at once and the Virtual Laser. Music and on-screen text, no speech.">
+      <source src="video/pilight-promo.mp4" type="video/mp4">
+      <a href="video/pilight-promo.mp4">Watch the PiLight film (MP4)</a>
+    </video>
   </div>
 
   <h2>Why PiLight</h2>
@@ -223,33 +194,6 @@ fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
     current.textContent = `Version ${v} · ${d} · What's new →`;
   })
   .catch(() => {});
-
-// the screenshot gallery
-{
-  const track = document.getElementById("slides"), slides = [...track.children], dots = document.getElementById("dots");
-  const at = () => Math.round(track.scrollLeft / track.clientWidth);
-  const go = (i) => track.scrollTo({ left: ((i + slides.length) % slides.length) * track.clientWidth });
-  slides.forEach((_, i) => {
-    const d = document.createElement("button");
-    d.setAttribute("aria-label", `Picture ${i + 1}`);
-    d.onclick = () => { stop(); go(i); };
-    dots.append(d);
-  });
-  const mark = () => [...dots.children].forEach((d, i) => d.classList.toggle("on", i === at()));
-  track.addEventListener("scroll", mark, { passive: true });
-  mark();
-  document.getElementById("prev").onclick = () => { stop(); go(at() - 1); };
-  document.getElementById("next").onclick = () => { stop(); go(at() + 1); };
-  // moves on every 6 s, not while the pointer is over it, and never again once the visitor has used it
-  // (nor at all when they prefer less motion)
-  let auto = !matchMedia("(prefers-reduced-motion: reduce)").matches, over = false;
-  function stop() { auto = false; }
-  setInterval(() => { if (auto && !over && !document.hidden) go(at() + 1); }, 6000);
-  for (const ev of ["pointerdown", "wheel", "keydown"]) track.addEventListener(ev, stop, { passive: true });
-  const gallery = document.getElementById("gallery");
-  gallery.addEventListener("mouseenter", () => (over = true));
-  gallery.addEventListener("mouseleave", () => (over = false));
-}
 </script>
 </body>
 </html>
