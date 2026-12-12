@@ -407,7 +407,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   no longer show a white box.
 - **Adjust Image.** The two views are now "As imported" (always plain gray) and "As engraved".
 - **Anchors per object.** Each object keeps its own Position & Size anchor, saved with the project. Imported images
-  can be anchored from their center (Preferences ▸ Canvas, on by default).
+  can be anchored from their center (Preferences ▸ Workspace, on by default).
 - **Move menu.** A new ▾ on the Arrange toolbar moves the selection to the work area's center, corners or edges, or to
   the laser head, and moves the laser head (beam off) to points on the selection.
 - **Keys.** P centers the selection, as in LightBurn (C still works). The Polygon tool moved to O.

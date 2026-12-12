@@ -16,7 +16,7 @@ import { importLightBurn } from "./lightburn";
 export const imageCache = new Map<string, { dataUrl: string; el: HTMLImageElement }>();
 
 /** Load a picture for display. Color pictures are shown (and saved) in gray, the way they engrave,
- *  unless Preferences ▸ Canvas ▸ "Convert color images to grayscale" is off. */
+ *  unless Preferences ▸ Workspace ▸ "Convert color images to grayscale" is off. */
 export async function cacheImage(id: string, dataUrl: string) {
   const url = getPrefs().grayImports ? await toGray(dataUrl) : dataUrl;
   const el = new Image();
@@ -114,7 +114,7 @@ export async function importFile(path: string) {
     const it: ImageItem = {
       kind: "image", id: newId(), layerId: layerFor("image"), name, imageId: info.id,
       x: (bedW - w) / 2, y: (bedH - h) / 2, w, h, brightness: 0, contrast: 0, gamma: 1, invert: false,
-      // Preferences ▸ Canvas ▸ Imported images: its own center anchor, else the current one (addItems)
+      // Preferences ▸ Workspace ▸ Imported images: its own center anchor, else the current one (addItems)
       ...(getPrefs().centerAnchorOnImport ? { anchor: [0.5, 0.5] as [number, number] } : {}),
     };
     addItems([it]);

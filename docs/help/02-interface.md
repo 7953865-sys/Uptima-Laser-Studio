@@ -261,7 +261,7 @@ files can be shared: put one in your themes folder and click **Reload** to use i
 
 Open Preferences with **PiLight ▸ Preferences…** on a Mac (**⌘,**), **File ▸ Preferences…** on Windows and Linux
 (**Ctrl+,**), or the {{app.prefs}} **Preferences…** button on the **Settings** toolbar. It has two tabs, **General** and
-**Canvas**. Your changes take effect when you click **OK**; **Cancel** leaves everything as it was.
+**Workspace**. Your changes take effect when you click **OK**; **Cancel** leaves everything as it was.
 
 **Reset to Defaults** puts every preference, the toolbars, the panels and the window size back to how PiLight came.
 It happens straight away, without waiting for **OK**.
@@ -287,7 +287,7 @@ It happens straight away, without waiting for **OK**.
   **AI assistants can move laser (laser will not fire)** also lets it home, jog and frame; leave it off if anyone
   might have their hands in the machine. **How it works and how to connect…** explains the setup.
 
-### Canvas
+### Workspace
 
 - **Grid & snapping:** **Show the grid**, **Snap to the grid**, **Grid snap step** (0 picks one for you: 1 mm, or
   1/16 in when you work in inches), and **Snap to objects (edges and centers)**. Hold **Alt** while dragging to skip

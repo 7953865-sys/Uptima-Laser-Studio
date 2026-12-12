@@ -18,7 +18,7 @@ import { api, inTauri, type McpInfo } from "../lib/api";
 /** The Preferences tabs, in order. */
 const PREF_TABS = [
   ["general", "General"],
-  ["canvas", "Canvas"],
+  ["canvas", "Workspace"],
 ] as const;
 type PrefTab = (typeof PREF_TABS)[number][0];
 

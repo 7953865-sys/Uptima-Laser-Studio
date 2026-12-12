@@ -347,7 +347,7 @@ export function DesignCanvas() {
         ctx.translate(c.x, c.y);
         ctx.rotate(((it.rotation ?? 0) * Math.PI) / 180);
         ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
-        // as imported (the default), or as it will engrave if Preferences ▸ Canvas ▸ "Show images
+        // as imported (the default), or as it will engrave if Preferences ▸ Workspace ▸ "Show images
         // with adjustments" is on (the plain picture until that's ready)
         const effects = getPrefs().showImageAdjustments;
         const look = effects ? imageLook(it, l) : null;

@@ -19,7 +19,7 @@ bottom of the design area shows where the pointer is.
 - **Pan** (move the view) by holding Space and dragging, or with the scroll wheel. Whether scrolling pans or zooms is
   set in **Preferences… ▸ General ▸ Mouse wheel**.
 - **Snapping** pulls what you draw or drag onto the grid and onto the edges and centers of other objects. Turn either
-  on or off in **Preferences… ▸ Canvas ▸ Grid & snapping**. Hold Alt while dragging to skip snapping for that move.
+  on or off in **Preferences… ▸ Workspace ▸ Grid & snapping**. Hold Alt while dragging to skip snapping for that move.
 
 You can also drop files from your computer straight onto the window to import them (see
 [Importing artwork](#importing-artwork)).
@@ -58,7 +58,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 | {{tool.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
 
 The keys work whenever you aren't typing in a field. After you draw a shape, the tool stays on so you can draw
-several in a row. If you'd rather go back to Select & move each time, turn on **Preferences… ▸ Canvas ▸ Drawing ▸
+several in a row. If you'd rather go back to Select & move each time, turn on **Preferences… ▸ Workspace ▸ Drawing ▸
 Switch to the Select tool after drawing a shape**.
 
 New shapes, lines and text go on the layer you're working on (the one last clicked in the Layers panel, or the layer
@@ -175,7 +175,7 @@ The **Position & Size** toolbar shows where the selection is and how big it is, 
 - **Rotate**: type an angle in degrees and press **Enter** to turn the selection about its anchor point. A positive
   angle turns counterclockwise, a negative one clockwise.
 
-> **Tip:** Imported pictures can get a center anchor of their own: turn on **Preferences… ▸ Canvas ▸ Imported
+> **Tip:** Imported pictures can get a center anchor of their own: turn on **Preferences… ▸ Workspace ▸ Imported
 > images ▸ Anchor new images from their center**.
 
 ## Text and fonts
@@ -191,7 +191,7 @@ Text in PiLight is turned into outlines as you type, so the laser can burn any f
 To change the words later, double-click the text with Select & move and type. If you delete every letter, the text
 is removed.
 
-New text starts with the font, height and bold setting from **Preferences… ▸ Canvas ▸ New text** (**Default font**,
+New text starts with the font, height and bold setting from **Preferences… ▸ Workspace ▸ New text** (**Default font**,
 **Default height**, **Bold**).
 
 ### Text settings
@@ -458,7 +458,7 @@ larger than the work area, PiLight warns you: scale it down, or check that the f
 expected.
 
 Pictures go on an Image layer (a new one is made if there isn't one). They start at the size set by
-**Preferences… ▸ Canvas ▸ Imported images**:
+**Preferences… ▸ Workspace ▸ Imported images**:
 
 - **Resolution**: sets their starting size. At 254 dpi each pixel is 0.1 mm.
 - **Shrink large imports to fit the work area**: pictures bigger than the work area are scaled down to about 60 % of
