@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { MacroButton } from "./Macros";
 import { isGrbl } from "../lib/macros";
+import { openSimWindow } from "../lib/simLink";
 import { clearConsole, getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
@@ -352,6 +353,11 @@ export function LaserPane() {
             <button className={`btn wide ${connected ? "" : "primary"}`} onClick={connected ? disconnectLaser : connectLaser}>
               {connected ? t("Disconnect") : t("Connect")}
             </button>
+            {machine?.virtualLaser && (
+              <button className="btn wide" onClick={() => openSimWindow().catch((e) => toast(String(e), "error"))} title={t("Bring back the window that shows this laser's jobs burning, if you closed it")}>
+                {t("Show Virtual Laser")}
+              </button>
+            )}
             {!connected && kind !== "virtual" && (
               <button className="link-btn conn-trouble" onClick={() => openLaserTest()} title={t("Walk through connecting, framing and a tiny test burn, and send a report")}>{t("Laser won't connect? Test it…")}</button>
             )}

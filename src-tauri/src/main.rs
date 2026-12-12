@@ -670,12 +670,19 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
         let _ = w.set_focus();
         return Ok(());
     }
-    let w = tauri::WebviewWindowBuilder::new(&app, "sim", tauri::WebviewUrl::App("index.html".into()))
+    let b = tauri::WebviewWindowBuilder::new(&app, "sim", tauri::WebviewUrl::App("index.html".into()))
         .title("PiLight Virtual Laser")
         .inner_size(960.0, 720.0)
         .min_inner_size(480.0, 360.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+        // hidden while its tab is in the back, it must go on taking the burns
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    // it stays in front of the main window (the main window owns it; macOS: `keep_sim_in_front`)
+    #[cfg(not(target_os = "macos"))]
+    let b = match app.get_webview_window("main") {
+        Some(main) => b.parent(&main).map_err(|e| e.to_string())?,
+        None => b,
+    };
+    let w = b.build().map_err(|e| e.to_string())?;
     // Windows / Linux put the app menu on every window: the virtual laser window doesn't need one
     #[cfg(not(target_os = "macos"))]
     let _ = w.remove_menu();
@@ -684,11 +691,50 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
     Ok(())
 }
 
-/// Hide the Virtual Laser window (the virtual laser was disconnected); it keeps what it burned.
+/// The main window came to the front: put the Virtual Laser window, if it's showing, just in front of it, so it doesn't
+/// get lost behind (the user, 2026-12-12). Only in front of PiLight, not of other apps. Not a child window: macOS moves
+/// those along with their parent, and lets go of them when they're hidden.
+#[cfg(target_os = "macos")]
+fn keep_sim_in_front(app: &AppHandle) {
+    let (Some(main), Some(sim)) = (app.get_webview_window("main"), app.get_webview_window("sim")) else { return };
+    // ordering a hidden window would bring it back
+    if sim.is_visible().unwrap_or(false) && main.is_focused().unwrap_or(false) {
+        order_sim_in_front(&main, &sim);
+    }
+}
+
+/// Show `sim` just in front of `main`, without taking the keyboard. Main thread only.
+#[cfg(target_os = "macos")]
+fn order_sim_in_front(main: &tauri::WebviewWindow, sim: &tauri::WebviewWindow) {
+    use objc2::{msg_send, runtime::AnyObject};
+    if sim.is_minimized().unwrap_or(true) {
+        return; // it stays in the Dock
+    }
+    let (Ok(main), Ok(sim)) = (main.ns_window(), sim.ns_window()) else { return };
+    const ABOVE: isize = 1; // NSWindowAbove
+    // SAFETY: both are live NSWindows, and this runs on the main thread (window events, run_on_main_thread)
+    unsafe {
+        let n: isize = msg_send![main as *mut AnyObject, windowNumber];
+        let _: () = msg_send![sim as *mut AnyObject, orderWindow: ABOVE, relativeTo: n];
+    }
+}
+
+/// The Virtual Laser window, if open, shows only while its tab is in front and connected; hidden, it keeps what it
+/// burned. Coming back, it leaves the keyboard with the main window. (Not async: it runs on the main thread.)
 #[tauri::command]
-fn hide_sim_window(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("sim") {
-        let _ = w.hide();
+fn set_sim_visible(app: AppHandle, visible: bool) {
+    let Some(sim) = app.get_webview_window("sim") else { return };
+    if !visible {
+        let _ = sim.hide();
+        return;
+    }
+    let Some(main) = app.get_webview_window("main") else { return };
+    #[cfg(target_os = "macos")]
+    order_sim_in_front(&main, &sim);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = sim.show();
+        let _ = main.set_focus();
     }
 }
 
@@ -1223,6 +1269,23 @@ fn main() {
             if let tauri::WindowEvent::ThemeChanged(t) = e {
                 set_menu_theme(w.app_handle(), *t == tauri::Theme::Dark);
             }
+            // closing the virtual laser window only hides it, so its burns are there when it's shown again
+            if let (tauri::WindowEvent::CloseRequested { api, .. }, "sim") = (e, w.label()) {
+                api.prevent_close();
+                let _ = w.hide();
+                let _ = w.app_handle().emit_to("main", "sim-closed", ());
+            }
+            #[cfg(target_os = "macos")]
+            if let (tauri::WindowEvent::Focused(true), "main") = (e, w.label()) {
+                let app = w.app_handle().clone();
+                keep_sim_in_front(&app);
+                // again once macOS has finished bringing the clicked window forward
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(60));
+                    let a = app.clone();
+                    let _ = app.run_on_main_thread(move || keep_sim_in_front(&a));
+                });
+            }
             // the virtual laser window goes when the main window does
             if let tauri::WindowEvent::Destroyed = e {
                 if w.label() == "main" {
@@ -1256,7 +1319,7 @@ fn main() {
             galvo_cal_cmd::galvo_cal_fit,
             galvo_cal_cmd::galvo_cal_ruler,
             open_sim_window,
-            hide_sim_window,
+            set_sim_visible,
             reset_main_window,
             min_overscan,
             find_usb_lasers,

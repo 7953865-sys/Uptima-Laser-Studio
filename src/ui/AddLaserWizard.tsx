@@ -8,7 +8,7 @@ import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import type { Installed } from "../lib/pidev/installed";
 import { api, type NetLaser, type UsbLaser, type XtoolIdentified } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
+import { VIRTUAL_TYPES, addVirtualLaser, catalog, newLaserId, saveMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { addEntries } from "../lib/libraryActions";
 import { addMakerMaterials } from "../lib/makerMaterials";
@@ -18,6 +18,7 @@ import type { LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, familyFor, fitsFound, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
 import { capsFor, galvoCard } from "../lib/caps";
+import { tabForNewLaser } from "../lib/tabs";
 import { driverOf } from "../lib/pidev/drivers";
 import type { LaserKind, Machine } from "../lib/types";
 import { disconnectLaser, openLaserTest, openSetupChecklist } from "../lib/actions";
@@ -28,7 +29,7 @@ import { devicesMatching, matchCatalog, reportsAs, type Match, type Seen } from 
 import { fmtLen, fmtSizeU } from "../lib/units";
 
 type Path = "find" | "model" | "custom";
-type Step = "choose" | Path | "trouble" | "connect" | "name";
+type Step = "choose" | Path | "virtual" | "trouble" | "connect" | "name";
 type Found = Awaited<ReturnType<typeof api.findLasers>>[number];
 
 const KIND_BASE: Record<LaserKind, string> = { diode: "diode-10w", co2: "co2-60w", fiber: "fiber-30w", mopa: "mopa-60w", uv: "uv-5w" };
@@ -60,6 +61,7 @@ export function AddLaserWizard() {
   /** other versions of the picked laser (its other lenses…) to add as well */
   const [alsoAdd, setAlsoAdd] = useState<string[]>([]);
   const machines = useStore((s) => s.machines);
+  const units = useStore((s) => s.units);
   useEffect(() => {
     if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setSetupAfter(true); setPreset(null); setTested(null); setAlsoAdd([]); }
   }, [open]);
@@ -76,14 +78,15 @@ export function AddLaserWizard() {
     setName(m.name);
     go(skipConnection ? "name" : "connect");
   };
-  const addSim = () => {
-    const m = addVirtualLaser();
+  const addSim = (kind: LaserKind) => {
+    if (!tabForNewLaser()) return;
+    const m = addVirtualLaser(kind);
     setState({ addLaserOpen: false, connKind: "virtual", address: "", connected: false });
     toast(`Added “${m.name}”: its jobs burn in the Virtual Laser window.`);
   };
   const variants = draft ? variantsOf(LASER_CATALOG, draft.maker, draft.model) : [];
   const finish = () => {
-    if (!draft || !name.trim()) return;
+    if (!draft || !name.trim() || !tabForNewLaser()) return;
     // the other versions first (same connection), so the one set up here ends up selected
     const extra: string[] = [];
     // the material settings that come with a catalog laser, into that laser's library (not yet tested here): the
@@ -122,7 +125,7 @@ export function AddLaserWizard() {
     // open beside the test, so that waits for Help ▸ Set Up My Laser…
     if (setupAfter && !m.virtualLaser && !(test && galvoCard(m))) openSetupChecklist();
   };
-  const steps = path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
+  const steps = step === "virtual" ? ["How", "Type"] : path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
   const at = step === "choose" ? 0 : step === "name" ? steps.length - 1 : step === "connect" ? 2 : 1;
 
   return (
@@ -147,7 +150,7 @@ export function AddLaserWizard() {
                     <span>{text}</span>
                   </button>
                 ))}
-                <button className="wiz-path" onClick={addSim} title="Nothing is burned. Handy before your laser arrives, or to try things out">
+                <button className="wiz-path" onClick={() => go("virtual")} title="Nothing is burned. Handy before your laser arrives, or to try things out">
                   {VIRTUAL_ICON}
                   <b>Add a virtual laser</b>
                   <span>A laser that shows your jobs burning in a 3D window, so you can try PiLight without one.</span>
@@ -162,6 +165,23 @@ export function AddLaserWizard() {
                   <span>Test it step by step. If something doesn't work, PiLight sends a report so it can be fixed.</span>
                 </button>
               </div>
+            </>
+          )}
+          {step === "virtual" && (
+            <>
+              <p className="wiz-lead">What type of laser should it be?</p>
+              <div className="wiz-paths">
+                {VIRTUAL_TYPES.map(({ kind, base: id, label }) => {
+                  const b = base(id);
+                  return (
+                    <button key={kind} className="wiz-path" onClick={() => addSim(kind)}>
+                      <b>{label}</b>
+                      <span>{b.motion === "galvo" ? "Galvo" : "Gantry"} · {b.watts} W · {fmtSizeU(b.bedW, b.bedH, units)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="muted-text">Change its power and work area any time in Laser Settings. To run several at once, add one for each tab.</div>
             </>
           )}
           {step === "trouble" && (

@@ -120,8 +120,9 @@ To use it:
 2. Click **Connect**. The **Virtual Laser** window opens.
 3. Make a design, then click **Start** in the **Job** panel and watch it run.
 
-**Help ▸ Testing with the Virtual Laser** gives a quick reminder of these steps. You can also open the window any
-time with **View ▸ Virtual Laser** (**⌘2** / Ctrl+2).
+**Help ▸ Testing with the Virtual Laser** gives a quick reminder of these steps. If you close the window,
+**Show Virtual Laser** in the **Laser** panel brings it back, burns and all. It also opens the window without connecting,
+to use **Instant preview**.
 
 In the Virtual Laser window, drag to turn the view, right-drag to move it, and scroll to zoom. Along the bottom:
 
@@ -136,6 +137,11 @@ In the Virtual Laser window, drag to turn the view, right-drag to move it, and s
 
 While the virtual laser is connected, the **Laser** panel has a **Sim speed** slider. Slide it to the right to run
 jobs faster than real time, up to 1000×, so a long engraving doesn't keep you waiting.
+
+The window shows only while the virtual laser's tab is in front, and stays in front of PiLight's main window. Switch to
+another tab and it's hidden, but its job carries on; switch back and you see what has burned meanwhile. With a virtual
+laser in each of several tabs, they can all run at once, and each tab shows its own. The laser's name is at the top of
+the window.
 
 <!-- screenshot: the Virtual Laser window with a half-finished engraving on plywood and the controls along the bottom -->
 

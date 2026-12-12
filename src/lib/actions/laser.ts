@@ -5,7 +5,7 @@ import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
 import { fmtLen, speedUnitFor } from "../units";
 import { capsFor, linkCaps, measureHow, rotaryRefused } from "../caps";
-import { hideSimWindow, openSimWindow } from "../simLink";
+import { openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
 import { connectionOf } from "../connKinds";
 import { getPrefs } from "../prefs";
@@ -308,8 +308,6 @@ export async function disconnectLaser(): Promise<boolean> {
   }
   cancelStart();
   await api.disconnect(s.session);
-  // the Virtual Laser window goes with the virtual laser (it comes back, burns and all, on Connect)
-  if (getState().connKind === "virtual") hideSimWindow();
   setState({ connected: false, status: null });
   return true;
 }

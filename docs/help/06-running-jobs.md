@@ -227,12 +227,12 @@ Look at the job before you burn it. There are two ways.
 
 ### The Virtual Laser
 
-**View ▸ Virtual Laser** (**⌘2**, Ctrl+2) opens a 3D view of the laser in its own window. **Instant preview** draws
+Connecting a virtual laser opens a 3D view of it in its own window. **Instant preview** draws
 the whole job burned onto the material at once, so you can see roughly how dark and how deep it will look. Pick the
 material from the list, **Fresh material** clears the burn, and **Show travel moves** draws the laser-off moves in
 blue. Drag to turn the view, right-drag to pan and scroll to zoom.
 
-If you've added a virtual laser, you can also connect to it and press **Start** to watch the job run in real time.
+Press **Start** to watch the job run in real time.
 It's a safe way to try PiLight without burning anything.
 
 ## Saving the job as a file

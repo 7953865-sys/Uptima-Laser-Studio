@@ -3,9 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PopSelect } from "./fields";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { burnBus, clearBus, getState, subscribeStore, useStore } from "../lib/store";
-import { generateNow } from "../lib/actions";
-import { isSimWindow, requestPreview } from "../lib/simLink";
+import { requestPreview, type SimSource } from "../lib/simLink";
 import { angleFor, aroundFraction, circumference, rotaryOn, surfaceFrom } from "../lib/rotarySim";
 import { themeColor, useThemeSeq } from "../lib/themes";
 import type { Machine } from "../lib/types";
@@ -36,40 +34,42 @@ const MATERIALS: Record<string, Mat> = {
 
 const BEAM_COLOR: Record<string, number> = { diode: 0x6a5cff, co2: 0xff5a2a, fiber: 0xfff0c0, mopa: 0xfff0c0, uv: 0xb070ff };
 
-export function Sim3D() {
+/** One virtual laser. Not `shown`: it keeps its burns, and goes on burning, unseen. */
+export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
   const host = useRef<HTMLDivElement>(null);
-  const machine = useStore((s) => s.machine);
+  const { machine } = src;
   const [matKey, setMatKey] = useState<string>("plywood");
   const [showTravel, setShowTravel] = useState(false);
   // Instant preview waits for the job to be generated, which can take a while on a big design
   const [previewing, setPreviewing] = useState(false);
-  const api = useRef<{ clear: () => void; preview: () => Promise<void>; setTravel: (b: boolean) => void; setBackdrop: () => void } | null>(null);
+  const api = useRef<{ clear: () => void; preview: () => Promise<void>; setTravel: (b: boolean) => void; setBackdrop: () => void; setShown: (b: boolean) => void } | null>(null);
 
   useEffect(() => {
-    if (machine) setMatKey(machine.motion === "galvo" ? "stainless" : "plywood");
-  }, [machine?.id]);
+    setMatKey(machine.motion === "galvo" ? "stainless" : "plywood");
+  }, [machine.id]);
 
   // rebuilt when anything it draws from changes (turning the rotary on or off, its sizes, the work area…),
   // not just when another laser is picked; a rebuild starts on fresh material
-  const sceneKey = machine
-    ? JSON.stringify([machine.id, machine.bedW, machine.bedH, machine.kind, machine.motion, machine.origin, machine.spot, machine.watts, machine.rotary])
-    : "";
+  const sceneKey = JSON.stringify([machine.id, machine.bedW, machine.bedH, machine.kind, machine.motion, machine.origin, machine.spot, machine.watts, machine.rotary]);
   useEffect(() => {
-    if (!machine || !host.current) return;
-    const s = build(host.current, machine, MATERIALS[matKey]);
+    if (!host.current) return;
+    const s = build(host.current, src, MATERIALS[matKey]);
     api.current = s;
     s.setTravel(showTravel);
+    s.setShown(shown);
     return s.dispose;
   }, [sceneKey, matKey]);
 
   useEffect(() => api.current?.setTravel(showTravel), [showTravel]);
+  useEffect(() => api.current?.setShown(shown), [shown]);
   const themeSeq = useThemeSeq();
   useEffect(() => api.current?.setBackdrop(), [themeSeq]);
 
   return (
-    <div className="sim-wrap">
+    <div className={`sim-wrap ${shown ? "" : "away"}`}>
       <div ref={host} className="sim-host" />
       <div className="sim-toolbar">
+        <b>{machine.name}</b>
         <PopSelect className="auto" value={matKey} onChange={setMatKey} hint="Material on the bed" options={Object.entries(MATERIALS).map(([k, m]) => ({ value: k, label: m.name }))} />
         <button
           className="btn small"
@@ -90,7 +90,16 @@ export function Sim3D() {
   );
 }
 
-function build(el: HTMLDivElement, m: Machine, mat: Mat) {
+/** Any CSS color as "#rrggbb": three.js can't read the themes' "hsl(40 20% 6%)" and would make it white. */
+function hexColor(css: string): string {
+  const g = document.createElement("canvas").getContext("2d")!;
+  g.fillStyle = "#0b1524"; // stays if `css` isn't a color
+  g.fillStyle = css;
+  return g.fillStyle;
+}
+
+function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
+  const m: Machine = src.machine;
   const W = m.bedW, H = m.bedH, big = Math.max(W, H);
   const galvo = m.motion === "galvo";
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -101,7 +110,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
 
   const scene = new THREE.Scene();
   // the room round the machine takes the theme's canvas color
-  const setBackdrop = () => { scene.background = new THREE.Color(themeColor("canvas-bg") || "#0b1524"); };
+  const setBackdrop = () => { scene.background = new THREE.Color(hexColor(themeColor("canvas-bg"))); };
   setBackdrop();
   const camera = new THREE.PerspectiveCamera(40, el.clientWidth / el.clientHeight, 1, big * 20);
   camera.position.set(big * 0.15, big * (galvo ? 1.6 : 0.95), big * (galvo ? 1.5 : 1.05));
@@ -359,7 +368,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   const cur = new THREE.Vector2();
   const target = new THREE.Vector2();
   {
-    const st = getState().status;
+    const st = src.status;
     const [ox, oy] = m.origin === "frontLeft" ? [0, H] : m.origin === "center" ? [W / 2, H / 2] : m.origin === "rearRight" ? [W, 0] : [0, 0];
     cur.set(st?.x ?? ox, st?.y ?? oy);
     target.copy(cur);
@@ -484,7 +493,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   // rotary: the job's top edge, so live burns and Instant preview line up on the cylinder
   let y0Cache: { out: unknown; y0: number } = { out: null, y0: 0 };
   const jobTop = () => {
-    const out = getState().output;
+    const out = src.output;
     if (!out) return 0;
     if (y0Cache.out !== out) {
       let mn = Infinity;
@@ -506,20 +515,19 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     if (last) target.set(last[2], last[3]);
     lastBurn = performance.now();
   };
-  burnBus.add(onBurns);
+  src.onBurns.add(onBurns);
 
   const clear = () => {
     paintBase();
     dirty = true;
   };
-  clearBus.add(clear);
 
   const preview = async () => {
-    const out = await (isSimWindow() ? requestPreview() : generateNow());
+    const out = (await requestPreview(src.tab)) ? src.output : null;
     if (!out) return;
     // each Instant preview shows the job on fresh material (drawing over the last one only made it darker)
     paintBase();
-    const layers = getState().doc.layers;
+    const { layers } = src;
     const feeds = out.layerIds.map((id) => (findLayer(layers, id)?.speed ?? 10) * 60);
     drawSegs(out.preview, (s) => feeds[s[5]] ?? 600);
     buildTravel(out.preview);
@@ -529,7 +537,7 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
       let lo = Infinity, hi = -Infinity;
       for (const sg of out.preview) if (sg[4] > 0) { lo = Math.min(lo, sg[1], sg[3]); hi = Math.max(hi, sg[1], sg[3]); }
       if (isFinite(lo)) {
-        const st = getState().status;
+        const st = src.status;
         shown = { y: (lo + hi) / 2, headX: st?.x ?? NaN, headY: st?.y ?? NaN };
         target.set(target.x, shown.y);
       }
@@ -573,28 +581,31 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
   };
   const setTravel = (b: boolean) => {
     travelOn = b;
-    const out = getState().output;
+    const out = src.output;
     buildTravel(out ? out.preview : travelSegs ?? []);
   };
   // follow the current job: a newly generated one replaces the travel shown
-  let lastOut = getState().output;
-  const stopFollow = subscribeStore(() => {
-    const out = getState().output;
+  let lastOut = src.output;
+  const follow = () => {
+    const out = src.output;
     if (out === lastOut) return;
     lastOut = out;
     if (out) buildTravel(out.preview);
-  });
+  };
+  src.onOutput.add(follow);
 
   // ---- loop
   let raf = 0;
   let prev = performance.now();
   const up = new THREE.Vector3(0, 1, 0);
+  let inView = true;
   const tick = () => {
     raf = requestAnimationFrame(tick);
+    if (!inView) return; // its burns still go on the material (onBurns)
     const now = performance.now();
     const dt = (now - prev) / 1000;
     prev = now;
-    const st = getState().status;
+    const st = src.status;
     if (shown && st && (st.x !== shown.headX || st.y !== shown.headY)) shown = null;
     if (st && now - lastBurn > 250 && !shown) target.set(st.x, rot ? surfaceFrom(m, st.y, st.mz ?? 0, jobTop()) : st.y);
     cur.lerp(target, galvo ? 1 : Math.min(1, dt * 18));
@@ -650,12 +661,12 @@ function build(el: HTMLDivElement, m: Machine, mat: Mat) {
     preview,
     setTravel,
     setBackdrop,
+    setShown: (b: boolean) => { inView = b; },
     dispose: () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      burnBus.delete(onBurns);
-      clearBus.delete(clear);
-      stopFollow();
+      src.onBurns.delete(onBurns);
+      src.onOutput.delete(follow);
       controls.dispose();
       renderer.dispose();
       renderer.domElement.remove();

@@ -1,23 +1,15 @@
-// The Virtual Laser's own window (opened with ⌘2 or the toolbar's virtual laser button).
-import { useEffect } from "react";
-import { events } from "../lib/api";
-import { burnBus, clearBus, getState, setState, useStore } from "../lib/store";
-import { joinSimLink } from "../lib/simLink";
+// The Virtual Laser's own window (it opens on Connect and Start). Each tab's virtual laser has
+// a view of its own here, kept (burns and all) while another one is shown.
+import { useEffect, useState } from "react";
+import { joinSimLink, type SimSource } from "../lib/simLink";
 import { reloadPrefs, getPrefs } from "../lib/prefs";
 import { applyTheme, prefTheme, loadCustomThemes } from "../lib/themes";
 import { Sim3D } from "./Sim3D";
 
 export function SimWindow() {
-  const machine = useStore((s) => s.machine);
+  const [view, setView] = useState<{ lasers: SimSource[]; shown: string | null }>({ lasers: [], shown: null });
   useEffect(() => {
-    const leave = joinSimLink(() => clearBus.forEach((f) => f()));
-    // the laser's own events reach this window directly: only those of the laser the main window says (laser tabs)
-    const mine = (sid: number) => sid === getState().session;
-    const subs = [
-      events.status((status, sid) => mine(sid) && setState({ status })),
-      events.burns((b, sid) => mine(sid) && burnBus.forEach((f) => f(b))),
-      events.closed((sid) => mine(sid) && setState({ connected: false, status: null })),
-    ];
+    const leave = joinSimLink((lasers, shown) => setView({ lasers, shown }));
     // a theme picked in the main window's Preferences
     const onStorage = () => {
       reloadPrefs();
@@ -26,13 +18,12 @@ export function SimWindow() {
     window.addEventListener("storage", onStorage);
     return () => {
       leave();
-      subs.forEach((p) => p.then((u) => u()));
       window.removeEventListener("storage", onStorage);
     };
   }, []);
   return (
     <div className="sim-window">
-      {machine ? <Sim3D /> : <div className="sim-empty muted-text">Choose a laser in the PiLight window to see it here.</div>}
+      {view.lasers.map((l) => <Sim3D key={l.tab} src={l} shown={l.tab === view.shown} />)}
     </div>
   );
 }

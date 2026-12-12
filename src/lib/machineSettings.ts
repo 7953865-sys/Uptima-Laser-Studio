@@ -5,7 +5,7 @@
 // differences, so improved defaults in later versions still come through.
 import { invoke } from "@tauri-apps/api/core";
 import { getState, setState } from "./store";
-import type { Machine } from "./types";
+import type { LaserKind, Machine } from "./types";
 import { knownFacts } from "./knownLasers";
 import { connKindsFor } from "./connKinds";
 import { fillDriverOptions, updateFromDevice } from "./pidev/deviceUpdates";
@@ -185,12 +185,26 @@ export function resetMachine(id: string): Machine | null {
 }
 
 let idSeq = 0;
-/** Add a virtual laser (it shows its jobs burning in the Virtual Laser window) and select it. */
-export function addVirtualLaser(): Machine {
-  const base = catalog().find((m) => m.id === "diode-10w") ?? catalog()[0];
+/** The types a virtual laser comes in: the built-in profile each starts from, and how its name says it */
+export const VIRTUAL_TYPES: { kind: LaserKind; base: string; label: string }[] = [
+  { kind: "diode", base: "diode-10w", label: "Diode" },
+  { kind: "co2", base: "co2-60w", label: "CO2" },
+  { kind: "uv", base: "uv-5w", label: "UV" },
+  { kind: "fiber", base: "fiber-30w", label: "Fiber" },
+  { kind: "mopa", base: "mopa-60w", label: "MOPA" },
+];
+
+/** Add a virtual laser of this type (it shows its jobs burning in the Virtual Laser window) and select it: "Virtual
+ *  CO2 Laser", then "Virtual CO2 Laser 2"… (one laser connects in one tab, so each tab needs its own). */
+export function addVirtualLaser(kind: LaserKind = "diode"): Machine {
+  const type = VIRTUAL_TYPES.find((x) => x.kind === kind) ?? VIRTUAL_TYPES[0];
+  const base = catalog().find((m) => m.id === type.base) ?? catalog()[0];
+  const taken = new Set(getState().machines.map((m) => m.name));
+  let name = `Virtual ${type.label} Laser`;
+  for (let n = 2; taken.has(name); n++) name = `Virtual ${type.label} Laser ${n}`;
   const m: Machine = {
-    ...base, id: newLaserId(), name: "Virtual Laser", maker: undefined, model: undefined,
-    bedW: 400, bedH: 400, virtualLaser: true, connKind: "virtual", address: "", fileOnly: false,
+    ...base, id: newLaserId(), name, maker: undefined, model: undefined,
+    virtualLaser: true, connKind: "virtual", address: "", fileOnly: false,
   };
   saveMachine(m);
   return m;

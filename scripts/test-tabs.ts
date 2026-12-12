@@ -4,7 +4,9 @@
 import {
   addTab, commit, freshTab, getState, holdTab, inTab, moveTab, setState, subscribeStore, switchTab, tabHeld, tabLocal, tabOfSession, tabState, undo,
 } from "../src/lib/store";
-import { cantClose, closeLaserTab, newLaserTab, tabLabels } from "../src/lib/tabs";
+import { cantClose, closeLaserTab, newLaserTab, tabForNewLaser, tabLabels } from "../src/lib/tabs";
+import { addVirtualLaser, machineList } from "../src/lib/machineSettings";
+import { setSimOpen, simTab } from "../src/lib/simLink";
 import type { Item, Machine } from "../src/lib/types";
 
 let failed = 0;
@@ -116,6 +118,37 @@ const order = [...getState().tabs];
 check(moveTab(t1, order.length - 1) && getState().tabs.join() === [...order.filter((x) => x !== t1), t1].join(), "a dragged tab moves to the end");
 check(getState().tabId === t1 && getState().cameraDevice === "photo", "the tab in front stays in front, as it was");
 check(!moveTab(t1, 99) && moveTab(t1, 0) && getState().tabs[0] === t1, "past the end stays put; back to the start");
+
+// the Virtual Laser window shows the front tab's virtual laser, if it's open there; else it's hidden
+const virtual = (id: string) => ({ ...laser(id, id), virtualLaser: true }) as Machine;
+setState({ machine: laser("acmer", "Acmer S1"), connected: true, connKind: "serial", session: 101 });
+setSimOpen(true);
+check(simTab() === null, "a real laser is never shown");
+switchTab(t4);
+setState({ machine: virtual("co2"), connected: false, connKind: "virtual" });
+check(simTab() === null, "a virtual laser: not until it's opened");
+setSimOpen(true);
+check(simTab() === t4, "opened, connected or not: shown");
+switchTab(t1);
+check(simTab() === null, "another tab in front: hidden");
+switchTab(t3);
+setState({ machine: virtual("fiber"), connected: true, connKind: "virtual", session: 303 });
+setSimOpen(true);
+check(simTab() === t3, "another tab's virtual laser shows with its own tab");
+setSimOpen(false);
+check(simTab() === null, "closed there: hidden");
+switchTab(t4);
+check(simTab() === t4, "…but not for the other tab's");
+switchTab(t1);
+
+// a new laser doesn't take the place of a connected one
+const n = getState().tabs.length;
+check(tabForNewLaser() && getState().tabs.length === n + 1 && !getState().connected, "a laser connected in front: the new laser gets a tab of its own");
+check(tabForNewLaser() && getState().tabs.length === n + 1, "nothing connected: the tab in front will do");
+check(tabState(t1)!.connected && tabState(t1)!.session === 101, "the connected one stays connected in its tab");
+machineList([{ ...laser("diode-10w", "Diode"), kind: "diode", rotary: {}, startFrom: {} } as unknown as Machine]);
+const v1 = addVirtualLaser("co2"), v2 = addVirtualLaser("co2"), v3 = addVirtualLaser("mopa");
+check([v1, v2, v3].map((m) => m.name).join() === "Virtual CO2 Laser,Virtual CO2 Laser 2,Virtual MOPA Laser" && v1.id !== v2.id && v3.virtualLaser, "virtual lasers are named by type, and numbered");
 
 if (failed) {
   console.error(`${failed} tab check(s) failed.`);

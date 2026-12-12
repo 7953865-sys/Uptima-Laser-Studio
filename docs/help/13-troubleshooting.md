@@ -49,6 +49,15 @@ GRBL lasers (a common type of controller board) report alarms in the **Console**
 - **"Homing failed"**: the head didn't find its home switches. Check nothing blocks the head, and that the laser has
   limit switches.
 
+## The laser refuses a line of the job
+
+- **"The laser refused line … of the job …, so PiLight stopped it"** (GRBL lasers): the laser didn't accept a move or a
+  power setting, so the rest would have burned in the wrong place or wrongly. The message says which line and why. Check
+  the laser's settings in **Laser Settings…**, and the USB cable if it happens now and then. Home the laser before you
+  start again. If it happens every time, please report it with the **Console**'s text.
+- A refused line that doesn't change the burn, such as air assist on a laser without it, is only reported in the
+  **Console**, and the job goes on.
+
 ## The job is too big, or nothing burns
 
 - **"This job is too big: layer … would make about … moves …"**: PiLight stops at a set number of moves in one job, so

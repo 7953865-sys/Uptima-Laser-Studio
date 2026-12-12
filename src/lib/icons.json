@@ -142,9 +142,6 @@
  "view.design": {
   "d": "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"
  },
- "view.sim": {
-  "d": "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"
- },
  "view.gcode": {
   "d": "M3 4h18v12H3zM9 20h6M12 16v4"
  },

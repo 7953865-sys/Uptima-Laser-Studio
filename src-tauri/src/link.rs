@@ -160,6 +160,7 @@ pub struct VirtualLink {
 impl VirtualLink {
     pub fn new(bed_w: f64, bed_h: f64, max_rate: f64, speed: Arc<AtomicU64>, sink: BurnSink) -> Self {
         let mut emu = Emulator::new(bed_w, bed_h, max_rate);
+        emu.always_homes = true; // the Home button works on the virtual laser
         let pending = emu.take_output().into_bytes();
         Self { emu, last: Instant::now(), speed, pending, sink }
     }

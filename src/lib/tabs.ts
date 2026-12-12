@@ -17,6 +17,10 @@ export function newLaserTab(): string | null {
   return id;
 }
 
+/** Where a laser just added goes: the tab in front, or a new one if a laser is connected there (it stays connected,
+ *  with its job and design). False if no tab could be had. */
+export const tabForNewLaser = (): boolean => !getState().connected || newLaserTab() !== null;
+
 /** Bring a tab to the front. */
 export function goToTab(id: string): boolean {
   if (!switchTab(id)) {

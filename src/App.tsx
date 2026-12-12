@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
 import { laserKey, toolKeyLabel } from "./lib/shortcuts";
-import { burnBus, getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
+import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, importFile, pasteClipboard,
 } from "./lib/actions";
@@ -183,7 +183,7 @@ export default function App() {
     initLibrary();
     loadJobs();
     const unSeries = initSeries();
-    // the Virtual Laser window, when open, follows the laser and the job
+    // the Virtual Laser window, when open, shows the tabs' virtual lasers
     const unSim = initSimLink(generateNow);
     systemFonts(); // read the installed fonts in the background, ready for the text tool
     loadCalibs();
@@ -231,8 +231,6 @@ export default function App() {
           jobProgress(progress);
         }),
       ),
-      // the burns are drawn for the tab in front (the Virtual Laser window follows it too)
-      events.burns((b, sid) => route(sid, () => burnBus.forEach((f) => f(b)), true)),
       events.closed((sid) =>
         route(sid, () =>
           connectionClosed(),

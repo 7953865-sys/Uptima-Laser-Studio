@@ -1,5 +1,4 @@
 // The native menus: what each menu id does; units switching.
-import { clearSim, openSimWindow } from "../simLink";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { PANES, closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
 import { pickable, getState, redo, setState, toast, undo } from "../store";
@@ -119,7 +118,6 @@ export function handleMenu(id: string) {
     "laser.stop": stopLaser,
     "view.design": () => setState({ view: "design" }),
     "view.units": () => setUnits(getState().units === "mm" ? "in" : "mm"),
-    "view.sim": () => { openSimWindow().catch((e) => toast(String(e), "error")); },
     "view.gcode": () => setState({ view: "gcode" }),
     "view.zoomIn": () => zoomBus.forEach((f) => f("in")),
     "view.zoomOut": () => zoomBus.forEach((f) => f("out")),
@@ -140,8 +138,7 @@ export function handleMenu(id: string) {
     "help.setup": openSetupChecklist,
     "help.suggest": () => reportIssue("feature"),
     "help.feedback": () => setState({ helpOpen: "feedback" }),
-    "help.virtualLaser": () => toast("Choose “Virtual” in the Laser panel and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
-    "sim.clear": clearSim,
+    "help.virtualLaser": () => toast("Choose a virtual laser in the Laser panel (add one with its + button) and Connect. To test other software, run `npm run virtual-laser` and connect to TCP port 2323."),
   };
   if (id.startsWith("arrange.align") || id === "arrange.centerBed") return align(id.split(".")[1]);
   // View ▸ Panels toggles: show a hidden pane, or close a shown one.

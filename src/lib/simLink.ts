@@ -1,23 +1,33 @@
 // The Virtual Laser runs in a window of its own ("sim"), loading
 // the same page in sim mode. Laser events from Rust reach both windows; this
-// file passes over what only the main window knows: the laser, the job outline
-// and layer speeds. Main side: initSimLink / openSimWindow / clearSim.
+// file passes over what only the main window knows: the tabs' virtual lasers, with
+// their job outlines and layer speeds. Main side: initSimLink / openSimWindow.
 // Sim side: joinSimLink / requestPreview.
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { getState, setState, subscribeStore } from "./store";
+import { events } from "./api";
+import { getState, subscribeStore, tabState, type AppState, type TabState } from "./store";
 import type { Layer, Machine, Output } from "./types";
 
-/** What the virtual laser window needs from the main window. */
-interface SimSync {
-  machine: Machine | null;
+/** One tab's virtual laser, as the virtual laser window needs it. */
+interface SimLaser {
+  tab: string;
+  machine: Machine;
   connected: boolean;
-  /** the laser's connection number: this window follows only its events */
+  /** the laser's connection number: its burns and status come with it */
   session: number;
   /** the generated job: just the outline the virtual laser draws */
   output: Pick<Output, "preview" | "layerIds"> | null;
   layers: Layer[];
+}
+
+interface SimSync {
+  /** the tabs the window keeps (each with its machine and burns), and the one it shows */
+  tabs: string[];
+  shown: string | null;
+  /** those that changed since the last sync */
+  changed: SimLaser[];
 }
 
 /** This window is the virtual laser's (Tauri window "sim"). */
@@ -32,45 +42,104 @@ export const isSimWindow = () => {
 // ---------------------------------------------------------------- main window
 
 let simReady = false;
+/** The tabs whose virtual laser has the window open: from Connect, Start or Show Virtual Laser, until the user closes
+ *  it there or disconnects (it's hidden, and keeps its burns) */
+const open = new Set<string>();
+/** The virtual lasers connected a moment ago, to see one disconnect */
+let wasLive: string[] = [];
+/** The window is meant to be showing */
+let visible = false;
 let readyWaiters: (() => void)[] = [];
 
-function snapshot(): SimSync {
-  const s = getState();
+/** The tabs the window keeps: those opened or connected since it opened (each takes a good deal of memory) */
+const kept = new Set<string>();
+
+const tabNow = (id: string): TabState | undefined => (id === getState().tabId ? getState() : tabState(id));
+const isVirtual = (id: string) => !!tabNow(id)?.machine?.virtualLaser;
+const isLive = (id: string) => isVirtual(id) && !!tabNow(id)?.connected;
+
+/** The tab whose laser the window shows: the one in front, if it has a virtual laser with the window open. Otherwise
+ *  null, and the window is hidden (the user, 2026-12-12); a job in a tab at the back goes on burning there, unseen. */
+export function simTab(): string | null {
+  const { tabId } = getState();
+  return open.has(tabId) && isVirtual(tabId) ? tabId : null;
+}
+
+/** The window is opened for the tab in front, or closed there. */
+export const setSimOpen = (on: boolean) => void (on ? open.add(getState().tabId) : open.delete(getState().tabId));
+
+function simTabs(): { shown: string | null; lasers: SimLaser[] } {
+  const shown = simTab();
+  const { tabs } = getState();
+  for (const id of tabs) if (isLive(id) || id === shown) kept.add(id);
+  for (const id of kept) if (!tabs.includes(id) || !isVirtual(id)) kept.delete(id);
   return {
-    machine: s.machine,
-    connected: s.connected,
-    session: s.session,
-    output: s.output ? { preview: s.output.preview, layerIds: s.output.layerIds } : null,
-    layers: s.doc.layers,
+    shown,
+    lasers: [...kept].map((tab) => {
+      const s = tabNow(tab)!;
+      return { tab, machine: s.machine!, connected: s.connected, session: s.session, output: s.output, layers: s.doc.layers };
+    }),
   };
 }
 
-const push = () => { if (simReady) emitTo("sim", "sim-sync", snapshot()).catch(() => {}); };
+/** Messages to the window go one after another: sent at once they can arrive in another order, and an older "nothing to
+ *  show" after the new laser left the window empty (2026-12-12). */
+let sending: Promise<unknown> = Promise.resolve();
+const toSim = (event: string, payload: unknown) => {
+  sending = sending.then(() => emitTo("sim", event, payload)).catch(() => {});
+};
+
+/** What the window was last sent */
+let sent: ReturnType<typeof simTabs> = { shown: null, lasers: [] };
+
+/** Send what changed (everything, to a window that just opened). */
+function push(all = false) {
+  if (!simReady) return;
+  const now = simTabs();
+  const before = new Map(all ? [] : sent.lasers.map((l) => [l.tab, l]));
+  const changed = now.lasers.filter((l) => {
+    const b = before.get(l.tab);
+    return !b || (Object.keys(l) as (keyof SimLaser)[]).some((k) => l[k] !== b[k]);
+  });
+  if (!all && !changed.length && now.shown === sent.shown && now.lasers.length === sent.lasers.length) return;
+  sent = now;
+  const sync: SimSync = {
+    tabs: now.lasers.map((l) => l.tab),
+    shown: now.shown,
+    changed: changed.map((l) => ({ ...l, output: l.output && { preview: l.output.preview, layerIds: l.output.layerIds } })),
+  };
+  toSim("sim-sync", sync);
+}
 
 /** Main window: keep an open virtual laser window up to date. Returns the clean-up. */
 export function initSimLink(generate: () => Promise<Output | null>): () => void {
   const unsubs: Promise<() => void>[] = [
     listen("sim-ready", () => {
       simReady = true;
-      push();
+      push(true);
       readyWaiters.forEach((f) => f());
       readyWaiters = [];
     }),
-    listen("sim-gone", () => { simReady = false; }),
-    // the virtual laser's Instant preview: generate here, where the design is
-    listen("sim-preview", async () => {
-      const out = await generate().catch(() => null);
+    listen("sim-gone", () => { simReady = false; kept.clear(); }),
+    listen("sim-closed", () => { setSimOpen(false); visible = false; push(); }),
+    // the virtual laser's Instant preview: generate here, where the design is (the window shows only the front tab's)
+    listen<string>("sim-preview", async (e) => {
+      const out = e.payload === getState().tabId ? await generate().catch(() => null) : null;
       push();
-      emitTo("sim", "sim-preview-done", !!out).catch(() => {});
+      toSim("sim-preview-done", !!out);
     }),
   ];
-  // only what the virtual laser uses: the laser, connection (and its number), job and layers
-  let last = { machine: getState().machine, connected: getState().connected, session: getState().session, output: getState().output, layers: getState().doc.layers };
   const stop = subscribeStore(() => {
-    const s = getState();
-    if (s.machine === last.machine && s.connected === last.connected && s.session === last.session && s.output === last.output && s.doc.layers === last.layers) return;
-    last = { machine: s.machine, connected: s.connected, session: s.session, output: s.output, layers: s.doc.layers };
+    // a virtual laser disconnected: its window goes too
+    const live = getState().tabs.filter(isLive);
+    for (const id of wasLive) if (!live.includes(id)) open.delete(id);
+    wasLive = live;
     push();
+    // the window comes and goes with its tab
+    const now = simTab() !== null;
+    if (now === visible) return;
+    visible = now;
+    invoke("set_sim_visible", { visible }).catch(() => {});
   });
   return () => {
     stop();
@@ -78,8 +147,11 @@ export function initSimLink(generate: () => Promise<Output | null>): () => void 
   };
 }
 
-/** Open the virtual laser window (or bring it forward); resolves once it's listening. */
+/** Open the virtual laser window for the tab in front (or bring it forward); resolves once it's listening. */
 export async function openSimWindow(): Promise<void> {
+  setSimOpen(true);
+  visible = simTab() !== null;
+  push();
   const ready = simReady
     ? Promise.resolve()
     : new Promise<void>((res) => {
@@ -90,22 +162,42 @@ export async function openSimWindow(): Promise<void> {
   await ready;
 }
 
-/** Hide the virtual laser window (the virtual laser was disconnected). */
-export const hideSimWindow = () => { invoke("hide_sim_window").catch(() => {}); };
-
-/** "Fresh material" from the menu. */
-export const clearSim = () => { emitTo("sim", "sim-clear").catch(() => {}); };
-
 // ---------------------------------------------------------------- virtual laser window
 
-/** Virtual laser window: mirror the main window's laser and job, follow laser events. */
-export function joinSimLink(onClear: () => void): () => void {
+/** Virtual laser window: one tab's laser, what it's doing, and who draws it (kept out of React state for speed). */
+export interface SimSource extends SimLaser {
+  status: AppState["status"];
+  /** called with the burns as they come */
+  onBurns: Set<(segs: number[][]) => void>;
+  /** called when the job changed */
+  onOutput: Set<() => void>;
+}
+
+/** Virtual laser window: mirror the tabs' virtual lasers and follow their events. `show` gets them after every
+ *  change, with the tab to show. */
+export function joinSimLink(show: (lasers: SimSource[], shown: string | null) => void): () => void {
+  let lasers: SimSource[] = [];
+  const of = (sid: number) => (sid ? lasers.find((l) => l.session === sid) : undefined);
   const unsubs: Promise<() => void>[] = [
     listen<SimSync>("sim-sync", (e) => {
-      const { machine, connected, session, output, layers } = e.payload;
-      setState({ machine, connected, session, output: output as Output | null, doc: { ...getState().doc, layers } });
+      const { tabs, shown, changed } = e.payload;
+      for (const c of changed) {
+        const l = lasers.find((x) => x.tab === c.tab);
+        if (!l) {
+          lasers.push({ ...c, status: null, onBurns: new Set(), onOutput: new Set() });
+          continue;
+        }
+        if (c.session !== l.session || !c.connected) l.status = null;
+        Object.assign(l, c);
+        l.onOutput.forEach((f) => f());
+      }
+      lasers = lasers.filter((l) => tabs.includes(l.tab));
+      show([...lasers], shown);
     }),
-    listen("sim-clear", () => onClear()),
+    // the lasers' own events reach this window directly
+    events.status((status, sid) => { const l = of(sid); if (l) l.status = status; }),
+    events.burns((b, sid) => of(sid)?.onBurns.forEach((f) => f(b))),
+    events.closed((sid) => { const l = of(sid); if (l) l.status = null; }),
   ];
   // say hello once listening, so the main window sends what it has
   Promise.all(unsubs).then(() => emitTo("main", "sim-ready").catch(() => {}));
@@ -117,17 +209,16 @@ export function joinSimLink(onClear: () => void): () => void {
   };
 }
 
-/** Virtual laser window: have the main window generate the job; resolves with the result. */
-export async function requestPreview(): Promise<Output | null> {
+/** Virtual laser window: have the main window generate this laser's job; false if there's none. */
+export async function requestPreview(tab: string): Promise<boolean> {
   // listening before asking, so a quick answer isn't missed
   let stop: Promise<() => void> = Promise.resolve(() => {});
   const done = new Promise<boolean>((res) => {
     stop = listen<boolean>("sim-preview-done", (e) => res(e.payload));
   });
   await stop;
-  await emitTo("main", "sim-preview");
-  const ok = await done;
+  await emitTo("main", "sim-preview", tab);
+  const ok = await done; // the sync carrying the new job arrives just before this
   stop.then((u) => u());
-  // the sync carrying the new job arrives just before the "done"
-  return ok ? getState().output : null;
+  return ok;
 }

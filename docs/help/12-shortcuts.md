@@ -99,7 +99,6 @@ On Windows and Linux, **Preferences…** and **Laser Settings…** are in the **
 | Command | Mac | Windows / Linux |
 | --- | --- | --- |
 | {{view.design}} Design | ⌘1 | Ctrl+1 |
-| {{view.sim}} Virtual Laser | ⌘2 | Ctrl+2 |
 | {{view.gcode}} Preview & Machine Code | ⌘3 | Ctrl+3 |
 | {{view.zoomSel}} Zoom to Selection | ⇧⌘0 | Ctrl+Shift+0 |
 | {{view.zoomIn}} Zoom in | ⌘= | Ctrl+= |

@@ -805,7 +805,3 @@ export function log(m: ConsoleMsg) {
 export function clearConsole() {
   setState({ console: [] });
 }
-
-// Burn listeners (virtual laser) — kept out of React state for speed.
-export const burnBus = new Set<(segs: number[][]) => void>();
-export const clearBus = new Set<() => void>();

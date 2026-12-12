@@ -93,8 +93,10 @@ lasers. The editor walks through naming it, the laser, its driver, its connectio
 
 ### Add a virtual laser
 
-Choose **Add a virtual laser** and it's added straight away. Its jobs burn in the Virtual Laser window
-(**View ▸ Virtual Laser**, **⌘2** (Ctrl+2)). **Help ▸ Testing with the Virtual Laser** says more.
+Choose **Add a virtual laser**, then its type: **Diode**, **CO2**, **UV**, **Fiber** or **MOPA**. It's added straight
+away with a name that says its type, such as "Virtual CO2 Laser", and you can change its power and work area in Laser
+Settings. Add as many as you like: to run several at once, give each its own tab. Its jobs burn in the Virtual Laser window,
+which opens when you connect it. **Help ▸ Testing with the Virtual Laser** says more.
 
 ### After you press Add Laser
 

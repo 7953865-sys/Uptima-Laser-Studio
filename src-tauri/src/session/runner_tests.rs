@@ -66,6 +66,28 @@ fn a_job_on_the_virtual_laser_runs_to_the_end() {
 }
 
 #[test]
+fn the_virtual_laser_homes() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-status"]);
+    let machine: Machine = serde_json::from_str(r#"{"bedW":100,"bedH":100,"maxRate":6000}"#).unwrap();
+    let speed = Arc::new(AtomicU64::new(1.0f64.to_bits()));
+    let link: Box<dyn Link> = Box::new(crate::link::VirtualLink::new(100.0, 100.0, 6000.0, speed, Box::new(|_| {})));
+    let (tx, rx) = channel();
+    let h2 = h.clone();
+    let t = std::thread::spawn(move || run_grbl(h2, link, machine, rx, Flow::grbl()));
+    tx.send(Cmd::Line("$J=G91 G21 X80 Y40 F6000".into())).unwrap();
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-status" && p.contains("\"Jog\""))));
+    assert!(wait_for(&log, |ev| ev.last().is_some_and(|(n, p)| n == "laser-status" && p.contains("\"Idle\""))));
+    tx.send(Cmd::Line("$H".into())).unwrap();
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-status" && p.contains("\"Home\""))), "it's seen homing");
+    assert!(wait_for(&log, |ev| ev.last().is_some_and(|(n, p)| n == "laser-status" && p.contains("\"Idle\""))), "then it's idle");
+    assert!(!console_has(&log.lock().unwrap(), "error:"));
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
+}
+
+#[test]
 fn stop_on_the_virtual_laser_ends_the_job() {
     let app = tauri::test::mock_app();
     let h = app.handle().clone();
@@ -412,6 +434,58 @@ fn a_lost_answer_doesnt_keep_a_job_running() {
     let ev = log.lock().unwrap().clone();
     assert!(console_has(&ev, "never answered 1 line;") && console_has(&ev, "Job complete"), "{ev:?}");
     assert!(t0.elapsed() > Duration::from_secs(19), "not before a pause in the job could be over");
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
+}
+
+/// A refused move ends the job (the laser is reset, and nothing more is sent); a refused air assist line doesn't.
+#[test]
+fn a_refused_move_stops_the_job() {
+    for (refused, stops) in [("G1 X5 S100 F600", true), ("M8", false)] {
+        let app = tauri::test::mock_app();
+        let h = app.handle().clone();
+        let log = record(&h, &["laser-console", "laser-progress"]);
+        let (sent, says) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+        let link: Box<dyn Link> = Box::new(Scripted { sent: sent.clone(), says: says.clone() });
+        let (tx, rx) = channel();
+        let t = std::thread::spawn(move || run_grbl(h, link, Machine::default(), rx, Flow::grbl()));
+        let mut job = vec!["G90".to_string(), refused.to_string()];
+        job.extend((0..200).map(|i| format!("G1 X{i} Y7")));
+        tx.send(Cmd::Job(job)).unwrap();
+        assert!(wait_for(&log, |ev| console_has(ev, "Job started")));
+        says.lock().unwrap().extend_from_slice(b"ok\r\nerror:20\r\nok\r\n");
+        assert!(wait_for(&log, |ev| console_has(ev, "error:20 (job line 2)")));
+        std::thread::sleep(Duration::from_millis(150));
+        let reset = sent.lock().unwrap().contains(&0x18);
+        let ended = log.lock().unwrap().iter().any(|(n, p)| n == "laser-progress" && p.contains("\"running\":false"));
+        assert_eq!((reset, ended), (stops, stops), "{refused}");
+        let lines = || sent.lock().unwrap().iter().filter(|b| **b == b'Y').count();
+        let n = lines();
+        says.lock().unwrap().extend_from_slice(b"ok\r\nok\r\nok\r\n");
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(lines() > n, !stops, "{refused}: the rest is sent only if the job goes on");
+        assert!(!console_has(&log.lock().unwrap(), "Job complete"));
+        tx.send(Cmd::Disconnect).unwrap();
+        t.join().unwrap();
+    }
+}
+
+/// A refused line typed in the Console during a job isn't the job's: the job goes on.
+#[test]
+fn a_refused_console_line_doesnt_stop_the_job() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-progress"]);
+    let (sent, says) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+    let link: Box<dyn Link> = Box::new(Scripted { sent: sent.clone(), says: says.clone() });
+    let (tx, rx) = channel();
+    let t = std::thread::spawn(move || run_grbl(h, link, Machine::default(), rx, Flow::grbl()));
+    tx.send(Cmd::Line("G1 Q5".into())).unwrap();
+    tx.send(Cmd::Job(vec!["G0 X1".into(), "G0 X2".into()])).unwrap();
+    assert!(wait_for(&log, |ev| console_has(ev, "Job started")));
+    says.lock().unwrap().extend_from_slice(b"error:20\r\nok\r\nok\r\n<Idle|MPos:2,0,0>\r\n<Idle|MPos:2,0,0>\r\n");
+    assert!(wait_for(&log, |ev| console_has(ev, "Job complete")), "{:?}", log.lock().unwrap());
+    assert!(!sent.lock().unwrap().contains(&0x18));
     tx.send(Cmd::Disconnect).unwrap();
     t.join().unwrap();
 }

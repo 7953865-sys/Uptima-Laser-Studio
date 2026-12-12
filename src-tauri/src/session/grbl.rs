@@ -49,8 +49,8 @@ struct Grbl {
     manual: VecDeque<String>,
     job: Vec<String>,
     job_idx: usize,
-    /// bytes, a job line?, when sent
-    inflight: VecDeque<(usize, bool, Instant)>,
+    /// bytes, the job line it is (its place in `job`; none: typed or a jog), when sent
+    inflight: VecDeque<(usize, Option<usize>, Instant)>,
     prog: Progress,
     job_started: Instant,
     linebuf: Vec<u8>,
@@ -131,7 +131,7 @@ impl<R: Runtime> Session<R> for Grbl {
         let app = h.app;
         let flow = self.flow;
         // ---- send (character-counting flow control)
-        let used = |q: &VecDeque<(usize, bool, Instant)>| q.iter().map(|x| x.0).sum::<usize>();
+        let used = |q: &VecDeque<(usize, Option<usize>, Instant)>| q.iter().map(|x| x.0).sum::<usize>();
         while let Some(l) = self.manual.front() {
             if used(&self.inflight) + l.len() + 1 > flow.rx_limit && !self.inflight.is_empty() {
                 break;
@@ -141,7 +141,7 @@ impl<R: Runtime> Session<R> for Grbl {
                 return Next::Quit;
             }
             h.console("tx", l.clone());
-            self.inflight.push_back((l.len() + 1, false, Instant::now()));
+            self.inflight.push_back((l.len() + 1, None, Instant::now()));
         }
         while self.prog.running && self.job_idx < self.job.len() {
             let l = &self.job[self.job_idx];
@@ -151,7 +151,7 @@ impl<R: Runtime> Session<R> for Grbl {
             if self.link.write_all(format!("{l}\n").as_bytes()).is_err() {
                 return Next::Quit;
             }
-            self.inflight.push_back((l.len() + 1, true, Instant::now()));
+            self.inflight.push_back((l.len() + 1, Some(self.job_idx), Instant::now()));
             self.job_idx += 1;
             self.prog.sent = self.job_idx;
         }
@@ -184,15 +184,21 @@ impl<R: Runtime> Session<R> for Grbl {
                 self.idle_since = None;
             }
             if line == "ok" || line.starts_with("error") {
-                if let Some((_, is_job, _)) = self.inflight.pop_front() {
-                    if is_job {
-                        prog.acked += 1;
-                    }
+                let of_job = self.inflight.pop_front().and_then(|l| l.1);
+                if of_job.is_some() {
+                    prog.acked += 1;
                 }
                 if line.starts_with("error") {
                     prog.errors += 1;
-                    let at = if prog.running { format!(" (job line {})", prog.acked) } else { String::new() };
+                    let at = of_job.filter(|_| prog.running).map(|i| format!(" (job line {})", i + 1)).unwrap_or_default();
                     h.console("error", format!("{}{at} — {}", line, grbl_error(&line)));
+                    // a move or a power the laser didn't take: the rest would burn from the wrong place, or wrongly
+                    // (the user, 2026-12-12)
+                    let refused = of_job.filter(|_| prog.running).and_then(|i| Some((i, self.job.get(i)?.clone())));
+                    if let Some((i, code)) = refused.filter(|(_, code)| burns_wrong_without(code)) {
+                        self.stop(h);
+                        h.alert(format!("The laser refused line {} of the job ({code}), so PiLight stopped it: {line}, {}.", i + 1, grbl_error(&line)));
+                    }
                 }
             } else if line.starts_with('<') {
                 if let Some(st) = parse_status(&line, &self.machine) {
@@ -242,7 +248,7 @@ impl<R: Runtime> Session<R> for Grbl {
         // ---- unanswered lines: stop rather than guess
         if let (Some(limit), Some(front)) = (flow.ok_timeout, self.inflight.front()) {
             if front.2.elapsed() > limit {
-                let in_job = front.1;
+                let in_job = front.1.is_some();
                 self.inflight.clear();
                 if in_job && self.prog.running {
                     self.job.clear();
@@ -330,6 +336,27 @@ pub(crate) fn parse_status(line: &str, m: &Machine) -> Option<Status> {
     Some(st)
 }
 
+/// Does the rest of a job burn wrongly if the laser didn't take this line? Yes for moves, positioning and the beam
+/// (M3, M4, M5, S, F). Not for air assist, fans and other outputs, pauses, `$` lines, or modes GRBL is in anyway (G21: a
+/// controller that doesn't know it only works in mm).
+fn burns_wrong_without(code: &str) -> bool {
+    if code.starts_with('$') {
+        return false;
+    }
+    // the line's G and M words, as whole numbers (G38.2 → 38)
+    let words = |letter: char| {
+        code.split(|c: char| c.eq_ignore_ascii_case(&letter))
+            .skip(1)
+            .filter_map(|w| w.trim_start().split(|c: char| !c.is_ascii_digit()).next()?.parse::<u32>().ok())
+            .collect::<Vec<_>>()
+    };
+    let (g, m) = (words('G'), words('M'));
+    if g.is_empty() && m.is_empty() {
+        return true; // "X10Y5": the move before goes on
+    }
+    g.iter().any(|n| matches!(n, 0..=3 | 5 | 10 | 20 | 28 | 30 | 38 | 53..=59 | 90..=92)) || m.iter().any(|n| matches!(n, 3..=5))
+}
+
 pub(crate) fn grbl_error(l: &str) -> &'static str {
     match l.trim_start_matches("error:").parse::<u32>().unwrap_or(0) {
         1 => "G-code word missing a letter",
@@ -374,5 +401,20 @@ mod status_tests {
             assert_eq!(parse_status(line, &m).unwrap().state, state, "{line}");
         }
         assert!(parse_status("<>", &m).is_none());
+    }
+}
+
+#[cfg(test)]
+mod refused_tests {
+    use super::burns_wrong_without;
+
+    #[test]
+    fn which_refused_lines_spoil_a_job() {
+        for l in ["G0X10Y5", "G1X1S500F600", "X10Y5", "S200", "G3X1Y1I0J1", "M4 S0", "M5", "M03", "G90", "G91", "G92 X0", "g1 x5", "M8 G1 X5"] {
+            assert!(burns_wrong_without(l), "{l}");
+        }
+        for l in ["M8", "M9", "M106 S255", "M107", "G4 P0.5", "G21", "$32=1", "M62 P2", "G64", "T1 M6"] {
+            assert!(!burns_wrong_without(l), "{l}");
+        }
     }
 }

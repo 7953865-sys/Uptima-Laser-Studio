@@ -77,6 +77,8 @@ pub struct Snapshot {
 
 pub struct Emulator {
     pub settings: BTreeMap<u32, f64>,
+    /// `$H` homes even with homing switched off (`$22` = 0), so there's no lock at start-up as with it on
+    pub always_homes: bool,
     state: State,
     pos: [f64; 3],
     wco: [f64; 3],
@@ -115,6 +117,7 @@ impl Emulator {
         }
         let mut e = Self {
             settings: s,
+            always_homes: false,
             state: State::Idle,
             pos: [0.0; 3],
             wco: [0.0; 3],
@@ -253,9 +256,11 @@ impl Emulator {
     /// Parse queued lines while the planner has room (this is what makes the
     /// host's character-counting flow control behave like a real board).
     fn pump_lines(&mut self) {
-        while self.blocks.len() < PLANNER_BLOCKS {
+        // homing: what comes after $H waits until the head is home
+        while self.blocks.len() < PLANNER_BLOCKS && self.state != State::Home {
             let Some(line) = self.lines.pop_front() else { break };
             match self.exec_line(&line) {
+                Ok(()) if self.state == State::Home => {} // answered once home (`tick`)
                 Ok(()) => self.out.push_str("ok\r\n"),
                 Err(code) => self.out.push_str(&format!("error:{code}\r\n")),
             }
@@ -321,13 +326,17 @@ impl Emulator {
                 Ok(())
             }
             "H" => {
-                if self.set(22) == 0.0 {
+                if self.set(22) == 0.0 && !self.always_homes {
                     return Err(5);
                 }
-                // Simulated homing: return to machine zero.
+                if !matches!(self.state, State::Idle | State::Alarm) {
+                    return Err(8);
+                }
+                // Simulated homing: the head travels to machine zero, beam off.
                 self.state = State::Home;
-                self.pos = [0.0; 3];
-                self.state = State::Idle;
+                self.blocks.clear();
+                self.progress = 0.0;
+                self.blocks.push_back(Block::Line { to: [0.0; 3], feed: self.set(110), power: 0.0, laser: false, jog: false });
                 Ok(())
             }
             "C" | "SLP" | "L" => Ok(()), // $L: xTool S1 setup
@@ -593,6 +602,10 @@ impl Emulator {
             if matches!(self.state, State::Run | State::Jog) {
                 self.state = State::Idle;
             }
+            if self.state == State::Home {
+                self.state = State::Idle;
+                self.out.push_str("ok\r\n");
+            }
         }
         self.pump_lines();
     }
@@ -682,6 +695,34 @@ mod tests {
         assert!(out.contains("ALARM:3"));
         assert_eq!(run(&mut e, "G0 X0\n"), "error:9\r\n");
         assert!(run(&mut e, "$X\n").contains("Unlocked"));
+    }
+
+    #[test]
+    fn homes() {
+        let mut e = Emulator::new(400.0, 400.0, 6000.0);
+        e.take_output();
+        assert_eq!(run(&mut e, "$H\n"), "error:5\r\n", "homing switched off, as on a real board");
+        e.always_homes = true;
+        run(&mut e, "M4 S500\nG0 X100\n");
+        assert_eq!(run(&mut e, "$H\n"), "error:8\r\n", "not while it moves");
+        e.tick(2.0);
+        e.take_output();
+        // 100 mm at 6000 mm/min takes 1 s; the answer, and the next line, wait for it
+        assert_eq!(run(&mut e, "$H\nG0 X5\n"), "");
+        e.tick(0.5);
+        assert!(run(&mut e, "?").starts_with("<Home|MPos:50.000,0.000"));
+        e.tick(0.6);
+        assert_eq!(e.take_output(), "ok\r\nok\r\n");
+        e.tick(1.0);
+        assert!(run(&mut e, "?").starts_with("<Idle|MPos:5.000,0.000"));
+        assert!(e.take_burns().is_empty(), "the beam is off");
+        // an alarm (a Stop while moving) is cleared by homing
+        run(&mut e, "G0 X300\n");
+        e.tick(0.1);
+        run(&mut e, "\x18");
+        run(&mut e, "$H\n");
+        e.tick(5.0);
+        assert!(run(&mut e, "?").contains("<Idle|MPos:0.000,0.000"));
     }
 
     #[test]

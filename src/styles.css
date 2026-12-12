@@ -279,6 +279,8 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 /* ---------- sim */
 .sim-wrap { position: absolute; inset: 0; }
 .sim-host { position: absolute; inset: 0; }
+/* another tab's virtual laser is shown: this one keeps its size (and its burns) */
+.sim-wrap.away { visibility: hidden; }
 .sim-toolbar {
   position: absolute; top: 10px; left: 10px; display: flex; gap: 8px; align-items: center;
   background: var(--overlay); border: 1px solid var(--line); padding: 6px 8px; border-radius: 9px;
@@ -1223,7 +1225,6 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 /* the 3D Simulator's own window */
 .sim-window { position: fixed; inset: 0; display: flex; background: var(--canvas-bg, var(--bg)); }
 .sim-window > .sim-wrap { flex: 1; min-width: 0; }
-.sim-empty { margin: auto; }
 
 /* Galvo field calibration (GalvoCalibrate.tsx) */
 .galvo-cal { width: 880px; }

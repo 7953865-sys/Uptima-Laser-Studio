@@ -417,6 +417,35 @@ mod tests {
         }
     }
 
+    /// Every type a virtual laser comes in (`VIRTUAL_TYPES` in machineSettings.ts): its job runs on the simulated
+    /// controller without a refused line, and burns where the design is
+    #[test]
+    fn virtual_lasers_of_every_type_burn() {
+        for id in ["diode-10w", "co2-60w", "uv-5w", "fiber-30w", "mopa-60w"] {
+            let m = machine::presets().into_iter().find(|m| m.id == id).unwrap();
+            let mut doc = Doc::default();
+            doc.layers.push(Layer { id: "a".into(), ..Default::default() });
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 20.0, 30.0)] }));
+            let out = generate(&doc, &m, &ImageStore::new()).unwrap();
+            let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
+            emu.take_output();
+            for line in out.gcode.lines() {
+                emu.feed(format!("{line}\n").as_bytes());
+                let o = emu.take_output();
+                assert!(!o.contains("error") && !o.contains("ALARM"), "{id}: {line} -> {o}");
+                for _ in 0..5000 {
+                    if !emu.is_busy() { break; }
+                    emu.tick(0.05);
+                }
+            }
+            let burns = emu.take_burns();
+            let pts: Vec<_> = burns.iter().map(|b| m.to_design(b.x1 as f64, b.y1 as f64)).collect();
+            let near = |v: f64, to: f64| (v - to).abs() < 0.2;
+            assert!(near(pts.iter().map(|p| p.0).fold(f64::INFINITY, f64::min), 10.0) && near(pts.iter().map(|p| p.0).fold(0.0, f64::max), 40.0), "{id}");
+            assert!(near(pts.iter().map(|p| p.1).fold(f64::INFINITY, f64::min), 20.0) && near(pts.iter().map(|p| p.1).fold(0.0, f64::max), 50.0), "{id}");
+        }
+    }
+
     #[test]
     fn xtool_d1_dialect() {
         let mut doc = Doc::default();
