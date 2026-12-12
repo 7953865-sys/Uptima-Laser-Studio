@@ -392,7 +392,8 @@ Grouping doesn't change layers: objects in one group can be on different layers 
 The {{tools.array}} Arrays & nesting button on the rail makes copies of the selection in a pattern, with a live preview on the
 design. **Tools ▸ Grid / Circular Array…** opens it too. Pick the kind at the top of the flyout
 ({{tools.array}} grid, {{array.circular}} circular, {{array.path}} along a path or {{arrange.nest}} nest), change the settings,
-and click **OK** to add the copies. **Esc**, or clicking the button again, cancels.
+and click **OK** to add the copies. **Esc**, clicking the button again or opening another
+flyout cancels.
 
 While the flyout is open you can still click on the design to change what's selected. When you copy several objects
 at once, each copy is grouped, so the copies move as units.
@@ -406,7 +407,7 @@ at once, each copy is grouped, so the copies move as units.
 
 ### Circular array
 
-- **Copies (incl. original)**: how many, counting the original.
+- **Copies**: how many, counting the original.
 - **Angle to fill**: 360 spreads them evenly round a full circle; less makes an arc with a copy at each end.
 - **Radius**: the size of the circle. Its center is placed straight below the selection, so the original sits at 12
   o'clock.

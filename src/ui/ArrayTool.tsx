@@ -68,9 +68,10 @@ export function ArrayButton() {
   }, [sig]);
 
   // OK adds the previewed copies and closes. Closing any other way (the
-  // Arrays button again, Esc, another tool, leaving the design view) throws the
+  // Arrays button again, Esc, another tool or flyout, leaving the design view) throws the
   // preview away. Clicks on the design leave it open, so you can pick objects
   // and a path while you watch.
+  const ref = useRef<HTMLDivElement>(null);
   const live = useRef({ open, kind, copies });
   live.current = { open, kind, copies };
   const finish = (keep: boolean) => {
@@ -83,8 +84,14 @@ export function ArrayButton() {
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") finish(false); };
+    // another button with a flyout, on the rail or a toolbar: only one is open at a time (the user, 2026-12-12)
+    const other = (e: MouseEvent) => {
+      const at = (e.target as Element).closest?.(".shapes-btn, .tb-popwrap");
+      if (at && at !== ref.current) finish(false);
+    };
     window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    window.addEventListener("mousedown", other);
+    return () => { window.removeEventListener("keydown", esc); window.removeEventListener("mousedown", other); };
   }, [open]);
   const tool = useStore((s) => s.tool);
   const lastTool = useRef(tool);
@@ -95,8 +102,18 @@ export function ArrayButton() {
   const choose = (k: typeof kind) => { if (k === "circular" && !custom) setCentre(auto); setKind(k); };
   const icon = ARRAY_ICONS[kind];
   const n = kind === "grid" ? cols * rows - 1 : kind === "circular" ? count - 1 : copies.length;
+  // no text at the bottom of the flyout (the user, 2026-12-12): what's missing, or what OK will add, is OK's tooltip
+  const okTip = kind === "path" && !guided
+    ? t("Select the object to copy, then Shift-click the path to follow (it must be picked last).")
+    : !items.length
+      ? t("Select what to copy on the design. The preview updates as you change the settings.")
+      : [
+          n === 1 ? t("{n} new copy", { n }) : t("{n} new copies", { n }),
+          t("Add the copies shown in the preview (Esc cancels)"),
+          ...(kind === "path" ? [t("The original stays where it is — delete it or the guide afterwards if you don't need them.")] : []),
+        ].join("\n");
   return (
-    <div className="shapes-btn">
+    <div className="shapes-btn" ref={ref}>
       <button className={open ? "on" : ""} title={t("Arrays & nesting: copies in a grid, round a circle or along a path, or nest parts ({kind})", { kind: ARRAY_NAMES[kind] })} onClick={() => (open ? finish(false) : setOpen(true))}>
         {icon}
         <span className="corner-tick" />
@@ -113,20 +130,14 @@ export function ArrayButton() {
       {kind === "nest" ? (
         <NestPanel onDone={() => finish(false)} />
       ) : (<>
-      {!items.length ? (
-        <div className="muted-text">{t("Select what to copy on the design. The preview updates as you change the settings.")}</div>
-      ) : kind === "path" ? (        guided ? (
+      {kind === "path" ? (
           <>
             <div className="grid2">
               <Num label={t("Copies")} value={pathCount} min={1} max={1000} onChange={(v) => setPathCount(Math.max(1, Math.round(v)))} hint={t("Evenly spaced; an open path gets one at each end")} />
               <Num label={t("Slide")} unit="mm" value={slide} step={1} onChange={setSlide} hint={t("Move them all along the path")} />
             </div>
             <Toggle label={t("Turn to follow the path")} value={follow} onChange={setFollow} />
-            <div className="muted-text">{t("The original stays where it is — delete it or the guide afterwards if you don't need them.")}</div>
           </>
-        ) : (
-          <div className="muted-text">{t("Select the object to copy, then Shift-click the path to follow (it must be picked last).")}</div>
-        )
       ) : kind === "grid" ? (
         <div className="grid2">
           <Num label={t("Columns")} value={cols} min={1} max={100} onChange={(v) => setCols(Math.round(v))} />
@@ -137,7 +148,7 @@ export function ArrayButton() {
       ) : (
         <>
           <div className="grid2">
-            <Num label={t("Copies (incl. original)")} value={count} min={2} max={360} onChange={(v) => setCount(Math.round(v))} />
+            <Num label={t("Copies")} value={count} min={2} max={360} onChange={(v) => setCount(Math.round(v))} hint={t("Copies (incl. original)")} />
             <Num label={t("Angle to fill")} unit="°" value={span} min={1} max={360} step={15} onChange={setSpan} hint={t("360 = evenly round the full circle; less = an arc that includes both ends")} />
             {custom ? (
               <>
@@ -148,21 +159,17 @@ export function ArrayButton() {
               <Num label={t("Radius")} unit="mm" value={radius} min={0.1} onChange={setRadius} hint={t("The ring's center is placed directly below the selection, so the original sits at 12 o'clock")} />
             )}
           </div>
-          {custom && <div className="muted-text">{t("Radius from the selection to this center: {radius}", { radius: fmtLenU(effRadius, getState().units, getState().units === "in" ? 3 : 1) })}</div>}
           <div className="toggles">
             <Toggle label={t("Rotate copies")} value={spin} onChange={setSpin} hint={t("On: copies turn to face the center, like spokes. Off: they keep their orientation.")} />
             <Toggle label={t("Clockwise")} value={clockwise} onChange={setClockwise} />
-            <Toggle label={t("Custom center")} value={custom} onChange={(v) => { if (v) setCentre(auto); setCustom(v); }} />
+            <Toggle label={t("Custom center")} value={custom} hint={custom && items.length ? t("Radius from the selection to this center: {radius}", { radius: fmtLenU(effRadius, getState().units, getState().units === "in" ? 3 : 1) }) : undefined} onChange={(v) => { if (v) setCentre(auto); setCustom(v); }} />
           </div>
         </>
       )}
-      {items.length > 0 && (
-        <div className="row array-ok">
-          <span className="muted-text">{copies.length ? (n === 1 ? t("{n} new copy", { n }) : t("{n} new copies", { n })) : ""}</span>
-          <span className="spacer" />
-          <button className="btn small primary" disabled={!copies.length} title={t("Add the copies shown in the preview (Esc cancels)")} onClick={() => finish(true)}>OK</button>
-        </div>
-      )}
+      <div className="row array-ok" title={okTip}>
+        <span className="spacer" />
+        <button className="btn small primary" disabled={!copies.length} onClick={() => finish(true)}>OK</button>
+      </div>
       </>)}
     </div>
       )}
@@ -208,10 +215,9 @@ function NestPanel({ onDone }: { onDone: () => void }) {
         onChange={(v) => up({ rotations: Number(v) })}
         options={[["1", t("No turning")], ["2", "180°"], ["4", t("90° steps")], ["8", t("45° steps")]]}
       />
-      <div className="muted-text">{t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit stay where they are.")}</div>
       <div className="row array-ok">
         <span className="spacer" />
-        <button className="btn small primary" title={t("Nest the parts with these settings (Esc cancels)")} onClick={() => { nestSelection(s); onDone(); }}>OK</button>
+        <button className="btn small primary" title={[t("Nest the parts with these settings (Esc cancels)"), t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit stay where they are.")].join("\n")} onClick={() => { nestSelection(s); onDone(); }}>OK</button>
       </div>
     </>
   );
