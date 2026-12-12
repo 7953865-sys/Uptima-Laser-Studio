@@ -45,6 +45,8 @@ export function ArrayButton() {
   const [custom, setCustom] = useState(false);
   const [center, setCentre] = useState({ cx: 0, cy: 0 });
 
+  const [group, setGroup] = useState(true);
+
   const items = doc.items.filter((i) => sel.includes(i.id));
   const auto = items.length ? defaultRingCentre(items, radius) : { cx: 0, cy: 0 };
   const c = custom ? center : auto;
@@ -72,13 +74,13 @@ export function ArrayButton() {
   // preview away. Clicks on the design leave it open, so you can pick objects
   // and a path while you watch.
   const ref = useRef<HTMLDivElement>(null);
-  const live = useRef({ open, kind, copies });
-  live.current = { open, kind, copies };
+  const live = useRef({ open, kind, copies, items, group });
+  live.current = { open, kind, copies, items, group };
   const finish = (keep: boolean) => {
     const l = live.current;
     setOpen(false);
     setState({ ghosts: [] });
-    if (keep && l.open && l.kind !== "nest" && l.copies.length) commitCopies(l.copies);
+    if (keep && l.open && l.kind !== "nest" && l.copies.length) commitCopies(l.copies, l.group ? (l.kind === "path" ? "copies" : "all") : undefined, l.items);
   };
   useEffect(() => () => finish(false), []);
   useEffect(() => {
@@ -166,9 +168,10 @@ export function ArrayButton() {
           </div>
         </>
       )}
-      <div className="row array-ok" title={okTip}>
+      <div className="row array-ok">
+        <Toggle label={t("Group")} value={group} onChange={setGroup} hint={kind === "path" ? t("Put the copies in one group, so they move together") : t("Put the original and its copies in one group, so they move together")} />
         <span className="spacer" />
-        <button className="btn small primary" disabled={!copies.length} onClick={() => finish(true)}>OK</button>
+        <button className="btn small primary" title={okTip} disabled={!copies.length} onClick={() => finish(true)}>OK</button>
       </div>
       </>)}
     </div>
@@ -216,6 +219,7 @@ function NestPanel({ onDone }: { onDone: () => void }) {
         options={[["1", t("No turning")], ["2", "180°"], ["4", t("90° steps")], ["8", t("45° steps")]]}
       />
       <div className="row array-ok">
+        <Toggle label={t("Group")} value={s.group} onChange={(group) => up({ group })} hint={t("Put the nested parts in one group, so they move together")} />
         <span className="spacer" />
         <button className="btn small primary" title={[t("Nest the parts with these settings (Esc cancels)"), t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit stay where they are.")].join("\n")} onClick={() => { nestSelection(s); onDone(); }}>OK</button>
       </div>

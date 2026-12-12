@@ -398,6 +398,10 @@ flyout cancels.
 While the flyout is open you can still click on the design to change what's selected. When you copy several objects
 at once, each copy is grouped, so the copies move as units.
 
+**Group**, beside **OK**, is on to start with: everything the array makes goes into one group, the original included, so
+it all moves together. (Along a path, only the copies are grouped, as the original stays off to the side.) Turn it off to
+get separate copies, or choose **Arrange ▸ Ungroup** later.
+
 <!-- screenshot: the Arrays flyout on Grid array, with ghost copies previewed on the design -->
 
 ### Grid array
@@ -436,8 +440,11 @@ on everything when nothing is selected.
 - **Spacing**: the gap between parts. Allow for the kerf.
 - **Margin**: how far to keep from the edge of the sheet.
 - Turning: **No turning**, **180°**, **90° steps** or **45° steps**.
+- **Group**: on, the nested parts go into one group, so they move together. A scrap's outline isn't included.
 
-Click **OK**. Groups nest as one piece. Nothing is placed inside holes, and parts that don't fit stay where they were.
+Click **OK**. Groups nest as one piece, except the ones arrays and nesting make with their own **Group** setting: those
+are opened first, so you can nest an array's copies, or nest again. Nothing is placed inside holes, and parts that don't
+fit stay where they were.
 
 **Arrange ▸ Nest Parts** (**⌥⌘N**, Ctrl+Alt+N) nests straight away with the settings you used last.
 

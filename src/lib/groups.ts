@@ -35,10 +35,19 @@ export function noGroups<T extends Item>(it: T): T {
   return rest as T;
 }
 
+/** Groups that arrays and nesting make themselves (their Group checkbox) have ids starting with this. Nesting opens
+ *  them, so an array's copies, or parts nested before, nest one by one; a group the user made nests as one piece. */
+const AUTO_GROUP = "auto";
+export const autoGroupId = () => newId(AUTO_GROUP);
+export function openAutoGroup<T extends Item>(it: T): T {
+  while (it.groupId?.startsWith(AUTO_GROUP)) it = popGroup(it);
+  return it;
+}
+
 /** Copies get their own group ids at every level, so they never join the originals' groups. */
 export function freshGroups<T extends Item>(items: T[]): T[] {
   const remap = new Map<string, string>();
-  const re = (g: string) => { if (!remap.has(g)) remap.set(g, newId("g")); return remap.get(g)!; };
+  const re = (g: string) => { if (!remap.has(g)) remap.set(g, g.startsWith(AUTO_GROUP) ? autoGroupId() : newId("g")); return remap.get(g)!; };
   return items.map((it) => {
     const c = { ...it };
     if (it.groupId) c.groupId = re(it.groupId);

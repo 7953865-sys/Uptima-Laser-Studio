@@ -7,7 +7,7 @@ import { anchorPoint } from "../anchor";
 import { addItems, commit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
-import { freshGroups, noGroups, objectsOf, popGroup, pushGroup } from "../groups";
+import { autoGroupId, freshGroups, noGroups, objectsOf, popGroup, pushGroup } from "../groups";
 import { imageCache } from "./importing";
 
 // ---------------------------------------------------------------- arrange
@@ -330,10 +330,24 @@ export function alongPathCopies(objects: Item[], guide: Path, o: AlongPath): Ite
 }
 
 /** Add array copies to the design and select the whole set. */
-export function commitCopies(copies: Item[]) {
+/** Add an array's copies. `group` puts them in one group (the user, 2026-12-12): "all" with the originals, which are
+ *  the array's first place; "copies" without them (along a path the original stays off to the side). */
+export function commitCopies(copies: Item[], group?: "all" | "copies", originals: Item[] = []) {
   if (!copies.length) return;
   const s = getState();
-  commit({ ...s.doc, items: [...s.doc.items, ...copies] }, { selection: [...s.selection, ...copies.map((m) => m.id)], ghosts: [] });
+  let items = s.doc.items;
+  const withOriginals = group === "all";
+  if (group && objectsOf(withOriginals ? [...originals, ...copies] : copies).length > 1) {
+    const gid = autoGroupId();
+    if (withOriginals) {
+      // several loose objects: one group inside, as each copy has, so Ungroup gives equal places
+      const own = objectsOf(originals).length > 1 ? newId("g") : null;
+      const ids = new Set(originals.map((i) => i.id));
+      items = items.map((it) => (ids.has(it.id) ? pushGroup(own ? pushGroup(it, own) : it, gid) : it));
+    }
+    copies = copies.map((c) => pushGroup(c, gid));
+  }
+  commit({ ...s.doc, items: [...items, ...copies] }, { selection: [...s.selection, ...copies.map((m) => m.id)], ghosts: [] });
   toast(`Added ${copies.length} cop${copies.length === 1 ? "y" : "ies"}.`);
 }
 

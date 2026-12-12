@@ -8,6 +8,7 @@ import { commit, getState, layerFor, newId, selectedItems, setState, toast, upda
 import { getPrefs } from "../prefs";
 import { cacheImage } from "./importing";
 import type { ImageItem, Item, Path, VectorItem } from "../types";
+import { autoGroupId, openAutoGroup, pushGroup } from "../groups";
 import { withGroups } from "./arrange";
 
 // ---------------------------------------------------------------- break apart / combine / convert
@@ -209,11 +210,13 @@ export interface NestSettings {
   margin: number;
   spacing: number;
   rotations: number;
+  /** put the nested parts in one group */
+  group: boolean;
 }
 
 const NEST_KEY = "pilight.nest";
 export function nestSettings(): NestSettings {
-  const d: NestSettings = { sheet: "bed", sheetX: 0, sheetY: 0, sheetW: 300, sheetH: 200, margin: 3, spacing: 2, rotations: 4 };
+  const d: NestSettings = { sheet: "bed", sheetX: 0, sheetY: 0, sheetW: 300, sheetH: 200, margin: 3, spacing: 2, rotations: 4, group: true };
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(NEST_KEY) ?? "{}") };
   } catch {
@@ -230,14 +233,15 @@ export function saveNestSettings(s: NestSettings) {
 
 /**
  * Pack the selected parts (everything, if nothing is selected) onto the sheet.
- * A group nests as one part. Parts that don't fit stay where they were.
+ * A group nests as one part, but a group an array or nesting made is opened first. Parts that don't fit stay where they were.
  */
 export async function nestSelection(s: NestSettings = nestSettings()) {
   const st = getState();
   const m = st.machine;
   const chosen = st.selection.length ? withGroups(st.selection, st.doc.items) : st.doc.items.map((i) => i.id);
-  let items = st.doc.items.filter((i) => chosen.includes(i.id));
+  let items = st.doc.items.filter((i) => chosen.includes(i.id)).map(openAutoGroup);
   if (!items.length) return toast("Nothing to nest — add some parts first.", "error");
+  const opened = items;
   // a scrap: the biggest selected closed shape is the sheet, the rest are parts
   let scrap: Path[] | undefined;
   if (s.sheet === "shape") {
@@ -275,6 +279,12 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
         moved.set(it.id, translate(r, pl.dx, pl.dy));
       }
     });
+    if (s.group && list.length - missed > 1) {
+      const gid = autoGroupId();
+      for (const [id, it] of moved) moved.set(id, pushGroup(it, gid));
+    }
+    // the scrap, and parts that didn't fit, stay put, out of the group they were opened from
+    if (moved.size) for (const it of opened) if (!moved.has(it.id)) moved.set(it.id, it);
     if (moved.size) commit({ ...getState().doc, items: getState().doc.items.map((it) => moved.get(it.id) ?? it) });
     const placed = list.length - missed;
     toast(missed ? `Nested ${placed} of ${list.length} parts — ${missed} didn't fit and were left where they were.` : `Nested ${placed} part${placed === 1 ? "" : "s"}.`, missed ? "error" : "info");
