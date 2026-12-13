@@ -317,16 +317,19 @@ Both join the selected objects on each layer into one object.
 
 ### Offset
 
-An offset draws a copy of an outline a set distance further out or further in, for example a border round a sign or
+An offset draws an outline again a set distance further out, further in or both, for example a border round a sign or
 an allowance for the kerf (the width of material the beam burns away). Select the shapes, then click the {{tools.offset}} Offset
 button on the **Shape Tools** toolbar or choose **Tools ▸ Offset Shapes…** (**⇧⌘O**, Ctrl+Shift+O):
 
-- **Distance**: how far, in mm.
-- **Inward**: offset inside the outline instead of outside.
-- **Round corners**: round the offset's corners; off keeps them sharp.
-- **Keep original**: keep the original shape as well as the offset.
+- **Outward**, **Inward** or **Both**: which side of the shape. **Both** makes one outline on each side.
+- **Distance**: how far.
+- **Corners**: **Round**, **Bevel** (cut off straight) or **Sharp**.
+- **Outer outlines only**: leaves out holes and shapes that lie inside another one, for example for a border round
+  lettering. It's there only when the selection has some.
+- **Keep original**: keep the original shape as well; off, the offset takes its place.
 
-Click **Offset**. Both places remember the values you used last.
+The design shows the result as you change the settings. Click **Offset** to make it: the new outlines are selected, ready
+to move to another layer. Only closed shapes can be offset. Both places remember the values you used last, until you quit.
 
 ### Smooth to curves
 

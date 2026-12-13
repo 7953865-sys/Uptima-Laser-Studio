@@ -44,6 +44,9 @@ export const api = {
     invoke<Path[]>("trace_centerline", { imageId, x, y, w, h, threshold, spurMm }),
   barcodePaths: (spec: BarcodeSpec) => invoke<Path[]>("barcode_paths", { spec }),
   nestParts: (parts: Path[][], options: NestOptions) => invoke<(NestPlacement | null)[]>("nest_parts", { parts, options }),
+  /** the Offset form: each object outward, inward or both; `hasInner`: there are holes or objects inside others */
+  offsetItems: (items: Path[][], options: { distance: number; outward: boolean; inward: boolean; corners: "round" | "bevel" | "sharp"; outerOnly: boolean }) =>
+    invoke<{ items: { outward: Path[]; inward: Path[] }[]; hasInner: boolean }>("offset_items", { items, options }),
   offsetPaths: (paths: Path[], distance: number, round: boolean) => invoke<Path[]>("offset_paths", { paths, distance, round }),
   pdfPageCount: (path: string) => invoke<number>("pdf_page_count", { path }),
   importVector: (path: string, page?: number) =>

@@ -161,7 +161,8 @@ export interface AppState {
   /** preview outlines (e.g. array copies) drawn dashed on the canvas */
   ghosts: import("./types").Item[];
   /** Weld / Subtract / Intersect / Exclude result shown while the pointer is on its button */
-  boolPreview: { ids: string[]; paths: import("./types").Path[] } | null;
+  /** `lines`: an offset, drawn as outlines; `keep`: its originals stay, so they don't fade */
+  boolPreview: { ids: string[]; paths: import("./types").Path[]; lines?: boolean; keep?: boolean } | null;
   /** open the page picker for a multi-page PDF / AI file */
   pdfPicker: { path: string; name: string; count: number } | null;
   /** shape drawn by the Shapes tool */

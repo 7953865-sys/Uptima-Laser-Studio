@@ -1175,7 +1175,15 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .edit-item-dialog { width: 420px; }
 .edit-item-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 /* typing into a text on the design */
-.offset-dialog { width: 300px; }
+.offset-dialog { width: 280px; outline: none; }
+/* over the panels on the right, the design clear to see the preview */
+.offset-back { background: none; justify-content: flex-end; align-items: flex-start; padding: 110px 20px 0 0; }
+.offset-form { display: flex; flex-direction: column; gap: 8px; }
+.offset-form .field { flex-direction: column; align-items: stretch; }
+.offset-form .field-label { text-align: left; min-width: 0; }
+.offset-form .field-input { width: auto; }
+.offset-form > .btn { align-self: flex-end; }
+.offset-note { font-size: 12px; line-height: 1.4; color: var(--muted); }
 /* Add Laser ▸ name step: the picked laser's other versions (lenses) */
 .wiz-variants { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .share-laser { width: 520px; max-width: calc(100vw - 32px); }

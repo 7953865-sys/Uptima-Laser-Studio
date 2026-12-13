@@ -26,6 +26,8 @@ interface NumProps {
    *  (a reading the user still has to take, so a 0 isn't left in by mistake) */
   blank?: number;
   placeholder?: string;
+  /** each value as it's typed, before Enter / blur sets it (a live preview); only ones within min and max */
+  onTyping?: (v: number) => void;
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
@@ -55,6 +57,7 @@ export function Num(props: NumProps) {
       step={niceStep(td(props.step ?? 1))}
       precision={displayDigits(props.unit, u, su)}
       onChange={(v) => props.onChange(fromDisplay(v, props.unit, u, su))}
+      onTyping={props.onTyping && ((v) => props.onTyping!(fromDisplay(v, props.unit, u, su)))}
     />
   );
 }
@@ -78,6 +81,10 @@ function NumField(props: NumProps & { precision?: number }) {
     if (props.max != null) v = Math.min(props.max, v);
     if (v !== props.value) props.onChange(v);
     else setText(fmt(v));
+  };
+  const typed = (s: string) => {
+    const v = parseFloat(s);
+    if (props.onTyping && !isNaN(v) && v >= (props.min ?? -Infinity) && v <= (props.max ?? Infinity)) props.onTyping(v);
   };
   // the latest text and props, for a held spinner button (its timer outlives the render that started it)
   const live = useRef({ text, props });
@@ -131,7 +138,7 @@ function NumField(props: NumProps & { precision?: number }) {
           disabled={props.disabled}
           value={text}
           placeholder={props.placeholder}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); typed(e.target.value); }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();

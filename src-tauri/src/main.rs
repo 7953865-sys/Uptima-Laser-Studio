@@ -349,6 +349,12 @@ fn offset_paths(paths: Vec<Path>, distance: f64, round: bool) -> Vec<Path> {
     pilight_core::shapes::offset(&paths, distance, round)
 }
 
+/// The Offset form: each object outward, inward or both ways.
+#[tauri::command]
+async fn offset_items(items: Vec<Vec<Path>>, options: pilight_core::shapes::OffsetOptions) -> R<pilight_core::shapes::OffsetResult> {
+    tauri::async_runtime::spawn_blocking(move || pilight_core::shapes::offset_items(&items, &options)).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<pilight_core::Output> {
     let images = state.images.clone();
@@ -1372,6 +1378,7 @@ fn main() {
             import_vector,
             pdf_page_count,
             offset_paths,
+            offset_items,
             nest_parts,
             barcode_paths,
             clean_paths,

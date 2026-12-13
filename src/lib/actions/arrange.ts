@@ -236,18 +236,46 @@ export async function booleanSelection(op: keyof typeof OP_NAMES) {
   }
 }
 
-export async function offsetSelection(distance: number, round: boolean, keepOriginal: boolean) {
+/** What the Offset form asks for (OffsetDialog.tsx). */
+export interface Offset {
+  /** mm */
+  distance: number;
+  direction: "out" | "in" | "both";
+  corners: "round" | "bevel" | "sharp";
+  /** leave out holes and objects inside others */
+  outerOnly: boolean;
+  keep: boolean;
+}
+
+const runOffset = (items: VectorItem[], o: Offset) =>
+  api.offsetItems(items.map((i) => i.paths), { distance: o.distance, outward: o.direction !== "in", inward: o.direction !== "out", corners: o.corners, outerOnly: o.outerOnly });
+
+/** Show what Offset would make, without changing anything; says what came of it (null: overtaken by a newer one). */
+export async function previewOffset(o: Offset): Promise<{ out: boolean; in: boolean; hasInner: boolean } | null> {
+  const seq = ++boolSeq;
+  const items = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
+  const r = items.length ? await runOffset(items, o).catch(() => null) : null;
+  if (seq !== boolSeq) return null;
+  const paths = r ? r.items.flatMap((i) => [...i.outward, ...i.inward]) : [];
+  // the originals fade only where they'd go
+  setState({ boolPreview: paths.length ? { ids: items.map((i) => i.id), paths, lines: true, keep: o.keep } : null });
+  return r && { out: r.items.some((i) => i.outward.length), in: r.items.some((i) => i.inward.length), hasInner: r.hasInner };
+}
+
+export async function offsetSelection(o: Offset) {
+  clearBooleanPreview();
   const s = getState();
   const items = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
   if (!items.length) return toast("Select closed vector shapes to offset.");
   try {
-    const made: VectorItem[] = [];
-    for (const it of items) {
-      const paths = await api.offsetPaths(it.paths, distance, round);
-      if (paths.length) made.push({ kind: "vector", id: newId(), layerId: it.layerId, name: `${it.name} ${distance > 0 ? "outset" : "inset"} ${fmtLen(Math.abs(distance), getState().units)}`, paths });
-    }
-    if (!made.length) return toast("Nothing left — the inset is larger than the shape.", "error");
-    const remove = keepOriginal ? new Set<string>() : new Set(items.map((i) => i.id));
+    const r = await runOffset(items, o);
+    const by = fmtLen(o.distance, s.units);
+    const made: VectorItem[] = items.flatMap((it, i) =>
+      ([["outset", r.items[i].outward], ["inset", r.items[i].inward]] as const)
+        .filter(([, paths]) => paths.length)
+        .map(([what, paths]): VectorItem => ({ kind: "vector", id: newId(), layerId: it.layerId, name: `${it.name} ${what} ${by}`, paths })));
+    if (!made.length) return toast(o.direction === "out" ? "Only closed shapes can be offset." : "Nothing left — the inset is larger than the shape.", "error");
+    const remove = o.keep ? new Set<string>() : new Set(items.map((i) => i.id));
     finishEdit(s, items, () => {
       const doc = getState().doc;
       commit({ ...doc, items: [...doc.items.filter((i) => !remove.has(i.id)), ...made] }, { selection: made.map((m) => m.id) });

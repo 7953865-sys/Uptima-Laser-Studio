@@ -492,13 +492,26 @@
           "type": "number",
           "description": "mm"
         },
-        "round": {
-          "type": "boolean",
-          "description": "Round corners (default true)"
-        },
         "keep_original": {
           "type": "boolean",
           "description": "Default true"
+        },
+        "both": {
+          "type": "boolean",
+          "description": "One outline on each side; the sign of distance then doesn't matter"
+        },
+        "corners": {
+          "type": "string",
+          "enum": [
+            "round",
+            "bevel",
+            "sharp"
+          ],
+          "description": "Default round"
+        },
+        "outer_only": {
+          "type": "boolean",
+          "description": "Leave out holes and shapes inside others"
         }
       },
       "required": [

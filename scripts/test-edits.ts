@@ -7,6 +7,7 @@ const invoke = async (cmd: string, a: any) => {
   during();
   during = () => {};
   const box = [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 9 }] }];
+  if (/offset_items/.test(cmd)) return { items: a.items.map(() => ({ outward: a.options.outward ? box : [], inward: a.options.inward ? box : [] })), hasInner: false };
   if (/boolean|offset/.test(cmd)) return box;
   if (/clean/.test(cmd)) return [box, { pathsBefore: 4, pathsAfter: 1, openBefore: 2, openAfter: 0, duplicatesRemoved: 1, overlapMm: 1 }];
   if (/nest/.test(cmd)) return a.parts.map((_: any, i: number) => ({ dx: 100 + i * 20, dy: 0, rotation: 0 }));
@@ -53,7 +54,7 @@ function check(ok: unknown, what: string) {
   // each edit: another object added and one moved meanwhile stay; then one that uses a changed object does nothing
   const edits: [string, () => Promise<unknown>][] = [
     ["Weld", () => A.booleanSelection("union")],
-    ["Offset", () => A.offsetSelection(1, true, false)],
+    ["Offset", () => A.offsetSelection({ distance: 1, direction: "out", corners: "round", outerOnly: false, keep: false })],
     ["Auto-join", () => C.cleanUp("join")],
     ["Delete Duplicates", () => C.cleanUp("dedupe")],
     ["Nest", () => C.nestSelection({ ...C.nestSettings(), group: false })],

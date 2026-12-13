@@ -321,7 +321,7 @@ export function DesignCanvas() {
 
     // items (the ones a Weld / Subtract / … preview replaces fade back)
     const bp = boolPreview && boolPreview.ids.every((id) => sel.includes(id)) ? boolPreview : null;
-    const fading = new Set(bp?.ids ?? []);
+    const fading = new Set(bp && !bp.keep ? bp.ids : []);
     const layers = new Map(doc.layers.map((l) => [l.id, l]));
     pruneLooks(new Set(doc.items.map((i) => i.id)));
     for (const it of doc.items) {
@@ -392,7 +392,7 @@ export function DesignCanvas() {
     }
     ctx.globalAlpha = 1;
 
-    // Weld / Subtract / Intersect / Exclude result, while the pointer is on its button
+    // Weld / Subtract / Intersect / Exclude result, while the pointer is on its button; Offset's while its form is open
     if (bp) {
       ctx.save();
       ctx.beginPath();
@@ -402,7 +402,7 @@ export function DesignCanvas() {
       }
       ctx.fillStyle = col("--accent");
       ctx.globalAlpha = 0.25;
-      ctx.fill("evenodd");
+      if (!bp.lines) ctx.fill("evenodd");
       ctx.globalAlpha = 1;
       ctx.strokeStyle = col("--accent");
       ctx.lineWidth = 1.5;

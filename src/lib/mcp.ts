@@ -503,7 +503,14 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   combine_shapes: (a) => onSelection(findItems(a.ids).map((i) => i.id), () => booleanSelection(a.op)),
 
   offset_shapes: (a) =>
-    onSelection(findItems(a.ids).map((i) => i.id), () => offsetSelection(num(a.distance, "distance"), a.round ?? true, a.keep_original ?? true)),
+    onSelection(findItems(a.ids).map((i) => i.id), () => {
+      const d = num(a.distance, "distance");
+      if (!d) throw new Error("distance can't be 0.");
+      return offsetSelection({
+        distance: Math.abs(d), direction: a.both ? "both" : d < 0 ? "in" : "out",
+        corners: a.corners ?? (a.round === false ? "sharp" : "round"), outerOnly: !!a.outer_only, keep: a.keep_original ?? true,
+      });
+    }),
 
   grid_array: (a) => {
     const cols = Math.max(1, Math.round(num(a.columns, "columns"))), rows = Math.max(1, Math.round(num(a.rows, "rows")));
