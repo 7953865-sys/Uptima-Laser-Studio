@@ -47,6 +47,28 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.20.0
+
+- **Simulate any laser:** choose View ▸ Virtual Laser, or Simulate when Connect can't reach your laser, and watch the job
+  burn in 3D with nothing connected. No laser yet? Add a laser ▸ "I don't have a laser yet" lets you pick a model and
+  try it.
+- **Laser backup:** save a laser's settings and calibration to a file and restore them on any computer. Adding a laser
+  you removed before offers its calibration and settings back.
+- **Safer jobs:** no stray line burned on the way to the first shape or between rotary strips, and only one job or frame
+  at a time. Stop also cancels a job that's still being prepared. Disconnecting or quitting during a job asks first,
+  then stops the lasers PiLight feeds as they burn. A job stops if a GRBL laser refuses a move or power command, and
+  Start warns when a job reaches past the bed.
+- **xTool P2, P2S and P3, check before your first job:** Offset X / Y and Scale X / Y in Laser Settings now apply to jobs
+  and frames; they were ignored before. If you calibrated with an earlier version, set all four to 0, then run
+  Calibrate Laser… ▸ Position and scale once.
+- **Offset:** outward, inward or both, with bevel corners, outer outlines only and a live preview.
+- **Layers:** objects on the canvas stack in the order of the layer list, and a sub-layer can be set to Run last, after
+  every other layer. Outline after engraving now burns at its own speed and power.
+- **Pictures:** a pencil button on the canvas opens Adjust Image.
+- **Arrays & nesting:** a Group checkbox keeps the copies together.
+- **Design fixes:** edits you make while Weld, Offset, Nest or Trace is working are kept, and nesting, Auto-join and
+  Delete Duplicates leave locked and hidden layers alone.
+
 ### 0.19.0
 
 - **Rotary work area:** with a rotary on, the canvas becomes the object's surface: across is once round the object,
