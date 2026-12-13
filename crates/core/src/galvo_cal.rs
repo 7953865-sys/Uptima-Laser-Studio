@@ -575,13 +575,14 @@ const MAX_SIDE: usize = 3200;
 /// Dark (or, with `bright`, light) patches against the local brightness (paper shading, uneven light): the patches, a label
 /// per pixel (patch index + 1), the working size and the shrink factor.
 fn patches(img: &image::DynamicImage, bright: bool) -> Patches {
-    patches_closed(img, bright, false)
+    patches_closed(img, bright, None)
 }
 
-/// As `patches`, with `close`: small gaps inside a mark filled first (dilate, then erode). For paper burned through
+/// As `patches`, with `close`: gaps inside a mark up to about twice `close` px wide filled first (dilate, then
+/// erode). For paper burned through
 /// where a cross's arms cross: its middle then shows what's behind the paper and the cross falls apart into arms
 /// (the Omni 1 on thin paper, 2026-12-10).
-fn patches_closed(img: &image::DynamicImage, bright: bool, close: bool) -> Patches {
+fn patches_closed(img: &image::DynamicImage, bright: bool, close: Option<usize>) -> Patches {
     let luma = img.to_luma8();
     let (w0, h0) = (luma.width() as usize, luma.height() as usize);
     let k = w0.max(h0).div_ceil(MAX_SIDE).max(1);
@@ -616,7 +617,7 @@ fn patches_closed(img: &image::DynamicImage, bright: bool, close: bool) -> Patch
             let mean = (s / ((yb - ya) * (xb - xa)) as f64) as f32;
             let v = g[y * w + x];
             // the last try (`close`) also takes fainter marks: a light burn on thin paper
-            let (ratio, gap) = if close { (0.95, 5.0) } else { (0.80, 12.0) };
+            let (ratio, gap) = if close.is_some() { (0.95, 5.0) } else { (0.80, 12.0) };
             if !bright && v < mean * ratio && mean - v > gap {
                 weight[y * w + x] = mean - v;
             } else if bright && v > mean * 1.20 && v - mean > 12.0 {
@@ -625,8 +626,8 @@ fn patches_closed(img: &image::DynamicImage, bright: bool, close: bool) -> Patch
         }
     }
     drop(ii);
-    if close {
-        close_gaps(&mut weight, w, h, (w.max(h) / 150).max(3));
+    if let Some(r) = close {
+        close_gaps(&mut weight, w, h, r, !bright);
     }
     let mut label = vec![0u32; w * h];
     let mut comps: Vec<Comp> = Vec::new();
@@ -738,7 +739,7 @@ fn square_filter(src: &[bool], w: usize, h: usize, r: usize, any: bool) -> Vec<b
 /// Fill gaps up to about 2·`r` px wide inside marks (a closing), then cut solid blocks (the small square) off the
 /// thin arms they touch (what survives an opening, with a one-pixel cut round it), so a cross burned against the
 /// square still reads as a cross. Filled pixels get a small weight, so they join a mark without pulling its middle.
-fn close_gaps(weight: &mut [f32], w: usize, h: usize, r: usize) {
+fn close_gaps(weight: &mut [f32], w: usize, h: usize, r: usize, unthread: bool) {
     let on: Vec<bool> = weight.iter().map(|&v| v > 0.0).collect();
     let closed = square_filter(&square_filter(&on, w, h, r, true), w, h, r, false);
     for (i, &c) in closed.iter().enumerate() {
@@ -748,7 +749,8 @@ fn close_gaps(weight: &mut [f32], w: usize, h: usize, r: usize) {
     }
     // thin threads of faint paper texture between marks go (an opening of 2 px): they joined a cross to the dot
     // below it on a faint burn (IMG_6594, the user 2026-12-10), and four dots then passed for the crosses
-    let kept = square_filter(&square_filter(&closed, w, h, 2, false), w, h, 2, true);
+    // (not on light marks: their cut-off is the usual one, so no such texture, and it would cut a ragged arm again)
+    let kept = if unthread { square_filter(&square_filter(&closed, w, h, 2, false), w, h, 2, true) } else { closed };
     for i in 0..w * h {
         if !kept[i] {
             weight[i] = 0.0;
@@ -804,10 +806,27 @@ fn read_marks(img: &image::DynamicImage, dark: &Patches, printed: &[usize], cam:
                 (Ok(a), Err(_)) => Ok(a),
                 (Err(_), Ok(b)) => Ok(b),
                 (Err(a), Err(b)) => {
-                    // last try: dark marks with small gaps filled (a cross burned through in the middle)
-                    let closed = patches_closed(img, false, true);
-                    read_burn(&closed.0, &closed.1, closed.2, size, printed, cam, zone, layout)
-                        .map_err(|c| [a, b, c].into_iter().max_by_key(|e| stage(e)).unwrap())
+                    // last try: gaps filled, dark marks (a cross burned through in the middle)...
+                    let closed = patches_closed(img, false, Some((dark.2.max(dark.3) / 150).max(3)));
+                    let c = match read_burn(&closed.0, &closed.1, closed.2, size, printed, cam, zone, layout) {
+                        Ok(r) => return Ok(r),
+                        Err(c) => c,
+                    };
+                    // ...then light ones (a cross whose arm came apart into flecks: the COX on black card, 2026-12-13).
+                    // Tiny gaps first: bigger ones also join the specks round a burn
+                    let mut best: Option<Burn> = None;
+                    for r in 1..=(dark.2.max(dark.3) / 430).max(3) {
+                        let p = patches_closed(img, true, Some(r));
+                        if let Ok(r) = read_burn(&p.0, &p.1, p.2, size, &[], cam, zone, layout) {
+                            if best.as_ref().is_none_or(|b| r.2.len() < b.2.len()) {
+                                best = Some(r);
+                            }
+                            if best.as_ref().is_some_and(|b| b.2.is_empty()) {
+                                break;
+                            }
+                        }
+                    }
+                    best.ok_or_else(|| [a, b, c].into_iter().max_by_key(|e| stage(e)).unwrap())
                 }
             }
         }
@@ -957,6 +976,12 @@ fn read_burn(comps: &[Comp], label: &[u32], w: usize, size: (f64, f64), printed:
     let mut crosses: Vec<usize> = (0..comps.len()).filter(|&i| is_cross(i, &comps[i]) && cam.is_none_or(|c| in_box(c.to_sheet(comps[i].center())))).collect();
     crosses.sort_by(|&a, &b| comps[b].area.cmp(&comps[a].area));
     let pick: Vec<usize> = crosses.iter().take(8).copied().collect();
+    let dotlike: Vec<f64> = comps
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| !printed.contains(i) && !crosses.contains(i) && c.solid() && cam.is_none_or(|k| in_box(k.to_sheet(c.center()))))
+        .map(|(_, c)| c.area as f64)
+        .collect();
     let mut best: Option<[usize; 4]> = None;
     let mut best_score = 0.0;
     for a in 0..pick.len() {
@@ -967,6 +992,12 @@ fn read_burn(comps: &[Comp], label: &[u32], w: usize, size: (f64, f64), printed:
                     let ar = ids.map(|i| comps[i].area as f64);
                     let (lo, hi) = (ar.iter().cloned().fold(f64::MAX, f64::min), ar.iter().cloned().fold(0.0, f64::max));
                     if hi > 3.0 * lo {
+                        continue;
+                    }
+                    // dots with specks on them can pass for crosses, and four of them then read as "mirrored" (a cross
+                    // whose arm came apart: the COX, 2026-12-13). Real crosses are far bigger than the dots, so with
+                    // many solid marks about their size, these are dots (the printed targets are bigger still)
+                    if dotlike.iter().filter(|&&v| v > 0.5 * lo && v < 1.5 * hi).count() >= 8 {
                         continue;
                     }
                     let score = lo + ar.iter().sum::<f64>() * 0.01;
@@ -1615,6 +1646,41 @@ mod tests {
                 assert!(dist(p.landed, laser(p.asked)) < 0.06, "{turn}°: dot {},{}", p.i, p.j);
             }
         }
+    }
+
+    /// The COX on black card, 2026-12-13: an arm of one cross came apart, and four dots with specks on them passed for
+    /// the crosses, so a good burn was called mirrored.
+    #[test]
+    fn a_cross_whose_arm_came_apart() {
+        let (sheet, layout) = setup();
+        let cam = phone();
+        let mut img = photo_on(&sheet, &layout, &cam, false, 0.0, true, false).to_luma8();
+        let mid = sheet.ring / 2.0;
+        let n = layout.n - 1;
+        // where `photo_on` draws a grid place (turn 0)
+        let at = |i: usize, j: usize| {
+            let a = laser(layout.node(i, j));
+            (mid + 3.0 + a.0, mid - 2.0 + a.1)
+        };
+        let (br, specks) = (at(n, n), [at(2, 3), at(5, 2), at(3, 6), at(6, 5)]);
+        for py in 0..cam.h {
+            for px in 0..cam.w {
+                let q = cam.to_sheet((px as f64 + 0.5, py as f64 + 0.5));
+                // a thin cut across the lower arm, just under the middle
+                if (q.0 - br.0).abs() < CROSS_BAR && (q.1 - br.1 - CROSS_BAR * 0.9).abs() < 0.12 {
+                    img.put_pixel(px, py, image::Luma([32]));
+                }
+                // dots with whiskers: small crosses to the reader
+                for s in specks {
+                    let (dx, dy) = ((q.0 - s.0).abs(), (q.1 - s.1).abs());
+                    if (dx < 0.25 && dy < DOT_R * 1.7) || (dy < 0.25 && dx < DOT_R * 1.7) {
+                        img.put_pixel(px, py, image::Luma([200]));
+                    }
+                }
+            }
+        }
+        let read = read_photo(&image::DynamicImage::ImageLuma8(img), &sheet, &layout).unwrap_or_else(|e| panic!("{e}"));
+        assert!(read.missing.is_empty(), "missing {:?}", read.missing);
     }
 
     #[test]
