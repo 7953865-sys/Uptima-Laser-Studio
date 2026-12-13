@@ -75,6 +75,11 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
   const f = JSON.parse(file);
   check(!M.removedLaserLike(fresh) && f.removed.length === 0 && f.mine.includes("old") && f.custom.some((c: any) => c.id === "old" && c.galvo.correction), "back on the list with its calibration, no longer kept aside");
 
+  // Laser Settings open while its device is edited
+  const was = g("x"), now = g("x", { maxRate: 9, accel: 5, deviceBase: { v: 2 } });
+  const merged = K.withSaved({ ...was, accel: 7, name: "typed" }, was, now) as any;
+  check(merged.maxRate === 9 && merged.deviceBase.v === 2 && merged.accel === 7 && merged.name === "typed", "the device's new values come in, what was typed stays");
+
   // ---- backup files
   const B = await import("../src/lib/laserBackup");
   const A = await import("../src/lib/actions/backup");

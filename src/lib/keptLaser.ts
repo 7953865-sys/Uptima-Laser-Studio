@@ -73,3 +73,13 @@ export function giveBack(fresh: Machine, old: Machine): Machine {
   }
   return out;
 }
+
+/** Settings being edited (`draft`) after the saved laser went from `was` to `now` underneath: what changed there comes
+ *  in, except the settings the user changed in the draft. */
+export function withSaved(draft: Machine, was: Machine, now: Machine): Machine {
+  const out = { ...draft } as unknown as Record<string, unknown>;
+  const d = out, w = was as unknown as Record<string, unknown>, n = now as unknown as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(w), ...Object.keys(n)]))
+    if (!same(w[k], n[k]) && same(d[k], w[k])) out[k] = n[k];
+  return out as unknown as Machine;
+}

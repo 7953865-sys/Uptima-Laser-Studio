@@ -23,6 +23,7 @@ import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { ConnectStep } from "./AddLaserWizard";
 import { openCalibrate } from "./CalibrateDialog";
 import { ChecklistDialog, type CheckId } from "./SetupChecklist";
+import { withSaved } from "../lib/keptLaser";
 import { calStale } from "../lib/galvoCal";
 import { fmtLen } from "../lib/units";
 import { deviceTabsFor, makerValue, registerDeviceTab, setMakerValue, type DeviceTab, type DeviceTabProps, type MakerField, type MakerPage } from "../lib/deviceTabs";
@@ -46,6 +47,18 @@ export function MachineDialog() {
     if (wasCalibrating.current && !calibrating) setM((cur) => (cur ? withCalibration(cur) : cur));
     wasCalibrating.current = calibrating;
   }, [calibrating]);
+  // Edit Device… opens over this dialog, which is there again when it closes (the user, 2026-12-13). Saving the device may
+  // have updated the laser: take that in, except where it was changed here
+  const editing = useStore((s) => !!s.deviceEditor);
+  const before = useRef<Machine | null>(null);
+  useEffect(() => {
+    const now = getState().machines.find((x) => x.id === draft?.id) ?? null;
+    if (!editing && before.current && now) {
+      const was = before.current;
+      setM((cur) => (cur && cur.id === now.id ? withSaved(cur, was, now) : cur));
+    }
+    before.current = editing ? now : null;
+  }, [editing]);
   if (!draft || !m) return null;
   const close = () => setState({ machineDraft: null });
   const up = (p: Partial<Machine>) => setM({ ...m, ...p });
@@ -90,7 +103,7 @@ export function MachineDialog() {
             </button>
           )}
           {!isNew && !m.virtualLaser && (
-            <button className="btn" title="Open the laser device file it was set up from in the Laser Device Editor (or make one from these settings)" onClick={() => { close(); editDeviceOf(m); }}>
+            <button className="btn" title="Open the laser device file it was set up from in the Laser Device Editor (or make one from these settings)" onClick={() => void editDeviceOf(m)}>
               Edit Device…
             </button>
           )}
