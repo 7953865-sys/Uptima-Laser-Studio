@@ -51,6 +51,10 @@ function check(ok: unknown, what: string) {
   const own = S.ownIds([sq("a", 0), sq("b", 1), sq("a", 2)]);
   check(own[0].id === "a" && own[1].id === "b" && own[2].id !== "a" && new Set(own.map((i) => i.id)).size === 3, "a repeated id in a file: the second object gets its own");
 
+  // what burns last is on top: the list's order first, then the order made
+  const order = (ls: string[]) => S.inBurnOrder({ layers: ls.map((id) => ({ id })), items: [sq("g", 0, "green"), sq("r1", 0, "red"), sq("r2", 0, "red")] } as any).map((i) => i.id).join();
+  check(order(["red", "green"]) === "r1,r2,g" && order(["green", "red"]) === "g,r1,r2", "objects lie in the layer list's order");
+
   // each edit: another object added and one moved meanwhile stay; then one that uses a changed object does nothing
   const edits: [string, () => Promise<unknown>][] = [
     ["Weld", () => A.booleanSelection("union")],

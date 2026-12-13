@@ -1,5 +1,6 @@
 // A small picture of a page's design for the Pages pulldown: the work area
 // with every visible shape in its layer color, and pictures as themselves.
+import { inBurnOrder } from "../lib/store";
 import { memo } from "react";
 import { imageCache } from "../lib/actions";
 import type { Doc } from "../lib/types";
@@ -13,7 +14,7 @@ export const PageThumb = memo(function PageThumb({ doc, bedW, bedH, size = 34 }:
   return (
     <svg className="page-thumb" width={w} height={h} viewBox={`0 0 ${bedW} ${bedH}`} preserveAspectRatio="xMidYMid meet">
       <rect x={0} y={0} width={bedW} height={bedH} fill="#f4f1ea" />
-      {doc.items.map((it) => {
+      {inBurnOrder(doc).map((it) => {
         const l = layers.get(it.layerId);
         if (l?.hidden) return null;
         if (it.kind === "image") {

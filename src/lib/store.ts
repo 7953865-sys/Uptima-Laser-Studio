@@ -768,6 +768,13 @@ export function pickable(it: Item, doc: Doc = state.doc): boolean {
   const l = doc.layers.find((x) => x.id === it.layerId);
   return !l?.hidden && !l?.locked;
 }
+/** The objects as they burn: the top layer of the list first, each layer's in the order they were made. Drawn this way,
+ *  what burns last lies on top (the user, 2026-12-13). */
+export function inBurnOrder(doc: Pick<Doc, "layers" | "items">): Item[] {
+  const at = new Map(doc.layers.map((l, i) => [l.id, i]));
+  const n = (it: Item) => at.get(it.layerId) ?? -1;
+  return [...doc.items].sort((a, b) => n(a) - n(b)); // a stable sort: the order within a layer stays
+}
 /** Is this item drawn on the canvas? */
 export function shown(it: Item, doc: Doc = state.doc): boolean {
   return !doc.layers.find((x) => x.id === it.layerId)?.hidden;

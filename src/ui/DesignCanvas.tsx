@@ -22,7 +22,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { canMeasureHeight, measureMaterial } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
@@ -31,7 +31,7 @@ import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezi
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
 import { PagesBar } from "./Toolbars";
-import type { BBox, CurveNode, Doc, Item, Pt, ShapeSpec, ShapeType, VectorItem } from "../lib/types";
+import type { BBox, CurveNode, Doc, Item, Layer, Pt, ShapeSpec, ShapeType, VectorItem } from "../lib/types";
 
 type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
@@ -211,7 +211,7 @@ export function DesignCanvas() {
     const tol = PICK_PX / view.scale;
     const modes = new Map(doc.layers.map((l) => [l.id, l.mode]));
     let best: { it: Item; d: number } | null = null;
-    for (const it of [...doc.items].reverse()) {
+    for (const it of inBurnOrder(doc).reverse()) { // the one drawn on top first
       if (!pickable(it, doc) || !filter(it)) continue;
       const m = modes.get(it.layerId);
       const d = hitDist(it, p, tol, m === "fill" || m === "image");
@@ -324,7 +324,29 @@ export function DesignCanvas() {
     const fading = new Set(bp && !bp.keep ? bp.ids : []);
     const layers = new Map(doc.layers.map((l) => [l.id, l]));
     pruneLooks(new Set(doc.items.map((i) => i.id)));
-    for (const it of doc.items) {
+    const outline = (l: Layer | undefined) => {
+      ctx.strokeStyle = l?.color ?? "#888";
+      ctx.lineWidth = 1.25;
+      // tool layers (never burned) draw dashed so they read as guides
+      if (l?.mode === "tool") ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    const trace = (it: VectorItem) => {
+      ctx.beginPath();
+      for (const p of it.paths) {
+        p.pts.forEach((q, i) => {
+          const v = toPx(q);
+          if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y);
+        });
+        if (p.closed) ctx.closePath();
+      }
+    };
+    const ordered = inBurnOrder(doc);
+    const overlaps = (a: BBox, b: BBox) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
+    // a picture hides what's under it: outlines that burn before one are drawn again over it
+    const lastImage = ordered.map((it) => it.kind === "image" && !layers.get(it.layerId)?.hidden).lastIndexOf(true);
+    for (const it of ordered) {
       const l = layers.get(it.layerId);
       if (l?.hidden) continue;
       const color = l?.color ?? "#888";
@@ -370,25 +392,23 @@ export function DesignCanvas() {
         ctx.strokeRect(-w / 2, -h / 2, w, h);
         ctx.restore();
       } else {
-        ctx.beginPath();
-        for (const p of it.paths) {
-          p.pts.forEach((q, i) => {
-            const v = toPx(q);
-            if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y);
-          });
-          if (p.closed) ctx.closePath();
-        }
+        trace(it);
         if (l?.mode === "fill" || l?.mode === "image") {
           ctx.fillStyle = color + "55";
           ctx.fill("evenodd");
         }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.25;
-        // tool layers (never burned) draw dashed so they read as guides
-        if (l?.mode === "tool") ctx.setLineDash([5, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        outline(l);
       }
+    }
+    for (let i = 0; i < lastImage; i++) {
+      const it = ordered[i];
+      const l = layers.get(it.layerId);
+      if (it.kind !== "vector" || l?.hidden) continue;
+      const b = itemBox(it);
+      if (!ordered.some((o, j) => j > i && o.kind === "image" && !layers.get(o.layerId)?.hidden && overlaps(itemBox(o), b))) continue;
+      ctx.globalAlpha = (l && !l.enabled ? 0.3 : 1) * (fading.has(it.id) ? 0.25 : 1);
+      trace(it);
+      outline(l);
     }
     ctx.globalAlpha = 1;
 

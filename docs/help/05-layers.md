@@ -21,7 +21,10 @@ A layer is a color plus a set of laser settings.
 - **Mode.** A layer burns its objects one of four ways: **Line**, **Fill**, **Image** or **Tool** (see
   [Modes](#modes)). Pictures can only go on an **Image** layer, and shapes and text only on the other kinds.
 - **Run order.** Layers run from the top of the list down. Drag a layer up or down to change the order. A common
-  order is engraving first and cutting last, so parts don't drop or shift before they're engraved.
+  order is engraving first and cutting last, so parts don't drop or shift before they're engraved. The design is drawn
+  the same way: where objects overlap, the one that burns last lies on top, and a click picks it.
+  PiLight never changes the order by itself: a cut above an engraving burns first. (A rotary on a galvo laser burns
+  the design strip by strip, all layers in order in each strip.)
 
 <!-- screenshot: the Layers pane with three layers, one of them with a sub-layer, and the settings below -->
 
