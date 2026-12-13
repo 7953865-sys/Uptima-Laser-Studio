@@ -498,8 +498,8 @@ lines are is set on their layer; see [Layers](05-layers.md).
 
 ### Adjust Image
 
-Right-click a picture and choose **Adjust Image…** to change its tones, with a preview of the dots the laser will
-burn.
+Select a picture and click the small {{shape.settings}} pencil button at its top-right corner to change its
+tones, with a preview of the dots the laser will burn.
 
 <!-- screenshot: the Adjust Image dialog, picture as imported beside how it will engrave -->
 
@@ -598,7 +598,7 @@ On an object (right-clicking something that isn't selected selects it first):
   and **Nest Parts**.
 - **Move to Layer**.
 - Depending on what's selected: **Edit Nodes**, **Edit Text on Path…**, **Edit Barcode…**, **Put Text on Path**,
-  **Mask Image to Shape**, **Adjust Image…**, the three **Trace** commands and **Remove Mask**.
+  **Mask Image to Shape**, the three **Trace** commands and **Remove Mask**.
 - **Shape Tools**: **Weld / Union**, **Subtract**, **Intersect**, **Exclude**, **Combine**, **Break Apart**,
   **Auto-join** and **Delete Duplicates**.
 - **Convert to Path** and **Convert to Bitmap**.

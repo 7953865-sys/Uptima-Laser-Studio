@@ -12,6 +12,7 @@ import { showCanvasMenu, showNodeMenu } from "./contextMenu";
 import { TextInPlace } from "./TextInPlace";
 import { TextBadge } from "./TextBadge";
 import { ShapeBadge } from "./ShapeBadge";
+import { ImageBadge } from "./ImageBadge";
 import { t } from "../lib/i18n";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are counterclockwise from →, as on paper. */
@@ -1148,6 +1149,7 @@ export function DesignCanvas() {
       <TextInPlace view={view} />
       <TextBadge view={view} />
       <ShapeBadge view={view} />
+      <ImageBadge view={view} />
       <div className="canvas-foot">
       <PagesBar />
       <div className="canvas-hud">

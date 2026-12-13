@@ -31,6 +31,14 @@ export function shapeFields(sh: ShapeSpec) {
 // the tools that leave a just-drawn shape selected
 const SHAPE_TOOLS = ["select", "rect", "polygon", "star", "shape"];
 
+/** The edit badges' pencil (a picture's uses it too: ImageBadge.tsx). */
+export const PencilIcon = () => (
+  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </svg>
+);
+
 export function ShapeBadge({ view }: { view: View }) {
   const tool = useStore((s) => s.tool);
   const sel = useStore((s) => s.selection);
@@ -57,10 +65,7 @@ export function ShapeBadge({ view }: { view: View }) {
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => setOpen((o) => !o)}
       >
-        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 20h4L19 9l-4-4L4 16z" />
-          <path d="M13.5 6.5l4 4" />
-        </svg>
+        <PencilIcon />
       </button>
       {open && (
         <FloatPanel anchor={badge} onClose={() => setOpen(false)} className="text-options shape-options">

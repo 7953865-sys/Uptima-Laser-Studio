@@ -158,7 +158,7 @@ export async function showCanvasMenu(hit: Item | null) {
     if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }) });
     if (textAndGuide(sel)) items.push({ text: t("Put Text on Path"), action: () => putTextOnPath(), ...ic("tools.textOnPath") });
     if (maskPair(sel)) items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask") });
-    if (images.length === 1) items.push({ text: t("Adjust Image…"), action: () => setState({ imageAdjustId: images[0].id }) });
+    // no Adjust Image… here: it's on the picture's pencil badge (ImageBadge.tsx; the user, 2026-12-13)
     if (images.length) {
       items.push(
         { text: t("Trace Image Simple"), action: () => traceSelection(true) },
