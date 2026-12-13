@@ -47,6 +47,14 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.20.1
+
+- **Aliencell X1 on Windows:** PiLight no longer drops the connection whenever the laser is quiet for a moment.
+- **xTool P2, P2S and P3, if you're updating from 0.19.0 or earlier, check before your first job:** Offset X / Y and
+  Scale X / Y in Laser Settings now apply to jobs and frames; they were ignored before. If you calibrated with an
+  earlier version, set all four to 0, then run Calibrate Laser… ▸ Position and scale once.
+- Everything else new since 0.19.0 is listed under 0.20.0.
+
 ### 0.20.0
 
 - **Simulate any laser:** choose View ▸ Virtual Laser, or Simulate when Connect can't reach your laser, and watch the job

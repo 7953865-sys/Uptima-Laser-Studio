@@ -122,6 +122,9 @@ pub fn decode(body: &[u8]) -> Option<(String, Fields)> {
 
 // ---------- ZeroMQ (ZMTP 3, NULL) ----------
 
+/// Nothing came within the time allowed; the connection is still up.
+const QUIET: &str = "the laser didn't answer (timed out)";
+
 /// A ZeroMQ connection of one socket type ("REQ" or "SUB").
 pub struct Zmtp {
     s: TcpStream,
@@ -189,6 +192,8 @@ impl Zmtp {
                 Ok(0) => return Err("the laser closed the connection".into()),
                 Ok(k) => self.buf.extend_from_slice(&b[..k]),
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                // by its kind: Windows words it quite differently (and in the user's language)
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => return Err(QUIET.into()),
                 Err(e) => return Err(e.to_string()),
             }
         }
@@ -496,7 +501,7 @@ impl Feed {
     pub fn next(&mut self) -> Result<Option<(String, Fields)>, String> {
         match self.sub.read_message() {
             Ok(frames) => Ok(frames.last().and_then(|b| decode(b))),
-            Err(e) if e.contains("timed out") || e.contains("would block") || e.contains("Resource temporarily") => Ok(None),
+            Err(e) if e == QUIET => Ok(None),
             Err(e) => Err(e),
         }
     }
