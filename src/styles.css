@@ -1364,6 +1364,9 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 
 /* sub-layers: child rows under their layer (src/lib/subLayers.ts) */
 .layer-row.sub { margin-left: 14px; }
+/* those that run last sit at the bottom of the list, under a small heading */
+.layer-row.sub.last { margin-left: 0; }
+.layer-last-head { flex: none; padding: 4px 6px 2px; margin-top: 3px; border-top: 1px solid var(--line); font-size: 10.5px; color: var(--muted); }
 /* a sub-layer's remove button sits where a tree's branch would: a bordered button, so it doesn't read as a bullet */
 .layer-row.sub .sub-remove {
   width: 16px; height: 16px; flex: none; padding: 0; display: grid; place-items: center; cursor: pointer;

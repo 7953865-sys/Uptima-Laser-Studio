@@ -197,12 +197,14 @@ function layerPatch(a: Args): Partial<Layer> {
   return p as Partial<Layer>;
 }
 
+const runLast = (a: Args): Pick<SubLayer, "runLast"> => (a.run_last === undefined ? {} : { runLast: !!a.run_last });
+
 /** A sub-layer as the assistant sees it; its id is the key the other tools take */
 function subOut(l: Layer, sl: SubLayer) {
   return {
     id: subKey(l.id, sl.id), name: sl.name, type: typeName(sl), speed_mm_s: sl.speed, power_max: sl.powerMax, power_min: sl.powerMin,
     passes: sl.passes, ...(sl.mode !== "line" ? { interval: sl.interval, scan_angle: sl.scanAngle } : {}),
-    output: sl.enabled, ...(l.enabled ? {} : { off_with_its_layer: true }),
+    ...(sl.runLast ? { run_last: true } : {}), output: sl.enabled, ...(l.enabled ? {} : { off_with_its_layer: true }),
   };
 }
 
@@ -212,7 +214,7 @@ function layerOut(l: Layer, count: number) {
     passes: l.passes, ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}), ...(l.mode === "fill" ? { offset_pattern: !!l.offsetFill } : {}),
     output: l.enabled, ...(l.hidden ? { hidden: true } : {}), ...(l.locked ? { locked: true } : {}),
     ...(l.material ? { material: l.material.label } : {}), objects: count,
-    // sub-layers: more passes over this layer's objects, run right after it, in this order
+    // sub-layers: more passes over this layer's objects, run right after it, in this order (run_last: after every layer)
     ...(l.subs?.length ? { sub_layers: l.subs.map((sl) => subOut(l, sl)) } : {}),
   };
 }
@@ -540,12 +542,13 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (typeof a.id === "string" && isSubKey(a.id)) {
       findSettings(a.id);
       noOwnLook(a);
-      updateLayer(a.id, layerPatch(a));
+      updateLayer(a.id, { ...layerPatch(a), ...runLast(a) });
       const [lid, sid] = splitKey(a.id);
       const now = getState().doc.layers.find((x) => x.id === lid)!;
       return subOut(now, now.subs!.find((x) => x.id === sid)!);
     }
     const l = findLayer(a.id);
+    if (a.run_last !== undefined) throw new Error("run_last is for sub-layers; a layer runs where it is in the list.");
     const patch = layerPatch(a);
     if (patch.mode && (patch.mode === "image") !== (l.mode === "image") && getState().doc.items.some((i) => i.layerId === l.id)) {
       throw new Error("A layer with objects on it can't switch between pictures and outlines.");
@@ -560,7 +563,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (l.mode === "tool") throw new Error(`${l.name} is a tool layer: it isn't burned, so it has no sub-layers.`);
     noOwnLook(a);
     const had = new Set((l.subs ?? []).map((x) => x.id));
-    addSubLayer(l.id, layerPatch(a) as Partial<SubLayer>);
+    addSubLayer(l.id, { ...(layerPatch(a) as Partial<SubLayer>), ...runLast(a) });
     const now = getState().doc.layers.find((x) => x.id === l.id)!;
     return subOut(now, now.subs!.find((x) => !had.has(x.id))!);
   },

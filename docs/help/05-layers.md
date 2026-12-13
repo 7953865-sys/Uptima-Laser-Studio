@@ -73,6 +73,10 @@ Things to know:
   buttons.
 - Turning a layer's output off turns its sub-layers off too. Their own setting is kept for when the layer is back on.
 - If a layer has several sub-layers, they run in list order. Drag a sub-layer up or down to change that order.
+- **Run last** makes a sub-layer wait until every layer has burned. Use it for a cut when another layer still has to be
+  engraved on the same part: otherwise the cut runs right after its own layer, and the part is loose before the rest is
+  engraved. The sub-layer moves to the bottom of the list, under **Run last**. If several run last, they go in the order
+  of their layers.
 - Which objects a sub-layer burns depends on its mode. An **Image** sub-layer burns the layer's pictures. A
   **Line** or **Fill** sub-layer burns its shapes and text, and the outline of each picture: what the picture
   actually burns, with white and see-through parts left out. So a **Line** sub-layer under a picture traces round it,

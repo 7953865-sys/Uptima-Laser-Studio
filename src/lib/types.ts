@@ -101,7 +101,10 @@ export interface Layer {
 }
 
 /** A sub-layer: a layer's settings without a color, objects or sub-layers of its own (its parent's are used) */
-export type SubLayer = Omit<Layer, "subs" | "color" | "hidden" | "locked">;
+export type SubLayer = Omit<Layer, "subs" | "color" | "hidden" | "locked"> & {
+  /** burns after every layer instead of right after its own (a cut that has to wait for another layer's engraving) */
+  runLast?: boolean;
+};
 
 export interface TextSpec {
   content: string;

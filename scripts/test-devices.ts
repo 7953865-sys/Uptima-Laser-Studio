@@ -27,7 +27,7 @@ import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
 import { parseLbrn } from "../src/lib/lbrn";
-import { expandSubLayers, findLayer, fullName, pictureOutline } from "../src/lib/subLayers";
+import { expandSubLayers, findLayer, fullName, moveSub, pictureOutline } from "../src/lib/subLayers";
 import { DEFAULT_SETTINGS, normalizeEntry } from "../src/lib/library";
 import { PARAM_INFO, defaultAxis, labelWidth, planTest, type TestParam } from "../src/lib/materialTest";
 
@@ -912,6 +912,14 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(on("A~s2") === "p1~s2", `an Image sub-layer goes over its pictures only (${on("A~s2")})`);
   ok(on("B") === "v2" && on("A") === "v1,p1", "the layers' own objects are unchanged");
   ok(expandSubLayers({ layers: [L("B", "line")], items: [] }).layers.length === 1, "no sub-layers: as it was");
+  // "Run last" (2026-12-13): a cut waits for the layers after its own; several keep the list's order
+  const sub = (id: string, runLast?: boolean) => ({ ...base, id, name: id, mode: "line", ...(runLast ? { runLast } : {}) }) as never as import("../src/lib/types").SubLayer;
+  const late = expandSubLayers({ layers: [L("A", "fill", [sub("s1", true), sub("s2")]), L("B", "fill", [sub("s3", true)]), L("C", "line")], items: [vec("v1", "A"), vec("v2", "B")] });
+  ok(late.layers.map((l) => l.id).join(",") === "A,A~s2,B,C,A~s1,B~s3", `sub-layers set to run last burn after every layer (${late.layers.map((l) => l.id)})`);
+  ok(late.layers.every((l) => !("runLast" in l)) && late.items.some((i) => i.id === "v1~s1" && i.layerId === "A~s1"), "…over their own layer's objects");
+  const ids = (s: { id: string }[] | null) => s?.map((x) => x.id).join(",");
+  const four = [sub("a"), sub("x", true), sub("b"), sub("y", true)];
+  ok(ids(moveSub(four, "b", 0)) === "b,x,a,y" && ids(moveSub(four, "x", 2)) === "a,y,b,x" && moveSub(four, "a", 1) === null, "dragging reorders only those that run at the same time");
   const offParent = expandSubLayers({ ...doc, layers: doc.layers.map((l) => (l.id === "A" ? { ...l, enabled: false } : l)) });
   ok(offParent.layers.filter((l) => l.id.startsWith("A")).every((l) => !l.enabled), "a layer's output off turns off its sub-layers");
   ok(doc.layers[0].subs!.every((s) => s.enabled), "…without changing their own output setting");

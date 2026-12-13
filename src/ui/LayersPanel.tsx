@@ -1,7 +1,7 @@
 import { addSubLayer, commit, getState, layerName, makeLayer, removeSubLayer, setState, toast, updateLayer, useStore } from "../lib/store";
-import { findLayer, isSubKey, splitKey, subKey } from "../lib/subLayers";
+import { findLayer, isSubKey, moveSub, runLastSubs, splitKey, subKey } from "../lib/subLayers";
 import { MenuIcon } from "./MenuIcon";
-import type { Dither, Layer } from "../lib/types";
+import type { Dither, Layer, SubLayer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -110,10 +110,11 @@ export function LayersPanel() {
   };
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
+  const activeLast = runLastSubs(layers).some((x) => subKey(x.layer.id, x.sub.id) === active); // its row moves to the bottom
   // the list scrolls past six layers: keep the active one in view
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(active)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active, layers.length]);
+  }, [active, layers.length, activeLast]);
   const [dropAt, setDropAt] = useState<number | null>(null); // insertion index while dragging
   const dragging = useRef<{ id: string; y0: number; moved: boolean; at: number | null } | null>(null);
   const swallowClick = useRef(false);
@@ -157,13 +158,13 @@ export function LayersPanel() {
     window.addEventListener("pointerup", onUp);
   };
   // drag a sub-layer up or down among its layer's sub-layers (the order they run in); a short press is a click
-  const [subDrop, setSubDrop] = useState<{ parent: string; at: number } | null>(null);
-  const subDown = (e: React.PointerEvent, parentId: string, subId: string) => {
+  const [subDrop, setSubDrop] = useState<{ parent: string; last: boolean; at: number } | null>(null);
+  const subDown = (e: React.PointerEvent, parentId: string, sub: SubLayer) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button, input")) return;
     e.stopPropagation();
     const y0 = e.clientY;
     let moved = false, at: number | null = null;
-    const rowsOf = () => [...(listRef.current?.querySelectorAll<HTMLElement>(`.layer-row.sub[data-parent="${CSS.escape(parentId)}"]`) ?? [])];
+    const rowsOf = () => [...(listRef.current?.querySelectorAll<HTMLElement>(`.layer-row.sub[data-parent="${CSS.escape(parentId)}"][data-last="${sub.runLast ? 1 : 0}"]`) ?? [])];
     const onMove = (ev: PointerEvent) => {
       if (!moved && Math.abs(ev.clientY - y0) < 5) return;
       moved = true;
@@ -174,7 +175,7 @@ export function LayersPanel() {
         const r = rows[k].getBoundingClientRect();
         if (ev.clientY < r.top + r.height / 2) { at = k; break; }
       }
-      setSubDrop({ parent: parentId, at });
+      setSubDrop({ parent: parentId, last: !!sub.runLast, at });
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -186,12 +187,8 @@ export function LayersPanel() {
       setTimeout(() => (swallowClick.current = false), 0);
       const doc = getState().doc;
       const l = doc.layers.find((x) => x.id === parentId);
-      const subs = [...(l?.subs ?? [])];
-      const from = subs.findIndex((x) => x.id === subId);
-      const to = at > from ? at - 1 : at;
-      if (!l || from < 0 || to === from) return;
-      const [moving] = subs.splice(from, 1);
-      subs.splice(to, 0, moving);
+      const subs = moveSub(l?.subs ?? [], sub.id, at);
+      if (!subs) return;
       commit({ ...doc, layers: doc.layers.map((x) => (x.id === parentId ? { ...x, subs } : x)) });
     };
     window.addEventListener("pointermove", onMove);
@@ -228,6 +225,69 @@ export function LayersPanel() {
   const setLayerFlag = (id: string, p: Partial<Layer>) => {
     updateLayer(id, p);
     if (p.hidden || p.locked) setState({ selection: getState().selection.filter((sid) => getState().doc.items.find((i) => i.id === sid)?.layerId !== id) });
+  };
+
+  const lastSubs = runLastSubs(layers);
+  /** A sub-layer's row: the `si`th of the `n` its layer has in that place (under it, or at the bottom of the list) */
+  const subRow = (l: Layer, sl: SubLayer, si: number, n: number) => {
+    const key = subKey(l.id, sl.id);
+    // off with its layer too: its own setting stays for when the layer is back on
+    const out = l.enabled && sl.enabled;
+    const drop = subDrop?.parent === l.id && subDrop.last === !!sl.runLast ? (subDrop.at === si ? "drop-above" : subDrop.at === n && si === n - 1 ? "drop-below" : "") : "";
+    return (
+      <div
+        key={key}
+        data-key={key}
+        data-parent={l.id}
+        data-last={sl.runLast ? 1 : 0}
+        onPointerDown={(e) => subDown(e, l.id, sl)}
+        className={`layer-row sub ${sl.runLast ? "last" : ""} ${drop} ${key === layer?.id ? "active" : ""} ${out ? "" : "off"}`}
+        title={sl.runLast ? t("Sub-layer of “{name}”, set to run last: burns after every layer. Click to show its settings", { name: l.name }) : t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
+        onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
+      >
+        {/* its own remove button, where a tree's branch would be: plain to see which sub-layer goes */}
+        <button
+          className="sub-remove"
+          title={t("Remove sub-layer “{name}”", { name: sl.name })}
+          aria-label={t("Remove sub-layer “{name}”", { name: sl.name })}
+          onClick={(e) => { e.stopPropagation(); removeSubLayer(key); }}
+        >
+          <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden><path d="M2 5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+        </button>
+        {sl.runLast && <span className="swatch" style={{ background: l.color }} />}
+        <div className="layer-main">
+          <div className="layer-name">{sl.runLast ? `${l.name} ▸ ${sl.name}` : sl.name}</div>
+          <div className="layer-sub">
+            {sl.mode === "tool" ? t("tool · not burned") : t("{mode} · {speed} · {power}{passes}", { mode: modeName(sl).toLowerCase(), speed: fmtSpeed(sl.speed, su), power: !has("power") ? `${sl.frequencyKhz} kHz` : `${sl.powerMax}%`, passes: sl.passes > 1 ? ` · ×${sl.passes}` : "" })}
+          </div>
+        </div>
+        {/* a sub-layer is shown and locked with its layer: keep the space so the output dots line up */}
+        <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>◉</button>
+        <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>🔓</button>
+        <button
+          className={`eye ${out ? "on" : ""}`}
+          disabled={!l.enabled}
+          title={!l.enabled ? t("Output off with its layer “{name}”", { name: l.name }) : sl.enabled ? t("Output on — click to skip this sub-layer") : t("Output off")}
+          onClick={(e) => { e.stopPropagation(); updateLayer(key, { enabled: !sl.enabled }); }}
+        >
+          {out ? "●" : "○"}
+        </button>
+        {sl.mode !== "tool" ? (
+          <button
+            className={`air ${sl.airAssist ? "on" : ""}`}
+            title={sl.airAssist ? t("Air assist on — click to turn it off for this layer") : t("Air assist off — click to turn it on")}
+            onClick={(e) => { e.stopPropagation(); updateLayer(key, { airAssist: !sl.airAssist }); }}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden>
+              {[0, 90, 180, 270].map((a) => (
+                <path key={a} d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform={a ? `rotate(${a} 8 8)` : undefined} />
+              ))}
+              <path fillRule="evenodd" d="M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 7.2a0.8 0.8 0 1 1 0 1.6a0.8 0.8 0 1 1 0-1.6z" />
+            </svg>
+          </button>
+        ) : <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
+      </div>
+    );
   };
 
   return (
@@ -352,67 +412,15 @@ export function LayersPanel() {
             {l.mode === "tool" && <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
           </div>
           {/* its sub-layers, as child rows: run after it, in this order */}
-          {l.subs?.map((sl, si) => {
-            const key = subKey(l.id, sl.id);
-            const n = l.subs!.length;
-            // off with its layer too: its own setting stays for when the layer is back on
-            const out = l.enabled && sl.enabled;
-            const drop = subDrop?.parent === l.id ? (subDrop.at === si ? "drop-above" : subDrop.at === n && si === n - 1 ? "drop-below" : "") : "";
-            return (
-              <div
-                key={key}
-                data-key={key}
-                data-parent={l.id}
-                onPointerDown={(e) => subDown(e, l.id, sl.id)}
-                className={`layer-row sub ${drop} ${key === layer?.id ? "active" : ""} ${out ? "" : "off"}`}
-                title={t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
-                onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
-              >
-                {/* its own remove button, where a tree's branch would be: plain to see which sub-layer goes */}
-                <button
-                  className="sub-remove"
-                  title={t("Remove sub-layer “{name}”", { name: sl.name })}
-                  aria-label={t("Remove sub-layer “{name}”", { name: sl.name })}
-                  onClick={(e) => { e.stopPropagation(); removeSubLayer(key); }}
-                >
-                  <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden><path d="M2 5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-                </button>
-                <div className="layer-main">
-                  <div className="layer-name">{sl.name}</div>
-                  <div className="layer-sub">
-                    {sl.mode === "tool" ? t("tool · not burned") : t("{mode} · {speed} · {power}{passes}", { mode: modeName(sl).toLowerCase(), speed: fmtSpeed(sl.speed, su), power: !has("power") ? `${sl.frequencyKhz} kHz` : `${sl.powerMax}%`, passes: sl.passes > 1 ? ` · ×${sl.passes}` : "" })}
-                  </div>
-                </div>
-                {/* a sub-layer is shown and locked with its layer: keep the space so the output dots line up */}
-                <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>◉</button>
-                <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>🔓</button>
-                <button
-                  className={`eye ${out ? "on" : ""}`}
-                  disabled={!l.enabled}
-                  title={!l.enabled ? t("Output off with its layer “{name}”", { name: l.name }) : sl.enabled ? t("Output on — click to skip this sub-layer") : t("Output off")}
-                  onClick={(e) => { e.stopPropagation(); updateLayer(key, { enabled: !sl.enabled }); }}
-                >
-                  {out ? "●" : "○"}
-                </button>
-                {sl.mode !== "tool" ? (
-                  <button
-                    className={`air ${sl.airAssist ? "on" : ""}`}
-                    title={sl.airAssist ? t("Air assist on — click to turn it off for this layer") : t("Air assist off — click to turn it on")}
-                    onClick={(e) => { e.stopPropagation(); updateLayer(key, { airAssist: !sl.airAssist }); }}
-                  >
-                    <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden>
-                      {[0, 90, 180, 270].map((a) => (
-                        <path key={a} d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform={a ? `rotate(${a} 8 8)` : undefined} />
-                      ))}
-                      <path fillRule="evenodd" d="M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 7.2a0.8 0.8 0 1 1 0 1.6a0.8 0.8 0 1 1 0-1.6z" />
-                    </svg>
-                  </button>
-                ) : <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
-              </div>
-            );
-          })}
+          {(() => { const own = (l.subs ?? []).filter((x) => !x.runLast); return own.map((sl, si) => subRow(l, sl, si, own.length)); })()}
           </Fragment>
         ))}
+        {/* sub-layers that wait for every layer: at the bottom, so the list still reads in the order things burn */}
+        {lastSubs.length > 0 && <div className="layer-last-head">{t("Run last")}</div>}
+        {lastSubs.map(({ layer: l, sub: sl }) => {
+          const own = lastSubs.filter((x) => x.layer === l);
+          return subRow(l, sl, own.findIndex((x) => x.sub === sl), own.length);
+        })}
       </div>
 
       {layer && (
@@ -686,6 +694,10 @@ export function LayersPanel() {
               <Num label={t("Outline speed")} unit="mm/s" value={layer.outlineSpeed} min={0.1} step={1} onChange={(outlineSpeed) => up({ outlineSpeed })} />
               {has("power") && <Num label={t("Outline power")} unit="%" value={layer.outlinePower} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
             </div>
+          )}
+          {isSub && (
+            <Toggle label={t("Run last")} value={activeLast} onChange={(runLast) => layer && updateLayer(layer.id, { runLast })}
+              hint={t("Burn this sub-layer after every other layer instead of right after its own, for example a cut that has to wait until everything is engraved")} />
           )}
           {fields.custom.length > 0 && (
             <div className="grid2">

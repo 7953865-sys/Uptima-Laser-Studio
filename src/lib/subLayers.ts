@@ -71,10 +71,11 @@ function burnedBy(it: Item, mode: Layer["mode"]): Item | null {
 }
 
 /** The design as the planner takes it: each sub-layer an ordinary layer right after its parent, with copies of the
- *  parent's objects it burns. A design without sub-layers comes back as it is. */
+ *  parent's objects it burns; those set to run last come after every layer, in the list's order. A design without sub-layers comes back as it is. */
 export function expandSubLayers<D extends Pick<Doc, "layers" | "items">>(doc: D): D {
   if (!doc.layers.some((l) => l.subs?.length)) return doc;
   const layers: Layer[] = [];
+  const last: Layer[] = [];
   const items: Item[] = [...doc.items];
   // outline id → its picture: the planner traces what the picture burns (crates/core/src/picture_outline.rs)
   const pictureOutlines: Record<string, ImageItem> = {};
@@ -83,8 +84,9 @@ export function expandSubLayers<D extends Pick<Doc, "layers" | "items">>(doc: D)
     layers.push(main);
     for (const s of subs ?? []) {
       // a layer's output off turns off its sub-layers too (each keeps its own setting for when it's back on)
-      const sl = { ...subAsLayer(l, s), name: `${l.name} ▸ ${s.name}`, enabled: l.enabled && s.enabled };
-      layers.push(sl);
+      const view: Layer & Pick<SubLayer, "runLast"> = { ...subAsLayer(l, s), name: `${l.name} ▸ ${s.name}`, enabled: l.enabled && s.enabled };
+      const { runLast, ...sl } = view;
+      (runLast ? last : layers).push(sl);
       if (s.mode === "tool") continue;
       for (const it of doc.items) {
         const b = it.layerId === l.id ? burnedBy(it, s.mode) : null;
@@ -95,7 +97,28 @@ export function expandSubLayers<D extends Pick<Doc, "layers" | "items">>(doc: D)
       }
     }
   }
+  layers.push(...last);
   return Object.keys(pictureOutlines).length ? { ...doc, layers, items, pictureOutlines } : { ...doc, layers, items };
+}
+
+/** The sub-layers that burn after every layer, in the order they do, each with its layer */
+export function runLastSubs(layers: Layer[]): { layer: Layer; sub: SubLayer }[] {
+  return layers.flatMap((layer) => (layer.subs ?? []).filter((s) => s.runLast).map((sub) => ({ layer, sub })));
+}
+
+/** Move a sub-layer to place `at` among its layer's that run when it does (right after the layer, or last): the new
+ *  list, or null if nothing changes */
+export function moveSub(subs: SubLayer[], id: string, at: number): SubLayer[] | null {
+  const moving = subs.find((s) => s.id === id);
+  if (!moving) return null;
+  const same = (s: SubLayer) => !!s.runLast === !!moving.runLast;
+  const group = subs.filter(same);
+  const from = group.indexOf(moving);
+  const to = at > from ? at - 1 : at;
+  if (to === from) return null;
+  group.splice(from, 1);
+  group.splice(to, 0, moving);
+  return subs.map((s) => (same(s) ? group.shift()! : s));
 }
 
 /** Patch one sub-layer of a layer list (a new list; the same one if it isn't there) */
