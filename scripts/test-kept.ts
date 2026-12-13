@@ -1,7 +1,11 @@
 // Checks that a removed laser's calibration comes back when the same model is added again (src/lib/keptLaser.ts,
-// machineSettings.ts). Tauri's calls are stood in for. Run with `npm run test-kept`.
+// machineSettings.ts), and a laser's backup file (laserBackup.ts, actions/backup.ts). Tauri's calls are stood in for. Run with `npm run test-kept`.
 let file = "";
+const disk: Record<string, string> = {};
 const invoke = async (cmd: string, a: any) => {
+  if (cmd === "plugin:dialog|save") return "/b.pilaser";
+  if (cmd === "write_text_file") disk[a.path] = a.contents;
+  if (cmd === "read_text_file") return disk[a.path];
   if (cmd === "appdata_load") return a.name === "machines.json" ? file : "";
   if (cmd === "appdata_save" && a.name === "machines.json") file = a.json;
   return null;
@@ -70,6 +74,61 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
   M.forgetRemoved(again.id);
   const f = JSON.parse(file);
   check(!M.removedLaserLike(fresh) && f.removed.length === 0 && f.mine.includes("old") && f.custom.some((c: any) => c.id === "old" && c.galvo.correction), "back on the list with its calibration, no longer kept aside");
+
+  // ---- backup files
+  const B = await import("../src/lib/laserBackup");
+  const A = await import("../src/lib/actions/backup");
+  const entry = (id: string, more: any = {}): any => ({ id, material: "Slate", thickness: null, name: "", machineId: "", machineName: "", settings: { mode: "fill", speed: 100, power: 20, passes: 1 }, notes: "", tested: true, source: "user", created: "", updated: "", ...more });
+  const calib: any = { machineId: "cox", source: "xtool-field", h: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+  const cox = { ...old, id: "cox", name: "My COX", address: "here", offsetX: 0, testPresets: [{ name: "p" }] };
+  const lib = [
+    entry("mine", { machineId: "cox", favoriteFor: ["cox", "p3"] }),
+    entry("model", { maker: cox.maker, model: cox.model }),
+    entry("any"),
+    entry("p3s", { machineId: "p3" }),
+  ];
+  const at = (machines: any[], entries: any[], calibs: any) => setState({ machines, machine: machines[0] ?? null, library: { version: 1, entries }, cameraCalibs: calibs, connected: false, toast: null, restoreLaser: null });
+  at([cox, g("p3")], lib, { cox: calib });
+  await A.backUpLaser(cox);
+  const raw = disk["/b.pilaser"];
+  const b = B.readBackup(raw);
+  check(JSON.stringify(b.machine) === JSON.stringify(cox), "the laser is in the file whole: name, connection, calibration, rotary, presets");
+  check(b.camera?.machineId === "cox" && b.materials.map((e) => e.id).join() === "mine,model", "with its camera alignment and its own materials only");
+  check(b.materials[0].favoriteFor!.join() === "cox", "stars for other lasers stay out");
+  check(B.backupName({ ...cox, name: "A/B: 1" }, "2026-12-13") === "A-B- 1 2026-12-13.pilaser", "a file name every system takes");
+
+  // another computer: nothing there yet
+  at([], [], {});
+  await A.openLaserBackup("/b.pilaser");
+  check(getState().restoreLaser && !getState().machines.length, "opening only asks");
+  check(A.restoreLaser(getState().restoreLaser!, false), "restored");
+  let s = getState();
+  check(s.machine?.id === "cox" && s.machine.name === "My COX" && s.machine.rotary.stepsPerRotation === 4000 && !calStale(s.machine) && s.machine.galvo!.correction, "the laser as it was, its calibration fitting");
+  check(s.cameraCalibs.cox && s.library.entries.length === 2 && !s.restoreLaser, "camera alignment and materials too");
+
+  // still on the list: replaced, the library's own newer settings kept
+  at([{ ...cox, name: "Renamed", rotary: rot }, g("p3")], [entry("mine", { machineId: "cox", notes: "newer" })], {});
+  A.restoreLaser(b, false);
+  s = getState();
+  check(s.machines.length === 2 && s.machine!.name === "My COX" && s.machine!.rotary.stepsPerRotation === 4000, "replaced in place");
+  check(s.library.entries.length === 2 && s.library.entries.find((e) => e.id === "mine")!.notes === "newer", "materials already there are left alone");
+
+  // a copy beside it
+  A.restoreLaser(b, true);
+  s = getState();
+  const c = s.machine!;
+  check(s.machines.length === 3 && c.id !== "cox" && c.name === "My COX (restored)" && s.machines.some((x) => x.id === "cox"), "a copy has an id and name of its own");
+  check(s.cameraCalibs[c.id]?.machineId === c.id && s.library.entries.filter((e) => e.machineId === c.id).length === 1 && new Set(s.library.entries.map((e) => e.id)).size === s.library.entries.length, "and its own camera alignment and materials");
+
+  // connected: refused
+  setState({ machine: s.machines.find((x) => x.id === "cox")!, connected: true });
+  check(!A.restoreLaser(b, false) && /Disconnect/.test(getState().toast?.text ?? JSON.stringify(getState().toast)), "not while that laser is connected");
+
+  for (const [bad, why] of [["{oops", "damaged"], ["{}", "isn't a PiLight"], [JSON.stringify({ ...b, pilightLaserBackup: 2 }), "newer"], [JSON.stringify({ ...b, machine: { ...cox, bedW: null } }), "missing"], ["null", "isn't a PiLight"]]) {
+    let msg = "";
+    try { B.readBackup(bad); } catch (e) { msg = (e as Error).message; }
+    check(msg.includes(why), `refused, saying why: ${why} (${msg})`);
+  }
 
   console.log(failed ? `${failed} of ${checks} checks failed` : `${checks} checks passed`);
   process.exit(failed ? 1 : 0);

@@ -36,6 +36,7 @@ import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { OffsetDialog } from "./ui/OffsetDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
 import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
+import { RestoreLaserDialog } from "./ui/RestoreLaser";
 import { EditItemDialog } from "./ui/EditItemDialog";
 import { LaserTestWizard } from "./ui/LaserTestWizard";
 import { ConnectFailed } from "./ui/ConnectFailed";
@@ -429,6 +430,7 @@ export default function App() {
       <AboutDialog />
       <UpdateDialog />
       <AddLaserWizard />
+      <RestoreLaserDialog />
       <LaserDeviceEditorWindow />
       <LaserDevicesWindow />
       <DeviceOnlineWindow />

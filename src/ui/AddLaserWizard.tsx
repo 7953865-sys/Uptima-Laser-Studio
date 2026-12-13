@@ -22,7 +22,7 @@ import { capsFor, galvoCard } from "../lib/caps";
 import { tabForNewLaser } from "../lib/tabs";
 import { driverOf } from "../lib/pidev/drivers";
 import type { LaserKind, Machine } from "../lib/types";
-import { disconnectLaser, openLaserTest, openSetupChecklist, simulateLaser } from "../lib/actions";
+import { disconnectLaser, openLaserBackup, openLaserTest, openSetupChecklist, simulateLaser } from "../lib/actions";
 import { Segmented, PopSelect } from "./fields";
 import { LaserDeviceEditor } from "./LaserDeviceEditor";
 import { LaserTree } from "./LaserTree";
@@ -178,6 +178,9 @@ export function AddLaserWizard() {
                   <span>Test it step by step. If something doesn't work, PiLight sends a report so it can be fixed.</span>
                 </button>
               </div>
+              <p className="muted-text wiz-restore">
+                Have a backup from Laser Settings? <button className="link-btn" onClick={() => void openLaserBackup()}>Restore a laser from a backup…</button>
+              </p>
             </>
           )}
           {step === "trouble" && (

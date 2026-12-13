@@ -142,6 +142,8 @@ export interface AppState {
   deviceList: boolean;
   /** Look Online… (PiLight's online list of laser devices) is open */
   deviceOnline: boolean;
+  /** a laser backup just opened: asks how to put it back (RestoreLaser.tsx) */
+  restoreLaser: import("./laserBackup").LaserBackup | null;
   library: import("./library").Library;
   libraryOpen: boolean;
   /** camera calibrations, keyed by machine id */
@@ -343,6 +345,7 @@ let state: AppState = {
   deviceEditor: null,
   deviceList: false,
   deviceOnline: false,
+  restoreLaser: null,
   library: { version: 1, entries: [] },
   libraryOpen: false,
   cameraCalibs: {},

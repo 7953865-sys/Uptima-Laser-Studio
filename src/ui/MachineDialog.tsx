@@ -8,7 +8,7 @@ import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
 import { simulating } from "../lib/connKinds";
-import { openLaserTest, readDollars } from "../lib/actions";
+import { backUpLaser, openLaserTest, readDollars } from "../lib/actions";
 import { FRAME_POWER_MAX, framePowerPct } from "../lib/frame";
 import { capsFor, galvoCard } from "../lib/caps";
 import { chooseCor } from "../lib/jczFiles";
@@ -92,6 +92,11 @@ export function MachineDialog() {
           {!isNew && !m.virtualLaser && (
             <button className="btn" title="Open the laser device file it was set up from in the Laser Device Editor (or make one from these settings)" onClick={() => { close(); editDeviceOf(m); }}>
               Edit Device…
+            </button>
+          )}
+          {!isNew && !m.virtualLaser && (
+            <button className="btn" onClick={() => void backUpLaser(m)} title="Save everything about this laser to a file: its settings, calibration, rotary, macros, name and connection, camera alignment and material settings. Keep it safe, or use it on another computer">
+              Back Up This Laser…
             </button>
           )}
           {!m.virtualLaser && (

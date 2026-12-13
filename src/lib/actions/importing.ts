@@ -9,6 +9,7 @@ import { parseSvg } from "../svg";
 import { addItems, getState, layerFor, newId, setState, toast } from "../store";
 import type { ImageItem, VectorItem } from "../types";
 import { importLightBurn } from "./lightburn";
+import { openLaserBackup } from "./backup";
 
 // ---------------------------------------------------------------- images
 
@@ -77,6 +78,8 @@ export async function importFile(path: string) {
     if (ext === "lbrn" || ext === "lbrn2") return await importLightBurn(path);
     // a laser device file dropped on the window installs it, after checking it and showing what it adds
     if (ext === "pidev") return await import("../pidev/installed").then((d) => d.importLaserDevice(path));
+    // a laser backup: shows what's in it and asks before changing anything
+    if (ext === "pilaser") return await openLaserBackup(path);
     if (ext === "svg") {
       const text = await api.readText(path);
       const r = parseSvg(text);

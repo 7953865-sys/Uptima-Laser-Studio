@@ -281,6 +281,7 @@ The rotary attachment has a pane of its own (**View ▸ Rotary**): see [Engravin
 - **Duplicate**: starts a new laser from these settings.
 - **Edit Device…**: opens the device file the laser was set up from in the Laser Device Editor (or makes one from
   these settings).
+- **Back Up This Laser…**: see [Backing up a laser](#backing-up-a-laser).
 - **Share This Laser…**: see [Sharing a laser](#sharing-a-laser).
 
 If your laser is unverified, Laser Settings shows a banner at the top. Once you've run a job, press **Test OK…** to
@@ -382,6 +383,24 @@ you add it like any other. If PiLight already has a newer version, it says so an
 
 To take a device file you added off the list, pick the model in **By manufacturer and model** and press
 **Remove from list**. Lasers you've already set up from it keep their settings.
+
+## Backing up a laser
+
+**Back Up This Laser…** in Laser Settings saves everything about one laser to a file you can keep anywhere, or take to
+another computer: its settings, name and connection, lens calibration and other calibrations, rotary settings, macros,
+material test presets, camera alignment and the material settings saved for it. The file is a .pilaser, named after the
+laser and the date.
+
+To put it back, drop the file on the PiLight window, or press **Restore a laser from a backup…** on the first step of
+**Add a laser**. PiLight shows what's in the backup before changing anything.
+
+- If the laser isn't on your list, **Add Laser** adds it as it was.
+- If it is, **Replace** puts the backup's settings and calibration in its place, and **Add as a Copy** adds a second
+  laser. Disconnect the laser before replacing it.
+
+Material settings already in your Material Library stay as they are. xTool pairing isn't in the file, so on another
+computer an xTool may ask to be paired again. Macros are saved exactly as you wrote them, so keep the file private if
+one holds a Wi-Fi password. To give a laser to someone else, share it instead.
 
 ## Sharing a laser
 
