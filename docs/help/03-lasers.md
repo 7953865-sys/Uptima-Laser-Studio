@@ -175,8 +175,10 @@ To switch lasers, disconnect first. With **Laser automatically connects** switch
 **Features**), PiLight connects when it opens, and picking another laser in the **Laser** panel disconnects the old
 one and connects the new one. That switch is one setting for all your lasers.
 
-To take a laser off your list, pick it and press the {{laser.remove}} **−** button next to **+** (disconnect first). Its laser
-settings go with it; its material settings stay in the Material Library.
+To take a laser off your list, pick it and press the {{laser.remove}} **−** button next to **+** (disconnect first). Its
+material settings stay in the Material Library. If you add the same model again, the last step of **Add a laser**
+offers its earlier settings back: lens calibration and the other calibrations, rotary settings, macros and material test
+presets. Untick the box there to start fresh, or if it's a different laser of the same model.
 
 ## Laser Settings
 

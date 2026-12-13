@@ -22,6 +22,7 @@
     "test-tabs": "esbuild scripts/test-tabs.ts --bundle --platform=node --format=esm --outfile=target/test-tabs.mjs --log-level=warning && node target/test-tabs.mjs",
     "test-jobs": "esbuild scripts/test-jobs.ts --bundle --platform=node --format=esm --outfile=target/test-jobs.mjs --log-level=warning && node target/test-jobs.mjs",
     "test-edits": "esbuild scripts/test-edits.ts --bundle --platform=node --format=esm --outfile=target/test-edits.mjs --log-level=warning && node target/test-edits.mjs",
+    "test-kept": "esbuild scripts/test-kept.ts --bundle --platform=node --format=esm --outfile=target/test-kept.mjs --log-level=warning && node target/test-kept.mjs",
     "build-plugins": "cargo build -q --release --target wasm32-unknown-unknown --manifest-path plugins/sample-stream/Cargo.toml && cp plugins/sample-stream/target/wasm32-unknown-unknown/release/sample_stream.wasm plugins/sample-stream/plugin.wasm"
   },
   "dependencies": {

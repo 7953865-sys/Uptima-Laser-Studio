@@ -8,7 +8,8 @@ import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import type { Installed } from "../lib/pidev/installed";
 import { api, type NetLaser, type UsbLaser, type XtoolIdentified } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { catalog, newLaserId, saveMachine } from "../lib/machineSettings";
+import { catalog, forgetRemoved, newLaserId, removedLaserLike, saveMachine } from "../lib/machineSettings";
+import { giveBack, whatComesBack } from "../lib/keptLaser";
 import { LASER_CATALOG, catalogWith, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { addEntries } from "../lib/libraryActions";
 import { addMakerMaterials } from "../lib/makerMaterials";
@@ -62,10 +63,12 @@ export function AddLaserWizard() {
   const [tested, setTested] = useState<boolean | null>(null);
   /** other versions of the picked laser (its other lenses…) to add as well */
   const [alsoAdd, setAlsoAdd] = useState<string[]>([]);
+  /** give a removed laser of this model its calibration back */
+  const [restore, setRestore] = useState(true);
   const machines = useStore((s) => s.machines);
   const units = useStore((s) => s.units);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setSetupAfter(true); setTrial(false); setPreset(null); setTested(null); setAlsoAdd([]); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setSetupAfter(true); setTrial(false); setPreset(null); setTested(null); setAlsoAdd([]); setRestore(true); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -81,6 +84,14 @@ export function AddLaserWizard() {
     go(skipConnection ? "name" : "connect");
   };
   const variants = draft ? variantsOf(LASER_CATALOG, draft.maker, draft.model) : [];
+  // the same laser was on the list before: what it would get back
+  const before = draft && !trial && !draft.virtualLaser ? removedLaserLike(draft) : undefined;
+  const comesBack = before && draft
+    ? whatComesBack(before.machine, draft, {
+        camera: !!getState().cameraCalibs[before.machine.id],
+        materials: getState().library.entries.filter((e) => e.machineId === before.machine.id).length,
+      })
+    : [];
   const finish = () => {
     if (!draft || !name.trim() || !tabForNewLaser()) return;
     // the other versions first (same connection), so the one set up here ends up selected
@@ -92,7 +103,8 @@ export function AddLaserWizard() {
       if (maker) return maker.added;
       const cm = LASER_CATALOG.find((c) => c.maker.toLowerCase() === (draft.maker ?? "").toLowerCase())?.models.find((x) => x.model === lm.model);
       const list = cm?.materials ?? [];
-      if (!list.length) return 0;
+      // a laser given its old settings back has these already
+      if (!list.length || getState().library.entries.some((e) => e.machineId === lm.id)) return 0;
       const now = new Date().toISOString();
       addEntries(list.map((e) => ({
         ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings }, id: entryId(), machineId: lm.id, machineName: lm.name, tested: false,
@@ -109,11 +121,14 @@ export function AddLaserWizard() {
       withMaterials(added);
       extra.push(vm.name);
     }
-    const m: Machine = { ...draft, id: newLaserId(), name: name.trim() };
+    const back = restore && comesBack.length > 0 ? before : undefined;
+    const m: Machine = { ...(back ? giveBack(draft, back.machine) : { ...draft, id: newLaserId() }), name: name.trim() };
     saveMachine(m);
+    if (back) forgetRemoved(m.id);
     const materialCount = withMaterials(m);
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
-    if (materialCount) toast(`Added “${m.name}” with ${materialCount} material setting${materialCount === 1 ? "" : "s"} in the Material Library.`);
+    if (back) toast(`Added “${m.name}” with its earlier settings: ${comesBack.join(", ")}.`);
+    else if (materialCount) toast(`Added “${m.name}” with ${materialCount} material setting${materialCount === 1 ? "" : "s"} in the Material Library.`);
     else toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
     if (trial) return void simulateLaser();
     const test = testAfter && !m.virtualLaser && !m.fileOnly;
@@ -188,6 +203,15 @@ export function AddLaserWizard() {
                 <input autoFocus value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && finish()} placeholder="e.g. Workshop diode" />
               </label>
               <div className="muted-text">It's shown in the Laser panel. Change it any time in Laser Settings{trial ? ", and how the laser connects once you have it" : ""}.</div>
+              {before && comesBack.length > 0 && (
+                <div className="wiz-variants">
+                  <label className="toggle" title="Untick it to start fresh, or if this is a different laser of the same model">
+                    <input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} />
+                    <span>Use the settings from “{before.machine.name}”, removed on {new Date(before.at).toLocaleDateString()}</span>
+                  </label>
+                  <div className="muted-text">Brings back: {comesBack.join(", ")}.</div>
+                </div>
+              )}
               {!trial && !draft.virtualLaser && !draft.fileOnly && (
                 <label className="toggle" title="Connect, frame and burn a tiny test, step by step. If something doesn't work, the report helps get it fixed">
                   <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />

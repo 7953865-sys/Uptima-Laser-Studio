@@ -8,6 +8,7 @@ import { getState, setState } from "./store";
 import type { Machine } from "./types";
 import { knownFacts } from "./knownLasers";
 import { connKindsFor } from "./connKinds";
+import { removedLike, withRemoved, type RemovedLaser } from "./keptLaser";
 import { fillDriverOptions, updateFromDevice } from "./pidev/deviceUpdates";
 
 interface Saved {
@@ -16,6 +17,8 @@ interface Saved {
   last?: string;
   /** ids of the user's lasers, in the order they were added */
   mine?: string[];
+  /** lasers taken off the list, to give their calibration back if added again (keptLaser.ts) */
+  removed?: RemovedLaser[];
 }
 
 let saved: Saved = { overrides: {}, custom: [] };
@@ -29,6 +32,7 @@ export async function loadMachineSettings() {
     saved = {
       overrides: v.overrides ?? {}, custom: Array.isArray(v.custom) ? v.custom : [], last: v.last,
       mine: Array.isArray(v.mine) ? v.mine : undefined,
+      removed: Array.isArray(v.removed) ? v.removed : undefined,
     };
   } catch {
     saved = { overrides: {}, custom: [] };
@@ -160,8 +164,10 @@ export function saveMachine(next: Machine) {
   rememberChoice(next.id);
 }
 
-/** Take a laser off My Lasers (and forget its settings). */
+/** Take a laser off My Lasers. It's kept aside, so adding the same model again can give its calibration back. */
 export function deleteMachine(id: string) {
+  const gone = getState().machines.find((m) => m.id === id);
+  if (gone) saved.removed = withRemoved(saved.removed ?? [], gone, new Date().toISOString());
   saved.custom = saved.custom.filter((c) => c.id !== id);
   delete saved.overrides[id];
   saved.mine = (saved.mine ?? []).filter((x) => x !== id);
@@ -171,6 +177,18 @@ export function deleteMachine(id: string) {
     const machines = s.machines.filter((m) => m.id !== id);
     return { machines, machine: s.machine?.id === id ? machines[0] ?? null : s.machine, output: null };
   });
+}
+
+/** A removed laser like this one, whose calibration can come back (the Add Laser wizard asks). */
+export function removedLaserLike(m: Machine): RemovedLaser | undefined {
+  const here = new Set(getState().machines.map((x) => x.id));
+  return removedLike((saved.removed ?? []).filter((r) => !here.has(r.machine.id)), m);
+}
+
+/** It's back on the list: no longer kept aside. */
+export function forgetRemoved(id: string) {
+  saved.removed = (saved.removed ?? []).filter((r) => r.machine.id !== id);
+  persist();
 }
 
 /** Put a built-in profile back to how it shipped. */

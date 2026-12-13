@@ -123,7 +123,7 @@
  "Another tab": "Ein anderer Tab",
  "Apply one of this laser's favorite settings to the layer": "Einen Favoriten dieses Lasers auf die Ebene anwenden",
  "Apps — QR code / barcode, Box Maker, Art library": "Apps — QR-Code / Barcode, Box Maker, Grafikbibliothek",
- "Are you sure you want to remove “{name}” from your lasers?\n\nIts laser settings go with it. Its material library settings are kept, and you can add the laser again with the + button.": "Möchten Sie „{name}“ wirklich aus Ihren Lasern entfernen?\n\nSeine Lasereinstellungen werden mit entfernt. Seine Einstellungen in der Materialbibliothek bleiben erhalten, und Sie können den Laser mit der +-Schaltfläche wieder hinzufügen.",
+ "Are you sure you want to remove “{name}” from your lasers?\n\nYou can add it again with the + button. PiLight then offers its calibration, rotary settings and macros back. Its material library settings are kept.": "Möchten Sie „{name}“ wirklich aus Ihren Lasern entfernen?\n\nSie können ihn mit der +-Schaltfläche wieder hinzufügen. PiLight bietet dann seine Kalibrierung, Rotary-Einstellungen und Makros wieder an. Seine Einstellungen in der Materialbibliothek bleiben erhalten.",
  "Arm width": "Armbreite",
  "Arrange": "Anordnen",
  "Arrays & nesting: copies in a grid, round a circle or along a path, or nest parts ({kind})": "Arrays & Verschachteln: Kopien im Raster, im Kreis oder entlang eines Pfads, oder Teile verschachteln ({kind})",

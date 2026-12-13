@@ -296,7 +296,7 @@ export function LaserPane() {
               onClick={async () => {
                 if (!machine) return;
                 const sure = await ask(
-                  t("Are you sure you want to remove “{name}” from your lasers?\n\nIts laser settings go with it. Its material library settings are kept, and you can add the laser again with the + button.", { name: machine.name }),
+                  t("Are you sure you want to remove “{name}” from your lasers?\n\nYou can add it again with the + button. PiLight then offers its calibration, rotary settings and macros back. Its material library settings are kept.", { name: machine.name }),
                   { title: t("Remove laser"), kind: "warning", okLabel: t("Remove"), cancelLabel: t("Cancel") },
                 );
                 if (sure) {
