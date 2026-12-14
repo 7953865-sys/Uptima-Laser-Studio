@@ -47,6 +47,22 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.22.0
+
+- **Rotary, check your saved designs:** the workspace is turned 90°. Once round the object now runs down, with the
+  Rotation arrow on the left, and the object's length runs across. **Rotary designs made in 0.19.0 to 0.21.0 burn a
+  quarter turn out until you turn them:** open each one, choose Arrange ▸ Rotate 90°, then check where it sits. The
+  turned workspace hasn't burned on a real rotary yet, so start with a small test on scrap.
+- **Simpler nesting:** choose a packing style and a part margin. The packing shows live on the design; OK keeps it and
+  Cancel puts everything back. The margin is the exact least gap between parts, so 0 is touching.
+- **Faster nesting:** 4 to 70 times faster, with a "Packing the parts…" sign when it takes more than a moment.
+- **Parts that don't fit** are lined up to the right of the work area, where they aren't burned, ready for the next
+  sheet.
+- **Arrays** have a Cancel button too, and the arrow keys in a drop-down no longer move the selected parts.
+- **xTool P2, P2S and P3, if you're updating from 0.19.0 or earlier, check before your first job:** Offset X / Y and
+  Scale X / Y in Laser Settings now apply to jobs and frames; they were ignored before. If you calibrated with an
+  earlier version, set all four to 0, then run Calibrate Laser… ▸ Position and scale once.
+
 ### 0.21.0
 
 - **Ruida CO2 lasers, a first version to test:** PiLight can now connect to a laser with a Ruida controller over the
