@@ -10,9 +10,9 @@
 //! closed up with the real outlines (`close_up`): the gap is exactly the margin.
 //! Nothing is random: the same parts always pack the same way.
 //!
-//! Collision tests use per-row prefix sums of the strip's occupancy, so a test
-//! costs one lookup per run of cells in the part, and a collision lets the
-//! scan jump straight past the blocking cell.
+//! The grid is kept as bits, so a part is tried at 64 places across at a time, and a
+//! layout is given up as soon as it can't win. `examples/nest_bench.rs` times it and
+//! shows whether a change still packs the same.
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
@@ -245,33 +245,42 @@ fn mask(paths: &[Path], res: f64, grow: usize) -> Option<Mask> {
     Some(Mask { w: mw, h: mh, rows, ox: ox + cx0 as f64 * res, oy: oy + cy0 as f64 * res, cells })
 }
 
-/// Sheet occupancy with per-row prefix sums.
+/// Which cells of the strip are taken: a row of bits each, starting `pad` bits in (so shifting can't lose any).
 struct Sheet {
     w: usize,
     h: usize,
-    occ: Vec<Vec<u8>>,
-    pre: Vec<Vec<u32>>,
+    pad: usize,
+    words: usize,
+    occ: Vec<u64>,
+    /// rows with anything in them
+    any: Vec<bool>,
 }
 
 impl Sheet {
-    fn new(w: usize, h: usize) -> Self {
-        Self { w, h, occ: vec![vec![0; w]; h], pre: vec![vec![0; w + 1]; h] }
-    }
-    fn rebuild(&mut self, y: usize) {
-        let (o, p) = (&self.occ[y], &mut self.pre[y]);
-        for x in 0..self.w {
-            p[x + 1] = p[x] + o[x] as u32;
-        }
+    fn new(w: usize, h: usize, pad: usize) -> Self {
+        let words = (w + pad) / 64 + 1;
+        Self { w, h, pad, words, occ: vec![0; words * h], any: vec![false; h] }
     }
     fn place(&mut self, m: &Mask, x: usize, y: usize) {
         for (r, runs) in m.rows.iter().enumerate() {
+            let row = &mut self.occ[(y + r) * self.words..(y + r + 1) * self.words];
             for &(a, b) in runs {
-                for c in &mut self.occ[y + r][x + a..x + b] {
-                    *c = 1;
+                for c in x + a + self.pad..x + b + self.pad {
+                    row[c / 64] |= 1 << (c % 64);
                 }
+                self.any[y + r] = true;
             }
-            self.rebuild(y + r);
         }
+    }
+}
+
+/// `to` |= `from` moved down by `by` bits.
+fn or_down(to: &mut [u64], from: &[u64], by: usize) {
+    let (skip, bits) = (by / 64, by % 64);
+    for i in 0..to.len().min(from.len().saturating_sub(skip)) {
+        let lo = from[i + skip] >> bits;
+        let hi = if bits > 0 && i + skip + 1 < from.len() { from[i + skip + 1] << (64 - bits) } else { 0 };
+        to[i] |= lo | hi;
     }
 }
 
@@ -280,6 +289,10 @@ struct Cand {
     rot: f64,
     solid: Mask,
     grown: Mask,
+    /// the grown mask's runs (row, from, to), the widest first, then from all over: the soonest to rule places out
+    tests: Vec<(usize, usize, usize)>,
+    /// parts with the same masks at this angle share this number
+    same: usize,
     /// its exact box there (min x, min y, width, height)
     bx: (f64, f64, f64, f64),
 }
@@ -380,10 +393,23 @@ pub fn nest(parts: &[Vec<Path>], o: &NestOptions) -> Vec<Option<Placement>> {
         let (i, c) = centers[k];
         let rp = turned(&parts[i], c, deg);
         let bx = bounds(rp.iter().flat_map(|p| p.pts.iter().copied()));
-        Some(Cand { rot: deg % 360.0, solid: mask(&rp, res, 0)?, grown: mask(&rp, res, grow)?, bx })
+        let (solid, grown) = (mask(&rp, res, 0)?, mask(&rp, res, grow)?);
+        let mut tests: Vec<(usize, usize, usize)> = grown.rows.iter().enumerate().flat_map(|(r, runs)| runs.iter().map(move |&(a, b)| (r, a, b))).collect();
+        tests.sort_by_key(|t| (t.0 as u32).reverse_bits());
+        if let Some(widest) = (0..tests.len()).max_by_key(|&i| tests[i].2 - tests[i].1) {
+            tests.swap(0, widest);
+        }
+        Some(Cand { rot: deg % 360.0, solid, grown, tests, same: 0, bx })
     });
     let mut made = made.into_iter();
-    let cands: Vec<Vec<Cand>> = angles.iter().map(|a| made.by_ref().take(a.len()).flatten().collect()).collect();
+    let mut cands: Vec<Vec<Cand>> = angles.iter().map(|a| made.by_ref().take(a.len()).flatten().collect()).collect();
+
+    let mut kinds = std::collections::HashMap::new();
+    for c in cands.iter_mut().flatten() {
+        let n = kinds.len();
+        c.same = *kinds.entry((c.solid.rows.clone(), c.grown.rows.clone())).or_insert(n);
+    }
+    let kinds = kinds.len();
 
     // which angles each set allows, and the orders: biggest first, longest first
     let sets: Vec<Vec<Vec<usize>>> = set_sizes.iter().map(|r| cands.iter().map(|c| r.clone().filter(|&k| k < c.len()).collect()).collect()).collect();
@@ -420,23 +446,28 @@ pub fn nest(parts: &[Vec<Path>], o: &NestOptions) -> Vec<Option<Placement>> {
         }
         // the best whole layout so far, so hopeless ones stop early. Only those within `CLOSE` of it are looked at
         // below, and they never stop early, so the result is always the same
-        let best = AtomicU64::new(f64::INFINITY.to_bits());
-        let found = in_parallel(trials.len(), |t| {
-            let l = lay_out(&trials[t], &cands, full_h, res, gap, &best)?;
+        let best = Best { score: AtomicU64::new(f64::INFINITY.to_bits()), missed: AtomicUsize::new(usize::MAX) };
+        // the likeliest first (squarish ones), to have something good to beat early on
+        let mut first: Vec<usize> = (0..trials.len()).collect();
+        first.sort_by_key(|&t| (trials[t].width as f64 - total.sqrt() / res).abs() as usize);
+        let found = in_parallel(trials.len(), |n| {
+            let t = first[n];
+            let l = lay_out(&trials[t], &cands, kinds, full_h, res, gap, &best)?;
+            best.missed.fetch_min(l.missed, Ordering::Relaxed);
             if l.missed == 0 {
-                best.fetch_min(l.score.to_bits(), Ordering::Relaxed); // positive numbers' bits sort as the numbers do
+                best.score.fetch_min(l.score.to_bits(), Ordering::Relaxed); // positive numbers' bits sort as the numbers do
             }
-            Some((l, trials[t].weight))
+            Some((l, trials[t].weight, t))
         });
         // fewest parts left over, then the smallest; the first of equals
-        let mut found: Vec<(Layout, f64)> = found.into_iter().flatten().collect();
-        found.sort_by(|a, b| (a.0.missed, a.0.score).partial_cmp(&(b.0.missed, b.0.score)).unwrap());
-        let Some((missed, score)) = found.first().map(|(l, _)| (l.missed, l.score)) else { continue };
-        found.retain(|(l, _)| l.missed == missed && l.score <= score * CLOSE);
+        let mut found: Vec<(Layout, f64, usize)> = found.into_iter().flatten().collect();
+        found.sort_by(|a, b| (a.0.missed, a.0.score, a.2).partial_cmp(&(b.0.missed, b.0.score, b.2)).unwrap());
+        let Some((missed, score)) = found.first().map(|(l, ..)| (l.missed, l.score)) else { continue };
+        found.retain(|(l, ..)| l.missed == missed && l.score <= score * CLOSE);
         found.truncate(16);
         // each closed up both ways round
         let closed = in_parallel(found.len() * 2, |n| {
-            let (l, weight) = &found[n / 2];
+            let (l, weight, _) = &found[n / 2];
             let mut at: Vec<(usize, Outline, (f64, f64))> = Vec::new();
             for (k, p) in l.placed.iter().enumerate() {
                 let Some((ci, p)) = p else { continue };
@@ -489,31 +520,46 @@ fn score_of(u: (f64, f64, f64, f64), gap: f64, weight: f64) -> f64 {
     w * h * weight * (1.0 + 0.004 * (w.max(h) / w.min(h).max(1e-6) - 1.0).min(5.0))
 }
 
-/// A turned part's real outline.
+/// A turned part's real outline: its sides, in a tree of boxes round ever shorter stretches of it.
 #[derive(Clone)]
 struct Outline {
     segs: std::sync::Arc<Vec<(Pt, Pt)>>,
-    /// its points, sorted along x and along y
-    by_x: std::sync::Arc<Vec<Pt>>,
-    by_y: std::sync::Arc<Vec<Pt>>,
+    tree: std::sync::Arc<Vec<Stretch>>,
     /// min x, min y, max x, max y
+    bx: (f64, f64, f64, f64),
+}
+
+/// The sides `from..to` and the box round them. Unless it's a short one, its two halves are the next stretch and `other`.
+struct Stretch {
+    from: usize,
+    to: usize,
+    other: usize,
     bx: (f64, f64, f64, f64),
 }
 
 impl Outline {
     fn new(paths: &[Path]) -> Self {
         let mut segs = Vec::new();
-        let mut pts: Vec<Pt> = Vec::new();
         for p in paths.iter().filter(|p| !p.pts.is_empty()) {
-            pts.extend(&p.pts);
             segs.extend(p.pts.windows(2).map(|w| (w[0], w[1])));
             if p.closed || p.pts.len() == 1 {
                 segs.push((p.pts[p.pts.len() - 1], p.pts[0]));
             }
         }
-        let b = bounds(pts.iter().copied());
-        let sorted = |key: fn(&Pt) -> f64| { let mut v = pts.clone(); v.sort_by(|a, b| key(a).partial_cmp(&key(b)).unwrap()); std::sync::Arc::new(v) };
-        Self { by_x: sorted(|p| p.x), by_y: sorted(|p| p.y), segs: std::sync::Arc::new(segs), bx: (b.0, b.1, b.0 + b.2, b.1 + b.3) }
+        let mut tree = Vec::new();
+        Self::split(&segs, 0, segs.len(), &mut tree);
+        Self { bx: tree[0].bx, segs: std::sync::Arc::new(segs), tree: std::sync::Arc::new(tree) }
+    }
+    fn split(segs: &[(Pt, Pt)], from: usize, to: usize, tree: &mut Vec<Stretch>) {
+        let b = bounds(segs[from..to].iter().flat_map(|s| [s.0, s.1]));
+        let me = tree.len();
+        tree.push(Stretch { from, to, other: 0, bx: (b.0, b.1, b.0 + b.2, b.1 + b.3) });
+        if to - from > 6 {
+            let mid = (from + to) / 2;
+            Self::split(segs, from, mid, tree);
+            tree[me].other = tree.len();
+            Self::split(segs, mid, to, tree);
+        }
     }
 }
 
@@ -543,37 +589,79 @@ fn through(q: f64, a: (f64, f64), b: (f64, f64), r: f64) -> Option<(f64, f64)> {
     hit
 }
 
-/// How far part `i` can slide up (or left) before it's at the gap from another part, or at the edge.
-fn slide(at: &[(usize, Outline, (f64, f64))], i: usize, gap: f64, up: bool) -> f64 {
-    let (_, me, d) = &at[i];
-    // (along, across), along growing the way it slides
-    let turn = |p: Pt, d: (f64, f64)| if up { (-(p.y + d.1), p.x + d.0) } else { (-(p.x + d.0), p.y + d.1) };
-    let boxed = |o: &Outline, d: (f64, f64)| if up { (-(o.bx.3 + d.1), -(o.bx.1 + d.1), o.bx.0 + d.0, o.bx.2 + d.0) } else { (-(o.bx.2 + d.0), -(o.bx.0 + d.0), o.bx.1 + d.1, o.bx.3 + d.1) };
-    let mine = boxed(me, *d);
-    let mut room = -mine.1; // to the edge
-    for (j, (_, other, od)) in at.iter().enumerate() {
-        let its = boxed(other, *od);
-        if j == i || its.1 + gap < mine.0 || its.0 - gap - mine.1 >= room || its.3 + gap < mine.2 || its.2 - gap > mine.3 {
-            continue;
+/// Which way a part slides. Points become (along, across), along growing the way it slides.
+#[derive(Clone, Copy)]
+struct Way {
+    up: bool,
+    gap: f64,
+}
+
+impl Way {
+    fn turn(self, p: Pt, d: (f64, f64)) -> (f64, f64) {
+        if self.up { (-(p.y + d.1), p.x + d.0) } else { (-(p.x + d.0), p.y + d.1) }
+    }
+    /// a box: (along from, to, across from, to)
+    fn boxed(self, b: (f64, f64, f64, f64), d: (f64, f64)) -> (f64, f64, f64, f64) {
+        if self.up { (-(b.3 + d.1), -(b.1 + d.1), b.0 + d.0, b.2 + d.0) } else { (-(b.2 + d.0), -(b.0 + d.0), b.1 + d.1, b.3 + d.1) }
+    }
+    /// How far what's in the first box can at least go before it meets what's in the second; None if it never does.
+    fn least(self, me: (f64, f64, f64, f64), it: (f64, f64, f64, f64)) -> Option<f64> {
+        // a hair of slack: the boxes' sums round differently from the points'
+        let gap = self.gap + 1e-9;
+        (it.1 + gap >= me.0 && it.3 + gap >= me.2 && it.2 - gap <= me.3).then_some(it.0 - gap - me.1)
+    }
+    /// Cut `room` down to how far the stretch `m` of `me` can go before it's at the gap from the stretch `n` of `it`.
+    fn meet(self, (me, d, m): (&Outline, (f64, f64), usize), (it, od, n): (&Outline, (f64, f64), usize), room: &mut f64) {
+        let (a, b) = (&me.tree[m], &it.tree[n]);
+        let kids = |t: &Stretch, i: usize| if t.other == 0 { None } else { Some([i + 1, t.other]) };
+        // the longer one in two, the half in front first
+        let halve_me = match (a.other, b.other) {
+            (0, 0) => return self.touch((&me.segs[a.from..a.to], d), (&it.segs[b.from..b.to], od), room),
+            (0, _) => false,
+            (_, 0) => true,
+            _ => a.to - a.from >= b.to - b.from,
+        };
+        let pairs = if halve_me { kids(a, m).unwrap().map(|k| (k, n)) } else { kids(b, n).unwrap().map(|k| (m, k)) };
+        let mut next = pairs.map(|(x, y)| (self.least(self.boxed(me.tree[x].bx, d), self.boxed(it.tree[y].bx, od)).unwrap_or(f64::INFINITY), x, y));
+        if next[1].0 < next[0].0 {
+            next.swap(0, 1);
         }
-        // the first time two outlines come within the gap, it's a corner of one and a side of the other
-        for (pts, pd, segs, sd, mine_moves) in [(me, d, other, od, true), (other, od, me, d, false)] {
-            let sorted = if up { &pts.by_x } else { &pts.by_y };
-            let across = |p: &Pt| if up { p.x + pd.0 } else { p.y + pd.1 };
-            for &(a, b) in segs.segs.iter() {
-                let (a, b) = (turn(a, *sd), turn(b, *sd));
-                let (lo, hi) = (a.1.min(b.1) - gap, a.1.max(b.1) + gap);
-                let from = sorted.partition_point(|p| across(p) < lo);
-                for p in sorted[from..].iter().take_while(|p| across(p) <= hi) {
-                    let v = turn(*p, *pd);
-                    let Some((near, far)) = through(v.1, a, b, gap) else { continue };
-                    if mine_moves && near >= v.0 {
-                        room = room.min(near - v.0);
-                    } else if !mine_moves && far <= v.0 {
-                        room = room.min(v.0 - far);
+        for (least, x, y) in next {
+            if least < *room {
+                self.meet((me, d, x), (it, od, y), room);
+            }
+        }
+    }
+    /// The first time two outlines come within the gap, it's a corner of one and a side of the other.
+    fn touch(self, (mine, d): (&[(Pt, Pt)], (f64, f64)), (its, od): (&[(Pt, Pt)], (f64, f64)), room: &mut f64) {
+        for s in mine {
+            let (a, b) = (self.turn(s.0, d), self.turn(s.1, d));
+            for t in its {
+                let (p, q) = (self.turn(t.0, od), self.turn(t.1, od));
+                for v in [a, b] {
+                    if let Some((near, _)) = through(v.1, p, q, self.gap) {
+                        if near >= v.0 { *room = room.min(near - v.0) }
+                    }
+                }
+                for v in [p, q] {
+                    if let Some((_, far)) = through(v.1, a, b, self.gap) {
+                        if far <= v.0 { *room = room.min(v.0 - far) }
                     }
                 }
             }
+        }
+    }
+}
+
+/// How far part `i` can slide up (or left) before it's at the gap from another part, or at the edge.
+fn slide(at: &[(usize, Outline, (f64, f64))], i: usize, gap: f64, up: bool) -> f64 {
+    let way = Way { up, gap };
+    let (_, me, d) = &at[i];
+    let mine = way.boxed(me.bx, *d);
+    let mut room = -mine.1; // to the edge
+    for (j, (_, other, od)) in at.iter().enumerate() {
+        if j != i && way.least(mine, way.boxed(other.bx, *od)).is_some_and(|l| l < room) {
+            way.meet((me, *d, 0), (other, *od, 0), &mut room);
         }
     }
     room
@@ -628,9 +716,20 @@ fn in_parallel<T: Send>(n: usize, f: impl Fn(usize) -> Option<T> + Sync) -> Vec<
     out
 }
 
+/// The best layout so far, over all the cores: its score if every part fits, and the fewest parts left over.
+struct Best {
+    score: AtomicU64,
+    missed: AtomicUsize,
+}
+
 /// One layout on the grid; None if it can't come near `best`.
-fn lay_out(t: &Trial, cands: &[Vec<Cand>], full_h: usize, res: f64, gap: f64, best: &AtomicU64) -> Option<Layout> {
-    let mut sheet = Sheet::new(t.width, full_h);
+fn lay_out(t: &Trial, cands: &[Vec<Cand>], kinds: usize, full_h: usize, res: f64, gap: f64, best: &Best) -> Option<Layout> {
+    let pad = cands.iter().flatten().map(|c| c.grown.w - c.solid.w.min(c.grown.w)).max().unwrap_or(0);
+    let mut sheet = Sheet::new(t.width, full_h, pad);
+    let mut blocked = vec![0u64; sheet.words];
+    let mut smear = vec![0u64; sheet.words];
+    // how far down there's surely no room for a part with the same masks: the strip only fills up
+    let mut from = vec![0; kinds];
     let mut placed = vec![None; cands.len()];
     let mut missed = 0;
     let mut used = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -638,17 +737,21 @@ fn lay_out(t: &Trial, cands: &[Vec<Cand>], full_h: usize, res: f64, gap: f64, be
         let mut spot: Option<(usize, usize, usize, usize)> = None; // (bottom, x, cand, y)
         for &ci in &t.set[k] {
             let c = &cands[k][ci];
-            // test with the grown mask (keeps the gap), but the strip's edge only limits the solid part
-            let g = (c.grown.w.saturating_sub(c.solid.w)) / 2;
             let lowest = spot.map_or(full_h, |b| b.0);
-            if let Some((x, y)) = first_fit_grown(&sheet, &c.grown, &c.solid, g, lowest) {
+            if let Some((x, y)) = first_fit(&sheet, c, lowest, &mut from[c.same], &mut blocked, &mut smear) {
                 let bottom = y + c.solid.h;
                 if spot.map_or(true, |b| (bottom, x) < (b.0, b.1)) {
                     spot = Some((bottom, x, ci, y));
                 }
             }
         }
-        let Some((_, x, ci, y)) = spot else { missed += 1; continue };
+        let Some((_, x, ci, y)) = spot else {
+            missed += 1;
+            if missed > best.missed.load(Ordering::Relaxed) {
+                return None;
+            }
+            continue;
+        };
         let c = &cands[k][ci];
         sheet.place(&c.solid, x, y);
         // the solid mask's corner lands on cell (x, y)
@@ -657,7 +760,7 @@ fn lay_out(t: &Trial, cands: &[Vec<Cand>], full_h: usize, res: f64, gap: f64, be
         used = (used.0.min(bx), used.1.min(by), used.2.max(bx + c.bx.2), used.3.max(by + c.bx.3));
         placed[k] = Some((ci, p));
         // the area only grows (its shape penalty may shrink, so that's left out here)
-        if (used.2 - used.0 + gap) * (used.3 - used.1 + gap) * t.weight > f64::from_bits(best.load(Ordering::Relaxed)) * (CLOSE + 0.02) {
+        if (used.2 - used.0 + gap) * (used.3 - used.1 + gap) * t.weight > f64::from_bits(best.score.load(Ordering::Relaxed)) * (CLOSE + 0.02) {
             return None;
         }
     }
@@ -667,53 +770,97 @@ fn lay_out(t: &Trial, cands: &[Vec<Cand>], full_h: usize, res: f64, gap: f64, be
     Some(Layout { placed, missed, score: score_of(used, gap, t.weight) })
 }
 
-/// First spot (bottom edge no lower than `lowest`) where the grown mask is clear of other parts and the solid mask is on the sheet.
-/// The grown mask may hang `g` cells over the sheet edge (the gap only matters between parts).
-fn first_fit_grown(sheet: &Sheet, grown: &Mask, solid: &Mask, g: usize, lowest: usize) -> Option<(usize, usize)> {
+/// First spot (bottom edge no lower than `lowest`) where the grown mask is clear of other parts and the solid mask is on
+/// the sheet: the gap only matters between parts, so the grown one may hang over the edge. Nothing above `from` is free.
+fn first_fit(sheet: &Sheet, c: &Cand, lowest: usize, from: &mut usize, blocked: &mut [u64], smear: &mut [u64]) -> Option<(usize, usize)> {
     let deep = sheet.h.min(lowest);
-    if solid.w > sheet.w || solid.h > deep {
+    if c.solid.w > sheet.w || c.solid.h > deep {
         return None;
     }
-    // the grown mask is the solid one plus g cells all round (same grid), so it
-    // sits g cells up and left of the solid core
-    for y in 0..=(deep - solid.h) {
-        let mut x = 0;
-        while x + solid.w <= sheet.w {
-            match test_padded(sheet, grown, x, y, g) {
-                Ok(()) => return Some((x, y)),
-                Err(nx) => x = nx.max(x + 1),
+    // the grown mask is the solid one plus g cells all round (same grid)
+    let g = c.grown.w.saturating_sub(c.solid.w) / 2;
+    let spots = sheet.w - c.solid.w + 1; // places across
+    let words = spots.div_ceil(64);
+    let past = if spots % 64 == 0 { 0 } else { !0 << (spots % 64) };
+    let blocked = &mut blocked[..words];
+    'rows: while *from <= deep - c.solid.h {
+        let y = *from;
+        blocked.fill(0);
+        blocked[words - 1] = past;
+        for &(r, a, b) in &c.tests {
+            let Some(yy) = (y + r).checked_sub(g).filter(|&yy| yy < sheet.h && sheet.any[yy]) else { continue };
+            // a taken cell rules out every place where this run would cover it
+            smear.copy_from_slice(&sheet.occ[yy * sheet.words..(yy + 1) * sheet.words]);
+            let mut have = 1;
+            while have < b - a {
+                let by = have.min(b - a - have);
+                smear_down(smear, by);
+                have += by;
+            }
+            or_down(blocked, smear, sheet.pad + a - g);
+            if blocked.iter().all(|&w| w == !0) {
+                *from += 1;
+                continue 'rows;
             }
         }
+        let i = blocked.iter().position(|&w| w != !0).unwrap();
+        return Some((i * 64 + blocked[i].trailing_ones() as usize, y));
     }
     None
 }
 
-/// Test a grown mask whose solid core would sit at (x, y); cells off the sheet count as free.
-fn test_padded(sheet: &Sheet, m: &Mask, x: usize, y: usize, g: usize) -> Result<(), usize> {
-    for (r, runs) in m.rows.iter().enumerate() {
-        let yy = y as isize + r as isize - g as isize;
-        if yy < 0 || yy as usize >= sheet.h {
-            continue;
-        }
-        let p = &sheet.pre[yy as usize];
-        for &(a, b) in runs {
-            let lo = (x as isize + a as isize - g as isize).max(0) as usize;
-            let hi = ((x as isize + b as isize - g as isize).max(0) as usize).min(sheet.w);
-            if hi <= lo {
-                continue;
+/// Every bit also `by` places down.
+fn smear_down(row: &mut [u64], by: usize) {
+    let (skip, bits) = (by / 64, by % 64);
+    for i in 0..row.len() - skip.min(row.len()) {
+        let lo = row[i + skip] >> bits;
+        let hi = if bits > 0 && i + skip + 1 < row.len() { row[i + skip + 1] << (64 - bits) } else { 0 };
+        row[i] |= lo | hi;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The slow way to the same answer: every place, cell by cell.
+    fn plain_fit(s: &Sheet, c: &Cand) -> Option<(usize, usize)> {
+        let g = (c.grown.w - c.solid.w) as isize / 2;
+        let taken = |x: isize, y: isize| {
+            x >= 0 && y >= 0 && x < s.w as isize && y < s.h as isize && {
+                let i = x as usize + s.pad;
+                s.occ[y as usize * s.words + i / 64] >> (i % 64) & 1 == 1
             }
-            if p[hi] - p[lo] > 0 {
-                let target = p[hi];
-                let (mut l, mut h) = (lo, hi);
-                while h - l > 1 {
-                    let mid = (l + h) / 2;
-                    if p[mid] < target { l = mid } else { h = mid }
-                }
-                // shift so this run starts just past the blocking cell
-                let nx = (l as isize + 1 - a as isize + g as isize).max(x as isize + 1) as usize;
-                return Err(nx);
+        };
+        let (down, over) = (s.h.checked_sub(c.solid.h)?, s.w.checked_sub(c.solid.w)?);
+        (0..=down).flat_map(|y| (0..=over).map(move |x| (x, y))).find(|&(x, y)| {
+            c.tests.iter().all(|&(r, a, b)| (a..b).all(|q| !taken(x as isize + q as isize - g, y as isize + r as isize - g)))
+        })
+    }
+
+    #[test]
+    fn the_quick_search_finds_the_same_spot_as_trying_every_cell() {
+        let cand = |i: usize| {
+            let (n, r) = ([4, 30, 3][i % 3], 6.0 + (i * 7 % 23) as f64);
+            let p = [Path::new((0..n).map(|k| {
+                let t = k as f64 / n as f64 * std::f64::consts::TAU + i as f64;
+                Pt::new(r * 1.7 * t.cos(), r * t.sin())
+            }).collect(), true)];
+            let (solid, grown) = (mask(&p, 0.5, 0).unwrap(), mask(&p, 0.5, 3).unwrap());
+            let tests = grown.rows.iter().enumerate().flat_map(|(r, runs)| runs.iter().map(move |&(a, b)| (r, a, b))).collect();
+            Cand { rot: 0.0, solid, grown, tests, same: 0, bx: (0.0, 0.0, 0.0, 0.0) }
+        };
+        for w in [130, 192, 263, 389] {
+            let mut sheet = Sheet::new(w, 220, 6);
+            let (mut a, mut b) = (vec![0; sheet.words], vec![0; sheet.words]);
+            let mut placed = 0;
+            for i in 0..40 {
+                let c = cand(i);
+                let got = first_fit(&sheet, &c, sheet.h, &mut 0, &mut a, &mut b);
+                assert_eq!(got, plain_fit(&sheet, &c), "part {i} in a strip {w} wide");
+                if let Some((x, y)) = got { sheet.place(&c.solid, x, y); placed += 1 }
             }
+            assert!(placed > 5);
         }
     }
-    Ok(())
 }

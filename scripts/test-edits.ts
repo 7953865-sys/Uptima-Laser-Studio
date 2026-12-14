@@ -3,9 +3,10 @@
 // repeat. Tauri's calls are stood in for. Run with `npm run test-edits` (bundled by esbuild, run by node).
 let during: () => void = () => {};
 let fits = Infinity; // how many parts the stand-in nesting finds room for
+let asked = 0; // how often it was
 let nested: any = null; // what nesting was last asked for
 const invoke = async (cmd: string, a: any) => {
-  if (/nest/.test(cmd)) nested = a.options;
+  if (/nest/.test(cmd)) { nested = a.options; asked++; }
   await new Promise((r) => setTimeout(r, 5));
   during();
   during = () => {};
@@ -163,6 +164,19 @@ function check(ok: unknown, what: string) {
   check(first === null && second !== null, "an older preview never replaces a newer one");
   C.clearNestPreview();
   check(getState().nestPreview === null, "closing the panel clears it");
+  // "Packing the parts…" shows while it's worked out, and goes with the panel
+  const p1 = C.previewNest(set);
+  check(getState().packing, "the canvas says the parts are being packed");
+  C.clearNestPreview();
+  check(!getState().packing, "closing the panel ends that");
+  await p1;
+  const p2 = C.previewNest({ ...set, margin: 6 });
+  asked = 0;
+  const p3 = C.nestSelection({ ...set, margin: 6 });
+  C.clearNestPreview();
+  check(getState().packing, "OK pressed meanwhile keeps saying so");
+  await Promise.all([p2, p3]);
+  check(asked === 0 && !getState().packing && getState().nestPreview === null && /^Nested 2/.test(getState().toast!.text), "and takes the packing already running");
   const { placeBox } = await import("../src/lib/parkParts");
   const off = placeBox({ minX: 0, minY: 0, maxX: 100, maxY: 50 }, { minX: 380, minY: -40, maxX: 500, maxY: 0 }, { w: 400, h: 300 });
   check(off.dx === 300 && off.dy === 0, `parts lying off the work area are packed at its edge (${JSON.stringify(off)})`);

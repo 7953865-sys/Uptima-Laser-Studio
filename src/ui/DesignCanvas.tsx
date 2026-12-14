@@ -91,6 +91,7 @@ export function DesignCanvas() {
   const boolPreview = useStore((s) => s.boolPreview);
   // the nest panel's live result: its parts are drawn and picked where they'd go, until OK puts them in the design
   const packed = useStore((s) => packedPreview(s));
+  const packing = useStore((s) => s.packing);
   const drawn = packed ? { ...doc, items: doc.items.map((i) => packed.get(i.id) ?? i) } : doc;
   const camShow = useStore((s) => s.cameraOverlay);
   const camOpacity = useStore((s) => s.cameraOpacity);
@@ -1190,6 +1191,7 @@ export function DesignCanvas() {
         }}
         onWheel={onWheel}
       />
+      {packing && <div className="canvas-busy" role="status"><span className="spinner" />{t("Packing the parts…")}</div>}
       <TextInPlace view={view} />
       {!packed && <TextBadge view={view} />}
       {!packed && <ShapeBadge view={view} />}

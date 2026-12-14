@@ -245,9 +245,9 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
   // what the panel is showing already
   const ready = shownPack && packKey(s) === shownPack.key && getState().doc === shownPack.start.doc && getState().selection === shownPack.start.selection ? shownPack : null;
   shownPack = null;
-  if (!ready) toast("Nesting…");
+  const done = ready ? null : packingShown();
   try {
-    const r = ready ?? (await pack(s));
+    const r = ready ?? (await packOnce(s));
     if (!r) return toast("Nothing to nest — add some parts first.", "error");
     const { moved } = r;
     if (s.group && r.placed.size > 1) {
@@ -262,6 +262,8 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
     toast(!placed ? "None of the parts fit, so nothing was moved." : missed ? `Nested ${placed} of ${r.total} parts. ${missed} didn't fit: ${missed === 1 ? "it's" : "they're"} ${rotaryArea(getState().machine) ? "below" : "to the right of"} the work area and won't be burned.` : `Nested ${placed} part${placed === 1 ? "" : "s"}.`, missed ? "error" : "info");
   } catch (e) {
     toast(`Nesting failed: ${e}`, "error");
+  } finally {
+    done?.();
   }
 }
 
@@ -281,12 +283,40 @@ let shownPack: (Pack & { key: string }) | null = null;
 let packSeq = 0;
 const packKey = (s: NestSettings) => JSON.stringify([s.style, s.margin, workArea(getState().machine)]);
 
+/** Show "Packing the parts…" on the canvas until the returned function is called (any number at once). */
+const packings = new Set<object>();
+function packingShown() {
+  const one = {};
+  packings.add(one);
+  setState({ packing: true });
+  return () => {
+    if (packings.delete(one) && !packings.size) setState({ packing: false });
+  };
+}
+/** The panel's, so closing it ends it. */
+let previewing: (() => void) | null = null;
+
+/** The packing being worked out: OK pressed meanwhile waits for it rather than starting over. */
+let running: { key: string; doc: unknown; selection: unknown; r: Promise<Pack | null> } | null = null;
+function packOnce(s: NestSettings): Promise<Pack | null> {
+  const { doc, selection } = getState(), key = packKey(s);
+  if (running?.key === key && running.doc === doc && running.selection === selection) return running.r;
+  const mine = { key, doc, selection, r: pack(s) };
+  running = mine;
+  const over = () => { if (running === mine) running = null; };
+  mine.r.then(over, over);
+  return mine.r;
+}
+
 /** Show on the design how the parts would pack, while the nest panel is open. Returns how many fit, or null if a newer
  *  one was asked for meanwhile. */
 export async function previewNest(s: NestSettings): Promise<{ placed: number; total: number } | null> {
   const seq = ++packSeq;
   const key = packKey(s);
-  const r = await pack(s).catch(() => null);
+  previewing?.();
+  const done = (previewing = packingShown());
+  const r = await packOnce(s).catch(() => null);
+  done();
   if (seq !== packSeq) return null;
   const st = getState();
   const now = r && st.doc === r.start.doc && st.selection === r.start.selection;
@@ -298,6 +328,7 @@ export async function previewNest(s: NestSettings): Promise<{ placed: number; to
 export function clearNestPreview() {
   packSeq++;
   shownPack = null;
+  previewing?.();
   if (getState().nestPreview) setState({ nestPreview: null });
 }
 

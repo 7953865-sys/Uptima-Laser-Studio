@@ -162,6 +162,8 @@ export interface AppState {
   ghosts: import("./types").Item[];
   /** the nest panel's result, shown in place of the parts until OK: `of` is the design it was worked out from (it only
    *  counts while that's still the design, `packedPreview`), `items` each part where it would go, by id */
+  /** nesting is being worked out: the canvas says so */
+  packing: boolean;
   nestPreview: { of: import("./types").Item[]; items: Map<string, import("./types").Item> } | null;
   /** Weld / Subtract / Intersect / Exclude result shown while the pointer is on its button */
   /** `lines`: an offset, drawn as outlines; `keep`: its originals stay, so they don't fade */
@@ -362,6 +364,7 @@ let state: AppState = {
   cameraFrameSeq: 0,
   ghosts: [],
   boolPreview: null,
+  packing: false,
   nestPreview: null,
   pdfPicker: null,
   libShape: "heart",

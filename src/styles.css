@@ -253,6 +253,15 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 
 /* ---------- design canvas */
 .canvas-wrap { position: absolute; inset: 0; overflow: hidden; }
+/* nesting is being worked out: shown only once it takes a moment, so quick ones don't flash */
+.canvas-busy {
+  position: absolute; z-index: 4; top: 14px; left: 50%; transform: translateX(-50%); pointer-events: none;
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 8px; white-space: nowrap;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  animation: canvas-busy 0.1s 0.25s backwards;
+}
+.canvas-busy .spinner { color: var(--accent); width: 1.2em; height: 1.2em; }
+@keyframes canvas-busy { from { opacity: 0; } }
 .canvas-wrap canvas { display: block; touch-action: none; }
 /* bottom-left of the canvas: the Pages controls, then the X/Y readout */
 .canvas-foot {
