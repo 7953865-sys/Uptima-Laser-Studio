@@ -47,6 +47,20 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.21.0
+
+- **Ruida CO2 lasers, a first version to test:** PiLight can now connect to a laser with a Ruida controller over the
+  network. Choose Add a laser ▸ By manufacturer and model ▸ Ruida. You can jog, home, frame and send jobs.
+  **It hasn't run on a real Ruida yet:** stay at the laser, start with a small job at low power, and tell us how it
+  went with Help ▸ Send Feedback….
+- **Start stores the job on a Ruida laser.** Choose it under File on the laser's own panel and press Start there. To run
+  jobs at once instead, change "When you press Start" in Laser Settings.
+- **Save a Ruida job for a USB stick:** Save job file… writes an .rd file.
+- **Not for Ruida yet:** a USB cable, grayscale pictures, motorized Z and rotary. PiLight says so if a job needs one.
+- **xTool P2, P2S and P3, if you're updating from 0.19.0 or earlier, check before your first job:** Offset X / Y and
+  Scale X / Y in Laser Settings now apply to jobs and frames; they were ignored before. If you calibrated with an
+  earlier version, set all four to 0, then run Calibrate Laser… ▸ Position and scale once.
+
 ### 0.20.1
 
 - **Aliencell X1 on Windows:** PiLight no longer drops the connection whenever the laser is quiet for a moment.
