@@ -340,11 +340,9 @@ pub fn keep_on_bed(job: &mut Job, m: &Machine) {
 
 /// Whether any part of an item lies inside the work area (design mm, 0..bed_w × 0..bed_h).
 /// Items wholly outside it are parked there on purpose and never sent to the laser. On a
-/// rotary the design's depth is the object's surface, so nothing is left out there.
+/// rotary (the design already turned, see `turned_for_rotary`) only past the object's ends counts: the laser can't
+/// reach there, while the way round it just goes on.
 pub fn in_work_area(item: &Item, machine: &Machine) -> bool {
-    if machine.rotary.enabled {
-        return true;
-    }
     let mut bb = BBox::empty();
     match item {
         Item::Vector(v) => v.paths.iter().for_each(|p| p.resolved(CURVE_TOL).pts.iter().for_each(|q| bb.add(*q))),
@@ -357,7 +355,11 @@ pub fn in_work_area(item: &Item, machine: &Machine) -> bool {
             }
         }
     }
-    !bb.is_empty() && bb.max_x >= 0.0 && bb.min_x <= machine.bed_w && bb.max_y >= 0.0 && bb.min_y <= machine.bed_h
+    let across = bb.max_x >= 0.0 && bb.min_x <= machine.bed_w;
+    let down = bb.max_y >= 0.0 && bb.min_y <= machine.bed_h;
+    let along_x = machine.rotary.enabled && turns_for_rotary(machine);
+    let along_y = machine.rotary.enabled && !along_x;
+    !bb.is_empty() && (across || along_y) && (down || along_x)
 }
 
 /// Apply "Start From": shift every move so the chosen anchor of the burned

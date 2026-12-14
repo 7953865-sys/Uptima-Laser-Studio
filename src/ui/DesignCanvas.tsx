@@ -185,8 +185,24 @@ export function DesignCanvas() {
     setView(() => ({ scale: s, ox: g.w / 2 - cx * s, oy: g.h / 2 - cy * s }));
   };
 
+  /** After nesting: if any of the design is out of sight (parts parked beside the work area), zoom out to show it all
+   *  with the work area, as far as zooming out goes. */
+  const showParked = () => {
+    const st = getState();
+    const b = unionBox(st.doc.items.filter((i) => shown(i, st.doc)));
+    if (!b) return;
+    const g = geo.current;
+    const x0 = Math.min(0, b.minX), y0 = Math.min(0, b.minY), x1 = Math.max(g.bedW, b.maxX), y1 = Math.max(g.bedH, b.maxY);
+    const inSight = (o: number, k: number, a: number, z: number, panel: number) => o + a * k >= 0 && o + z * k <= panel;
+    if (inSight(view.ox, view.scale, b.minX, b.maxX, g.w) && inSight(view.oy, view.scale, b.minY, b.maxY, g.h)) return;
+    userZoomed.current = true;
+    const s = clampScale(Math.min((g.w - PAD * 2) / (x1 - x0), (g.h - PAD * 2) / (y1 - y0)));
+    setView(() => ({ scale: s, ox: PAD - x0 * s, oy: PAD - y0 * s }));
+  };
+
   useEffect(() => {
-    const f = (c: "in" | "out" | "fit" | "sel") => {
+    const f = (c: "in" | "out" | "fit" | "sel" | "parked") => {
+      if (c === "parked") return showParked();
       if (c === "fit") return fit();
       if (c === "sel") return zoomToSel();
       userZoomed.current = true;

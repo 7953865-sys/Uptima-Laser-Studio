@@ -368,7 +368,7 @@
  "Grid / Circular Array…": "Raster- / Kreis-Array…",
  "Grid array": "Raster-Array",
  "Group": "Gruppieren",
- "Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit stay where they are.": "Gruppen werden als ein Teil verschachtelt. In Löchern wird nichts platziert. Teile, die nicht passen, bleiben, wo sie sind.",
+ "Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit go beside the work area and aren't burned.": "Gruppen werden als ein Teil verschachtelt. In Löchern wird nichts platziert. Teile, die nicht passen, kommen neben den Arbeitsbereich und werden nicht gebrannt.",
  "Halftone": "Halbton",
  "Head camera…": "Kopfkamera…",
  "Heart": "Herz",

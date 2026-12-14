@@ -30,7 +30,7 @@ export function setUnits(units: "mm" | "in") {
 
 // ---------------------------------------------------------------- menu
 
-export const zoomBus = new Set<(cmd: "in" | "out" | "fit" | "sel") => void>();
+export const zoomBus = new Set<(cmd: "in" | "out" | "fit" | "sel" | "parked") => void>();
 
 function inTextField() {
   const a = document.activeElement as HTMLElement | null;

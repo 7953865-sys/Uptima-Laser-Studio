@@ -447,8 +447,11 @@ group with such an object in it.
 - **Group**: on, the nested parts go into one group, so they move together. A scrap's outline isn't included.
 
 Click **OK**. Groups nest as one piece, except the ones arrays and nesting make with their own **Group** setting: those
-are opened first, so you can nest an array's copies, or nest again. Nothing is placed inside holes, and parts that don't
-fit stay where they were.
+are opened first, so you can nest an array's copies, or nest again. Nothing is placed inside holes.
+
+Parts that don't fit are lined up to the right of the work area, and the view zooms out to show them. They aren't burned
+there, so you can run the job, put in a new sheet, delete the parts that are done and nest the rest. On a rotary they go
+below the work area. If no part fits at all, nothing moves.
 
 **Arrange ▸ Nest Parts** (**⌥⌘N**, Ctrl+Alt+N) nests straight away with the settings you used last.
 

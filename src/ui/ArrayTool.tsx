@@ -221,7 +221,7 @@ function NestPanel({ onDone }: { onDone: () => void }) {
       <div className="row array-ok">
         <Toggle label={t("Group")} value={s.group} onChange={(group) => up({ group })} hint={t("Put the nested parts in one group, so they move together")} />
         <span className="spacer" />
-        <button className="btn small primary" title={[t("Nest the parts with these settings (Esc cancels)"), t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit stay where they are.")].join("\n")} onClick={() => { nestSelection(s); onDone(); }}>OK</button>
+        <button className="btn small primary" title={[t("Nest the parts with these settings (Esc cancels)"), t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit go beside the work area and aren't burned.")].join("\n")} onClick={() => { nestSelection(s); onDone(); }}>OK</button>
       </div>
     </>
   );

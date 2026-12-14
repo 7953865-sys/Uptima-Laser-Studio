@@ -368,7 +368,7 @@
  "Grid / Circular Array…",
  "Grid array",
  "Group",
- "Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit stay where they are.",
+ "Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit go beside the work area and aren't burned.",
  "Halftone",
  "Head camera…",
  "Heart",

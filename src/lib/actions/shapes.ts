@@ -1,5 +1,7 @@
 // Shape clean-up: break apart, combine, convert to path or to a picture, image masks, join / dedupe, nesting.
-import { workArea } from "../workArea";
+import { rotaryArea, workArea } from "../workArea";
+import { parkParts } from "../parkParts";
+import { zoomBus } from "./menu";
 import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
@@ -239,7 +241,8 @@ export function saveNestSettings(s: NestSettings) {
 
 /**
  * Pack the selected parts (everything, if nothing is selected, except on locked and hidden layers) onto the sheet.
- * A group nests as one part, but a group an array or nesting made is opened first. Parts that don't fit stay where they were.
+ * A group nests as one part, but a group an array or nesting made is opened first. Parts that don't fit are lined up beside the
+ * work area, where they aren't burned (the user, 2026-12-14); when nothing fits at all, nothing moves.
  */
 export async function nestSelection(s: NestSettings = nestSettings()) {
   const st = getState();
@@ -278,11 +281,11 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
   try {
     const res = await api.nestParts(list.map((p) => p.flatMap(outline)), { ...sheet, margin: s.margin, spacing: s.spacing, rotations: s.rotations, sheetOutline: scrap });
     const moved = new Map<string, Item>();
-    let missed = 0;
+    const missedParts: Item[][] = [];
     list.forEach((part, i) => {
       const pl = res[i];
       if (!pl) {
-        missed++;
+        missedParts.push(part);
         return;
       }
       const b = unionBox(part)!;
@@ -292,16 +295,26 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
         moved.set(it.id, translate(r, pl.dx, pl.dy));
       }
     });
+    const missed = missedParts.length;
     if (s.group && list.length - missed > 1) {
       const gid = autoGroupId();
       for (const [id, it] of moved) moved.set(id, pushGroup(it, gid));
     }
-    // the scrap, and parts that didn't fit, stay put, out of the group they were opened from
+    if (moved.size && missed) {
+      const gone = new Set(list.flat().map((i) => i.id));
+      // past what stays put, and past the nested parts (a sheet of its own size may reach beyond the bed)
+      const rest = [...st.doc.items.filter((i) => !gone.has(i.id)), ...moved.values()].map(itemBox);
+      const to = parkParts(missedParts.map((p) => unionBox(p)!), workArea(m), rest, s.spacing, rotaryArea(m));
+      missedParts.forEach((p, i) => p.forEach((it) => moved.set(it.id, translate(it, to[i].dx, to[i].dy))));
+    }
+    // the scrap stays put, out of the group it was opened from
     if (moved.size) for (const it of opened) if (!moved.has(it.id)) moved.set(it.id, it);
     const put = () => commit({ ...getState().doc, items: getState().doc.items.map((it) => moved.get(it.id) ?? it) });
     if (moved.size && !finishEdit(st, opened.map((it) => before.get(it.id)!), put)) return;
     const placed = list.length - missed;
-    toast(missed ? `Nested ${placed} of ${list.length} parts — ${missed} didn't fit and were left where they were.` : `Nested ${placed} part${placed === 1 ? "" : "s"}.`, missed ? "error" : "info");
+    // leftovers out of sight would look lost: zoom out to them
+    if (moved.size && missed && getState().tabId === st.tabId) zoomBus.forEach((f) => f("parked"));
+    toast(!placed ? "None of the parts fit, so nothing was moved." : missed ? `Nested ${placed} of ${list.length} parts. ${missed} didn't fit: ${missed === 1 ? "it's" : "they're"} ${rotaryArea(m) ? "below" : "to the right of"} the work area and won't be burned.` : `Nested ${placed} part${placed === 1 ? "" : "s"}.`, missed ? "error" : "info");
   } catch (e) {
     toast(`Nesting failed: ${e}`, "error");
   }

@@ -122,3 +122,22 @@ fn runs_on_virtual_grbl_at_surface_speed() {
     let surface = 2.0 * (10.0 + 30.0);
     assert!((t - surface / 10.0).abs() < 0.02, "burn time {t:.3} s, expected {:.3} s", surface / 10.0);
 }
+
+#[test]
+fn parts_parked_past_the_objects_ends_are_not_burned() {
+    // nesting parks leftovers below the canvas on a rotary; further round the object still burns
+    let burns = |m: &Machine, dx: f64, dy: f64| {
+        let mut d = rect_doc(20.0, 20.0);
+        let Item::Vector(v) = &mut d.items[0] else { panic!() };
+        v.paths[0].pts.iter_mut().for_each(|p| { p.x += dx; p.y += dy; });
+        pilight_core::plan::plan(&d, m, &ImageStore::new()).is_ok_and(|j| j.sections.iter().any(|s| s.moves.iter().any(|v| !v.rapid)))
+    };
+    let m = machine_with(Rotary::default());
+    assert!(burns(&m, 0.0, 0.0) && burns(&m, m.bed_h + 500.0, 0.0));
+    assert!(!burns(&m, 0.0, m.bed_w + 10.0) && !burns(&m, 0.0, -100.0));
+    // a galvo's object lying front to back isn't turned: along it is the field's depth
+    let mut g = machine::presets().into_iter().find(|m| m.motion == machine::Motion::Galvo).unwrap();
+    g.rotary = Rotary { enabled: true, front_to_back: true, ..Rotary::default() };
+    assert!(burns(&g, 0.0, -40.0) && burns(&g, g.bed_w + 100.0, -40.0));
+    assert!(!burns(&g, 0.0, g.bed_h + 10.0));
+}

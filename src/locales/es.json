@@ -368,7 +368,7 @@
  "Grid / Circular Array…": "Matriz en cuadrícula / circular…",
  "Grid array": "Matriz en cuadrícula",
  "Group": "Agrupar",
- "Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit stay where they are.": "Los grupos se anidan como una sola pieza. No se coloca nada dentro de agujeros. Las piezas que no caben se quedan donde están.",
+ "Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit go beside the work area and aren't burned.": "Los grupos se anidan como una sola pieza. No se coloca nada dentro de agujeros. Las piezas que no caben van junto al área de trabajo y no se queman.",
  "Halftone": "Semitono",
  "Head camera…": "Cámara del cabezal…",
  "Heart": "Corazón",

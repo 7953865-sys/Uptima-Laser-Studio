@@ -557,7 +557,7 @@
   {
     "name": "nest",
     "title": "Nest parts",
-    "description": "Pack parts tightly onto the work area (or a sheet) by their true shape. Groups nest as one part. Without ids, everything is nested.",
+    "description": "Pack parts tightly onto the work area (or a sheet) by their true shape. Groups nest as one part. Parts that don't fit are moved beside the work area, where they aren't burned. Without ids, everything is nested.",
     "inputSchema": {
       "type": "object",
       "properties": {

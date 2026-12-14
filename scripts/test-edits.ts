@@ -2,6 +2,7 @@
 // meanwhile, go to the tab and page they began in, and leave locked and hidden layers alone; and that ids never
 // repeat. Tauri's calls are stood in for. Run with `npm run test-edits` (bundled by esbuild, run by node).
 let during: () => void = () => {};
+let fits = Infinity; // how many parts the stand-in nesting finds room for
 const invoke = async (cmd: string, a: any) => {
   await new Promise((r) => setTimeout(r, 5));
   during();
@@ -10,7 +11,7 @@ const invoke = async (cmd: string, a: any) => {
   if (/offset_items/.test(cmd)) return { items: a.items.map(() => ({ outward: a.options.outward ? box : [], inward: a.options.inward ? box : [] })), hasInner: false };
   if (/boolean|offset/.test(cmd)) return box;
   if (/clean/.test(cmd)) return [box, { pathsBefore: 4, pathsAfter: 1, openBefore: 2, openAfter: 0, duplicatesRemoved: 1, overlapMm: 1 }];
-  if (/nest/.test(cmd)) return a.parts.map((_: any, i: number) => ({ dx: 100 + i * 20, dy: 0, rotation: 0 }));
+  if (/nest/.test(cmd)) return a.parts.map((_: any, i: number) => (i < fits ? { dx: 100 + i * 20, dy: 0, rotation: 0 } : null));
   return null;
 };
 Object.assign(globalThis, {
@@ -109,6 +110,28 @@ function check(ok: unknown, what: string) {
   await C.nestSelection({ ...C.nestSettings(), group: false });
   check(x("a") === 100 && x("b") === 130 , "nesting with nothing selected moves the free parts");
   check([l, h, g].every((i) => getState().doc.items.includes(i)), "and leaves locked and hidden ones, and a group with one in it");
+
+  // parts that don't fit go off the work area (400 × 400 with no laser), clear of each other and of what's there
+  const { itemBox } = await import("../src/lib/geom");
+  const boxOf = (id: string) => itemBox(getState().doc.items.find((i) => i.id === id)!);
+  fits = 1;
+  const there = sq("there", 450);
+  reset([sq("a", 0), sq("b", 10), sq("c", 20), there], ["a", "b", "c"]);
+  await C.nestSelection({ ...C.nestSettings(), group: true });
+  check(x("a") === 100, "a part that fits is nested");
+  const [b1, c1] = [boxOf("b"), boxOf("c")];
+  check(b1.minX > itemBox(there).maxX && c1.minX > 400, "parts that don't fit go off the work area, past what's parked there");
+  check(b1.maxY < c1.minY || c1.maxY < b1.minY || b1.maxX < c1.minX || c1.maxX < b1.minX, "and not on top of each other");
+  check(getState().doc.items.includes(there), "what wasn't nested stays");
+  fits = 0;
+  reset([sq("a", 0), sq("b", 10)], ["a", "b"]);
+  await C.nestSelection({ ...C.nestSettings(), group: true });
+  check(x("a") === 0 && x("b") === 10 && getState().toast?.kind === "error", "when nothing fits, nothing moves and a message says so");
+  const { parkParts } = await import("../src/lib/parkParts");
+  const box = (w: number, h: number) => ({ minX: 5, minY: 5, maxX: 5 + w, maxY: 5 + h });
+  const at = (below: boolean) => parkParts([box(30, 60), box(30, 60), box(10, 500)], { w: 200, h: 100 }, [], 2, below).map((d) => [d.dx + 5, d.dy + 5].join());
+  check(at(false).join(" ") === "210,0 245,0 280,0", `full columns go on to the right (${at(false).join(" ")})`);
+  check(at(true).join(" ") === "0,110 35,110 70,110", `on a rotary, rows below (${at(true).join(" ")})`);
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
