@@ -202,16 +202,13 @@ export interface XtoolPhoto {
 }
 
 export interface NestOptions {
-  sheetX: number;
-  sheetY: number;
-  sheetW: number;
-  sheetH: number;
+  /** the room there is (the work area) */
+  areaW: number;
+  areaH: number;
+  /** gap between parts */
   margin: number;
-  spacing: number;
-  /** 1 = keep as is, 2 = also upside-down, 4 = 90° steps, 8 = 45° steps */
-  rotations: number;
-  /** nest inside this outline (a scrap) instead of the rectangle */
-  sheetOutline?: Path[];
+  /** how parts may turn: any angle, 90° steps, or not at all */
+  style: "any" | "right" | "keep";
 }
 
 /** Rotate about the part's bounding-box center, then move. */

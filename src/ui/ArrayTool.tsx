@@ -4,10 +4,10 @@ import { workArea } from "../lib/workArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getState, setState, useStore } from "../lib/store";
 import { unionBox } from "../lib/geom";
-import { alongPathCopies, circularCopies, commitCopies, defaultRingCentre, gridCopies, nestSelection, nestSettings, pathGuide, saveNestSettings, type NestSettings } from "../lib/actions";
+import { alongPathCopies, circularCopies, clearNestPreview, commitCopies, defaultRingCentre, gridCopies, nestSelection, nestSettings, pathGuide, previewNest, saveNestSettings, type NestSettings } from "../lib/actions";
 import { fmtLenU } from "../lib/units";
 import { upY } from "../lib/coords";
-import { Num, Segmented, Toggle } from "./fields";
+import { Num, Select, Toggle } from "./fields";
 import { MenuIcon } from "./MenuIcon";
 import { t } from "../lib/i18n";
 
@@ -124,7 +124,7 @@ export function ArrayButton() {
     <div className="shapes-pop array-pop">
       <div className="array-kinds">
         {(["grid", "circular", "path", "nest"] as const).map((k) => (
-          <button key={k} className={kind === k ? "on" : ""} title={k === "path" ? t("Copies along a path: select the object(s), then Shift-click the path last") : k === "nest" ? t("Nest parts: pack them tightly onto the bed or a sheet") : ARRAY_NAMES[k]} onClick={() => choose(k)}>
+          <button key={k} className={kind === k ? "on" : ""} title={k === "path" ? t("Copies along a path: select the object(s), then Shift-click the path last") : k === "nest" ? t("Nest parts: pack them into the smallest space") : ARRAY_NAMES[k]} onClick={() => choose(k)}>
             {ARRAY_ICONS[k]}
           </button>
         ))}
@@ -168,9 +168,9 @@ export function ArrayButton() {
           </div>
         </>
       )}
+      <Toggle label={t("Group")} value={group} onChange={setGroup} hint={kind === "path" ? t("Put the copies in one group, so they move together") : t("Put the original and its copies in one group, so they move together")} />
       <div className="row array-ok">
-        <Toggle label={t("Group")} value={group} onChange={setGroup} hint={kind === "path" ? t("Put the copies in one group, so they move together") : t("Put the original and its copies in one group, so they move together")} />
-        <span className="spacer" />
+        <button className="btn small" title={t("Close without changing the design (Esc)")} onClick={() => finish(false)}>{t("Cancel")}</button>
         <button className="btn small primary" title={okTip} disabled={!copies.length} onClick={() => finish(true)}>OK</button>
       </div>
       </>)}
@@ -180,47 +180,46 @@ export function ArrayButton() {
   );
 }
 
-/** Pack the selection onto the bed or a sheet by true shape. */
+/** Pack the selection by true shape into the smallest rectangle. */
 function NestPanel({ onDone }: { onDone: () => void }) {
   const sel = useStore((s) => s.selection);
-  const machine = useStore((s) => s.machine);
   const [s, setS] = useState<NestSettings>(() => nestSettings());
   const up = (p: Partial<NestSettings>) => {
     const n = { ...s, ...p };
     setS(n);
     saveNestSettings(n);
   };
+  // live: the design shows the parts packed as these settings would, until OK or the panel closes (the user, 2026-12-14)
+  const doc = useStore((st) => st.doc);
+  const machine = useStore((st) => st.machine);
+  const area = workArea(machine);
+  const [fit, setFit] = useState<{ placed: number; total: number } | null>(null);
+  useEffect(() => {
+    // a short wait, so typing a number or dragging a part doesn't start one at every step
+    const timer = setTimeout(() => { previewNest(s).then((r) => r && setFit(r)); }, 120);
+    return () => clearTimeout(timer);
+  }, [doc, sel, s.style, s.margin, area.w, area.h]);
+  useEffect(() => clearNestPreview, []);
+  // another page or tab, or a calibration's own page: this isn't about that one
+  const page = useStore((st) => st.pageId);
+  const opened = useRef(page);
+  useEffect(() => { if (page !== opened.current) onDone(); }, [page]);
+  const left = fit ? fit.total - fit.placed : 0;
   return (
     <>
-      <div className="mini-title">{machine && s.sheet === "bed"
-        ? sel.length ? t("Nest the selection onto the {w}×{h} bed", { w: Math.round(workArea(machine).w), h: Math.round(workArea(machine).h) }) : t("Nest everything onto the {w}×{h} bed", { w: Math.round(workArea(machine).w), h: Math.round(workArea(machine).h) })
-        : sel.length ? t("Nest the selection") : t("Nest everything")}</div>
-      <Segmented<"bed" | "custom" | "shape">
-        value={s.sheet}
-        onChange={(sheet) => up({ sheet })}
-        options={[["bed", t("Whole bed")], ["custom", t("Sheet size")], ["shape", t("Selected scrap")]]}
+      <div className="mini-title">{sel.length ? t("Nest the selection") : t("Nest everything")}</div>
+      <Select<NestSettings["style"]>
+        label={t("Packing style")}
+        value={s.style}
+        onChange={(style) => up({ style })}
+        options={[["any", t("Any angle")], ["right", t("90 degree increments")], ["keep", t("Maintain orientation")]]}
+        hint={t("How parts may turn to take up the smallest area")}
       />
-      {s.sheet === "shape" && <div className="muted-text">{t("The biggest selected shape is the scrap (trace it with the camera, or draw round it); everything else is packed inside it, clear of any holes.")}</div>}
-      {s.sheet === "custom" && (
-        <div className="grid2">
-          <Num label={t("Width")} unit="mm" value={s.sheetW} min={1} onChange={(sheetW) => up({ sheetW })} />
-          <Num label={t("Height")} unit="mm" value={s.sheetH} min={1} onChange={(sheetH) => up({ sheetH })} />
-          <Num label={t("Left")} unit="mm" value={s.sheetX} onChange={(sheetX) => up({ sheetX })} hint={t("Where the sheet's top-left corner sits on the bed")} />
-          <Num label={t("Top")} unit="mm" value={s.sheetY} onChange={(sheetY) => up({ sheetY })} />
-        </div>
-      )}
-      <div className="grid2">
-        <Num label={t("Spacing")} unit="mm" value={s.spacing} min={0} step={0.5} onChange={(spacing) => up({ spacing })} hint={t("Gap between parts (allow for the kerf)")} />
-        <Num label={t("Margin")} unit="mm" value={s.margin} min={0} step={0.5} onChange={(margin) => up({ margin })} hint={t("Keep this far from the sheet edge")} />
-      </div>
-      <Segmented<string>
-        value={String(s.rotations)}
-        onChange={(v) => up({ rotations: Number(v) })}
-        options={[["1", t("No turning")], ["2", "180°"], ["4", t("90° steps")], ["8", t("45° steps")]]}
-      />
+      <Num label={t("Part margin")} unit="mm" value={s.margin} min={0} step={0.5} onChange={(margin) => up({ margin })} hint={t("Gap between parts (allow for the kerf)")} />
+      {left > 0 && <div className="muted-text">{t("{n} of {total} parts don't fit the work area.", { n: left, total: fit!.total })}</div>}
+      <Toggle label={t("Group")} value={s.group} onChange={(group) => up({ group })} hint={t("Put the nested parts in one group, so they move together")} />
       <div className="row array-ok">
-        <Toggle label={t("Group")} value={s.group} onChange={(group) => up({ group })} hint={t("Put the nested parts in one group, so they move together")} />
-        <span className="spacer" />
+        <button className="btn small" title={t("Close without changing the design (Esc)")} onClick={onDone}>{t("Cancel")}</button>
         <button className="btn small primary" title={[t("Nest the parts with these settings (Esc cancels)"), t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit go beside the work area and aren't burned.")].join("\n")} onClick={() => { nestSelection(s); onDone(); }}>OK</button>
       </div>
     </>

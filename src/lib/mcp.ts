@@ -523,11 +523,11 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   nest: (a) => {
     const ids = a.ids ? findItems(a.ids).map((i) => i.id) : [];
     const ns = { ...nestSettings() };
-    if (a.spacing !== undefined) ns.spacing = Math.max(0, num(a.spacing, "spacing"));
     if (a.margin !== undefined) ns.margin = Math.max(0, num(a.margin, "margin"));
-    if (a.sheet) {
-      Object.assign(ns, { sheet: "custom", sheetX: num(a.sheet.x ?? 0, "sheet x"), sheetY: num(a.sheet.y ?? 0, "sheet y"), sheetW: num(a.sheet.width, "sheet width"), sheetH: num(a.sheet.height, "sheet height") });
-    } else ns.sheet = "bed";
+    if (a.style !== undefined) {
+      if (!["any", "right", "keep"].includes(a.style)) throw new Error("style must be any, right or keep.");
+      ns.style = a.style;
+    }
     return onSelection(ids, () => nestSelection(ns));
   },
 

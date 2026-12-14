@@ -44,7 +44,7 @@ export function AssistantHelp() {
             <div className="muted-text">Try asking:</div>
             <ul>
               <li>“Make a 100 mm round coaster with ‘Steve's Workshop’ round the edge and a star in the middle. Cut the outline, engrave the rest.”</li>
-              <li>“Nest these parts on a 300 × 200 sheet with 2 mm between them.”</li>
+              <li>“Nest these parts as tightly as you can with 2 mm between them.”</li>
               <li>“Set the cut layer to my 3 mm basswood setting and tell me how long the job will take.”</li>
               <li>“Put the names in this list on 12 name tags, 60 × 20 mm, in a grid.”</li>
             </ul>

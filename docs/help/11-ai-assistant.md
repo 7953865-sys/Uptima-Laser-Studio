@@ -18,7 +18,7 @@ Some things you could ask:
 
 - "Make a 100 mm round coaster with 'Steve's Workshop' round the edge and a star in the middle. Cut the outline,
   engrave the rest."
-- "Nest these parts on a 300 × 200 sheet with 2 mm between them."
+- "Nest these parts as tightly as you can with 2 mm between them."
 - "Set the cut layer to my 3 mm basswood setting and tell me how long the job will take."
 - "Put the names in this list on 12 name tags, 60 × 20 mm, in a grid."
 
@@ -80,7 +80,7 @@ Assistant** shows the full path to the program.
   library, the laser's status, and a picture of the design so it can check its own work.
 - **Draw:** add artwork, shapes (rectangle, ellipse, polygon, star) and text, and change the words or font of a text.
 - **Arrange:** move, resize, rotate, rename, group and ungroup objects; weld, subtract, intersect and exclude shapes;
-  grow or shrink outlines (offset); make a grid of copies; nest parts on the work area or a sheet; delete objects.
+  grow or shrink outlines (offset); make a grid of copies; nest parts; delete objects.
   It can also select objects to show you what it means.
 - **Layers:** add layers, change their settings, add and remove sub-layers (extra passes over a layer's objects), and
   apply a setting from your material library.

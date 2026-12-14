@@ -3,7 +3,9 @@
 // repeat. Tauri's calls are stood in for. Run with `npm run test-edits` (bundled by esbuild, run by node).
 let during: () => void = () => {};
 let fits = Infinity; // how many parts the stand-in nesting finds room for
+let nested: any = null; // what nesting was last asked for
 const invoke = async (cmd: string, a: any) => {
+  if (/nest/.test(cmd)) nested = a.options;
   await new Promise((r) => setTimeout(r, 5));
   during();
   during = () => {};
@@ -34,6 +36,7 @@ function check(ok: unknown, what: string) {
   const S = await import("../src/lib/store");
   const A = await import("../src/lib/actions/arrange");
   const C = await import("../src/lib/actions/shapes");
+  const { startJob } = await import("../src/lib/actions/laser");
   const { newLaserTab } = await import("../src/lib/tabs");
   const { getState, setState, commit } = S;
   const sq = (id: string, x: number, layerId = "L1", more = {}): any => ({
@@ -71,7 +74,7 @@ function check(ok: unknown, what: string) {
     during = () => { S.updateItems(["c"], () => sq("c", 77)); commit({ ...getState().doc, items: [...getState().doc.items, sq("new", 50)] }); };
     await run();
     check(x("c") === 77 && ids().includes("new"), `${name}: edits made meanwhile stay`);
-    check(keeps ? x("a") === 100 : !ids().includes("b") , `${name}: and it's done`);
+    check(keeps ? x("b") - x("a") === 30 : !ids().includes("b") , `${name}: and it's done`);
 
     reset([sq("a", 0), sq("b", 10)], ["a", "b"]);
     during = () => S.updateItems(["a"], () => sq("a", 33));
@@ -86,7 +89,7 @@ function check(ok: unknown, what: string) {
     await run();
     check(getState().tabId === other && getState().doc.items.length === 0, `${name}: nothing goes into another tab`);
     const back = S.tabState(home)!.doc.items as any[];
-    check(keeps ? back.find((i) => i.id === "a").paths[0].pts[0].x === 100 : !back.some((i) => i.id === "b"), `${name}: its own tab gets it`);
+    check(keeps ? back.find((i) => i.id === "b").paths[0].pts[0].x - back.find((i) => i.id === "a").paths[0].pts[0].x === 30 : !back.some((i) => i.id === "b"), `${name}: its own tab gets it`);
     S.switchTab(home);
 
     // another page by then
@@ -108,7 +111,7 @@ function check(ok: unknown, what: string) {
   const l = sq("l", 20, "locked", { groupId: "g1" }), h = sq("h", 30, "hidden"), g = sq("g", 40, "L1", { groupId: "g1" });
   reset([sq("a", 0), sq("b", 10), l, h, g]);
   await C.nestSelection({ ...C.nestSettings(), group: false });
-  check(x("a") === 100 && x("b") === 130 , "nesting with nothing selected moves the free parts");
+  check(x("b") - x("a") === 30, "nesting with nothing selected moves the free parts");
   check([l, h, g].every((i) => getState().doc.items.includes(i)), "and leaves locked and hidden ones, and a group with one in it");
 
   // parts that don't fit go off the work area (400 × 400 with no laser), clear of each other and of what's there
@@ -118,7 +121,7 @@ function check(ok: unknown, what: string) {
   const there = sq("there", 450);
   reset([sq("a", 0), sq("b", 10), sq("c", 20), there], ["a", "b", "c"]);
   await C.nestSelection({ ...C.nestSettings(), group: true });
-  check(x("a") === 100, "a part that fits is nested");
+  check(x("a") === 10, "a part that fits is nested, where the parts were");
   const [b1, c1] = [boxOf("b"), boxOf("c")];
   check(b1.minX > itemBox(there).maxX && c1.minX > 400, "parts that don't fit go off the work area, past what's parked there");
   check(b1.maxY < c1.minY || c1.maxY < b1.minY || b1.maxX < c1.minX || c1.maxX < b1.minX, "and not on top of each other");
@@ -127,6 +130,42 @@ function check(ok: unknown, what: string) {
   reset([sq("a", 0), sq("b", 10)], ["a", "b"]);
   await C.nestSelection({ ...C.nestSettings(), group: true });
   check(x("a") === 0 && x("b") === 10 && getState().toast?.kind === "error", "when nothing fits, nothing moves and a message says so");
+  // the packed parts sit where they were, inside the work area, and only the style and margin are asked for
+  fits = Infinity;
+  reset([sq("a", 100), sq("b", 160)], ["a", "b"]);
+  const mid = (Math.min(boxOf("a").minX, boxOf("b").minX) + Math.max(boxOf("a").maxX, boxOf("b").maxX)) / 2;
+  await C.nestSelection({ style: "keep", margin: 5, group: false });
+  check(nested.style === "keep" && nested.margin === 5 && nested.areaW === 400, `what the packer is asked (${JSON.stringify(nested)})`);
+  check(Math.abs((Math.min(boxOf("a").minX, boxOf("b").minX) + Math.max(boxOf("a").maxX, boxOf("b").maxX)) / 2 - mid) < 1e-6, "the packed parts' middle is where it was");
+  // the panel's live preview: shown, not in the design, gone once the design changes; OK puts in exactly that
+  reset([sq("a", 100), sq("b", 160), sq("z", 300)], ["a", "b"]);
+  const set = { style: "any" as const, margin: 2, group: false };
+  const r0 = await C.previewNest(set);
+  const seen = S.packedPreview()!;
+  check(r0?.placed === 2 && r0.total === 2 && seen.size === 2 && !seen.has("z"), "the preview shows the parts packed");
+  check(x("a") === 100 && x("b") === 160, "and the design isn't changed by it");
+  const toastBefore = getState().toast;
+  await startJob();
+  check(getState().toast !== toastBefore && getState().toast?.kind === "error" && /preview/.test(getState().toast!.text), "Start is refused while it shows");
+  nested = null;
+  const want = (seen.get("b") as any).paths[0].pts[0].x;
+  await C.nestSelection(set);
+  check(nested === null && x("b") === want, "OK puts in what was shown, without working it out again");
+  check(S.packedPreview() === null, "and the preview is over");
+  await C.previewNest(set);
+  S.updateItems(["a"], () => sq("a", 33));
+  check(S.packedPreview() === null, "an edit ends the preview until it's worked out again");
+  nested = null;
+  await C.nestSelection(set);
+  check(nested !== null, "and OK then works it out from the design as it is");
+  // asked twice: only the newest shows
+  const [first, second] = await Promise.all([C.previewNest(set), C.previewNest({ ...set, margin: 4 })]);
+  check(first === null && second !== null, "an older preview never replaces a newer one");
+  C.clearNestPreview();
+  check(getState().nestPreview === null, "closing the panel clears it");
+  const { placeBox } = await import("../src/lib/parkParts");
+  const off = placeBox({ minX: 0, minY: 0, maxX: 100, maxY: 50 }, { minX: 380, minY: -40, maxX: 500, maxY: 0 }, { w: 400, h: 300 });
+  check(off.dx === 300 && off.dy === 0, `parts lying off the work area are packed at its edge (${JSON.stringify(off)})`);
   const { parkParts } = await import("../src/lib/parkParts");
   const box = (w: number, h: number) => ({ minX: 5, minY: 5, maxX: 5 + w, maxY: 5 + h });
   const at = (below: boolean) => parkParts([box(30, 60), box(30, 60), box(10, 500)], { w: 200, h: 100 }, [], 2, below).map((d) => [d.dx + 5, d.dy + 5].join());

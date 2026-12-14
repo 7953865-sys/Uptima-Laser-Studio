@@ -395,8 +395,8 @@ Grouping doesn't change layers: objects in one group can be on different layers 
 The {{tools.array}} Arrays & nesting button on the rail makes copies of the selection in a pattern, with a live preview on the
 design. **Tools ▸ Grid / Circular Array…** opens it too. Pick the kind at the top of the flyout
 ({{tools.array}} grid, {{array.circular}} circular, {{array.path}} along a path or {{arrange.nest}} nest), change the settings,
-and click **OK** to add the copies. **Esc**, clicking the button again or opening another
-flyout cancels.
+and click **OK** to add the copies. **Cancel**, **Esc**, clicking the button again or opening
+another flyout closes it without changing anything.
 
 While the flyout is open you can still click on the design to change what's selected. When you copy several objects
 at once, each copy is grouped, so the copies move as units.
@@ -433,20 +433,19 @@ The original and the path stay where they are; delete them afterwards if you don
 
 ### Nest parts
 
-Nesting packs parts tightly onto your material by their real shape, to save material. It works on the selection, or
+Nesting packs parts by their real shape into the smallest rectangle it can find, to save material. The packed parts stay
+about where they were, inside the work area. The design shows the result live as you change the settings; nothing is
+kept until you click **OK**, and **Start** and **Frame** wait until then. It works on the selection, or
 on everything when nothing is selected. Then objects on locked and hidden layers stay where they are, and so does a
 group with such an object in it.
 
-- Where to pack them: **Whole bed** (the work area), **Sheet size** (set **Width**, **Height**, and **Left** and
-  **Top** for where the sheet's top-left corner sits), or **Selected scrap**: the biggest selected shape is a leftover
-  piece and everything else is packed inside it, clear of any holes. Trace the scrap with the camera or draw round
-  it first.
-- **Spacing**: the gap between parts. Allow for the kerf.
-- **Margin**: how far to keep from the edge of the sheet.
-- Turning: **No turning**, **180°**, **90° steps** or **45° steps**.
-- **Group**: on, the nested parts go into one group, so they move together. A scrap's outline isn't included.
+- **Packing style**: how parts may turn to take up the smallest area.
+  **Any angle** turns each part whichever way packs best. **90 degree increments** allows 0, 90, 180 and 270 degrees.
+  **Maintain orientation** doesn't turn anything, for example to keep the wood's grain running one way.
+- **Part margin**: the least distance between any two parts' outlines. At 0 they touch. Allow for the kerf.
+- **Group**: on, the nested parts go into one group, so they move together.
 
-Click **OK**. Groups nest as one piece, except the ones arrays and nesting make with their own **Group** setting: those
+Click **OK** to keep the result, or **Cancel** to put everything back. Groups nest as one piece, except the ones arrays and nesting make with their own **Group** setting: those
 are opened first, so you can nest an array's copies, or nest again. Nothing is placed inside holes.
 
 Parts that don't fit are lined up to the right of the work area, and the view zooms out to show them. They aren't burned

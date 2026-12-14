@@ -81,15 +81,15 @@ textarea { width: 100%; resize: vertical; }
   width: 50px; flex: none; background: var(--panel); border-right: 1px solid var(--line);
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0;
 }
-.toolrail button {
+.toolrail button:where(:not(.pop-select, .segmented *, .btn)) {
   width: 36px; height: 36px; border-radius: 8px; border: 1px solid transparent; background: none;
   font-size: 17px; cursor: pointer; color: var(--muted);
 }
 /* tool icons: drawn larger inside the same 36 px button */
-.toolrail button:has(> svg) { padding: 0; display: flex; align-items: center; justify-content: center; }
-.toolrail button > svg { width: 27px; height: 27px; flex: none; }
-.toolrail button:hover { color: var(--text); background: var(--panel-2); }
-.toolrail button.on { background: var(--sel); color: var(--sel-text); border-color: var(--sel-line); }
+.toolrail button:where(:not(.pop-select, .segmented *, .btn)):has(> svg) { padding: 0; display: flex; align-items: center; justify-content: center; }
+.toolrail button:where(:not(.pop-select, .segmented *, .btn)) > svg { width: 27px; height: 27px; flex: none; }
+.toolrail button:where(:not(.pop-select, .segmented *, .btn)):hover { color: var(--text); background: var(--panel-2); }
+.toolrail button:where(:not(.pop-select, .segmented *, .btn)).on { background: var(--sel); color: var(--sel-text); border-color: var(--sel-line); }
 .toolrail .sides { width: 40px; text-align: center; padding: 4px 2px; margin-top: 4px; }
 .main { flex: 1; min-width: 0; position: relative; }
 
@@ -866,8 +866,6 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .shapes-pop.array-pop { width: 197px; }
 .array-pop .grid2 { gap: 6px 5px; align-items: end; }
 .array-pop .toggles { flex-direction: column; gap: 6px; }
-.array-pop .segmented { display: grid; grid-template-columns: 1fr 1fr; }
-.array-pop .segmented button:last-child:nth-child(odd) { grid-column: span 2; }
 .array-kinds { display: flex; gap: 5px; }
 .array-kinds button {
   width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
@@ -876,7 +874,8 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .array-kinds button:hover { color: var(--text); border-color: var(--accent); }
 .array-kinds button.on { color: var(--sel-text); border-color: var(--sel-line); background: var(--sel); }
 .array-ok { border-top: 1px solid var(--line); padding-top: 8px; }
-.array-ok .btn { min-width: 64px; }
+.array-ok { gap: 6px; }
+.array-ok .btn { flex: 1; min-width: 0; }
 
 /* ---------- Preferences / Laser Settings: framed tabs, sections in two columns */
 .prefs-dialog { width: 1080px; height: min(556px, calc(100vh - 40px)); } /* just tall enough for the tallest tab */

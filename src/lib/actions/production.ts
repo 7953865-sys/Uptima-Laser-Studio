@@ -7,7 +7,7 @@ import { onJobEnd } from "../jobLog";
 import { afterRun, type SeriesState } from "../series";
 import { advance, defaultVars, hasTokens, parseCsv, type VarText } from "../variableText";
 import type { Doc, Item, Path, VectorItem } from "../types";
-import { cancelStart, seriesKey, startJob } from "./laser";
+import { cancelStart, seriesKey, startNextRun } from "./laser";
 import { barcodePaths, keepAnchor, textToPaths } from "./text";
 
 // ---------------------------------------------------------------- production runs
@@ -53,7 +53,7 @@ function startDue(c: SeriesState) {
     toast(MOVED, "info");
     return;
   }
-  startJob();
+  startNextRun();
 }
 
 /** A tab came to the front: a series' next run that came due while it was in the back starts now. */

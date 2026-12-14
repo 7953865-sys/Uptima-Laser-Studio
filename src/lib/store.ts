@@ -160,6 +160,9 @@ export interface AppState {
   cameraFrameSeq: number;
   /** preview outlines (e.g. array copies) drawn dashed on the canvas */
   ghosts: import("./types").Item[];
+  /** the nest panel's result, shown in place of the parts until OK: `of` is the design it was worked out from (it only
+   *  counts while that's still the design, `packedPreview`), `items` each part where it would go, by id */
+  nestPreview: { of: import("./types").Item[]; items: Map<string, import("./types").Item> } | null;
   /** Weld / Subtract / Intersect / Exclude result shown while the pointer is on its button */
   /** `lines`: an offset, drawn as outlines; `keep`: its originals stay, so they don't fade */
   boolPreview: { ids: string[]; paths: import("./types").Path[]; lines?: boolean; keep?: boolean } | null;
@@ -359,6 +362,7 @@ let state: AppState = {
   cameraFrameSeq: 0,
   ghosts: [],
   boolPreview: null,
+  nestPreview: null,
   pdfPicker: null,
   libShape: "heart",
   nodeSel: [],
@@ -776,6 +780,9 @@ export function inBurnOrder(doc: Pick<Doc, "layers" | "items">): Item[] {
   const n = (it: Item) => at.get(it.layerId) ?? -1;
   return [...doc.items].sort((a, b) => n(a) - n(b)); // a stable sort: the order within a layer stays
 }
+/** The parts the nest panel shows packed (not yet in the design), by id; null when it shows none. */
+export const packedPreview = (s: AppState = state) => (s.nestPreview?.of === s.doc.items ? s.nestPreview.items : null);
+
 /** Is this item drawn on the canvas? */
 export function shown(it: Item, doc: Doc = state.doc): boolean {
   return !doc.layers.find((x) => x.id === it.layerId)?.hidden;

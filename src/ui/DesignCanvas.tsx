@@ -22,7 +22,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPreview, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { canMeasureHeight, measureMaterial } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
@@ -89,6 +89,9 @@ export function DesignCanvas() {
   const nodeSel = useStore((s) => s.nodeSel);
   const ghosts = useStore((s) => s.ghosts);
   const boolPreview = useStore((s) => s.boolPreview);
+  // the nest panel's live result: its parts are drawn and picked where they'd go, until OK puts them in the design
+  const packed = useStore((s) => packedPreview(s));
+  const drawn = packed ? { ...doc, items: doc.items.map((i) => packed.get(i.id) ?? i) } : doc;
   const camShow = useStore((s) => s.cameraOverlay);
   const camOpacity = useStore((s) => s.cameraOpacity);
   useStore((s) => s.cameraFrameSeq);
@@ -227,7 +230,7 @@ export function DesignCanvas() {
     const tol = PICK_PX / view.scale;
     const modes = new Map(doc.layers.map((l) => [l.id, l.mode]));
     let best: { it: Item; d: number } | null = null;
-    for (const it of inBurnOrder(doc).reverse()) { // the one drawn on top first
+    for (const it of inBurnOrder(drawn).reverse()) { // the one drawn on top first
       if (!pickable(it, doc) || !filter(it)) continue;
       const m = modes.get(it.layerId);
       const d = hitDist(it, p, tol, m === "fill" || m === "image");
@@ -358,7 +361,7 @@ export function DesignCanvas() {
         if (p.closed) ctx.closePath();
       }
     };
-    const ordered = inBurnOrder(doc);
+    const ordered = inBurnOrder(drawn);
     const overlaps = (a: BBox, b: BBox) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
     // a picture hides what's under it: outlines that burn before one are drawn again over it
     const lastImage = ordered.map((it) => it.kind === "image" && !layers.get(it.layerId)?.hidden).lastIndexOf(true);
@@ -480,7 +483,7 @@ export function DesignCanvas() {
     }
 
     // selection
-    const selItems = doc.items.filter((i) => sel.includes(i.id));
+    const selItems = drawn.items.filter((i) => sel.includes(i.id));
     const b = unionBox(selItems);
     if (b && tool !== "node") {
       const a = toPx({ x: b.minX, y: b.minY });
@@ -491,13 +494,16 @@ export function DesignCanvas() {
       ctx.setLineDash([]);
       ctx.fillStyle = col("--panel");
       ctx.strokeStyle = col("--accent");
-      for (const h of handles(a, z)) {
+      // what's only shown packed can be picked, not dragged or resized
+      if (!packed) for (const h of handles(a, z)) {
         ctx.fillRect(h.x - HANDLE / 2, h.y - HANDLE / 2, HANDLE, HANDLE);
         ctx.strokeRect(h.x - HANDLE / 2 + 0.5, h.y - HANDLE / 2 + 0.5, HANDLE - 1, HANDLE - 1);
       }
       const rh = rotHandle(a, z);
+      if (!packed) {
       ctx.beginPath(); ctx.moveTo(rh.x, a.y - 4); ctx.lineTo(rh.x, rh.y + 5); ctx.stroke();
       ctx.beginPath(); ctx.arc(rh.x, rh.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
     }
     // node editing overlay
     if (editItem) {
@@ -678,6 +684,7 @@ export function DesignCanvas() {
   /** the material-height target, design mm (middle of the bed until moved) */
   const targetPt = (): Pt => heightTarget ?? { x: bedW / 2, y: bedH / 2 };
   const handleAt = (px: Pt): number => {
+    if (packed) return -1;
     const b = unionBox(doc.items.filter((i) => sel.includes(i.id)));
     if (!b) return -1;
     const a = toPx({ x: b.minX, y: b.minY }), z = toPx({ x: b.maxX, y: b.maxY });
@@ -886,10 +893,11 @@ export function DesignCanvas() {
       if (e.shiftKey) ids = sel.includes(hit.id) ? sel.filter((i) => !unit.includes(i)) : [...sel, ...unit];
       else if (!sel.includes(hit.id)) ids = unit;
       setState({ selection: ids, activeLayerId: hit.layerId });
+      if (packed) return;
       drag.current = { kind: "move", start: p, before: doc, ids, moved: false };
     } else {
       // nothing near: inside the current selection's box still drags the selection
-      const sb = sel.length && !e.shiftKey ? unionBox(doc.items.filter((i) => sel.includes(i.id))) : null;
+      const sb = sel.length && !e.shiftKey && !packed ? unionBox(doc.items.filter((i) => sel.includes(i.id))) : null;
       if (sb && p.x >= sb.minX && p.x <= sb.maxX && p.y >= sb.minY && p.y <= sb.maxY) {
         drag.current = { kind: "move", start: p, before: doc, ids: sel, moved: false };
         return;
@@ -999,7 +1007,7 @@ export function DesignCanvas() {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
       const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
       if (x1 - x0 > 0.5 || y1 - y0 > 0.5) {
-        const inside = doc.items.filter((it) => { if (!pickable(it, doc)) return false; const b = itemBox(it); return b.minX >= x0 && b.maxX <= x1 && b.minY >= y0 && b.maxY <= y1; }).map((i) => i.id);
+        const inside = drawn.items.filter((it) => { if (!pickable(it, doc)) return false; const b = itemBox(it); return b.minX >= x0 && b.maxX <= x1 && b.minY >= y0 && b.maxY <= y1; }).map((i) => i.id);
         const grouped = withGroups(inside);
         setState({ selection: d.add ? [...new Set([...sel, ...grouped])] : grouped });
       }
@@ -1183,9 +1191,9 @@ export function DesignCanvas() {
         onWheel={onWheel}
       />
       <TextInPlace view={view} />
-      <TextBadge view={view} />
-      <ShapeBadge view={view} />
-      <ImageBadge view={view} />
+      {!packed && <TextBadge view={view} />}
+      {!packed && <ShapeBadge view={view} />}
+      {!packed && <ImageBadge view={view} />}
       <div className="canvas-foot">
       <PagesBar />
       <div className="canvas-hud">

@@ -2,7 +2,7 @@
 //! concave space (true-shape, not bounding boxes).
 
 use pilight_core::model::{Path, Pt};
-use pilight_core::nest::{nest, NestOptions, Placement};
+use pilight_core::nest::{nest, NestOptions, PackStyle, Placement};
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Vec<Path> {
     vec![Path::new(vec![Pt::new(x, y), Pt::new(x + w, y), Pt::new(x + w, y + h), Pt::new(x, y + h)], true)]
@@ -33,41 +33,57 @@ fn gap(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> f64 {
     dx.max(dy)
 }
 
+/// The box round everything placed.
+fn whole(parts: &[Vec<Path>], r: &[Option<Placement>]) -> (f64, f64) {
+    let b = bbox(&r.iter().zip(parts).filter_map(|(p, part)| p.map(|p| apply(part, &p))).flatten().collect::<Vec<_>>());
+    (b.2 - b.0, b.3 - b.1)
+}
+
+fn turned(part: &[Path], deg: f64) -> Vec<Path> {
+    let pts = apply(part, &Placement { rotation: deg, dx: 0.0, dy: 0.0 });
+    vec![Path::new(pts, true)]
+}
+
+const STYLES: [PackStyle; 3] = [PackStyle::Keep, PackStyle::Right, PackStyle::Any];
+
 #[test]
-fn squares_fill_a_grid_with_gaps() {
-    let parts: Vec<Vec<Path>> = (0..16).map(|i| rect(i as f64 * 7.0, 300.0, 50.0, 50.0)).collect();
-    let o = NestOptions { sheet_w: 200.0, sheet_h: 200.0, margin: 0.0, spacing: 2.0, rotations: 1, ..Default::default() };
-    let r = nest(&parts, &o);
-    let placed: Vec<_> = r.iter().zip(&parts).filter_map(|(p, part)| p.map(|p| bbox(&apply(part, &p)))).collect();
-    assert_eq!(placed.len(), 9, "3 × 3 fit with 2 mm gaps, a 4th column doesn't");
-    for b in &placed {
-        assert!(b.0 >= -1e-6 && b.1 >= -1e-6 && b.2 <= 200.0 + 1e-6 && b.3 <= 200.0 + 1e-6, "off sheet {b:?}");
-    }
-    for i in 0..placed.len() {
-        for j in i + 1..placed.len() {
-            assert!(gap(placed[i], placed[j]) >= 2.0 - 1e-6, "gap {} between {i} and {j}", gap(placed[i], placed[j]));
+fn squares_make_a_block_with_gaps() {
+    let parts: Vec<Vec<Path>> = (0..9).map(|i| rect(i as f64 * 7.0, 300.0, 50.0, 50.0)).collect();
+    for style in STYLES {
+        let r = nest(&parts, &NestOptions { style, ..Default::default() });
+        let placed: Vec<_> = r.iter().zip(&parts).map(|(p, part)| bbox(&apply(part, &p.unwrap()))).collect();
+        let (w, h) = whole(&parts, &r);
+        assert!((w - 154.0).abs() < 1e-3 && (h - 154.0).abs() < 1e-3, "3 × 3, 2 mm apart: {w} × {h}");
+        assert!(r.iter().all(|p| p.unwrap().rotation == 0.0), "no turning for nothing");
+        for i in 0..9 {
+            for j in i + 1..9 {
+                assert!(gap(placed[i], placed[j]) >= 2.0 - 1e-6, "gap {} between {i} and {j}", gap(placed[i], placed[j]));
+            }
         }
     }
 }
 
 #[test]
-fn margin_keeps_parts_off_the_edge() {
-    let parts = vec![rect(0.0, 0.0, 30.0, 30.0)];
-    let o = NestOptions { sheet_x: 100.0, sheet_y: 50.0, sheet_w: 100.0, sheet_h: 100.0, margin: 5.0, spacing: 1.0, rotations: 1, ..Default::default() };
-    let b = bbox(&apply(&parts[0], &nest(&parts, &o)[0].unwrap()));
-    assert!(b.0 >= 105.0 - 1e-6 && b.1 >= 55.0 - 1e-6, "{b:?}");
-    assert!(b.0 < 106.0 && b.1 < 56.0, "goes to the top-left corner: {b:?}");
+fn each_style_turns_only_as_it_may() {
+    // long strips, some lying, some standing: lined up they make a block, as they are they can't
+    let parts: Vec<Vec<Path>> = (0..6).map(|i| if i % 2 == 0 { rect(0.0, 0.0, 120.0, 20.0) } else { rect(0.0, 0.0, 20.0, 120.0) }).collect();
+    let run = |style| nest(&parts, &NestOptions { style, ..Default::default() });
+    let area = |r: &[Option<Placement>]| { let (w, h) = whole(&parts, r); w * h };
+    let (keep, right, any) = (run(PackStyle::Keep), run(PackStyle::Right), run(PackStyle::Any));
+    assert!(keep.iter().all(|p| p.unwrap().rotation == 0.0));
+    assert!(right.iter().all(|p| p.unwrap().rotation % 90.0 == 0.0) && right.iter().any(|p| p.unwrap().rotation != 0.0));
+    assert!(area(&right) < 124.0 * 136.0, "lined up: {}", area(&right));
+    assert!(area(&keep) > area(&right) * 1.02 && area(&any) <= area(&right) * 1.01, "{} {} {}", area(&keep), area(&right), area(&any));
 }
 
 #[test]
-fn long_part_turns_to_fit() {
-    let parts = vec![rect(0.0, 0.0, 180.0, 20.0)];
-    let narrow = NestOptions { sheet_w: 50.0, sheet_h: 200.0, margin: 0.0, spacing: 1.0, rotations: 1, ..Default::default() };
-    assert!(nest(&parts, &narrow)[0].is_none());
-    let p = nest(&parts, &NestOptions { rotations: 4, ..narrow })[0].expect("fits when turned");
-    assert!((p.rotation - 90.0).abs() < 1e-9 || (p.rotation - 270.0).abs() < 1e-9, "{}", p.rotation);
-    let b = bbox(&apply(&parts[0], &p));
-    assert!(b.2 - b.0 < 21.0 && b.3 <= 200.0 + 1e-6);
+fn any_angle_straightens_tilted_parts() {
+    let parts: Vec<Vec<Path>> = (0..6).map(|i| turned(&rect(0.0, 0.0, 80.0, 25.0), 11.0 + 23.0 * i as f64)).collect();
+    let run = |style| { let r = nest(&parts, &NestOptions { style, ..Default::default() }); assert!(r.iter().all(|p| p.is_some())); whole(&parts, &r) };
+    let (any, right) = (run(PackStyle::Any), run(PackStyle::Right));
+    let bare = 82.0 * 27.0 * 6.0;
+    assert!((any.0 + 2.0) * (any.1 + 2.0) < bare * 1.05, "tight: {any:?}");
+    assert!(any.0 * any.1 < right.0 * right.1 * 0.8, "{any:?} {right:?}");
 }
 
 #[test]
@@ -77,16 +93,12 @@ fn small_part_tucks_into_a_notch() {
         vec![Pt::new(0.0, 0.0), Pt::new(20.0, 0.0), Pt::new(20.0, 80.0), Pt::new(80.0, 80.0), Pt::new(80.0, 0.0), Pt::new(100.0, 0.0), Pt::new(100.0, 100.0), Pt::new(0.0, 100.0)],
         true,
     )];
-    let small = rect(500.0, 500.0, 40.0, 60.0);
-    let parts = vec![u.clone(), small.clone()];
-    let o = NestOptions { sheet_w: 102.0, sheet_h: 102.0, margin: 0.0, spacing: 2.0, rotations: 1, ..Default::default() };
-    let r = nest(&parts, &o);
-    let pu = r[0].expect("U placed");
-    let ps = r[1].expect("the small part goes in the notch — no other room on the sheet");
-    let bu = bbox(&apply(&u, &pu));
-    let bs = bbox(&apply(&small, &ps));
-    // inside the notch, clear of its walls by the spacing
-    assert!(bs.0 >= bu.0 + 22.0 - 1e-6 && bs.2 <= bu.0 + 78.0 + 1e-6 && bs.3 <= bu.1 + 78.0 + 1e-6, "U {bu:?} small {bs:?}");
+    let parts = vec![u, rect(500.0, 500.0, 40.0, 60.0)];
+    for style in STYLES {
+        let r = nest(&parts, &NestOptions { style, ..Default::default() });
+        let (w, h) = whole(&parts, &r);
+        assert!(w < 100.1 && h < 100.1, "the small part goes in the notch: {w} × {h}");
+    }
 }
 
 #[test]
@@ -97,15 +109,33 @@ fn holes_are_not_used() {
         Path::new(vec![Pt::new(10.0, 10.0), Pt::new(90.0, 10.0), Pt::new(90.0, 90.0), Pt::new(10.0, 90.0)], true),
     ];
     let parts = vec![frame, rect(0.0, 0.0, 50.0, 50.0)];
-    let o = NestOptions { sheet_w: 102.0, sheet_h: 102.0, margin: 0.0, spacing: 2.0, rotations: 1, ..Default::default() };
-    let r = nest(&parts, &o);
+    let r = nest(&parts, &NestOptions { area_w: 102.0, area_h: 102.0, ..Default::default() });
     assert!(r[0].is_some());
     assert!(r[1].is_none(), "the hole's center drops out when cut — nothing is nested there");
 }
 
 #[test]
+fn parts_fill_the_work_area_and_no_more() {
+    // as big as the work area
+    for (w, h) in (0..60).map(|i| (10.0 + i as f64 * 17.137, 8.0 + i as f64 * 9.911)) {
+        assert!(nest(&[rect(5.0, 5.0, w, h)], &NestOptions { area_w: w, area_h: h, ..Default::default() })[0].is_some(), "{w} × {h}");
+    }
+    // too many: what's placed stays inside, the rest is left over
+    let parts: Vec<Vec<Path>> = (0..16).map(|_| rect(0.0, 0.0, 50.0, 50.0)).collect();
+    let r = nest(&parts, &NestOptions { area_w: 200.0, area_h: 200.0, ..Default::default() });
+    let (w, h) = whole(&parts, &r);
+    assert_eq!(r.iter().filter(|p| p.is_some()).count(), 9);
+    assert!(w <= 200.0 && h <= 200.0);
+    // too long unless it's turned
+    let long = [rect(0.0, 0.0, 180.0, 20.0)];
+    let o = NestOptions { area_w: 50.0, area_h: 200.0, ..Default::default() };
+    assert!(nest(&long, &NestOptions { style: PackStyle::Keep, ..o.clone() })[0].is_none());
+    assert!(nest(&long, &NestOptions { style: PackStyle::Right, ..o.clone() })[0].is_some() && nest(&long, &o)[0].is_some());
+}
+
+#[test]
 fn many_irregular_parts_are_quick_enough() {
-    // 60 wobbly blobs, 8 rotations, 400 mm sheet
+    // 60 wobbly blobs on a big bed, any angle
     let parts: Vec<Vec<Path>> = (0..60)
         .map(|i| {
             let r = 12.0 + (i % 7) as f64 * 3.0;
@@ -121,65 +151,76 @@ fn many_irregular_parts_are_quick_enough() {
             )]
         })
         .collect();
-    let t = std::time::Instant::now();
-    let r = nest(&parts, &NestOptions { rotations: 8, ..Default::default() });
-    let ms = t.elapsed().as_millis();
-    let n = r.iter().filter(|p| p.is_some()).count();
-    eprintln!("nested {n}/60 in {ms} ms");
-    assert!(n > 20);
+    let mut last = f64::INFINITY;
+    for style in STYLES {
+        let t = std::time::Instant::now();
+        let o = NestOptions { area_w: 915.0, area_h: 458.0, style, ..Default::default() };
+        let r = nest(&parts, &o);
+        let ms = t.elapsed().as_millis();
+        let (w, h) = whole(&parts, &r);
+        eprintln!("{style:?}: {w:.0} × {h:.0} = {:.0} mm² in {ms} ms", w * h);
+        assert!(r.iter().all(|p| p.is_some()));
+        assert!(w * h <= last * 1.02, "more freedom is never worse");
+        last = w * h;
+        assert_eq!(nest(&parts, &o), r, "the same every time");
+    }
 }
 
-/// Distance from p to the nearest edge of the polygons, and whether it's inside (even-odd).
-fn inside_and_clearance(p: Pt, polys: &[Path]) -> (bool, f64) {
-    let mut inside = false;
-    let mut best = f64::INFINITY;
-    for poly in polys {
-        let n = poly.pts.len();
-        for i in 0..n {
-            let (a, b) = (poly.pts[i], poly.pts[(i + 1) % n]);
-            if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) {
-                inside = !inside;
+/// The least distance between two outlines (they mustn't cross).
+fn distance(a: &[Pt], b: &[Pt]) -> f64 {
+    let to_side = |p: Pt, a: Pt, b: Pt| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+        (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+    };
+    let one = |a: &[Pt], b: &[Pt]| a.iter().flat_map(|&p| (0..b.len()).map(move |i| (p, i))).map(|(p, i)| to_side(p, b[i], b[(i + 1) % b.len()])).fold(f64::INFINITY, f64::min);
+    one(a, b).min(one(b, a))
+}
+
+fn holds(poly: &[Pt], p: Pt) -> bool {
+    let n = poly.len();
+    (0..n).filter(|&i| { let (a, b) = (poly[i], poly[(i + 1) % n]); (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) }).count() % 2 == 1
+}
+
+#[test]
+fn the_margin_is_exactly_the_gap_and_none_is_touching() {
+    // stars, blobs and triangles
+    let parts: Vec<Vec<Path>> = (0..14).map(|i| {
+        let (n, r) = ([10, 60, 3][i % 3], 15.0 + 4.0 * (i % 5) as f64);
+        vec![Path::new((0..n).map(|k| {
+            let t = k as f64 / n as f64 * std::f64::consts::TAU + i as f64;
+            let rr = match i % 3 { 0 if k % 2 == 1 => r * 0.45, 1 => r * (1.0 + 0.25 * (3.0 * t).cos()), _ => r };
+            Pt::new(rr * t.cos(), rr * t.sin())
+        }).collect(), true)]
+    }).collect();
+    for margin in [0.0, 0.3, 5.0] {
+        for style in STYLES {
+            let r = nest(&parts, &NestOptions { margin, style, ..Default::default() });
+            let placed: Vec<Vec<Pt>> = r.iter().zip(&parts).map(|(p, part)| apply(part, &p.unwrap())).collect();
+            let edge = bbox(&placed.concat());
+            for i in 0..placed.len() {
+                let mut near = f64::INFINITY;
+                for j in (0..placed.len()).filter(|&j| j != i) {
+                    let d = distance(&placed[i], &placed[j]);
+                    assert!(d >= margin - 1e-6, "{margin} mm, {style:?}: {i} and {j} are {d} apart");
+                    assert!(!holds(&placed[j], placed[i][0]), "{i} lies in {j}");
+                    near = near.min(d);
+                }
+                let b = bbox(&placed[i]);
+                let at_edge = (b.0 - edge.0).min(b.1 - edge.1) < 1e-3;
+                assert!(near < margin + 1e-3 || at_edge, "{margin} mm, {style:?}: {i} is {near} from the nearest");
             }
-            let (dx, dy) = (b.x - a.x, b.y - a.y);
-            let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
-            best = best.min((p.x - a.x - t * dx).hypot(p.y - a.y - t * dy));
         }
-    }
-    (inside, best)
-}
-
-#[test]
-fn parts_nest_inside_a_scrap_and_clear_of_its_hole() {
-    // an L-shaped offcut (200 × 200 with the top-right 110 × 110 gone) with a 30 mm hole
-    let l = Path::new(
-        vec![Pt::new(0.0, 0.0), Pt::new(90.0, 0.0), Pt::new(90.0, 110.0), Pt::new(200.0, 110.0), Pt::new(200.0, 200.0), Pt::new(0.0, 200.0)],
-        true,
-    );
-    let hole = Path::new((0..48).map(|k| {
-        let t = k as f64 / 48.0 * std::f64::consts::TAU;
-        Pt::new(45.0 + 15.0 * t.cos(), 150.0 + 15.0 * t.sin())
-    }).collect(), true);
-    let scrap = vec![l, hole];
-    let parts: Vec<Vec<Path>> = (0..12).map(|i| rect(500.0 + i as f64, 0.0, 30.0, 30.0)).collect();
-    let o = NestOptions { margin: 3.0, spacing: 2.0, rotations: 1, sheet_outline: scrap.clone(), ..Default::default() };
-    let r = nest(&parts, &o);
-    let placed: Vec<Vec<Pt>> = r.iter().zip(&parts).filter_map(|(p, part)| p.map(|p| apply(part, &p))).collect();
-    assert!(placed.len() >= 8, "only {} fit", placed.len());
-    for pts in &placed {
-        // corners and edge midpoints: inside the L, out of the hole, at least the margin from every edge
-        let b = bbox(pts);
-        for q in [Pt::new(b.0, b.1), Pt::new(b.2, b.1), Pt::new(b.2, b.3), Pt::new(b.0, b.3), Pt::new((b.0 + b.2) / 2.0, b.1), Pt::new(b.2, (b.1 + b.3) / 2.0), Pt::new((b.0 + b.2) / 2.0, b.3), Pt::new(b.0, (b.1 + b.3) / 2.0)] {
-            let (inside, clear) = inside_and_clearance(q, &scrap);
-            assert!(inside && clear >= 3.0 - 1e-6, "part at {b:?}: point ({:.1},{:.1}) inside {inside}, {clear:.2} mm from the edge", q.x, q.y);
-        }
-        // and nothing sits over the missing corner
-        assert!(!(b.2 > 90.0 && b.1 < 110.0), "part in the cut-away corner: {b:?}");
     }
 }
 
 #[test]
-fn margin_bigger_than_the_scrap_places_nothing() {
-    let tiny = vec![Path::new(vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0), Pt::new(0.0, 10.0)], true)];
-    let r = nest(&[rect(0.0, 0.0, 2.0, 2.0)], &NestOptions { margin: 6.0, sheet_outline: tiny, ..Default::default() });
-    assert!(r[0].is_none());
+fn touching_parts_fill_the_work_area_completely() {
+    let parts: Vec<Vec<Path>> = (0..16).map(|i| rect(i as f64, 0.0, 50.0, 50.0)).collect();
+    for style in STYLES {
+        let r = nest(&parts, &NestOptions { area_w: 200.0, area_h: 200.0, margin: 0.0, style });
+        assert!(r.iter().all(|p| p.is_some()), "{style:?}: {}", r.iter().flatten().count());
+        let (w, h) = whole(&parts, &r);
+        assert!((w - 200.0).abs() < 1e-3 && (h - 200.0).abs() < 1e-3, "{w} × {h}");
+    }
 }

@@ -283,6 +283,8 @@ export function PopSelect(props: {
       disabled={props.disabled}
       onClick={() => (open ? setOpen(false) : show())}
       onKeyDown={(e) => {
+        // the list's own keys stay here: the arrows would also nudge what's selected on the design
+        if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation();
         if (!open) {
           if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === " " || e.key === "Enter") { e.preventDefault(); show(); }
           return;

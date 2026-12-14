@@ -13,7 +13,7 @@ import { t } from "../i18n";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { rectPath, translate, unionBox } from "../geom";
-import { commit, getState, holdTab, inTab, makeLayer, newId, newSessionId, setState, tabLocal, toast, log, type ConnKind } from "../store";
+import { commit, getState, packedPreview, holdTab, inTab, makeLayer, newId, newSessionId, setState, tabLocal, toast, log, type ConnKind } from "../store";
 import { jobLost, jobStarted, jobStopping } from "../jobLog";
 import { onStart } from "../series";
 import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
@@ -98,6 +98,7 @@ export async function generateNow() {
 }
 
 export async function exportMachineFile() {
+  if (nestShowing()) return;
   const out = await generateNow();
   if (!out) return;
   const s = getState();
@@ -370,7 +371,17 @@ export function galvoPowerUnknown(m: Machine): boolean {
 }
 
 /** Start: the tab is held in front until the job has gone to its laser (it reads the design, then sends it). */
-export const startJob = () => holdTab(async () => {
+export const startJob = () => (nestShowing() ? Promise.resolve() : startNextRun());
+
+/** The nest panel shows the parts packed, but the design isn't until OK: a job or frame now wouldn't be what's on screen. */
+function nestShowing(): boolean {
+  if (!packedPreview()) return false;
+  toast(t("The nested parts are only a preview. Press OK in the nest panel first, or close it."), "error");
+  return true;
+}
+
+/** A series' next run starts by itself, of the design as it is, whatever is being previewed. */
+export const startNextRun = () => holdTab(async () => {
   // Start has a key (⌘↩) as well as its button: never twice, and never over a running job
   if (starting) return toast("The job is already on its way to the laser.", "info");
   starting = true;
@@ -493,6 +504,7 @@ async function frameOutput() {
 export const frameJob = (opts: { laserOff?: boolean } = {}) => holdTab(() => frameJobNow(opts));
 
 async function frameJobNow(opts: { laserOff?: boolean }) {
+  if (nestShowing()) return;
   const s = getState();
   if (!s.connected) return toast("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser.", "error");
   // Frame has a key (⌘F) as well as its button: never over a running job, which it would end

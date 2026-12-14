@@ -1,4 +1,4 @@
-// Where nesting puts the parts that didn't fit: beside the work area, where nothing is sent to the laser (Rust
+// Where nesting puts the packed parts, and those that didn't fit: beside the work area, where nothing is sent to the laser (Rust
 // `plan::in_work_area`). Pure, so test-edits can check it.
 import type { BBox } from "./types";
 
@@ -25,4 +25,11 @@ export function parkParts(parts: BBox[], area: { w: number; h: number }, others:
     wide = Math.max(wide, w);
     return below ? { dx: dy, dy: dx } : { dx, dy };
   });
+}
+
+/** How far to move the packed rectangle so it sits where the parts were (middle on middle), kept inside the work area. */
+export function placeBox(packed: BBox, before: BBox, area: { w: number; h: number }): { dx: number; dy: number } {
+  const along = (p0: number, p1: number, b0: number, b1: number, room: number) =>
+    Math.max(0, Math.min(room - (p1 - p0), (b0 + b1) / 2 - (p1 - p0) / 2)) - p0;
+  return { dx: along(packed.minX, packed.maxX, before.minX, before.maxX, area.w), dy: along(packed.minY, packed.maxY, before.minY, before.maxY, area.h) };
 }
