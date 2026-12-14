@@ -333,7 +333,7 @@
  "Finished": "Terminado",
  "Finishing — last moves in the machine's buffer": "Finalizando — últimos movimientos en el búfer de la máquina",
  "Fit Curves": "Ajustar curvas",
- "Fits {len} of design width once round · 1 {units} on the surface = {k} {travel}.": "Cabe {len} de ancho de diseño en una vuelta · 1 {units} en la superficie = {k} {travel}.",
+ "Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.": "Cabe {len} de alto de diseño en una vuelta · 1 {units} en la superficie = {k} {travel}.",
  "Flip horizontal": "Voltear horizontalmente",
  "Flip Horizontal": "Voltear horizontalmente",
  "Flip vertical": "Voltear verticalmente",

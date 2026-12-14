@@ -449,8 +449,8 @@ Click **OK** to keep the result, or **Cancel** to put everything back. Groups ne
 are opened first, so you can nest an array's copies, or nest again. Nothing is placed inside holes.
 
 Parts that don't fit are lined up to the right of the work area, and the view zooms out to show them. They aren't burned
-there, so you can run the job, put in a new sheet, delete the parts that are done and nest the rest. On a rotary they go
-below the work area. If no part fits at all, nothing moves.
+there, so you can run the job, put in a new sheet, delete the parts that are done and nest the rest. On a rotary
+that's past the object's end. If no part fits at all, nothing moves.
 
 **Arrange ▸ Nest Parts** (**⌥⌘N**, Ctrl+Alt+N) nests straight away with the settings you used last.
 

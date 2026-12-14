@@ -333,7 +333,7 @@
  "Finished": "Terminé",
  "Finishing — last moves in the machine's buffer": "Finalisation — derniers mouvements dans la mémoire tampon de la machine",
  "Fit Curves": "Ajuster les courbes",
- "Fits {len} of design width once round · 1 {units} on the surface = {k} {travel}.": "Contient {len} de largeur de dessin en un tour · 1 {units} en surface = {k} {travel}.",
+ "Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.": "Contient {len} de hauteur de dessin en un tour · 1 {units} en surface = {k} {travel}.",
  "Flip horizontal": "Retourner horizontalement",
  "Flip Horizontal": "Retourner horizontalement",
  "Flip vertical": "Retourner verticalement",

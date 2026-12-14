@@ -138,19 +138,23 @@ fn p_series_jobs_and_frames_have_the_lasers_offset_and_scale() {
 // 19 ------------------------------------------------------------------------------------------------
 
 #[test]
-fn start_from_on_a_gantry_rotary_uses_the_corner_picked_on_the_design() {
-    for anchor in 0..9u8 {
-        let mut m = preset("co2-60w");
-        m.rotary.enabled = true;
-        m.start_from = StartFrom { mode: StartMode::User, anchor, user_x: 300.0, user_y: 200.0, ..Default::default() };
-        let (x, y, w, h) = (100.0, 50.0, 40.0, 20.0);
-        let cut = Layer { mode: LayerMode::Line, ..fill(false) };
-        let j = job(&doc(cut, rect(x, y, w, h)), &m);
-        let pts: Vec<_> = j.sections[0].moves.iter().map(|v| (v.x, v.y)).collect();
-        let lo = pts.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
-        // the picked point on the design, turned like the job (design (x, y) → (−y, x)), from the job's corner
-        let (px, py) = (w * (anchor % 3) as f64 / 2.0, h * (anchor / 3) as f64 / 2.0);
-        let at = (lo.0 + h - py, lo.1 + px);
-        assert!((at.0 - 300.0).abs() < 1e-6 && (at.1 - 200.0).abs() < 1e-6, "anchor {anchor}: {at:?}");
+fn start_from_on_a_rotary_uses_the_corner_picked_on_the_design() {
+    for (id, front_to_back) in [("co2-60w", false), ("commarker-cox", true)] {
+        for anchor in 0..9u8 {
+            let mut m = preset(id);
+            m.rotary.enabled = true;
+            m.rotary.front_to_back = front_to_back;
+            m.start_from = StartFrom { mode: StartMode::User, anchor, user_x: 300.0, user_y: 200.0, ..Default::default() };
+            let (x, y, w, h) = (50.0, 30.0, 40.0, 20.0);
+            let cut = Layer { mode: LayerMode::Line, ..fill(false) };
+            let j = job(&doc(cut, rect(x, y, w, h)), &m);
+            let pts: Vec<_> = j.sections[0].moves.iter().map(|v| (v.x, v.y)).collect();
+            let lo = pts.iter().fold((f64::MAX, f64::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+            // the picked point on the design, from the job's corner; an object lying front to back has the design
+            // turned like the job (design (x, y) → (y, −x))
+            let (px, py) = (w * (anchor % 3) as f64 / 2.0, h * (anchor / 3) as f64 / 2.0);
+            let at = if front_to_back { (lo.0 + py, lo.1 + w - px) } else { (lo.0 + px, lo.1 + py) };
+            assert!((at.0 - 300.0).abs() < 1e-6 && (at.1 - 200.0).abs() < 1e-6, "{id}, anchor {anchor}: {at:?}");
+        }
     }
 }

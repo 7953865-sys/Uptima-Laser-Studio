@@ -309,7 +309,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       work_area: m ? { width: r2(workArea(m).w), height: r2(workArea(m).h) } : null,
       laser: m ? {
         name: m.name, type: m.kind, watts: m.watts, motion: m.motion,
-        ...(m.rotary?.enabled ? { rotary: { kind: m.rotary.kind, object_diameter: m.rotary.objectDiameter, note: "the work area is the object's surface: across (x) is once round the object, down (y) is along it" } } : {}),
+        ...(m.rotary?.enabled ? { rotary: { kind: m.rotary.kind, object_diameter: m.rotary.objectDiameter, note: "the work area is the object's surface: across (x) is along the object, down (y) is once round it" } } : {}),
         connected: s.connected, state: s.status?.state ?? null,
       } : null,
       layers: s.doc.layers.map((l) => layerOut(l, counts.get(l.id) ?? 0)),

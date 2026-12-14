@@ -333,7 +333,7 @@
  "Finished": "已完成",
  "Finishing — last moves in the machine's buffer": "即将完成——机器缓冲区中的最后移动",
  "Fit Curves": "拟合曲线",
- "Fits {len} of design width once round · 1 {units} on the surface = {k} {travel}.": "转一圈可容纳 {len} 的设计宽度 · 表面 1 {units} = {k} {travel}。",
+ "Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.": "转一圈可容纳 {len} 的设计高度 · 表面 1 {units} = {k} {travel}。",
  "Flip horizontal": "水平翻转",
  "Flip Horizontal": "水平翻转",
  "Flip vertical": "垂直翻转",

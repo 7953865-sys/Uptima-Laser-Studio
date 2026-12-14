@@ -182,9 +182,8 @@ function check(ok: unknown, what: string) {
   check(off.dx === 300 && off.dy === 0, `parts lying off the work area are packed at its edge (${JSON.stringify(off)})`);
   const { parkParts } = await import("../src/lib/parkParts");
   const box = (w: number, h: number) => ({ minX: 5, minY: 5, maxX: 5 + w, maxY: 5 + h });
-  const at = (below: boolean) => parkParts([box(30, 60), box(30, 60), box(10, 500)], { w: 200, h: 100 }, [], 2, below).map((d) => [d.dx + 5, d.dy + 5].join());
-  check(at(false).join(" ") === "210,0 245,0 280,0", `full columns go on to the right (${at(false).join(" ")})`);
-  check(at(true).join(" ") === "0,110 35,110 70,110", `on a rotary, rows below (${at(true).join(" ")})`);
+  const at = parkParts([box(30, 60), box(30, 60), box(10, 500)], { w: 200, h: 100 }, [], 2).map((d) => [d.dx + 5, d.dy + 5].join());
+  check(at.join(" ") === "210,0 245,0 280,0", `full columns go on to the right (${at.join(" ")})`);
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);

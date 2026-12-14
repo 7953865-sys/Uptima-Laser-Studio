@@ -75,7 +75,7 @@ export function RotaryPanel() {
             </button>
           </div>
           <div className="muted-text">
-            {t("Fits {len} of design width once round · 1 {units} on the surface = {k} {travel}.", {
+            {t("Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.", {
               len: fmtLenU(circ, units, units === "in" ? 2 : 1),
               units,
               k: (galvo ? (units === "in" ? k * 25.4 : k) : r.axis === "y" ? k : units === "in" ? k * 25.4 : k).toFixed(galvo ? 1 : 4),

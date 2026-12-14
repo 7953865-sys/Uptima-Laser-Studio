@@ -333,7 +333,7 @@
  "Finished": "Abgeschlossen",
  "Finishing — last moves in the machine's buffer": "Abschluss — letzte Bewegungen im Puffer der Maschine",
  "Fit Curves": "Kurven anpassen",
- "Fits {len} of design width once round · 1 {units} on the surface = {k} {travel}.": "Eine Umdrehung fasst {len} Designbreite · 1 {units} auf der Oberfläche = {k} {travel}.",
+ "Fits {len} of design height once round · 1 {units} on the surface = {k} {travel}.": "Eine Umdrehung fasst {len} Designhöhe · 1 {units} auf der Oberfläche = {k} {travel}.",
  "Flip horizontal": "Horizontal spiegeln",
  "Flip Horizontal": "Horizontal spiegeln",
  "Flip vertical": "Vertikal spiegeln",

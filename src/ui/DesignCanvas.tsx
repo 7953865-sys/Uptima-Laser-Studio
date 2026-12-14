@@ -302,9 +302,9 @@ export function DesignCanvas() {
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // rotary: the work area is the object's surface unrolled flat, the way round it across (lib/workArea). The
-    // right edge is dotted: where the surface comes round to the start. Above the top edge an arrow with "Rotation"
-    // points the way the design runs round the object (the user, 2026-12-11).
+    // rotary: the work area is the object's surface unrolled flat, the way round it down (lib/workArea). The bottom
+    // edge is dotted: where the surface comes round to the start. Left of the ruler, inside PAD, an arrow with "Rotation"
+    // points the way the design runs round the object (the user, 2026-12-14).
     if (onRotary) {
       const a = toPx({ x: 0, y: 0 }), z = toPx({ x: bedW, y: bedH });
       const x0 = Math.min(a.x, z.x), y0 = Math.min(a.y, z.y), w = Math.abs(z.x - a.x), h = Math.abs(z.y - a.y);
@@ -315,26 +315,28 @@ export function DesignCanvas() {
       ctx.globalAlpha = 0.85;
       ctx.lineWidth = 2.5;
       ctx.setLineDash([2, 4]);
-      ctx.beginPath(); ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w, y0 + h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0, y0 + h); ctx.lineTo(x0 + w, y0 + h); ctx.stroke();
       ctx.setLineDash([]);
       const word = t("Rotation");
       ctx.font = "600 12px ui-sans-serif, system-ui";
       const tw = ctx.measureText(word).width;
-      const half = (w * 0.7) / 2, gap = tw + 16, ay = y0 - 16, cx = x0 + w / 2;
-      const showWord = w * 0.7 > gap + 40;
+      const half = (h * 0.7) / 2, gap = tw + 16, ax = x0 - 37, cy = y0 + h / 2;
+      const showWord = h * 0.7 > gap + 40;
       ctx.globalAlpha = 0.95;
       ctx.lineCap = "round";
       ctx.beginPath();
-      if (showWord) { ctx.moveTo(cx - half, ay); ctx.lineTo(cx - gap / 2, ay); ctx.moveTo(cx + gap / 2, ay); ctx.lineTo(cx + half - 8, ay); }
-      else { ctx.moveTo(cx - half, ay); ctx.lineTo(cx + half - 8, ay); }
+      if (showWord) { ctx.moveTo(ax, cy - half); ctx.lineTo(ax, cy - gap / 2); ctx.moveTo(ax, cy + gap / 2); ctx.lineTo(ax, cy + half - 8); }
+      else { ctx.moveTo(ax, cy - half); ctx.lineTo(ax, cy + half - 8); }
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(cx + half + 2, ay); ctx.lineTo(cx + half - 12, ay - 7); ctx.lineTo(cx + half - 12, ay + 7); ctx.closePath();
+      ctx.moveTo(ax, cy + half + 2); ctx.lineTo(ax - 7, cy + half - 12); ctx.lineTo(ax + 7, cy + half - 12); ctx.closePath();
       ctx.fill();
       if (showWord) {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(word, cx, ay + 0.5);
+        ctx.translate(ax, cy);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(word, 0, 0.5);
       }
       ctx.restore();
     }

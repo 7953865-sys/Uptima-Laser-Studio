@@ -22,7 +22,7 @@ export function frameMoves(moves: string[], m: Machine, laserOn: boolean): strin
 
 /** A galvo's rotary frame (the user, 2026-12-11: "All rotary jobs should frame and start at 0 rather than the
  *  center"): the object is put where the burn starts, and a galvo burns its rotary jobs in strips on the field's
- *  middle line, beginning with the design's left edge. The strips are cut from the job turned half round about the
+ *  middle line, beginning with the design's top edge. The strips are cut from the job turned half round about the
  *  field's middle (Rust `galvo_rotary::turned_round`, so the burn rolls toward the front), so the frame is turned the
  *  same way and moved to start on that line, running back from it as the burn does; what runs past the field's edge
  *  (the rest of the way round) is held at the edge. Other lasers' loops come back as they are. */

@@ -101,10 +101,10 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
         traced = crate::picture_outline::resolve(doc, images);
         &traced
     };
-    // on a rotary the design is drawn with the way round the object across (see `turned_for_rotary`)
+    // on a rotary the design is drawn with the way round the object down (see `turned_for_rotary`)
     let turned;
     let doc = if turns_for_rotary(machine) {
-        turned = turned_for_rotary(doc, machine.bed_w);
+        turned = turned_for_rotary(doc, machine.bed_h);
         &turned
     } else {
         doc
@@ -253,20 +253,19 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     Ok(job)
 }
 
-/// Whether the design is turned before planning: a rotary whose object lies left to right (every gantry, and a
-/// galvo's unless front to back).
+/// Whether the design is turned before planning: a galvo's rotary whose object lies front to back. Every other rotary's
+/// object lies left to right, as the canvas shows it.
 pub fn turns_for_rotary(m: &Machine) -> bool {
-    m.rotary.enabled && !(m.motion == crate::machine::Motion::Galvo && m.rotary.front_to_back)
+    m.rotary.enabled && m.motion == crate::machine::Motion::Galvo && m.rotary.front_to_back
 }
 
-/// On a rotary the canvas always shows the way round the object across, left to right, and its length down (the
-/// user, 2026-12-11: src/lib/workArea.ts). A rotary whose object lies left to right on the bed takes the way round
-/// it as the design's Y and its length as X, so the design is turned a quarter turn clockwise (as seen on screen,
-/// never mirrored) before it's planned: design (x, y) → (bed_w − y, x). Its left edge, where the job starts round
-/// the object, becomes the top; its top, one end of the object, the right end. Planned after the turn, engrave
-/// lines run along the object, as on any rotary.
-pub fn turned_for_rotary(doc: &Doc, bed_w: f64) -> Doc {
-    let f = |p: Pt| Pt::new(bed_w - p.y, p.x);
+/// On a rotary the canvas always shows the way round the object down, top to bottom, and its length across (the
+/// user, 2026-12-14: src/lib/workArea.ts). An object lying left to right is on the bed just so. One lying front to back
+/// takes the way round it as X and its length as Y, so the design is turned a quarter turn anticlockwise (as seen on
+/// screen, never mirrored) before it's planned: design (x, y) → (y, bed_h − x). Its top edge, where the job starts
+/// round the object, becomes the left; its left, one end of the object, the front.
+pub fn turned_for_rotary(doc: &Doc, bed_h: f64) -> Doc {
+    let f = |p: Pt| Pt::new(p.y, bed_h - p.x);
     let path = |p: &Path| Path {
         pts: p.pts.iter().map(|&q| f(q)).collect(),
         closed: p.closed,
@@ -284,7 +283,7 @@ pub fn turned_for_rotary(doc: &Doc, bed_w: f64) -> Doc {
         ImageItem {
             x: c.x - im.w / 2.0,
             y: c.y - im.h / 2.0,
-            rotation: im.rotation + 90.0,
+            rotation: im.rotation - 90.0,
             mask: im.mask.iter().map(path).collect(),
             ..im.clone()
         }
@@ -357,8 +356,8 @@ pub fn in_work_area(item: &Item, machine: &Machine) -> bool {
     }
     let across = bb.max_x >= 0.0 && bb.min_x <= machine.bed_w;
     let down = bb.max_y >= 0.0 && bb.min_y <= machine.bed_h;
-    let along_x = machine.rotary.enabled && turns_for_rotary(machine);
-    let along_y = machine.rotary.enabled && !along_x;
+    let along_y = turns_for_rotary(machine);
+    let along_x = machine.rotary.enabled && !along_y;
     !bb.is_empty() && (across || along_y) && (down || along_x)
 }
 
@@ -382,10 +381,10 @@ pub fn place(job: &mut Job, machine: &Machine) {
     }
     let mut from = machine.start_from;
     if turns_for_rotary(machine) {
-        // the job was turned a quarter turn clockwise (`turned_for_rotary`), so the corner picked on the design is
-        // the next one round: its top-left is the turned job's top-right (review, 2026-12-12)
+        // the job was turned a quarter turn anticlockwise (`turned_for_rotary`), so the corner picked on the design is
+        // the one before it: its top-left is the turned job's bottom-left (review, 2026-12-12)
         let (col, row) = (from.anchor.min(8) % 3, from.anchor.min(8) / 3);
-        from.anchor = col * 3 + (2 - row);
+        from.anchor = (2 - col) * 3 + row;
     }
     let (ax, ay) = from.anchor_of(bb.min_x, bb.min_y, bb.max_x, bb.max_y);
     let (dx, dy) = (tx - ax, ty - ay);
@@ -1322,19 +1321,19 @@ mod keep_on_bed_tests {
     }
 
     #[test]
-    fn a_left_to_right_rotary_turns_the_design_a_quarter_turn() {
-        let m = gantry(RotaryAxis::A);
+    fn only_an_object_lying_front_to_back_turns_the_design() {
+        let mut m = gantry(RotaryAxis::A);
+        assert!(!turns_for_rotary(&m));
+        m.motion = Motion::Galvo;
+        assert!(!turns_for_rotary(&m));
+        m.rotary.front_to_back = true;
         assert!(turns_for_rotary(&m));
         let v = crate::model::VectorItem { id: "a".into(), layer_id: "l".into(), name: String::new(), paths: vec![Path::new(vec![Pt::new(0.0, 0.0), Pt::new(30.0, 0.0), Pt::new(30.0, 10.0)], false)] };
         let d = Doc { layers: vec![], items: vec![Item::Vector(v)], ..Doc::default() };
-        let Item::Vector(t) = &turned_for_rotary(&d, m.bed_w).items[0] else { panic!() };
+        let Item::Vector(t) = &turned_for_rotary(&d, m.bed_h).items[0] else { panic!() };
         let p: Vec<(f64, f64)> = t.paths[0].pts.iter().map(|q| (q.x, q.y)).collect();
-        // the top-left corner goes to the right end, across becomes down (round the object), down becomes leftwards
-        assert_eq!(p, vec![(300.0, 0.0), (300.0, 30.0), (290.0, 30.0)]);
-        let mut g = m.clone();
-        g.motion = Motion::Galvo;
-        g.rotary.front_to_back = true;
-        assert!(!turns_for_rotary(&g));
+        // the top-left corner goes to the front left, across becomes back along the object, down (round it) rightwards
+        assert_eq!(p, vec![(0.0, 200.0), (0.0, 170.0), (10.0, 170.0)]);
     }
 
     #[test]

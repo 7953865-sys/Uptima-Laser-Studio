@@ -1,5 +1,5 @@
 // Shape clean-up: break apart, combine, convert to path or to a picture, image masks, join / dedupe, nesting.
-import { rotaryArea, workArea } from "../workArea";
+import { workArea } from "../workArea";
 import { parkParts, placeBox } from "../parkParts";
 import { zoomBus } from "./menu";
 import { fmtLen } from "../units";
@@ -259,7 +259,7 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
     const placed = r.placed.size, missed = r.total - placed;
     // leftovers out of sight would look lost: zoom out to them
     if (moved.size && missed && getState().tabId === r.start.tabId) zoomBus.forEach((f) => f("parked"));
-    toast(!placed ? "None of the parts fit, so nothing was moved." : missed ? `Nested ${placed} of ${r.total} parts. ${missed} didn't fit: ${missed === 1 ? "it's" : "they're"} ${rotaryArea(getState().machine) ? "below" : "to the right of"} the work area and won't be burned.` : `Nested ${placed} part${placed === 1 ? "" : "s"}.`, missed ? "error" : "info");
+    toast(!placed ? "None of the parts fit, so nothing was moved." : missed ? `Nested ${placed} of ${r.total} parts. ${missed} didn't fit: ${missed === 1 ? "it's" : "they're"} to the right of the work area and won't be burned.` : `Nested ${placed} part${placed === 1 ? "" : "s"}.`, missed ? "error" : "info");
   } catch (e) {
     toast(`Nesting failed: ${e}`, "error");
   } finally {
@@ -380,7 +380,7 @@ async function pack(s: NestSettings): Promise<Pack | null> {
     const gone = new Set(list.flat().map((i) => i.id));
     // past what stays put, and past the nested parts
     const rest = [...st.doc.items.filter((i) => !gone.has(i.id)), ...moved.values()].map(itemBox);
-    const to = parkParts(missedParts.map((p) => unionBox(p)!), area, rest, s.margin, rotaryArea(m));
+    const to = parkParts(missedParts.map((p) => unionBox(p)!), area, rest, s.margin);
     missedParts.forEach((p, i) => p.forEach((it) => moved.set(it.id, translate(it, to[i].dx, to[i].dy))));
   }
   return { start: st, used: items.map((it) => before.get(it.id)!), moved, placed, total: list.length };

@@ -57,7 +57,7 @@ pub fn steps_per_mm(m: &Machine) -> f64 {
     }
 }
 
-/// The job turned half round about the field's middle (a turn, never a mirror), so its start, the design's left edge,
+/// The job turned half round about the field's middle (a turn, never a mirror), so its start, the design's top edge,
 /// comes last in the field's y: the strips are cut from there up, and the burned part rolls toward the front of the
 /// object, where it can be seen (the user, 2026-12-11; it used to roll away behind it).
 fn turned_round(job: &Job, m: &Machine) -> Job {
@@ -85,7 +85,7 @@ pub fn strips(job: &Job, m: &Machine) -> Vec<Strip> {
     strips_across(job, m, m.bed_h / 2.0)
 }
 
-/// Strips across the job's y, each burned centred on `centre`, from its bottom (the design's left edge, after
+/// Strips across the job's y, each burned centred on `centre`, from its bottom (the design's top edge, after
 /// `turned_round`) up; each strip's turn is the other way from a strip cut top down, so the object rolls the burned
 /// part toward the front.
 fn strips_across(job: &Job, m: &Machine, centre: f64) -> Vec<Strip> {

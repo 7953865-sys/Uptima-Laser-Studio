@@ -4,8 +4,9 @@ use pilight_core::machine::{self, Machine, Rotary, RotaryAxis, RotaryKind};
 use pilight_core::model::*;
 use pilight_core::{generate, ImageStore};
 
-/// A rectangle `w` round the object (the canvas's across on a rotary) and `h` along it.
-fn rect_doc(w: f64, h: f64) -> Doc {
+/// A rectangle `round` the object (the canvas's down on a rotary) and `along` it (its across).
+fn rect_doc(round: f64, along: f64) -> Doc {
+    let (w, h) = (along, round);
     let mut doc = Doc::default();
     doc.layers.push(Layer { id: "a".into(), speed: 10.0, ..Default::default() }); // 600 mm/min on the surface
     doc.items.push(Item::Vector(VectorItem {
@@ -125,7 +126,7 @@ fn runs_on_virtual_grbl_at_surface_speed() {
 
 #[test]
 fn parts_parked_past_the_objects_ends_are_not_burned() {
-    // nesting parks leftovers below the canvas on a rotary; further round the object still burns
+    // nesting parks leftovers at the canvas's right; further round the object (down) still burns
     let burns = |m: &Machine, dx: f64, dy: f64| {
         let mut d = rect_doc(20.0, 20.0);
         let Item::Vector(v) = &mut d.items[0] else { panic!() };
@@ -133,11 +134,11 @@ fn parts_parked_past_the_objects_ends_are_not_burned() {
         pilight_core::plan::plan(&d, m, &ImageStore::new()).is_ok_and(|j| j.sections.iter().any(|s| s.moves.iter().any(|v| !v.rapid)))
     };
     let m = machine_with(Rotary::default());
-    assert!(burns(&m, 0.0, 0.0) && burns(&m, m.bed_h + 500.0, 0.0));
-    assert!(!burns(&m, 0.0, m.bed_w + 10.0) && !burns(&m, 0.0, -100.0));
-    // a galvo's object lying front to back isn't turned: along it is the field's depth
+    assert!(burns(&m, 0.0, 0.0) && burns(&m, 0.0, m.bed_h + 500.0));
+    assert!(!burns(&m, m.bed_w + 10.0, 0.0) && !burns(&m, -150.0, 0.0));
+    // the same for a galvo's object lying front to back, whose design is turned: along it is the field's depth
     let mut g = machine::presets().into_iter().find(|m| m.motion == machine::Motion::Galvo).unwrap();
     g.rotary = Rotary { enabled: true, front_to_back: true, ..Rotary::default() };
-    assert!(burns(&g, 0.0, -40.0) && burns(&g, g.bed_w + 100.0, -40.0));
-    assert!(!burns(&g, 0.0, g.bed_h + 10.0));
+    assert!(burns(&g, -90.0, 0.0) && burns(&g, -90.0, g.bed_w + 100.0));
+    assert!(!burns(&g, g.bed_h + 10.0, 0.0));
 }
