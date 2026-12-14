@@ -53,6 +53,8 @@ export interface Caps {
   buttonStart: boolean;
   /** Start stores the job on the laser; its own panel starts it */
   panelStart: boolean;
+  /** PiLight doesn't know a safe way to frame on it: Frame is off */
+  noFrame: boolean;
   /** the laser gives a copy of the last job it ran */
   lastJob: boolean;
   /** how the manufacturer's app can be recorded talking to it */
@@ -95,7 +97,7 @@ export function capsFor(m: M | null | undefined): Caps {
   const c = m ? driverCaps(m) : {};
   const more = {
     jog: !!c.jog, grblCommands: !!c.grblCommands, gcodeJobs: !!c.gcodeJobs, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
-    buttonStart: !!c.buttonStart, panelStart: !!c.panelStart, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
+    buttonStart: !!c.buttonStart, panelStart: !!c.panelStart, noFrame: !!c.noFrame, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
     corFile: !!c.corFile, galvoCard: !!d?.galvoCard, galvoRotary: !!c.galvoRotary, noRotary: !!c.noRotary, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
   };
   if (!m) return { ownFocus: false, measure: "none", bedZ: 0, autoFocusSetting: false, camera: "none", cameraData: null, ...more };

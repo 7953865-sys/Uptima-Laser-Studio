@@ -512,6 +512,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   const BUSY = "The laser is running a job. Frame when it's done, or stop it first.";
   if (busy()) return toast(BUSY, "info");
   if (s.framing) return; // already tracing
+  if (s.machine && capsFor(s.machine).noFrame && !simulating(s)) return toast(t("PiLight can't frame on this laser yet. Take a photo to see where the job goes."), "error");
   if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
   const before = stops;
   const out = await frameOutput();

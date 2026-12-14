@@ -170,7 +170,8 @@ Here is the whole journey once, with a simple square. Each step is explained in 
 5. **Check the job.** The **Job** panel shows the **Estimated time**. To see exactly what the laser will do, choose
    **View ▸ Preview & Machine Code** (**⌘3** / Ctrl+3); **View ▸ Design** (**⌘1** / Ctrl+1) takes you back.
 6. **Frame it.** Click **Frame** (**⌘F** / Ctrl+F). The laser traces the outline of the job, so you can see where it
-   will land on your material. Move the material if it isn't right, and frame again.
+   will land on your material. Move the material if it isn't right, and frame again. On an xTool P2, P2S or P3, where
+   PiLight can't frame yet, use **Take photo** instead.
 7. **Start.** Put your safety glasses on, close the lid and click **Start** (**⌘↩** / Ctrl+Enter). Some lasers wait
    for you to press the button on the laser itself; PiLight tells you when they do.
 8. **Stay with it.** **Pause** (**⌘P** / Ctrl+P) pauses the job and resumes it again. **Stop** (**⌘.** / Ctrl+.)

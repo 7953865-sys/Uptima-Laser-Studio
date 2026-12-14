@@ -625,6 +625,7 @@
  "perforation": "perforation",
  "Pictures can only go on an Image layer": "Les images ne peuvent aller que sur un calque Image",
  "PiLight": "PiLight",
+ "PiLight can't frame on this laser yet. Take a photo to see where the job goes.": "PiLight ne peut pas encore cadrer sur ce laser. Prenez une photo pour voir où ira le travail.",
  "PiLight can't pause this laser. Use Stop.": "PiLight ne peut pas mettre ce laser en pause. Utilisez Arrêter.",
  "PiLight can't turn a rotary on this laser yet.": "PiLight ne peut pas encore faire tourner un rotatif sur ce laser.",
  "PiLight can't turn a rotary over this connection yet. Connect with USB to use it.": "PiLight ne peut pas encore faire tourner un rotatif avec cette connexion. Connectez-vous en USB pour l'utiliser.",

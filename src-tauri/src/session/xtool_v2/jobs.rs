@@ -132,6 +132,12 @@ impl XtoolV2 {
             h.console("error", "The laser is busy with a job; frame when it's idle.".into());
             return;
         }
+        if self.gs && (machine.motion == pilight_core::machine::Motion::Gantry || self.option("jobFormat") == "gcode") {
+            // a P-series laser: the only frame PiLight knows here is the F2 Ultra's, which starts by itself and traces
+            // with the laser on low. On a CO2 laser that would be the CO2 beam, with nobody at the button.
+            h.console("error", "PiLight can't frame on this laser yet, so nothing was sent. Take a photo to see where the job goes.".into());
+            return;
+        }
         if self.gs {
             // F2 Ultra: the diode traces the outline at once, over and over, until Stop
             self.gs_stop_sent = false;

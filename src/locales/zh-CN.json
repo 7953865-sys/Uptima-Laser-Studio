@@ -625,6 +625,7 @@
  "perforation": "穿孔",
  "Pictures can only go on an Image layer": "图片只能放在图像图层上",
  "PiLight": "PiLight",
+ "PiLight can't frame on this laser yet. Take a photo to see where the job goes.": "PiLight 目前还不能在这台激光器上走边框。请拍一张照片，查看作业的位置。",
  "PiLight can't pause this laser. Use Stop.": "PiLight 无法暂停此激光器。请使用“停止”。",
  "PiLight can't turn a rotary on this laser yet.": "PiLight 目前还不能在此激光器上驱动旋转轴。",
  "PiLight can't turn a rotary over this connection yet. Connect with USB to use it.": "PiLight 目前还不能通过此连接驱动旋转轴。请使用 USB 连接。",
