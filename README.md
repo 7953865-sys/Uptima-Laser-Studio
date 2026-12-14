@@ -43,6 +43,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   has a `.deb` (Ubuntu, Debian, Mint) and an AppImage (other distributions); use **Help ▸ Send Feedback…** to tell us.
 - **Confirm your laser.** If your laser is marked **unverified**, try a few jobs with it. If it works, open
   **Laser Settings** and click **Test OK…** in the *Unverified laser* note at the top. You can add comments too.
+- **Make lasers?** [Add yours to PiLight](docs/DRIVER-TUTORIAL.md), step by step.
 - **We're a Community** This is a community project, so it you're a developer, or tester and want to help, reach out.  This can't be successful as a one-person show.
 
 ## What's new
@@ -586,14 +587,10 @@ a 30 px/mm `corner-closeup.png` (blue = design outline, black = burn). `test-cut
 | `src-tauri` | Desktop shell: native menus (`menu.rs`), transports (`link.rs`), laser sessions (`session/`, `bsl_session.rs`, `jcz_session.rs`), MCP server (`mcp.rs`), updater, commands (`main.rs`) |
 | `src` | UI: design canvas, layers & cut settings, laser panel, Virtual Laser (Three.js), machine-code view |
 
-### Adding a new controller
+### Adding your laser
 
-1. **Output** — implement `OutputDriver` in `crates/core/src/output.rs` (`Job` → `Payload::Text` or `Payload::Binary`) and return it from `driver_for`.
-   The planner already produces a machine-neutral `Job` (moves with power/feed), so nothing upstream changes.
-2. **Transport** — reuse `SerialLink` / `TcpLink`, or add a `Link` (USB, HTTP, WebSocket) in `src-tauri/src/link.rs`.
-3. **Session** — add a protocol loop beside `session::run_grbl` that accepts the same `Cmd` enum, and select it in `connect`.
-
-Until a driver exists, jobs for that machine fall back to GRBL G-code so they still run on the virtual laser.
+Manufacturers: [docs/DRIVER-TUTORIAL.md](docs/DRIVER-TUTORIAL.md) builds a whole driver step by step, with a pretend
+laser to try it on. A laser that takes plain GRBL needs no code, only a device file ([docs/PIDEV.md](docs/PIDEV.md)).
 
 The Ruida driver can be tried without a laser: `cargo run -p pilight-core --example virtual-ruida` stands in for a
 controller at 127.0.0.1 and prints what it's sent (Return is its panel's Start button).

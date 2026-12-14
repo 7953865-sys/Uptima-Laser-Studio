@@ -1,0 +1,379 @@
+diff --git a/crates/core/src/lib.rs b/crates/core/src/lib.rs
+index b3f5ed5..2ea635d 100644
+--- a/crates/core/src/lib.rs
++++ b/crates/core/src/lib.rs
+@@ -30,6 +30,7 @@ pub mod bsl;
+ pub mod jcz;
+ pub mod galvo_cal;
+ pub mod galvo_rotary;
++pub mod acme;
+ pub mod aliencell;
+ 
+ use serde::Serialize;
+diff --git a/crates/core/src/plugin.rs b/crates/core/src/plugin.rs
+index e8a03e0..186b8c5 100644
+--- a/crates/core/src/plugin.rs
++++ b/crates/core/src/plugin.rs
+@@ -348,6 +348,44 @@ impl LaserPlugin for Aliencell {
+ /// Aliencell's own connection (ZeroMQ requests)
+ pub const ALIENCELL_PORT: u16 = 6688;
+ 
++/// Acme Beam lasers: GRBL G-code over USB, Acme's own protocol on Wi-Fi, where a job goes up as a file (`crate::acme`).
++struct Acme;
++
++/// Acme's own connection
++pub const ACME_PORT: u16 = 7755;
++
++impl LaserPlugin for Acme {
++    fn id(&self) -> &'static str {
++        "acme"
++    }
++    fn name(&self) -> &'static str {
++        "Acme"
++    }
++    fn controller(&self) -> Controller {
++        Controller::Grbl
++    }
++    fn file_ext(&self) -> &'static str {
++        "gcode"
++    }
++    /// What the G-code pane shows, Save Machine Code saves, and USB sends.
++    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
++        Ok(Payload::Text(crate::gcode::emit_grbl(job, m)))
++    }
++    /// What the Wi-Fi session sends.
++    fn job_file(&self, job: &Job, m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
++        if let Some(why) = self.no_rotary(m) {
++            return Err(why);
++        }
++        Ok(JobFile::Upload(crate::acme::build_job(job, m)?))
++    }
++    fn no_rotary(&self, m: &Machine) -> Option<String> {
++        rotary_refused(m)
++    }
++    fn network(&self) -> Option<NetFind> {
++        Some(NetFind { port: ACME_PORT, conn_kind: "acme" })
++    }
++}
++
+ /// Ruida controllers (large CO2 lasers): a job is an `.rd` file (`crate::ruida_job`), sent over the network (UDP, so
+ /// Find my Laser's TCP knocks don't reach them). A prototype, never run on a real one (2026-12-14).
+ struct Ruida;
+@@ -429,6 +467,7 @@ impl LaserPlugin for Planned {
+ 
+ static GRBL: Grbl = Grbl;
+ static ALIENCELL: Aliencell = Aliencell;
++static ACME: Acme = Acme;
+ static XTOOL_V2: XtoolV2 = XtoolV2;
+ // the D-series' own Wi-Fi connection (the S1 is USB only)
+ static XTOOL_D: XtoolGcode = XtoolGcode { id: "xtool-d", name: "xTool D-series", net: Some(NetFind { port: 8080, conn_kind: "xtool-wifi" }) };
+@@ -447,8 +486,8 @@ static RUIDA: Ruida = Ruida;
+ 
+ /// Every plug-in PiLight has. Finding lasers on the network tries them in this order (an xTool that answers on
+ /// both its connections is the newer one; an Aliencell answers on its own and on GRBL's).
+-pub fn plugins() -> [&'static dyn LaserPlugin; 8] {
+-    [&XTOOL_V2, &XTOOL_D, &ALIENCELL, &GRBL, &XTOOL_S1, &JCZ, &BSL, &RUIDA]
++pub fn plugins() -> [&'static dyn LaserPlugin; 9] {
++    [&XTOOL_V2, &XTOOL_D, &ALIENCELL, &ACME, &GRBL, &XTOOL_S1, &JCZ, &BSL, &RUIDA]
+ }
+ 
+ /// The plug-in and name for a USB device, if a plug-in drives it.
+@@ -472,6 +511,7 @@ pub fn plugin_by_id(id: &str) -> Option<&'static dyn LaserPlugin> {
+ pub fn plugin_for(m: &Machine) -> &'static dyn LaserPlugin {
+     match m.controller {
+         Controller::Grbl if m.family == "aliencell" => &ALIENCELL,
++        Controller::Grbl if m.family == "acme" => &ACME,
+         Controller::Grbl => &GRBL,
+         Controller::Bjjcz => &JCZ,
+         Controller::Bsl => &BSL,
+diff --git a/scripts/test-devices.ts b/scripts/test-devices.ts
+index d01ece4..1a17f09 100644
+--- a/scripts/test-devices.ts
++++ b/scripts/test-devices.ts
+@@ -615,7 +615,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
+   for (const c of LASER_CATALOG)
+     for (const model of c.models) {
+       const base = fromCatalog(profiles, c.maker, model, model.powers[0])!;
+-      if (base.family === "aliencell") continue; // its own driver since 2026-12-08, checked with the Aliencell checks
++      if (base.family === "aliencell" || base.family === "acme") continue; // its own driver since 2026-12-08, checked with the Aliencell checks
+       for (const autoFocus of [false, true]) {
+         const m = { ...base, autoFocus };
+         const k = capsFor(m);
+@@ -691,7 +691,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
+   for (const c of LASER_CATALOG) for (const model of c.models) ms.push(fromCatalog(profiles, c.maker, model, model.powers[0]));
+   for (const p of profiles) ms.push(p, { ...p, virtualLaser: true }, { ...p, fileOnly: true }, { ...p, family: "" }, { ...p, motion: p.motion === "galvo" ? "gantry" : "galvo" });
+   // the Aliencell driver (2026-12-08) came after those checks: its own connection is checked below
+-  const differ = ms.filter((m) => m?.family !== "aliencell" && m?.controller !== "ruida").filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
++  const differ = ms.filter((m) => m?.family !== "aliencell" && m?.family !== "acme" && m?.controller !== "ruida").filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
+   ok(differ.length === 0, `connection lists match the checks they replace: ${differ.slice(0, 10).join(", ")}`);
+   ok(ms.length > 300, `connection lists checked on ${ms.length} lasers`);
+ }
+@@ -728,7 +728,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
+   let pairs = 0;
+   for (const m of ms) {
+     if (m.controller === "xtool" && !ownDriver(m)) continue;
+-    if (m.family === "aliencell" || m.controller === "ruida") continue; // a driver of its own since 2026-12-08, checked below
++    if (m.family === "aliencell" || m.family === "acme" || m.controller === "ruida") continue; // a driver of its own since 2026-12-08, checked below
+     const k = capsFor(m);
+     const d = driverOf(m);
+     const why = (w: string) => differ.push(`${m.name} (${m.kind}, ${m.motion}): ${w}`);
+@@ -763,6 +763,13 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
+   ok(DRIVERS.every((d) => d.label), "every driver names its controller");
+ }
+ 
++// Acme's lasers: their own protocol on Wi-Fi (jobs start on the button), plain GRBL on USB
++{
++  const ac = LASER_CATALOG.find((c) => c.maker === "Acme")!.models.map((x) => fromCatalog(profiles, "Acme", x, x.powers[0])!);
++  ok(ac.length > 0 && ac.every((m) => driverOf(m)?.id === "acme"), "every Acme is on the Acme driver");
++  ok(ac.every((m) => linkCaps({ machine: m, connKind: "acme" }).plannedJob && !linkCaps({ machine: m, connKind: "serial" }).plannedJob), "Acme: planned jobs on Wi-Fi only");
++}
++
+ // Aliencell's lasers (X1, X1 Lite, E1): its own protocol on Wi-Fi (jobs start on its button), plain GRBL on USB, a
+ // bed camera on every one (2026-12-08); each model keeps its own work area and powers
+ {
+diff --git a/src-tauri/src/connect.rs b/src-tauri/src/connect.rs
+index 27776f9..ef6fc53 100644
+--- a/src-tauri/src/connect.rs
++++ b/src-tauri/src/connect.rs
+@@ -51,8 +51,8 @@ pub trait Connect: Sync {
+ }
+ 
+ /// Every plug-in's session.
+-pub fn connectors() -> [&'static dyn Connect; 8] {
+-    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
++pub fn connectors() -> [&'static dyn Connect; 9] {
++    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::ACME_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
+ }
+ 
+ pub fn connector(id: &str) -> Option<&'static dyn Connect> {
+@@ -76,6 +76,7 @@ fn refused(kind: &str, name: &str) -> String {
+         "xtool-wifi" => "Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into(),
+         "xtool-v2" => "This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into(),
+         "aliencell" => "This connection is for Aliencell lasers on Wi-Fi.".into(),
++        "acme" => "This connection is for Acme lasers on Wi-Fi.".into(),
+         "ruida" => "This connection is for lasers with a Ruida controller.".into(),
+         "serial" | "tcp" => format!("{name} machines need their own driver, which is not written yet. Use the virtual laser to test jobs."),
+         other => format!("unknown connection type {other}"),
+diff --git a/src-tauri/src/linktest.rs b/src-tauri/src/linktest.rs
+index c44a1b9..5126144 100644
+--- a/src-tauri/src/linktest.rs
++++ b/src-tauri/src/linktest.rs
+@@ -36,6 +36,10 @@ pub fn test(kind: &str, address: &str, machine: &Machine) -> Result<String, Stri
+             let i = c.info().map_err(|e| format!("Something at {address} answered but didn't say what it is: {e}"))?;
+             Ok(format!("{} ({}) answered at {address}.", if i.name.is_empty() { "An Aliencell" } else { &i.name }, i.laser_model))
+         }
++        "acme" => {
++            let i = crate::acme::Acme::connect(address).and_then(|mut c| c.info()).map_err(|e| format!("No Acme laser answered at {address}: {e}"))?;
++            Ok(format!("Acme {} ({} W) answered at {address}.", i.model, i.watts))
++        }
+         "ruida" => Ok(format!("A {} answered at {address}.", crate::session::ruida_identify(address, machine)?)),
+         _ => Err("This connection has nothing to test.".into()),
+     }
+@@ -83,6 +87,7 @@ pub fn investigate(address: &str, tried: &str) -> Found {
+                 "xtool-v2" => format!("An xTool at {host} answered on its newer connection (port {}), the one the X1 and F2 use. {ALLOW}", f.port),
+                 "xtool-wifi" => format!("{} at {host} answered on the D1-style connection (port {}).", if model.is_empty() { "An xTool" } else { &model }, f.port),
+                 "aliencell" => format!("{model} at {host} answered on Aliencell's own connection (port {}).", f.port),
++                "acme" => format!("{model} at {host} answered on Acme's own connection (port {}).", f.port),
+                 _ => format!("A GRBL laser at {host} answered on port {} ({model}).", f.port),
+             };
+             return Found { conn_kind: Some(f.conn_kind.into()), text };
+@@ -219,6 +224,11 @@ fn check(host: &str, port: u16, conn_kind: &str) -> Option<String> {
+             let name = if i.name.is_empty() { "Aliencell".to_string() } else { i.name };
+             Some(if i.laser_model.is_empty() { name } else { format!("{name} · {}", i.laser_model) })
+         }
++        "acme" => {
++            let i = crate::acme::Acme::connect(host).ok()?.info().ok()?;
++            // the Add Laser wizard reads the model and the power from this
++            Some(format!("Acme {} · {} W", i.model, i.watts))
++        }
+         _ => None,
+     }
+ }
+@@ -396,6 +406,7 @@ mod tests {
+                 NetFind { port: xtool::v2::PORT, conn_kind: "xtool-v2" },
+                 NetFind { port: 8080, conn_kind: "xtool-wifi" },
+                 NetFind { port: 6688, conn_kind: "aliencell" },
++                NetFind { port: 7755, conn_kind: "acme" },
+                 NetFind { port: 23, conn_kind: "tcp" },
+             ]
+         );
+diff --git a/src-tauri/src/main.rs b/src-tauri/src/main.rs
+index 366500d..659c4d3 100644
+--- a/src-tauri/src/main.rs
++++ b/src-tauri/src/main.rs
+@@ -1,5 +1,6 @@
+ #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+ 
++mod acme;
+ mod aliencell;
+ mod connlog;
+ mod recorder;
+diff --git a/src-tauri/src/session/mod.rs b/src-tauri/src/session/mod.rs
+index ab7b81d..d4cb960 100644
+--- a/src-tauri/src/session/mod.rs
++++ b/src-tauri/src/session/mod.rs
+@@ -59,11 +59,13 @@ pub fn emit_for<R: Runtime, T: Serialize + Clone>(app: &AppHandle<R>, session: u
+ pub fn closed<R: Runtime>(app: &AppHandle<R>) {
+     emit(app, "laser-closed", ());
+ }
++mod acme;
+ mod aliencell;
+ mod ruida;
+ mod xtool_d;
+ mod xtool_v2;
+ 
++pub use acme::ACME_CONNECT;
+ pub use aliencell::ALIENCELL_CONNECT;
+ 
+ pub use ruida::{identify as ruida_identify, scan as ruida_scan, RUIDA_CONNECT};
+diff --git a/src/lib/api.ts b/src/lib/api.ts
+index 0a6f309..18b76c2 100644
+--- a/src/lib/api.ts
++++ b/src/lib/api.ts
+@@ -239,7 +239,7 @@ export interface XtoolIdentified {
+ export interface NetLaser {
+   /** IP address ("usb" for an xTool on its USB cable) */
+   address: string;
+-  connKind: "xtool-v2" | "xtool-wifi" | "aliencell" | "ruida" | "tcp";
++  connKind: "xtool-v2" | "xtool-wifi" | "aliencell" | "acme" | "ruida" | "tcp";
+   /** what it said it is (xTool D model, GRBL firmware); empty for newer xTools until paired */
+   model: string;
+   usb: boolean;
+diff --git a/src/lib/caps.ts b/src/lib/caps.ts
+index 683cd08..c7f84b5 100644
+--- a/src/lib/caps.ts
++++ b/src/lib/caps.ts
+@@ -115,6 +115,8 @@ const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; control
+   // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
+   // pause, carry on and stop only with the laser's button: Aliencell Space has none either (the user, 2026-12-08)
+   aliencell: { upload: true, plannedJob: true, tools: true, controlsOnLaser: true },
++  // Acme on Wi-Fi: the planned job goes up as a file and starts with the laser's button
++  acme: { upload: true, plannedJob: true },
+   // a Ruida on the network: the planned job goes up as its own file
+   ruida: { upload: true, plannedJob: true },
+   // no pause was ever recorded on a galvo card: Stop is all PiLight has
+diff --git a/src/lib/connKinds.ts b/src/lib/connKinds.ts
+index b56610e..32ddfca 100644
+--- a/src/lib/connKinds.ts
++++ b/src/lib/connKinds.ts
+@@ -67,7 +67,7 @@ export function linkOf(m: Pick<Machine, "link" | "connKind" | "address">): LinkK
+   if (m.link) return m.link;
+   if (isUsbAddress(m.address)) return "usb";
+   if (m.connKind === "serial") return "usb";
+-  if (m.connKind === "tcp" || m.connKind === "xtool-wifi" || m.connKind === "xtool-v2" || m.connKind === "aliencell") return "wifi";
++  if (m.connKind === "tcp" || m.connKind === "xtool-wifi" || m.connKind === "xtool-v2" || m.connKind === "aliencell" || m.connKind === "acme") return "wifi";
+   if (m.connKind === "ruida") return "ethernet";
+   return undefined;
+ }
+diff --git a/src/lib/machineSettings.ts b/src/lib/machineSettings.ts
+index 8df80d9..928975a 100644
+--- a/src/lib/machineSettings.ts
++++ b/src/lib/machineSettings.ts
+@@ -62,7 +62,7 @@ export function ownConnection(m: Machine): Machine {
+   if (ks.some(([k]) => k === m.connKind)) return m;
+   // a network laser moved to a driver with another network connection (an Aliencell X1 saved on GRBL's "tcp", now
+   // on its own "aliencell") keeps its address, less a port the old connection named
+-  const onNet = (k?: string) => k === "tcp" || k === "aliencell" || k === "ruida" || k === "xtool-v2" || k === "xtool-wifi";
++  const onNet = (k?: string) => k === "tcp" || k === "aliencell" || k === "acme" || k === "ruida" || k === "xtool-v2" || k === "xtool-wifi";
+   const net = ks.find(([k]) => onNet(k));
+   if (net && onNet(m.connKind) && m.address) return { ...m, connKind: net[0], address: m.address.replace(/:\d+$/, "") };
+   return { ...m, connKind: ks[0][0], address: "" };
+diff --git a/src/lib/pidev/drivers.ts b/src/lib/pidev/drivers.ts
+index 3c04d6d..45bb724 100644
+--- a/src/lib/pidev/drivers.ts
++++ b/src/lib/pidev/drivers.ts
+@@ -231,6 +231,23 @@ export const DRIVERS: DriverDescriptor[] = [
+       gcode: { type: "object" },
+     },
+   },
++  {
++    // Acme's lasers: GRBL G-code over USB; on Wi-Fi, Acme's own protocol (src-tauri/src/acme.rs)
++    id: "acme", version: 1, name: "Acme", controller: "grbl", label: "Acme", makerApp: "Acme Studio",
++    motion: ["gantry"], kinds: ["diode"], links: ["usb", "wifi"],
++    profiles: { beam: { base: "diode-10w", family: "acme" } },
++    caps: { gcodeJobs: true, buttonStart: true },
++    connect: { kinds: [["acme", "Wi-Fi"], ["serial", "USB"]], links: { usb: "serial", wifi: "acme" } },
++    layerFields: {
++      default: ["speed", "power", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "tabs", "overcut", "leadIn"],
++      optional: [],
++      limits: { power: { min: 0, max: 100 }, speed: { min: 0 } },
++    },
++    settings: {
++      sMax: n(1, 100000, "The S value that means full power ($30, USB)"),
++      maxRate: n(1), accel: n(1), baud: n(1200, 4000000),
++    },
++  },
+   {
+     id: "jcz", version: 1, name: "JCZ (EZCAD) galvo card", controller: "bjjcz", label: "JCZ (EZCAD)", galvoCard: true,
+     motion: ["galvo"], kinds: ["fiber", "mopa", "uv"], links: ["usb"],
+@@ -373,7 +390,7 @@ export const driverById = (id: string): DriverDescriptor | undefined => DRIVERS.
+ /** The driver a laser runs on (from its controller and protocol family). */
+ export function driverOf(m: { controller?: string; family?: string } | null | undefined): DriverDescriptor | undefined {
+   switch (m?.controller) {
+-    case "grbl": return driverById(m.family === "aliencell" ? "aliencell" : "grbl");
++    case "grbl": return driverById(m.family === "aliencell" || m.family === "acme" ? m.family : "grbl");
+     case "bjjcz": return driverById("jcz");
+     case "bsl": return driverById("bsl");
+     case "ruida": return driverById("ruida");
+diff --git a/src/lib/store.ts b/src/lib/store.ts
+index 7b5ff2e..b5b0091 100644
+--- a/src/lib/store.ts
++++ b/src/lib/store.ts
+@@ -22,7 +22,7 @@ try {
+ export type Tool = "select" | "node" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure";
+ export type View = "design" | "sim" | "gcode";
+ /** usb-galvo: a galvo card on raw USB (BSL, EZCAD), found by PiLight — no port to pick */
+-export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "ruida" | "usb-galvo" | "file";
++export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "acme" | "ruida" | "usb-galvo" | "file";
+ 
+ /** A workspace page. The active page's design is `AppState.doc`; its `doc` here is only up to date for the other pages. */
+ export interface Page {
+diff --git a/src/lib/types.ts b/src/lib/types.ts
+index f6783e1..f84b13a 100644
+--- a/src/lib/types.ts
++++ b/src/lib/types.ts
+@@ -404,7 +404,7 @@ export interface Machine {
+   /** a virtual laser added before any laser could be simulated (until 2026-12-12): it can only be simulated */
+   virtualLaser?: boolean;
+   /** how PiLight connects to it by default; editable in the Laser panel */
+-  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "ruida" | "usb-galvo" | "file";
++  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "acme" | "ruida" | "usb-galvo" | "file";
+   /** jobs go to it as a saved G-code file (sent with the manufacturer's app or a card), not a live connection */
+   fileOnly?: boolean;
+   /** how it is physically connected (Add Laser wizard): USB, Wi-Fi or Ethernet */
+diff --git a/src/ui/AddLaserWizard.tsx b/src/ui/AddLaserWizard.tsx
+index ca0dda9..32d1b79 100644
+--- a/src/ui/AddLaserWizard.tsx
++++ b/src/ui/AddLaserWizard.tsx
+@@ -400,6 +400,13 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
+       const kb = catalog().find((m) => m.id === "co2-ruida") ?? base;
+       return onPick({ ...kb, ...(size ? { bedW: +size[1], bedH: +size[2] } : {}), connKind: "ruida", address: n.address, link: "ethernet", name: `Ruida laser at ${n.address}` });
+     }
++    if (n.connKind === "acme") {
++      // it says its model and power ("Acme Beam 300 · 10 W")
++      const w = Number(/(\d+) W/.exec(n.model)?.[1]);
++      const pick = LASER_CATALOG.find((c) => c.maker === "Acme")?.models.find((x) => n.model.includes(x.model));
++      const found = pick && fromCatalog(catalog(), "Acme", pick, pick.powers.includes(w) ? w : pick.powers[0]);
++      return found ? onPick({ ...found, connKind: "acme", address: n.address, link: "wifi" }) : setWhich(n);
++    }
+     if (n.connKind === "aliencell") {
+       // it says its model and laser ("Aliencell X1 · X1-PW20-01"): that Aliencell model, at the power its laser code says
+       const models = LASER_CATALOG.find((c) => c.maker === "Aliencell")?.models ?? [];
+@@ -427,7 +434,7 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
+   };
+   const known = (a: string) => machines.find((x) => !x.virtualLaser && (x.address ?? "").split(":")[0] === a);
+   const describe = (n: NetLaser) =>
+-    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
++    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" || n.connKind === "acme" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
+ 
+   if (whichGrbl) {
+     const { f, n } = whichGrbl;
+@@ -984,7 +991,7 @@ export function ConnectStep({ m, up, onTested, auto = true }: { m: Machine; up:
+           </div>
+           {near && near.filter(fits).map((n) => (
+             <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => pickNear(n)}>
+-              <b>{n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : "Unknown xTool laser"}</b>
++              <b>{n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" || n.connKind === "acme" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : "Unknown xTool laser"}</b>
+               <span>At {n.address}</span>
+             </button>
+           ))}
