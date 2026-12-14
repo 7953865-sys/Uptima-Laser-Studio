@@ -404,7 +404,7 @@ export interface Machine {
   /** a virtual laser added before any laser could be simulated (until 2026-12-12): it can only be simulated */
   virtualLaser?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */
-  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "usb-galvo" | "file";
+  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "ruida" | "usb-galvo" | "file";
   /** jobs go to it as a saved G-code file (sent with the manufacturer's app or a card), not a live connection */
   fileOnly?: boolean;
   /** how it is physically connected (Add Laser wizard): USB, Wi-Fi or Ethernet */
@@ -482,6 +482,8 @@ export interface Stats {
 
 export interface Output {
   gcode: string;
+  /** the laser's own code is binary (a Ruida's .rd): `gcode` only says so */
+  binary?: boolean;
   stats: Stats;
   /** x0,y0,x1,y1,power(−1 rapid),section */
   preview: number[][];

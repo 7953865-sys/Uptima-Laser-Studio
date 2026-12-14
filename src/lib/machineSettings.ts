@@ -62,7 +62,7 @@ export function ownConnection(m: Machine): Machine {
   if (ks.some(([k]) => k === m.connKind)) return m;
   // a network laser moved to a driver with another network connection (an Aliencell X1 saved on GRBL's "tcp", now
   // on its own "aliencell") keeps its address, less a port the old connection named
-  const onNet = (k?: string) => k === "tcp" || k === "aliencell" || k === "xtool-v2" || k === "xtool-wifi";
+  const onNet = (k?: string) => k === "tcp" || k === "aliencell" || k === "ruida" || k === "xtool-v2" || k === "xtool-wifi";
   const net = ks.find(([k]) => onNet(k));
   if (net && onNet(m.connKind) && m.address) return { ...m, connKind: net[0], address: m.address.replace(/:\d+$/, "") };
   return { ...m, connKind: ks[0][0], address: "" };

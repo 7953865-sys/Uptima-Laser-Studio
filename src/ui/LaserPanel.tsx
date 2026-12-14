@@ -476,7 +476,7 @@ export function JobPane() {
         <RepeatBox />
         {toFile && (
           <div className="job-buttons">
-            <button className="btn go" onClick={exportMachineFile} title={t("Write the job, with the laser's own start and end code, to a G-code file")}>{t("Save G-code file…")}</button>
+            <button className="btn go" onClick={exportMachineFile} title={machine && !capsFor(machine).gcodeJobs && ownDriver(machine) ? t("Save the job as the laser's own file, to carry to it on a USB stick") : t("Write the job, with the laser's own start and end code, to a G-code file")}>{machine && !capsFor(machine).gcodeJobs && ownDriver(machine) ? t("Save job file…") : t("Save G-code file…")}</button>
           </div>
         )}
         {!toFile && <div className="job-buttons">

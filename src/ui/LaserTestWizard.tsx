@@ -71,7 +71,6 @@ function recordWay(m: Machine): "redirect" | "point" | "serial" | "ruida" | null
   if (rec === "xtool" && m.connKind !== "serial" && !isUsbAddress(m.address)) return "redirect";
   if (rec === "grbl" && m.connKind === "tcp" && isIp(m.address ?? "")) return IS_MAC || IS_LINUX ? "redirect" : "point";
   if (rec === "grbl" && m.connKind === "serial" && m.address) return "serial";
-  // Ruida has no driver yet, so nothing but its controller to go by
   if (m.controller === "ruida" && isIp(m.address ?? "")) return "ruida";
   return null;
 }

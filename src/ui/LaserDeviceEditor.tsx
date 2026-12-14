@@ -490,8 +490,8 @@ function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; fil
             };
             return (
               <label key={k} className="field" title={o.hint}>
-                <span className="field-label">{OPTION_LABEL[k] ?? labelFor(k)}</span>
-                <PopSelect value={s.options?.[k] ?? given} onChange={set} options={o.values.map((v) => ({ value: v, label: (OPTION_VALUE[v] ?? v) + (v === given ? " (the family's)" : "") }))} />
+                <span className="field-label">{o.user?.label ?? OPTION_LABEL[k] ?? labelFor(k)}</span>
+                <PopSelect value={s.options?.[k] ?? given} onChange={set} options={o.values.map((v) => ({ value: v, label: (o.user ? o.user.values[v] ?? v : OPTION_VALUE[v] ?? v) + (v === given ? " (the family's)" : "") }))} />
               </label>
             );
           })}

@@ -62,6 +62,8 @@ export const api = {
   /** the shortest overscan the laser's driver allows at this speed (mm), or null: none */
   /** How the laser runs a layer: the speed it runs at (Overscan in % is of this) and its shortest run-up, mm. */
   layerRun: (machine: Machine, layer: Layer) => invoke<{ speed: number; minOverscan: number | null }>("min_overscan", { machine, layer }),
+  /** Save Machine Code for a laser whose jobs are binary (a Ruida's .rd) */
+  saveMachineFile: (path: string, doc: Doc, machine: Machine) => invoke<void>("save_machine_file", { path, doc, machine }),
   writeText: (path: string, contents: string) => invoke<void>("write_text_file", { path, contents }),
   readText: (path: string) => invoke<string>("read_text_file", { path }),
   readB64: (path: string) => invoke<string>("read_file_b64", { path }),
@@ -240,7 +242,7 @@ export interface XtoolIdentified {
 export interface NetLaser {
   /** IP address ("usb" for an xTool on its USB cable) */
   address: string;
-  connKind: "xtool-v2" | "xtool-wifi" | "aliencell" | "tcp";
+  connKind: "xtool-v2" | "xtool-wifi" | "aliencell" | "ruida" | "tcp";
   /** what it said it is (xTool D model, GRBL firmware); empty for newer xTools until paired */
   model: string;
   usb: boolean;

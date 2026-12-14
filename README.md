@@ -460,7 +460,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 | ComMarker Omni 1 (JCZ / EZCAD galvo) | USB | ✓ Jobs, framing, lens corrections, field calibration |
 | Fiber, MOPA and UV galvos on JCZ (EZCAD2) or BSL cards: ComMarker, Monport, Cloudray, OMTech, Thunder Laser, Gweike, AtomStack M4 | USB | Connect and frame. UV models burn; fiber and MOPA burning waits for a recording of their power control |
 | GRBL diode lasers: about 160 models from Atomstack, Creality, Longer, NEJE, Ortur, Sculpfun, TwoTrees and others | USB, network | ✓ (Ortur Aufero 2, Longer Nano, Sculpfun); the rest use the same GRBL driver |
-| Ruida | — | Not yet |
+| CO2 lasers on a Ruida controller | Network (Ethernet), or an `.rd` file on a USB stick | Prototype: built from public descriptions of the protocol and tried only on a stand-in controller, never on a real laser. Start stores the job on the laser and you start it at its panel. No USB cable, grayscale pictures, motorized Z or rotary yet |
 | xTool D1 / D1 Pro, S1 | Wi-Fi, USB | Built; not yet tried on the laser |
 | xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs, framing, camera, auto focus |
 | xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and pictures not yet tried |
@@ -479,11 +479,12 @@ public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xT
   Wi-Fi with camera, focus and pictures.
 - Find My Laser on models we don't have (X1, F1, F2, M2, D1 Pro on Wi-Fi, Ortur on USB).
 - Macros, and moving the laser to the selection, on a GRBL laser.
+- Ruida jobs, jogging and Find my Laser (a prototype so far).
 - Field calibration on the ComMarker COX; recording a maker's app with LightBurn on a real network or Ruida laser.
 
 **Lasers and drivers**
 
-- Ruida driver; xTool galvo models (F1, F2) and the X1's fiber laser; the X1's head camera.
+- Ruida: a first run on a real laser, then USB, grayscale pictures, Z and rotary. xTool galvo models (F1, F2) and the X1's fiber laser; the X1's head camera.
 - F2 Ultra: a USB option in the connection list, Resume, and pictures as raster blocks.
 - P3: what the camera does with the lid closed; a lid prompt for photos.
 - JCZ: send the layer's Q-pulse; check speed scaling. Full galvo settings (I/O ports, fiber extras) need recordings
@@ -555,7 +556,7 @@ a 30 px/mm `corner-closeup.png` (blue = design outline, black = burn). `test-cut
 | `src-tauri` | Desktop shell: native menus (`menu.rs`), transports (`link.rs`), laser sessions (`session/`, `bsl_session.rs`, `jcz_session.rs`), MCP server (`mcp.rs`), updater, commands (`main.rs`) |
 | `src` | UI: design canvas, layers & cut settings, laser panel, Virtual Laser (Three.js), machine-code view |
 
-### Adding a new controller (Ruida…)
+### Adding a new controller
 
 1. **Output** — implement `OutputDriver` in `crates/core/src/output.rs` (`Job` → `Payload::Text` or `Payload::Binary`) and return it from `driver_for`.
    The planner already produces a machine-neutral `Job` (moves with power/feed), so nothing upstream changes.
@@ -563,6 +564,9 @@ a 30 px/mm `corner-closeup.png` (blue = design outline, black = burn). `test-cut
 3. **Session** — add a protocol loop beside `session::run_grbl` that accepts the same `Cmd` enum, and select it in `connect`.
 
 Until a driver exists, jobs for that machine fall back to GRBL G-code so they still run on the virtual laser.
+
+The Ruida driver can be tried without a laser: `cargo run -p pilight-core --example virtual-ruida` stands in for a
+controller at 127.0.0.1 and prints what it's sent (Return is its panel's Start button).
 
 ### Tests
 

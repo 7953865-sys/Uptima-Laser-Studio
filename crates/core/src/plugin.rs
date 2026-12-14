@@ -348,7 +348,46 @@ impl LaserPlugin for Aliencell {
 /// Aliencell's own connection (ZeroMQ requests)
 pub const ALIENCELL_PORT: u16 = 6688;
 
-/// Drivers with no machine code to show: galvo cards (their sessions send `job_file`) and Ruida (not written yet).
+/// Ruida controllers (large CO2 lasers): a job is an `.rd` file (`crate::ruida_job`), sent over the network (UDP, so
+/// Find my Laser's TCP knocks don't reach them). A prototype, never run on a real one (2026-12-14).
+struct Ruida;
+
+impl LaserPlugin for Ruida {
+    fn id(&self) -> &'static str {
+        "ruida"
+    }
+    fn name(&self) -> &'static str {
+        "Ruida DSP (prototype)"
+    }
+    fn controller(&self) -> Controller {
+        Controller::Ruida
+    }
+    fn file_ext(&self) -> &'static str {
+        "rd"
+    }
+    fn no_rotary(&self, m: &Machine) -> Option<String> {
+        rotary_refused(m)
+    }
+    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
+        if let Some(why) = self.no_rotary(m) {
+            return Err(why);
+        }
+        Ok(Payload::Binary(crate::ruida_job::rd(job, m)?))
+    }
+    /// The commands, not scrambled: the session knows the controller's key.
+    fn job_file(&self, job: &Job, m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
+        if let Some(why) = self.no_rotary(m) {
+            return Err(why);
+        }
+        Ok(JobFile::Upload(crate::ruida_job::commands(job, m)?))
+    }
+    fn layer_for_job(&self, l: &Layer, _m: &Machine) -> Option<Layer> {
+        // the controller makes its own run-ups when it scans
+        crate::ruida_job::scans(l).then(|| Layer { overscan: 0.0, overscan_pct: None, overscan_auto: false, ..l.clone() })
+    }
+}
+
+/// Drivers with no machine code to show: galvo cards (their sessions send `job_file`).
 struct Planned {
     id: &'static str,
     name: &'static str,
@@ -404,7 +443,7 @@ static BSL: Planned = Planned {
     // Cypress's stock number, so it only counts with the SEA-LASER name.
     usb: &[UsbId { vid: 0x04B4, pid: 0x1004, product: "SEA-LASER", name: "BSL galvo card" }],
 };
-static RUIDA: Planned = Planned { id: "ruida", name: "Ruida DSP", controller: Controller::Ruida, ext: "rd", usb: &[] };
+static RUIDA: Ruida = Ruida;
 
 /// Every plug-in PiLight has. Finding lasers on the network tries them in this order (an xTool that answers on
 /// both its connections is the newer one; an Aliencell answers on its own and on GRBL's).

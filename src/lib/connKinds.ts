@@ -68,6 +68,7 @@ export function linkOf(m: Pick<Machine, "link" | "connKind" | "address">): LinkK
   if (isUsbAddress(m.address)) return "usb";
   if (m.connKind === "serial") return "usb";
   if (m.connKind === "tcp" || m.connKind === "xtool-wifi" || m.connKind === "xtool-v2" || m.connKind === "aliencell") return "wifi";
+  if (m.connKind === "ruida") return "ethernet";
   return undefined;
 }
 

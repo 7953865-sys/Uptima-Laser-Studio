@@ -22,7 +22,7 @@ export function GcodeView() {
 
 
   const lines = out?.gcode.split("\n") ?? [];
-  // the laser's plug-in (by driver id; Ruida has no device driver yet: by controller)
+  // the laser's plug-in (by driver id, else by controller)
   const driver = drivers.find((d) => d.id === driverOf(machine)?.id) ?? drivers.find((d) => d.controller === machine?.controller);
   return (
     <div className="gcode-view">

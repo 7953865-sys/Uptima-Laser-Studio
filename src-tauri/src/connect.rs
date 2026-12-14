@@ -50,9 +50,9 @@ pub trait Connect: Sync {
     fn open(&self, cx: &Cx, kind: &str, address: &str, machine: Machine) -> R<()>;
 }
 
-/// Every plug-in that has a session. Ruida has none yet.
-pub fn connectors() -> [&'static dyn Connect; 7] {
-    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT]
+/// Every plug-in's session.
+pub fn connectors() -> [&'static dyn Connect; 8] {
+    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
 }
 
 pub fn connector(id: &str) -> Option<&'static dyn Connect> {
@@ -76,6 +76,7 @@ fn refused(kind: &str, name: &str) -> String {
         "xtool-wifi" => "Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into(),
         "xtool-v2" => "This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into(),
         "aliencell" => "This connection is for Aliencell lasers on Wi-Fi.".into(),
+        "ruida" => "This connection is for lasers with a Ruida controller.".into(),
         "serial" | "tcp" => format!("{name} machines need their own driver, which is not written yet. Use the virtual laser to test jobs."),
         other => format!("unknown connection type {other}"),
     }
@@ -146,6 +147,8 @@ mod tests {
             (_, "xtool-wifi") => Err("Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into()),
             ("xtool-v2", "xtool-v2") => Ok("xtool-v2"),
             (_, "xtool-v2") => Err("This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into()),
+            // a driver of its own since 2026-12-14: the network only
+            ("ruida", "serial") => Err("PiLight reaches Ruida lasers over the network only so far. Connect the laser with an Ethernet cable.".into()),
             (_, "serial" | "tcp") => match plugin.id() {
                 "grbl" | "xtool-s1" => Ok(plugin.id()),
                 "xtool-d" if m.family == "xtool-d" => Ok("xtool-d"),
@@ -159,7 +162,7 @@ mod tests {
     #[test]
     fn every_plugin_with_a_session_connects_itself() {
         for p in pilight_core::plugin::plugins() {
-            assert_eq!(connector(p.id()).is_some(), p.id() != "ruida", "{}", p.id());
+            assert!(connector(p.id()).is_some(), "{}", p.id());
         }
         let ids: Vec<_> = connectors().iter().map(|c| c.id()).collect();
         assert!(ids.iter().all(|id| pilight_core::plugin::plugin_by_id(id).is_some()), "{ids:?}");

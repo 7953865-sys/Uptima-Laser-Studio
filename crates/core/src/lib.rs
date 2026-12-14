@@ -19,6 +19,7 @@ pub mod plan;
 pub mod plugin;
 pub mod raster;
 pub mod ruida;
+pub mod ruida_job;
 pub mod shapes;
 pub mod trace;
 pub mod xcam;
@@ -47,6 +48,8 @@ pub type Seg = [f32; 7];
 #[serde(rename_all = "camelCase")]
 pub struct Output {
     pub gcode: String,
+    /// the laser's own code is binary (a Ruida's `.rd`): `gcode` only says so, and Save Machine Code writes the bytes
+    pub binary: bool,
     pub stats: Stats,
     pub preview: Vec<Seg>,
     pub layer_ids: Vec<String>,
@@ -94,6 +97,7 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     // the laser's fixed start and end (the X1 checks its air nozzle, moves its focus and homes: ~15 s a job)
     stats.time_s += plugin.job_overhead_s(machine);
     let mut warnings = Vec::new();
+    let mut binary = false;
     // Every job goes through the controller's output driver. Drivers that are
     // not written yet fall back to GRBL so the job can still be simulated.
     let gcode = match plugin.emit(&job, machine) {
@@ -101,7 +105,10 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
             stats.arcs = t.lines().filter(|l| l.starts_with("G2X") || l.starts_with("G3X")).count();
             t
         }
-        Ok(output::Payload::Binary(b)) => format!("; binary job, {} bytes", b.len()),
+        Ok(output::Payload::Binary(b)) => {
+            binary = true;
+            format!("; binary job, {} bytes", b.len())
+        }
         Err(e) => {
             warnings.push(format!("{e} Showing GRBL G-code so the job can be simulated."));
             let mut n = 0;
@@ -179,7 +186,7 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     }
     let layer_ids = job.sections.iter().map(|s| s.layer.id.clone()).collect();
     let hull = geom::convex_hull(burn_points(&job));
-    Ok(Output { gcode, stats, preview, layer_ids, warnings, off_bed, hull })
+    Ok(Output { gcode, binary, stats, preview, layer_ids, warnings, off_bed, hull })
 }
 
 /// Moves a simulated job may hold when the laser repeats its passes itself (`Section::repeat`): past it, one pass.

@@ -269,7 +269,7 @@ function Summary({ m }: { m: Machine }) {
   // a real laser starts with the placeholder connection "virtual": until a link is picked, say so
   const conn = Object.keys(links).length && !Object.values(links).includes(m.connKind ?? "virtual") && m.connKind !== "file" ? "Not chosen yet"
     : m.connKind === "virtual" || !m.connKind ? "Virtual Laser"
-    : m.connKind === "file" ? "Saves a G-code file"
+    : m.connKind === "file" ? driverOf(m)?.id === "ruida" ? "Saves a job file" : "Saves a G-code file"
     : m.connKind === "serial" ? `USB ${m.address || "(port chosen when connecting)"}`
     // "usb" isn't an address to show: PiLight finds the laser on its cable
     : isUsbAddress(m.address) ? "USB (found when connecting)"
@@ -279,7 +279,7 @@ function Summary({ m }: { m: Machine }) {
     <div className="wiz-summary">
       <div><span>Laser</span>{kind} {m.watts} W · {m.motion === "galvo" ? "galvo" : "gantry"}</div>
       <div><span>Work area</span>{fmtSizeU(m.bedW, m.bedH, getState().units)}{m.maxHeight ? ` · ${fmtLen(m.maxHeight, getState().units)} tall` : ""}</div>
-      <div><span>Controller</span>{driverOf(m)?.label ?? "Ruida"}</div>
+      <div><span>Controller</span>{driverOf(m)?.label ?? "Unknown"}</div>
       <div><span>Connection</span>{conn}</div>
       {extras.length > 0 && <div><span>Features</span>{extras.join(", ")}</div>}
     </div>
@@ -394,6 +394,12 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
       const kb = catalog().find((m) => m.id === KIND_BASE[kind]) ?? base;
       return onPick({ ...kb, controller: "grbl", family: "", connKind: "tcp", address: n.address, link: "wifi", name: `${n.model || "GRBL laser"} at ${n.address}` });
     }
+    if (n.connKind === "ruida") {
+      // it says its work area ("… 900 × 600 mm")
+      const size = /(\d+) × (\d+) mm/.exec(n.model);
+      const kb = catalog().find((m) => m.id === "co2-ruida") ?? base;
+      return onPick({ ...kb, ...(size ? { bedW: +size[1], bedH: +size[2] } : {}), connKind: "ruida", address: n.address, link: "ethernet", name: `Ruida laser at ${n.address}` });
+    }
     if (n.connKind === "aliencell") {
       // it says its model and laser ("Aliencell X1 · X1-PW20-01"): that Aliencell model, at the power its laser code says
       const models = LASER_CATALOG.find((c) => c.maker === "Aliencell")?.models ?? [];
@@ -421,7 +427,7 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
   };
   const known = (a: string) => machines.find((x) => !x.virtualLaser && (x.address ?? "").split(":")[0] === a);
   const describe = (n: NetLaser) =>
-    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
+    n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
 
   if (whichGrbl) {
     const { f, n } = whichGrbl;
@@ -883,7 +889,7 @@ export function ConnectStep({ m, up, onTested, auto = true }: { m: Machine; up: 
   const pickNear = (n: NetLaser) => {
     const family = familyFor(m, n.connKind);
     if (family) up({ family, connKind: n.connKind, address: n.address });
-    else if (n.connKind === "tcp") up({ connKind: "tcp", address: n.address });
+    else if (n.connKind === "tcp" || n.connKind === "ruida") up({ connKind: n.connKind, address: n.address });
     setNear(null);
   };
   const fits = (n: NetLaser) => !n.usb && fitsFound(m, n.connKind);
@@ -974,11 +980,11 @@ export function ConnectStep({ m, up, onTested, auto = true }: { m: Machine; up: 
           <div className="row">
             <button className="btn" disabled={looking} onClick={lookNearby} title="Looks for lasers on this computer's network. Nothing moves">{looking ? "Looking…" : "Find it on the network"}</button>
             {looking && <span className="muted-text">A few seconds…</span>}
-            {near && !near.filter(fits).length && <span className="muted-text">No {brand || "GRBL laser"} answered on this network. Is it switched on and on the same network?</span>}
+            {near && !near.filter(fits).length && <span className="muted-text">No {brand || (m.controller === "ruida" ? "Ruida controller" : "GRBL laser")} answered on this network. Is it switched on and on the same network?</span>}
           </div>
           {near && near.filter(fits).map((n) => (
             <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => pickNear(n)}>
-              <b>{n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : "Unknown xTool laser"}</b>
+              <b>{n.connKind === "tcp" ? `GRBL laser · ${n.model}` : n.connKind === "aliencell" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : "Unknown xTool laser"}</b>
               <span>At {n.address}</span>
             </button>
           ))}

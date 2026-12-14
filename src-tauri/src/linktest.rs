@@ -36,6 +36,7 @@ pub fn test(kind: &str, address: &str, machine: &Machine) -> Result<String, Stri
             let i = c.info().map_err(|e| format!("Something at {address} answered but didn't say what it is: {e}"))?;
             Ok(format!("{} ({}) answered at {address}.", if i.name.is_empty() { "An Aliencell" } else { &i.name }, i.laser_model))
         }
+        "ruida" => Ok(format!("A {} answered at {address}.", crate::session::ruida_identify(address, machine)?)),
         _ => Err("This connection has nothing to test.".into()),
     }
 }
@@ -166,6 +167,9 @@ pub fn scan_network() -> Vec<NetLaser> {
     for w in workers {
         let _ = w.join();
     }
+    // Ruidas answer on UDP, so they're asked on their own
+    let hosts: Vec<_> = scan_targets().into_iter().filter(|t| !t.1).map(|t| t.0).collect();
+    let ruidas = std::thread::spawn(move || crate::session::ruida_scan(&hosts));
     let mut open = open.lock().unwrap().clone();
     open.sort();
     // check each answer for what it is, in parallel
@@ -189,6 +193,7 @@ pub fn scan_network() -> Vec<NetLaser> {
     // an Aliencell also answers GRBL's port (its "LightBurn Mode"): listed once, on its own connection
     let aliencells: Vec<String> = out.iter().filter(|l| l.conn_kind == "aliencell").map(|l| l.address.clone()).collect();
     out.retain(|l| l.conn_kind != "tcp" || !aliencells.contains(&l.address));
+    out.extend(ruidas.join().unwrap_or_default().into_iter().map(|(address, model)| NetLaser { address, conn_kind: "ruida".into(), model, usb: false }));
     out
 }
 

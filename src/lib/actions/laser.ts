@@ -100,7 +100,20 @@ export async function generateNow() {
 export async function exportMachineFile() {
   const out = await generateNow();
   if (!out) return;
-  const ext = getState().drivers.find((d) => d.controller === getState().machine?.controller && d.ready)?.ext ?? "gcode";
+  const s = getState();
+  const ext = s.drivers.find((d) => d.controller === s.machine?.controller && d.ready)?.ext ?? "gcode";
+  // a laser whose jobs are its own binary files (a Ruida's .rd)
+  if (ext !== "gcode" && s.machine) {
+    const path = await save({ filters: [{ name: t("Laser job file"), extensions: [ext] }], defaultPath: `job.${ext}` });
+    if (!path) return;
+    try {
+      await api.saveMachineFile(path, withinRanges(s.doc, s.machine), placedMachine(s.machine));
+      toast(t("Saved {file}.", { file: path.split(/[\\/]/).pop()! }));
+    } catch (e) {
+      toast(String(e), "error");
+    }
+    return;
+  }
   const path = await save({ filters: [{ name: "G-code file", extensions: [ext, "nc", "gc"] }], defaultPath: `job.${ext}` });
   if (!path) return;
   await api.writeText(path, out.gcode);

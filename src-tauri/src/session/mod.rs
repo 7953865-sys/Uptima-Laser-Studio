@@ -60,11 +60,13 @@ pub fn closed<R: Runtime>(app: &AppHandle<R>) {
     emit(app, "laser-closed", ());
 }
 mod aliencell;
+mod ruida;
 mod xtool_d;
 mod xtool_v2;
 
 pub use aliencell::ALIENCELL_CONNECT;
 
+pub use ruida::{identify as ruida_identify, scan as ruida_scan, RUIDA_CONNECT};
 pub use grbl::{run_grbl, GRBL_CONNECT};
 pub use xtool_d::{XTOOL_D_CONNECT, XTOOL_S1_CONNECT};
 pub use xtool_v2::XTOOL_V2_CONNECT;
@@ -335,7 +337,7 @@ pub struct HeightMsg {
 /// Tell the UI a job file is going to the laser ("sending", with its size) and when that's over
 /// ("done" / "failed"): it shows "Sending the job to the laser…" and holds Start meanwhile, so
 /// nobody presses Start again thinking nothing happened (the user, 2026-12-02).
-fn upload_event(app: &AppHandle, state: &str, bytes: usize) {
+fn upload_event<R: Runtime>(app: &AppHandle<R>, state: &str, bytes: usize) {
     emit(app, "laser-upload", serde_json::json!({ "state": state, "kb": (bytes as f64 / 1024.0 * 10.0).round() / 10.0 }));
 }
 

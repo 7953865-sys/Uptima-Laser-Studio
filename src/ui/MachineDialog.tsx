@@ -11,6 +11,7 @@ import { simulating } from "../lib/connKinds";
 import { backUpLaser, openLaserTest, readDollars } from "../lib/actions";
 import { FRAME_POWER_MAX, framePowerPct } from "../lib/frame";
 import { capsFor, galvoCard } from "../lib/caps";
+import { driverOf, driverOptions } from "../lib/pidev/drivers";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
@@ -208,7 +209,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
           <div className="grid2">
             <Select<LaserKind> label="Laser" value={m.kind} onChange={(kind) => up({ kind })} options={[["diode", "Diode"], ["co2", "CO2"], ["fiber", "Fiber"], ["mopa", "MOPA fiber"], ["uv", "UV"]]} />
             <Select<Machine["motion"]> label="Motion" value={m.motion} onChange={(motion) => up({ motion })} options={[["gantry", "Gantry (XY)"], ["galvo", "Galvo (scan head)"]]} />
-            <Select<Controller> label="Controller" value={m.controller} onChange={(controller) => up({ controller })} options={[["grbl", "GRBL / grblHAL"], ["xtool", "xTool"], ["ruida", "Ruida (planned)"], ["bjjcz", "BJJCZ / EZCAD"], ["bsl", "BSL galvo"]]} />
+            <Select<Controller> label="Controller" value={m.controller} onChange={(controller) => up({ controller })} options={[["grbl", "GRBL / grblHAL"], ["xtool", "xTool"], ["ruida", "Ruida (prototype)"], ["bjjcz", "BJJCZ / EZCAD"], ["bsl", "BSL galvo"]]} />
             <Num label="Laser power" unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint="Optical output — used when simulating and for reference" />
           </div>
         </section>
@@ -255,6 +256,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
           <Num label="Max height (optional)" unit="mm" value={m.maxHeight ?? 0} min={0} step={5} onChange={(maxHeight) => up({ maxHeight })} hint="Tallest object that fits under the head; 0 if it doesn't matter" />
         </section>
         <ControllerSection m={m} up={up} />
+        <DriverChoices m={m} up={up} />
       </div>
       <div className="prefs-col">
         <section>
@@ -339,6 +341,22 @@ function MakerValues({ m, up }: DeviceTabProps) {
           }}>Save to the Device</button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** The driver's options the user may choose (a Ruida's: how Start works, the controller's key). */
+function DriverChoices({ m, up }: DeviceTabProps) {
+  const d = driverOf(m);
+  const shown = Object.entries(d?.options ?? {}).filter(([, o]) => o.user);
+  if (!d || !shown.length) return null;
+  return (
+    <section>
+      <h3>{d.label} controller</h3>
+      {shown.map(([k, o]) => (
+        <Select<string> key={k} label={o.user!.label} hint={o.hint} value={m.options?.[k] ?? o.default} onChange={(v) => up({ options: { ...driverOptions(d, m.profile), ...m.options, [k]: v } })}
+          options={o.values.map((v) => [v, o.user!.values[v] ?? v])} />
+      ))}
     </section>
   );
 }

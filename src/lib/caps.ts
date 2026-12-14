@@ -51,6 +51,8 @@ export interface Caps {
   homeFirstSwitch: boolean;
   /** jobs and frames wait for the laser's button; a first connection may ask for a press */
   buttonStart: boolean;
+  /** Start stores the job on the laser; its own panel starts it */
+  panelStart: boolean;
   /** the laser gives a copy of the last job it ran */
   lastJob: boolean;
   /** how the manufacturer's app can be recorded talking to it */
@@ -93,7 +95,7 @@ export function capsFor(m: M | null | undefined): Caps {
   const c = m ? driverCaps(m) : {};
   const more = {
     jog: !!c.jog, grblCommands: !!c.grblCommands, gcodeJobs: !!c.gcodeJobs, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
-    buttonStart: !!c.buttonStart, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
+    buttonStart: !!c.buttonStart, panelStart: !!c.panelStart, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
     corFile: !!c.corFile, galvoCard: !!d?.galvoCard, galvoRotary: !!c.galvoRotary, noRotary: !!c.noRotary, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
   };
   if (!m) return { ownFocus: false, measure: "none", bedZ: 0, autoFocusSetting: false, camera: "none", cameraData: null, ...more };
@@ -113,6 +115,8 @@ const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; control
   // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
   // pause, carry on and stop only with the laser's button: Aliencell Space has none either (the user, 2026-12-08)
   aliencell: { upload: true, plannedJob: true, tools: true, controlsOnLaser: true },
+  // a Ruida on the network: the planned job goes up as its own file
+  ruida: { upload: true, plannedJob: true },
   // no pause was ever recorded on a galvo card: Stop is all PiLight has
   "usb-galvo": { autoFocus: true, plannedJob: true, noPause: true },
 };

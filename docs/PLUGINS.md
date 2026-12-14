@@ -344,7 +344,7 @@ To clear in Phase 1 (from a survey on 2026-12-06):
   other motion and every laser kind, and on every connection each one offers. Small differences: the Add Laser
   summary names a BSL card "BSL" (was "EZCAD") and a JCZ "JCZ (EZCAD)". An xTool on no protocol family gets no xTool
   capabilities (it can't connect anyway). Left as they are: Ruida's
-  recorder (no driver yet, so its controller is all there is), the device-file reader / writer's per-driver settings
+  recorder (by its controller; the driver came 2026-12-14), the device-file reader / writer's per-driver settings
   (now keyed on `galvoCard` and the driver's `camera` setting; GRBL is the plain case), LightBurn import
   (`lbdev.ts`, LightBurn's names), the JCZ default-delay migration (`machineSettings.ts`) and the xTool start
   profile for shared lasers (`sharedLasers.ts`).

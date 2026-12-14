@@ -37,6 +37,9 @@ export interface OptionSpec {
   hint: string;
   /** what a value changes in the driver's capabilities (the P-series' `focus: "bedLift"` measures by raising the bed) */
   caps?: Record<string, DriverCaps>;
+  /** shown in Laser Settings for the user to choose (others are the device file's alone): its name, and each value in
+   *  words */
+  user?: { label: string; values: Record<string, string> };
 }
 
 /** How a laser measures the material height: with its red dot at a point (needs the device's camera data, which
@@ -76,6 +79,8 @@ export interface DriverCaps {
   homeFirstSwitch?: boolean;
   /** a job or frame waits for the laser's button, and a first connection may ask for a press or a prompt */
   buttonStart?: boolean;
+  /** Start stores the job on the laser, and its own panel starts it (a Ruida's `jobStart: "panel"`) */
+  panelStart?: boolean;
   /** the laser keeps the last job it ran and gives a copy (the laser test's "Fetch the job") */
   lastJob?: boolean;
   /** how PiLight can record the manufacturer's app talking to it (docs/LASER-TEST.md): xTool's protocol through
@@ -322,6 +327,35 @@ export const DRIVERS: DriverDescriptor[] = [
     layerFields: XTOOL_FIELDS,
     settings: XTOOL_SETTINGS,
   },
+  {
+    // Ruida controllers on the network (src-tauri/src/session/ruida.rs, crates/core/src/ruida_job.rs): a first version
+    // from public descriptions of the protocol, never run on a real one (2026-12-14). USB isn't done: save the job as an
+    // .rd file and carry it to the laser on a USB stick.
+    id: "ruida", version: 1, name: "Ruida DSP (prototype)", controller: "ruida", label: "Ruida",
+    note: "Ruida support is a first version that hasn't run on a real laser yet. Stay at the laser, and try a small job at low power first.",
+    motion: ["gantry"], kinds: ["co2"], links: ["ethernet", "wifi", "file"],
+    baseByKind: { co2: "co2-ruida" },
+    caps: { jog: true, noRotary: true },
+    options: {
+      jobStart: {
+        values: ["panel", "run"], default: "panel", hint: "Start stores the job on the laser and you press Start on its panel, or the laser runs it as soon as it arrives",
+        caps: { panel: { panelStart: true } },
+        user: { label: "When you press Start", values: { panel: "Store the job; start it at the laser's panel", run: "Run the job at once" } },
+      },
+      magic: {
+        values: ["auto", "88", "10", "11", "13", "16", "1a", "33", "34", "38", "60", "75", "76", "77", "83", "99", "a1"], default: "auto",
+        hint: "How the controller scrambles what it's sent, by model. PiLight works it out when it connects; .rd files saved for a USB stick use 88 unless another is chosen",
+        user: { label: "Controller key", values: { auto: "Found when connecting", "88": "88 (most controllers)" } },
+      },
+    },
+    connect: { kinds: [["ruida", "Network"]], links: { ethernet: "ruida", wifi: "ruida" } },
+    layerFields: {
+      default: ["speed", "power", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
+      optional: [],
+      limits: { power: { min: 0, max: 100 }, speed: { min: 0.1, max: 2000 } },
+    },
+    settings: { maxRate: n(1, undefined, "Top travel speed, mm/min (time estimates)"), accel: n(1), homeOnConnect: b() },
+  },
 ];
 
 /** A laser's full set of driver options: the driver's defaults, its profile's values, then the device's own. */
@@ -342,6 +376,7 @@ export function driverOf(m: { controller?: string; family?: string } | null | un
     case "grbl": return driverById(m.family === "aliencell" ? "aliencell" : "grbl");
     case "bjjcz": return driverById("jcz");
     case "bsl": return driverById("bsl");
+    case "ruida": return driverById("ruida");
     case "xtool": return driverById(m.family === "xtool-d" ? "xtool-d" : m.family === "xtool-s1" ? "xtool-s1" : "xtool-v2");
     default: return undefined;
   }

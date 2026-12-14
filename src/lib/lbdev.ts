@@ -44,7 +44,7 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   else if (!kind.includes("grbl") && !kind.includes("gcode") && !kind.includes("marlin") && !kind.includes("smoothie"))
     notes.push(`LightBurn's “${String(d.Name)}” controller is treated as GRBL G-code.`);
   patch.controller = controller;
-  found.push(`controller: ${controller === "grbl" ? (kind.includes("custom gcode") ? "custom G-code" : "GRBL") : controller === "ruida" ? "Ruida (driver planned)" : controller === "bsl" ? "BSL galvo" : "EZCAD galvo"}`);
+  found.push(`controller: ${controller === "grbl" ? (kind.includes("custom gcode") ? "custom G-code" : "GRBL") : controller === "ruida" ? "Ruida (prototype)" : controller === "bsl" ? "BSL galvo" : "EZCAD galvo"}`);
   if (controller === "bjjcz" || controller === "bsl") Object.assign(patch, { motion: "galvo", origin: "center", kind: "fiber" } satisfies Partial<Machine>);
 
   const w = num(d.Width), h = num(d.Height);
@@ -104,6 +104,9 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.connKind = "file";
     patch.address = "";
     found.push("jobs saved as G-code files");
+  } else if (controller === "ruida") {
+    patch.connKind = "ruida";
+    patch.address = "";
   } else {
     const type = String(d.Type ?? "Serial").toLowerCase();
     patch.connKind = type.includes("tcp") || type.includes("ethernet") || type.includes("network") || type.includes("udp") ? "tcp" : "serial";

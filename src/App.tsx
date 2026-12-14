@@ -23,6 +23,7 @@ import { initMcp } from "./lib/mcp";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
+import { capsFor } from "./lib/caps";
 import { t } from "./lib/i18n";
 import { GcodeView } from "./ui/GcodeView";
 import { BoxMaker } from "./ui/BoxMaker";
@@ -241,7 +242,11 @@ export default function App() {
       // a Stop that didn't get through: over the app, not only in the Console (a background tab's error already is)
       events.alert((text, sid) => route(sid, () => { if (!inBackground()) showToast(text, "error"); })),
       events.upload((u, sid) =>
-        route(sid, () => setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null })),
+        route(sid, () => {
+          setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null });
+          if (u.state === "done" && capsFor(getState().machine).panelStart)
+            showToast(t("The job is on the laser. Choose it under File on the laser's panel and press Start there."), "info");
+        }),
       ),
       events.model((laserModel, sid) =>
         route(sid, () => {

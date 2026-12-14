@@ -378,6 +378,23 @@ async fn simulated_gcode(state: State<'_, AppState>, doc: Doc, machine: Machine)
     .map_err(|e| e.to_string())?
 }
 
+/// Save Machine Code for a laser whose jobs are binary: the job as the laser's plug-in writes it (a Ruida's `.rd`).
+#[tauri::command]
+async fn save_machine_file(state: State<'_, AppState>, path: String, doc: Doc, machine: Machine) -> R<()> {
+    let images = state.images.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = images.lock().unwrap();
+        let job = pilight_core::plan::plan(&doc, &machine, &store)?;
+        let bytes = match pilight_core::plugin::plugin_for(&machine).emit(&job, &machine)? {
+            pilight_core::output::Payload::Text(t) => t.into_bytes(),
+            pilight_core::output::Payload::Binary(b) => b,
+        };
+        std::fs::write(&path, bytes).map_err(|e| format!("Could not save {path}: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Build the xTool V2 job file (`PROCESSING.zip`) and queue it to the connected
 /// X1/M2/… session, which pairs (button press) and uploads it.
 #[tauri::command]
@@ -1397,6 +1414,7 @@ fn main() {
             icons::menu_icon,
             generate,
             simulated_gcode,
+            save_machine_file,
             write_text_file,
             read_text_file,
             read_file_b64,
