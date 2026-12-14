@@ -89,5 +89,4 @@ EOF
 gh release create "$tag" "$dmg" --title "PiLight $version" --notes-file "$notes" --generate-notes
 rm -f "$notes"
 echo "Released $tag: $(gh release view "$tag" --json url --jq .url)"
-echo "Next: build the Windows installer on the Windows VM (npx tauri build --bundles nsis) and add it: gh release upload $tag PiLight_${version}_x64-setup.exe"
-echo "Then the Linux packages on the Linux VM (npx tauri build --bundles deb,appimage) and add them: gh release upload $tag PiLight_${version}_amd64.deb PiLight_${version}_amd64.AppImage"
+echo "Next: with $version built on the Windows and Linux VMs, npm run release-vms saves their installers in dist-win/ and dist-linux/ and adds them to the release."
