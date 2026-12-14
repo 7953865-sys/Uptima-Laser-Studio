@@ -17,6 +17,16 @@ pub const CMD_PORT: u16 = 6688;
 pub const FEED_PORT: u16 = 6699;
 pub const HTTP_PORT: u16 = 3661;
 
+/// Where the laser answers, and how long PiLight waits for an answer (the tests' pretend laser has its own).
+#[derive(Clone, Copy)]
+pub struct Net {
+    pub cmd: u16,
+    pub feed: u16,
+    pub http: u16,
+    pub wait: Duration,
+}
+pub const NET: Net = Net { cmd: CMD_PORT, feed: FEED_PORT, http: HTTP_PORT, wait: Duration::from_secs(5) };
+
 // ---------- the message body ----------
 
 /// A value to send.
@@ -299,7 +309,13 @@ pub fn read_info(f: &Fields) -> Info {
 /// The request connection (port 6688) and what's needed to address the laser.
 pub struct Aliencell {
     pub host: String,
+    net: Net,
     req: Zmtp,
+    /// a request got no answer: one may still come on this connection, and would be taken for the next request's, so
+    /// the next request opens a new one
+    stale: bool,
+    /// the last request went out and no answer came: the laser may have done what it asked
+    pub unanswered: bool,
     /// who PiLight is in task requests (Aliencell Space uses a fresh UUID per session)
     me: String,
     n: u64,
@@ -341,12 +357,22 @@ pub fn show(f: &Fields) -> String {
 
 impl Aliencell {
     pub fn connect(host: &str) -> Result<Aliencell, String> {
+        Self::connect_at(host, NET)
+    }
+
+    pub fn connect_at(host: &str, net: Net) -> Result<Aliencell, String> {
         let host = host.trim().to_string();
         if host.is_empty() {
             return Err("Enter the laser's IP address first.".into());
         }
-        let req = Zmtp::connect(&addr(&host, CMD_PORT)?, "REQ")?;
-        Ok(Aliencell { host, req, me: uuid(), n: 0 })
+        let req = Self::open(&host, net)?;
+        Ok(Aliencell { host, net, req, stale: false, unanswered: false, me: uuid(), n: 0 })
+    }
+
+    fn open(host: &str, net: Net) -> Result<Zmtp, String> {
+        let z = Zmtp::connect(&addr(host, net.cmd)?, "REQ")?;
+        z.set_timeout(net.wait);
+        Ok(z)
     }
 
     fn req_id(&mut self) -> String {
@@ -356,7 +382,8 @@ impl Aliencell {
         format!("{:016x}{:x}", t, self.n % 16)
     }
 
-    /// Send a request and wait for its reply's fields.
+    /// Send a request and wait for its reply's fields. On an error, `unanswered` says whether the laser may have
+    /// heard it all the same.
     pub fn request(&mut self, name: &str, from: &str, to: &str, mut fields: Vec<(String, Val)>) -> Result<Fields, String> {
         let base = Val::Obj(vec![
             ("d.from_who".into(), Val::Str(from.into())),
@@ -364,10 +391,16 @@ impl Aliencell {
             ("d.req_id".into(), Val::Str(self.req_id())),
         ]);
         fields.insert(0, ("d.base".into(), base));
+        self.unanswered = false;
+        if self.stale {
+            self.req = Self::open(&self.host, self.net).map_err(|e| format!("{name}: {e}"))?;
+        }
+        (self.stale, self.unanswered) = (true, true);
         self.req.send_request(&encode(name, &fields)).map_err(|e| format!("{name}: {e}"))?;
         let frames = self.req.read_message().map_err(|e| format!("{name}: no answer ({e})"))?;
         let body = frames.iter().rev().find(|f| !f.is_empty()).ok_or_else(|| format!("{name}: an empty answer"))?;
         let (_, f) = decode(body).ok_or_else(|| format!("{name}: an answer PiLight can't read"))?;
+        (self.stale, self.unanswered) = (false, false);
         if std::env::var_os("PILIGHT_ALIENCELL_DEBUG").is_some() {
             eprintln!("{name} → {}", show(&f));
         }
@@ -441,7 +474,7 @@ impl Aliencell {
     /// taken, 3264 × 2448), `left_out.jpg` / `right_out.jpg` (each straightened, 3200 × 2200, turned 90° to the
     /// bed) and `combined.jpg` (Aliencell's stitch of the two, 4192 × 3163, which leaves a strip of the bed out).
     pub fn photo(&self, name: &str) -> Result<Vec<u8>, String> {
-        let url = format!("http://{}:{HTTP_PORT}/photo/{name}", self.host);
+        let url = format!("http://{}:{}/photo/{name}", self.host, self.net.http);
         let resp = ureq::get(&url).timeout(Duration::from_secs(30)).call().map_err(|e| format!("photo: {e}"))?;
         let mut b = Vec::new();
         std::io::Read::read_to_end(&mut resp.into_reader().take(40 << 20), &mut b).map_err(|e| format!("photo: {e}"))?;
@@ -470,7 +503,7 @@ impl Aliencell {
         );
         body.extend(data);
         body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
-        let url = format!("http://{}:{HTTP_PORT}{endpoint}", self.host);
+        let url = format!("http://{}:{}{endpoint}", self.host, self.net.http);
         let resp = ureq::post(&url)
             .timeout(Duration::from_secs(60))
             .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
@@ -491,7 +524,11 @@ pub struct Feed {
 
 impl Feed {
     pub fn connect(host: &str) -> Result<Feed, String> {
-        let mut sub = Zmtp::connect(&addr(host, FEED_PORT)?, "SUB")?;
+        Self::connect_at(host, NET)
+    }
+
+    pub fn connect_at(host: &str, net: Net) -> Result<Feed, String> {
+        let mut sub = Zmtp::connect(&addr(host, net.feed)?, "SUB")?;
         sub.subscribe_all()?;
         sub.set_timeout(Duration::from_millis(40));
         Ok(Feed { sub })
@@ -647,7 +684,7 @@ mod tests {
             z.send_frame(0, &r).unwrap();
         });
         let req = Zmtp::connect(&addr("127.0.0.1", port).unwrap(), "REQ").unwrap();
-        let mut a = Aliencell { host: "127.0.0.1".into(), req, me: uuid(), n: 0 };
+        let mut a = Aliencell { host: "127.0.0.1".into(), net: NET, req, stale: false, unanswered: false, me: uuid(), n: 0 };
         a.cancel_ready_task().unwrap();
     }
 
@@ -818,5 +855,141 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+/// A pretend Aliencell for the session's tests: its three connections on this computer, its state set by the test.
+#[cfg(test)]
+pub mod fake {
+    use super::*;
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    pub struct Laser {
+        pub state: i32,
+        /// the requests it heard (GetAllInfo aside)
+        pub asked: Vec<String>,
+        /// it answers this request only after so many ms
+        pub late: Option<(&'static str, u64)>,
+        pub refuse: Option<&'static str>,
+        /// its report connection breaks
+        pub gone: bool,
+    }
+    pub type Shared = Arc<Mutex<Laser>>;
+
+    /// The laser's side of a new ZeroMQ connection.
+    fn greet(mut s: TcpStream, kind: &str) -> Result<Zmtp, String> {
+        let mut g = [0u8; 64];
+        s.read_exact(&mut g).map_err(|e| e.to_string())?;
+        let mut mine = vec![0xff, 0, 0, 0, 0, 0, 0, 0, 1, 0x7f, 3, 1];
+        mine.extend(b"NULL");
+        mine.resize(64, 0);
+        s.write_all(&mine).map_err(|e| e.to_string())?;
+        let mut z = Zmtp { s, buf: Vec::new(), frames: Vec::new() };
+        z.read_frame()?;
+        let mut ready = vec![5];
+        ready.extend(b"READY\x0bSocket-Type");
+        ready.extend((kind.len() as u32).to_be_bytes());
+        ready.extend(kind.as_bytes());
+        z.send_frame(4, &ready)?;
+        Ok(z)
+    }
+
+    /// Serve every connection to a port of its own; the port.
+    fn serve(f: impl Fn(TcpStream) -> Result<(), String> + Send + Sync + 'static) -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let f = Arc::new(f);
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let f = f.clone();
+                std::thread::spawn(move || f(s));
+            }
+        });
+        port
+    }
+
+    fn answer_requests(s: TcpStream, laser: &Shared) -> Result<(), String> {
+        let mut z = greet(s, "ROUTER")?;
+        loop {
+            let msg = z.read_message()?;
+            let (name, f) = decode(msg.last().unwrap()).unwrap();
+            let id = f.obj("d.base").unwrap().str("d.req_id").unwrap();
+            let (late, code, state) = {
+                let mut l = laser.lock().unwrap();
+                let code = if l.refuse == Some(name.as_str()) { 99 } else { 0 };
+                if name == "ExecFile" && code == 0 {
+                    l.state = 4;
+                }
+                if name != "GetAllInfo" {
+                    l.asked.push(name.clone());
+                }
+                (l.late.filter(|x| x.0 == name).map(|x| x.1), code, l.state)
+            };
+            std::thread::sleep(Duration::from_millis(late.unwrap_or(0)));
+            let base = vec![
+                ("d.err_code".into(), Val::I32(code)),
+                ("d.err_msg".into(), Val::Str(if code == 0 { "" } else { "refused" }.into())),
+                ("d.req_id".into(), Val::Str(id)),
+            ];
+            let mut r = vec![0, 0, 0, 0];
+            put_fields(&mut r, &[("d.base".into(), Val::Obj(base)), ("d.status".into(), Val::Obj(vec![("d.state".into(), Val::I32(state))]))]);
+            z.send_frame(1, &[])?;
+            z.send_frame(0, &r)?;
+        }
+    }
+
+    fn report(s: TcpStream, laser: &Shared) -> Result<(), String> {
+        let mut z = greet(s, "PUB")?;
+        let mut was = laser.lock().unwrap().state;
+        loop {
+            let (state, gone) = {
+                let l = laser.lock().unwrap();
+                (l.state, l.gone)
+            };
+            if gone {
+                return Ok(());
+            }
+            if state != was {
+                was = state;
+                z.send_frame(0, &encode("Status", &[("d.state".into(), Val::I32(state))]))?;
+            }
+            z.send_frame(0, &encode("RealtimeData", &[("d.pos".into(), Val::Obj(vec![("d.x".into(), Val::F64(1.0)), ("d.y".into(), Val::F64(1.0))]))]))?;
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn take_upload(mut s: TcpStream) -> Result<(), String> {
+        let (mut b, mut t) = (Vec::new(), [0u8; 8192]);
+        loop {
+            let n = s.read(&mut t).map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Ok(());
+            }
+            b.extend(&t[..n]);
+            let Some(head) = b.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+            let text = String::from_utf8_lossy(&b[..head]).to_lowercase();
+            let len = text.split("content-length:").nth(1).and_then(|v| v.lines().next()).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+            if b.len() >= head + 4 + len {
+                break;
+            }
+        }
+        let j = r#"{"data":{"path":"/mnt/UDISK/al_files/x"},"success":true}"#;
+        let r = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{j}", j.len());
+        s.write_all(r.as_bytes()).map_err(|e| e.to_string())
+    }
+
+    /// An idle laser, and where to find it (on 127.0.0.1). PiLight waits 400 ms for its answers.
+    pub fn start() -> (Net, Shared) {
+        let laser: Shared = Arc::new(Mutex::new(Laser { state: 2, ..Default::default() }));
+        let (a, b) = (laser.clone(), laser.clone());
+        let net = Net {
+            cmd: serve(move |s| answer_requests(s, &a)),
+            feed: serve(move |s| report(s, &b)),
+            http: serve(take_upload),
+            wait: Duration::from_millis(400),
+        };
+        (net, laser)
     }
 }
