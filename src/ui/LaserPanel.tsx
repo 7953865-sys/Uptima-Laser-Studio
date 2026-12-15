@@ -286,7 +286,7 @@ export function LaserPane() {
           {mc.note && <div className="muted-text">{mc.note}</div>}
           <div className="row machine-actions">
             <button className="btn small icon-only" onClick={openNewMachine} aria-label={t("Add Laser…")} title={t("Add Laser…: find it on USB, pick it by model, import a LightBurn file or set it up yourself")}>
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
+              <MenuIcon id="laser.add" size={14} />
             </button>
             <button
               className="btn small icon-only"
@@ -306,7 +306,7 @@ export function LaserPane() {
                 }
               }}
             >
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 8h10" /></svg>
+              <MenuIcon id="laser.remove" size={14} />
             </button>
             <button className="btn small" disabled={!machine} onClick={openMachineSettings} title={tip("app.settings", t("Laser settings"), t(": work area, origin, max power, speed…"))}>
               <MenuIcon id="app.settings" size={14} />

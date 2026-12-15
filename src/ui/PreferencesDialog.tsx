@@ -13,6 +13,8 @@ import { resetToolbars } from "../lib/toolbars";
 import { resetLayout } from "../lib/dock";
 import { applyMcpPrefs } from "../lib/mcp";
 import { api, inTauri, type McpInfo } from "../lib/api";
+import { applyIcons, iconSetNames, loadIconSetNames, useIconState } from "../lib/iconSets";
+import { t } from "../lib/i18n";
 
 
 /** The Preferences tabs, in order. */
@@ -36,13 +38,28 @@ export function PreferencesDialog() {
   if (!open) return null;
   const up = (patch: Partial<Prefs>) => setP({ ...p, ...patch });
   // themes preview live while the dialog is open; Cancel puts the saved one back
-  const close = () => { applyTheme(prefTheme(getPrefs())); setState({ prefsOpen: false }); };
-  const pickTheme = (patch: Partial<Prefs>) => { const next = { ...p, ...patch }; setP(next); applyTheme(prefTheme(next)); };
+  const close = () => {
+    const saved = getPrefs();
+    applyTheme(prefTheme(saved));
+    applyIcons(saved.iconSet, saved.iconWeight);
+    setState({ prefsOpen: false });
+  };
+  // icons preview live too
+  const pickIcons = (patch: Partial<Prefs>) => { const next = { ...p, ...patch }; setP(next); applyIcons(next.iconSet, next.iconWeight); };
+  const pickTheme = (patch: Partial<Prefs>) => {
+    // a theme that names an icon set (and it's there) switches to it too
+    const want = patch.theme ? resolveTheme(prefTheme({ ...p, ...patch })).icons : undefined;
+    const next = { ...p, ...patch, ...(want && iconSetNames().includes(want) ? { iconSet: want } : {}) };
+    setP(next);
+    applyTheme(prefTheme(next));
+    if (next.iconSet !== p.iconSet) applyIcons(next.iconSet, next.iconWeight);
+  };
   /** Save and use these preferences. */
   const apply = (next: Prefs, nextUnits: Units, closeAfter: boolean) => {
     const old = getPrefs();
     setPrefs(next);
     applyTheme(prefTheme(next));
+    applyIcons(next.iconSet, next.iconWeight);
     if (nextUnits !== getState().units) setUnits(nextUnits);
     // defaults that also make sense to apply straight away
     const now: Partial<ReturnType<typeof getState>> = { snapGrid: next.snapGridDefault, snapObjects: next.snapObjectsDefault };
@@ -84,6 +101,7 @@ export function PreferencesDialog() {
               <>
                 <div className="prefs-col">
                   <ThemeSection p={p} onChange={pickTheme} onEdit={() => { ok(); setState({ themeEditor: resolveTheme(prefTheme(p)).id }); }} />
+                  <IconsSection p={p} onChange={pickIcons} onCustomize={() => { ok(); setState({ iconsOpen: true }); }} />
                   <section>
                     <h3>Units</h3>
                     <Segmented<Units> value={units} onChange={setU} options={[["mm", "Millimeters"], ["in", "Inches"]]} />
@@ -248,6 +266,39 @@ function ThemeSection({ p, onChange, onEdit }: { p: Prefs; onChange: (patch: Par
         <button className="btn small" onClick={() => loadCustomThemes().then(() => applyTheme(value))} title="Read the theme files again after editing them">Reload</button>
       </div>
       {problems.map((m) => <div key={m} className="warning">{m}</div>)}
+    </section>
+  );
+}
+
+/** Preferences ▸ General ▸ Icons: the icon set (a folder of SVG files) and the line weight of PiLight's own icons. */
+function IconsSection({ p, onChange, onCustomize }: { p: Prefs; onChange: (patch: Partial<Prefs>) => void; onCustomize: () => void }) {
+  const st = useIconState(); // the list changes when the folder is read again
+  const sets = iconSetNames();
+  const options = [
+    { value: "", label: t("PiLight") },
+    ...sets.map((n) => ({ value: n, label: n })),
+    ...(p.iconSet && !sets.includes(p.iconSet) ? [{ value: p.iconSet, label: t("{name} (missing)", { name: p.iconSet }), disabled: true }] : []),
+  ];
+  const reload = () => loadIconSetNames().then(() => applyIcons(p.iconSet, p.iconWeight));
+  return (
+    <section>
+      <h3>{t("Icons")}</h3>
+      <PopSelect label={t("Icon set")} value={p.iconSet} onChange={(iconSet) => onChange({ iconSet })} options={options}
+        hint={t("A folder of SVG files in your icons folder. Icons a set leaves out are PiLight's own.")} />
+      <div className="field">
+        <span className="field-label">{t("Line weight")}</span>
+        <Segmented<Prefs["iconWeight"]>
+          value={p.iconWeight}
+          onChange={(iconWeight) => onChange({ iconWeight })}
+          options={[["thin", t("Thin")], ["regular", t("Regular")], ["bold", t("Bold")]]}
+        />
+      </div>
+      <div className="row theme-actions">
+        <button className="btn small primary" onClick={onCustomize} title={t("Replace single icons with SVG files, or make a whole set to edit. Saves your preferences first.")}>{t("Customize icons…")}</button>
+        <button className="btn small" onClick={() => invoke("icons_reveal", { name: p.iconSet || null }).catch((e) => toast(String(e), "error"))} title={t("Your icon sets live here, a folder for each")}>{t("Icons folder")}</button>
+        <button className="btn small" onClick={reload} title={t("Read the icon files again after editing them")}>{t("Reload")}</button>
+      </div>
+      {st.problems.map((m) => <div key={m} className="warning">{m}</div>)}
     </section>
   );
 }

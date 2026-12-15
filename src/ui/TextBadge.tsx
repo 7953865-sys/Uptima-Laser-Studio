@@ -2,6 +2,7 @@
 // (font, size, bold / italic, alignment, letter and line spacing, variable text), in a pop-up over the design.
 // It shows while typing in the text too (double-click a text to type in it).
 // New text starts from Preferences ▸ New text, so nothing needs setting before typing.
+import { MenuIcon } from "./MenuIcon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { patchText } from "../lib/actions";
@@ -48,11 +49,7 @@ export function TextBadge({ view }: { view: View }) {
   );
 }
 
-const ALIGN_ICON = {
-  left: "M4 6h16M4 10h10M4 14h16M4 18h10",
-  center: "M4 6h16M7 10h10M4 14h16M7 18h10",
-  right: "M4 6h16M10 10h10M4 14h16M10 18h10",
-} as const;
+const ALIGN_ICON = { left: "text.alignLeft", center: "text.alignCenter", right: "text.alignRight" } as const;
 
 /** A pop-up floating by its badge: below it when there's room, else above; a click elsewhere or Esc closes it.
  *  The text's settings use it, and so do a shape's (ShapeBadge.tsx). */
@@ -135,7 +132,7 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
             {!s.onPath &&
               (["left", "center", "right"] as const).map((a) => (
                 <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={a === "center" ? t("Align lines centered") : a === "left" ? t("Align lines left") : t("Align lines right")} onClick={() => apply({ align: a })}>
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d={ALIGN_ICON[a]} /></svg>
+                  <MenuIcon id={ALIGN_ICON[a]} size={16} />
                 </button>
               ))}
           </div>

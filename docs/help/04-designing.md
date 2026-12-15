@@ -26,7 +26,7 @@ You can also drop files from your computer straight onto the window to import th
 
 ### Selecting, moving and resizing
 
-With the {{tool.select}} **Select & move** tool (**V**):
+With the {{tools.select}} **Select & move** tool (**V**):
 
 - Click an object to select it. Shift-click adds it to the selection, or takes it out.
 - Drag a box round objects to select the ones that sit completely inside it. Shift-drag adds them to what's selected.
@@ -48,14 +48,14 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 
 | Button | Key | What it does |
 |---|---|---|
-| {{tool.select}} Select & move / {{tool.pan}} Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
-| {{tool.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
-| {{tool.pen}} Pen / {{tool.line}} Line / polyline (flyout) | **B**, **L** | Pen draws curves and straight segments; Line draws straight lines from point to point |
-| {{tool.text}} **Text** | **T** | Place a line of text and type it |
-| {{tool.node}} **Edit nodes** | **N** | Change a shape's outline point by point |
-| {{tool.measure}} **Measure** | **M** | Measure the distance between two points |
+| {{tools.select}} Select & move / {{tools.pan}} Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
+| {{shape.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
+| {{tools.pen}} Pen / {{tools.line}} Line / polyline (flyout) | **B**, **L** | Pen draws curves and straight segments; Line draws straight lines from point to point |
+| {{tools.text}} **Text** | **T** | Place a line of text and type it |
+| {{tools.node}} **Edit nodes** | **N** | Change a shape's outline point by point |
+| {{tools.measure}} **Measure** | **M** | Measure the distance between two points |
 | {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
-| {{tool.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
+| {{tools.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
 
 The keys work whenever you aren't typing in a field. After you draw a shape, the tool stays on so you can draw
 several in a row. If you'd rather go back to Select & move each time, turn on **Preferences… ▸ Workspace ▸ Drawing ▸
@@ -74,10 +74,10 @@ circle, a regular polygon).
 
 The top row of the flyout has the basic shapes:
 
-- {{tool.rect}} **Rectangle** (**R**)
-- {{tool.ellipse}} **Ellipse** (**E**)
-- {{tool.polygon}} **Polygon** (**O**): six sides to start with; change them with the pencil button.
-- {{tool.star}} **Star** (**S**): five points to start with; change them with the pencil button.
+- {{shape.rect}} **Rectangle** (**R**)
+- {{shape.ellipse}} **Ellipse** (**E**)
+- {{shape.polygon}} **Polygon** (**O**): six sides to start with; change them with the pencil button.
+- {{shape.star}} **Star** (**S**): five points to start with; change them with the pencil button.
 
 Below them is the shape library:
 
@@ -100,7 +100,7 @@ Below them is the shape library:
 
 Each is drawn to fill the box you drag out.
 
-A selected shape that has settings shows a small {{shape.settings}} pencil button at its top-right corner. Click it for a panel with
+A selected shape that has settings shows a small {{edit.pencil}} pencil button at its top-right corner. Click it for a panel with
 everything that shape can change: **Corner radius** for a rectangle, **Sides** for a polygon, **Points** and **Inner
 radius** for a star, **Teeth**, **Root depth** and **Corner radius** for a gear, and so on. The changes show on the
 design as you make them. Click elsewhere or press **Esc** to close it. An ellipse or a heart has nothing to change, so
@@ -116,7 +116,7 @@ radius.
 
 ### Pen
 
-The {{tool.pen}} **Pen** (**B**) draws outlines made of curves and corners:
+The {{tools.pen}} **Pen** (**B**) draws outlines made of curves and corners:
 
 1. Click to place a corner point.
 2. Click and drag to place a smooth point; the drag pulls out the curve's handles.
@@ -124,24 +124,24 @@ The {{tool.pen}} **Pen** (**B**) draws outlines made of curves and corners:
 
 ### Line / polyline
 
-{{tool.line}} **Line / polyline** (**L**) draws straight segments. Click to add each point. Click the first point to close it into a
+{{tools.line}} **Line / polyline** (**L**) draws straight segments. Click to add each point. Click the first point to close it into a
 shape (its pencil button then rounds the corners), or press **Esc**, **Enter** or double-click to finish an
 open line. Hold Shift for straight lines.
 
 ### Text
 
-{{tool.text}} **Text** (**T**): click where the text should go. PiLight places a word there with all of it selected, so just type
+{{tools.text}} **Text** (**T**): click where the text should go. PiLight places a word there with all of it selected, so just type
 to replace it. See [Text and fonts](#text-and-fonts).
 
 ### Measure
 
-{{tool.measure}} **Measure** (**M**): drag between two points. The bar at the bottom of the design area shows the distance, how far
+{{tools.measure}} **Measure** (**M**): drag between two points. The bar at the bottom of the design area shows the distance, how far
 across (Δx) and down (Δy), and the angle. It snaps to objects and the grid (Alt skips that); Shift keeps the line
 straight or at 45°. **Esc** clears it. Measuring changes nothing in the design.
 
 ### Pan
 
-{{tool.pan}} **Pan** (**H**): drag to move the view. It shares the top button of the tool rail with **Select & move**: click that
+{{tools.pan}} **Pan** (**H**): drag to move the view. It shares the top button of the tool rail with **Select & move**: click that
 button again (or its corner) and pick Pan. You can also hold Space and drag with any tool.
 
 ## The toolbars
@@ -166,8 +166,8 @@ The **Position & Size** toolbar shows where the selection is and how big it is, 
 - **X** and **Y**: where the anchor point is. X is measured from the left edge of the work area, Y up from the bottom.
   Type a value to move the selection there.
 - **Width** and **Height**: the size of the selection. Type a value to resize it.
-- The lock between them: when it's {{props.lock}} closed, width and height change together so nothing gets stretched.
-  Click it to {{props.unlock}} unlock and set them separately.
+- The lock between them: when it's {{size.lock}} closed, width and height change together so nothing gets stretched.
+  Click it to {{size.unlock}} unlock and set them separately.
 - The **anchor** (the 3 × 3 grid of squares): picks which point of the selection X and Y refer to, and which point
   stays put when you resize or rotate. The middle square is the center; the corners and sides are the box's corners
   and sides. Each object remembers its own anchor; when the selected objects have different anchors, no square is
@@ -249,7 +249,7 @@ then edit their nodes, but you can no longer type in the text or change the shap
 Every outline is made of nodes (points) joined by straight or curved segments. Node editing lets you change an outline
 point by point.
 
-To start, select one shape and choose {{tool.node}} **Edit nodes** (**N**), or double-click the shape. (Double-clicking a text types
+To start, select one shape and choose {{tools.node}} **Edit nodes** (**N**), or double-click the shape. (Double-clicking a text types
 in it instead; convert the text to a path first to edit its nodes.) Editing the nodes of a rectangle, polygon or other
 drawn shape turns it into a plain outline, so its corner radius can't be changed afterwards.
 
@@ -508,7 +508,7 @@ lines are is set on their layer; see [Layers](05-layers.md).
 
 ### Adjust Image
 
-Select a picture and click the small {{shape.settings}} pencil button at its top-right corner to change its
+Select a picture and click the small {{edit.pencil}} pencil button at its top-right corner to change its
 tones, with a preview of the dots the laser will burn.
 
 <!-- screenshot: the Adjust Image dialog, picture as imported beside how it will engrave -->
@@ -553,7 +553,7 @@ it.
 ## Art Library
 
 The Art Library keeps designs you use again and again (a logo, a jig, a border) ready for every project, with their
-layer settings. Open it with **Tools ▸ Art Library…** (**⇧⌘A**, Ctrl+Shift+A), from the {{tool.apps}} Apps button on the rail, or by
+layer settings. Open it with **Tools ▸ Art Library…** (**⇧⌘A**, Ctrl+Shift+A), from the {{tools.apps}} Apps button on the rail, or by
 right-clicking.
 
 - **To save:** select the objects, type a name in the Art Library and click **Save selection** (or right-click them
@@ -565,7 +565,7 @@ right-clicking.
 
 ## Apps
 
-The {{tool.apps}} Apps button on the rail opens three built-in tools:
+The {{tools.apps}} Apps button on the rail opens three built-in tools:
 
 - {{tools.barcode}} **QR code / barcode**: makes a scannable code from text or a link. Right-click one later and choose **Edit
   Barcode…** to change it.

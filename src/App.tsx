@@ -18,6 +18,7 @@ import { MenuIcon } from "./ui/MenuIcon";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
 import { AboutDialog } from "./ui/AboutDialog";
+import { IconsDialog } from "./ui/IconsDialog";
 import { UpdateDialog, checkAtStart } from "./ui/UpdateDialog";
 import { initMcp } from "./lib/mcp";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
@@ -62,65 +63,25 @@ import { autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions"
 import { showFieldMenu } from "./ui/contextMenu";
 
 /** Node editing: a curve with a node at each end. */
-const NODE_ICON = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-    <path d="M5.5 18.5C8 6 16 18 18.5 5.5" />
-    <circle cx="5.5" cy="18.5" r="2.4" fill="var(--panel)" />
-    <circle cx="18.5" cy="5.5" r="2.4" fill="var(--panel)" />
-  </svg>
-);
+const NODE_ICON = <MenuIcon id="tools.node" size={20} />;
 
 /** Select: the classic Windows arrow pointer, white with a dark outline. */
-const POINTER_ICON = (
-  <svg width="20" height="20" viewBox="0 0 24 24">
-    <path d="M6 2.5V19l4.1-3.9 2.7 6.2 2.6-1.1-2.7-6.1h5.8z" fill="#fff" stroke="#111" strokeWidth="1.3" strokeLinejoin="miter" />
-  </svg>
-);
+const POINTER_ICON = <MenuIcon id="tools.select" size={20} />;
 
 /** Pan: an open hand, drawn in the text color like the other tools. */
-const PAN_ICON = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L3.6 15.6a1.6 1.6 0 0 1 2.4-2.1L8 15.5" />
-  </svg>
-);
+const PAN_ICON = <MenuIcon id="tools.pan" size={20} />;
 
 // a pen whose tip trails a freeform line
-const PEN_ICON = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M8.2 16.3 L18.3 6.2 a1.9 1.9 0 0 0-2.7-2.7 L5.5 13.6 Z" />
-    <path d="M5.5 13.6 L4.6 17.2 L8.2 16.3" />
-    <path d="M14.3 4.8 l2.7 2.7" />
-    <path d="M4.6 17.2 C3.2 18.6 2.6 20.6 4.4 20.6 C6.6 20.6 7.6 18.4 10 18.6 C12.4 18.8 12.6 20.8 15 20.8 C17.2 20.8 18.6 19.4 21 19.2" />
-  </svg>
-);
+const PEN_ICON = <MenuIcon id="tools.pen" size={20} />;
 
 // a sharpened pencil whose lead draws a straight line
-const LINE_ICON = (
-  <svg width="20" height="20" viewBox="0 -1 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9.4 15.4 L20.2 4.6 L17.4 1.8 L6.6 12.6" />
-    <path d="M6.6 12.6 L4.2 18.4 L9.4 15.4" />
-    <path d="M5 16.5 L4.2 18.4 L6.1 17.6 Z" fill="currentColor" />
-    <path d="M15.8 3.4 L18.6 6.2" />
-    <path d="M4.2 19.6 H21" />
-  </svg>
-);
+const LINE_ICON = <MenuIcon id="tools.line" size={20} />;
 
 // a large serif T
-const TEXT_ICON = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M3 2.5H21V8H19.7Q19.3 5.3 16.8 5.3H13.5V19H16.2V21.5H7.8V19H10.5V5.3H7.2Q4.7 5.3 4.3 8H3Z" />
-  </svg>
-);
+const TEXT_ICON = <MenuIcon id="tools.text" size={20} />;
 
 // a ruler, tilted, with tick marks along one edge
-const MEASURE_ICON = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <g transform="rotate(-45 12 12)">
-      <rect x="1.5" y="8" width="21" height="8" rx="1" />
-      <path d="M5 8v3M8 8v2M11 8v3M14 8v2M17 8v3M20 8v2" />
-    </g>
-  </svg>
-);
+const MEASURE_ICON = <MenuIcon id="tools.measure" size={20} />;
 
 // Rectangle, ellipse, polygon and star live in the Shapes flyout (BASIC_SHAPES); the rail's order is set where it's
 // drawn (ToolGroupButton)
@@ -433,6 +394,7 @@ export default function App() {
       <ShortcutsDialog />
       <PreferencesDialog />
       <AboutDialog />
+      <IconsDialog />
       <UpdateDialog />
       <AddLaserWizard />
       <RestoreLaserDialog />
@@ -510,7 +472,7 @@ function ShapesButton() {
         title={active ? t("{name} — click for more shapes", { name }) : t("{name} (click again for more shapes)", { name })}
         onClick={() => (active ? setOpen(!open) : setState({ tool: last }))}
       >
-        {basic ? svgIcon(basic.d) : libIcon(lib)}
+        {basic ? <MenuIcon id={`shape.${basic.tool}`} size={20} /> : libIcon(lib)}
         <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />
       </button>
       {open && (
@@ -518,7 +480,7 @@ function ShapesButton() {
           <div className="shapes-grid">
             {BASIC_SHAPES.map((b) => (
               <button key={b.tool} className={tool === b.tool ? "on" : ""} title={tipKey(b.name, toolKeyLabel(b.tool, lightburnTips))} onClick={() => pick({ tool: b.tool })}>
-                {svgIcon(b.d, 24)}
+                <MenuIcon id={`shape.${b.tool}`} size={24} />
               </button>
             ))}
           </div>
@@ -598,9 +560,6 @@ function useFlyout() {
   return { open, setOpen, ref };
 }
 
-const strokeIcon = (body: ReactNode, size = 24) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">{body}</svg>
-);
 const APPS: { name: string; title: string; open: () => void; icon: ReactNode }[] = [
   {
     name: "barcode",
@@ -628,7 +587,7 @@ function AppsButton() {
   return (
     <div className="shapes-btn" ref={ref}>
       <button className={open ? "on" : ""} title={t("Apps — QR code / barcode, Box Maker, Art library")} onClick={() => setOpen(!open)}>
-        {strokeIcon(<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />, 20)}
+        <MenuIcon id="tools.apps" size={20} />
         <span className="corner-tick" />
       </button>
       {open && (

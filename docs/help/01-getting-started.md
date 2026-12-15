@@ -158,7 +158,7 @@ Here is the whole journey once, with a simple square. Each step is explained in 
 
 1. **Pick and connect your laser.** In the **Laser** panel, choose your laser in the **Laser** list and click
    **Connect** (**⌘K** / Ctrl+K). The panel shows **Connected**, or the laser's state, when it's ready.
-2. **Draw something.** Press **R** for the {{tool.rect}} Rectangle tool and drag on the work area. Hold **Shift** while you drag
+2. **Draw something.** Press **R** for the {{shape.rect}} Rectangle tool and drag on the work area. Hold **Shift** while you drag
    for a square. Or bring in a file with **File ▸ Import Artwork…** (**⌘I** / Ctrl+I), or drop a file onto the
    window.
 3. **Set the laser settings.** In the **Layers** panel, the layer your square is on sets how it burns. Choose its

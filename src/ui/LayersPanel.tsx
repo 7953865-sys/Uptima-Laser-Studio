@@ -252,7 +252,7 @@ export function LayersPanel() {
           aria-label={t("Remove sub-layer “{name}”", { name: sl.name })}
           onClick={(e) => { e.stopPropagation(); removeSubLayer(key); }}
         >
-          <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden><path d="M2 5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+          <MenuIcon id="layer.removeSub" size={10} />
         </button>
         {sl.runLast && <span className="swatch" style={{ background: l.color }} />}
         <div className="layer-main">
@@ -278,12 +278,7 @@ export function LayersPanel() {
             title={sl.airAssist ? t("Air assist on — click to turn it off for this layer") : t("Air assist off — click to turn it on")}
             onClick={(e) => { e.stopPropagation(); updateLayer(key, { airAssist: !sl.airAssist }); }}
           >
-            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden>
-              {[0, 90, 180, 270].map((a) => (
-                <path key={a} d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform={a ? `rotate(${a} 8 8)` : undefined} />
-              ))}
-              <path fillRule="evenodd" d="M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 7.2a0.8 0.8 0 1 1 0 1.6a0.8 0.8 0 1 1 0-1.6z" />
-            </svg>
+            <MenuIcon id="layer.air" size={16} />
           </button>
         ) : <span className="air" style={{ visibility: "hidden" }}><svg width="16" height="16" /></span>}
       </div>
@@ -296,9 +291,7 @@ export function LayersPanel() {
         {/* on the left, in the order + − sub-layer, remove unused (the user, 2026-12-08 / 12-10) */}
         <button className="icon-btn" title={t("Add layer")} aria-label={t("Add layer")} onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>
           {/* drawn, so it's the size of the panel's other icons (the ＋ character came out small) */}
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            <path d="M8 2.5v11M2.5 8h11" />
-          </svg>
+          <MenuIcon id="layer.add" size={16} />
         </button>
         <button
           className="icon-btn"
@@ -308,9 +301,7 @@ export function LayersPanel() {
           onClick={() => layer && removeLayer(layer.id)}
           style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
         >
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            <path d="M2.5 8h11" />
-          </svg>
+          <MenuIcon id="layer.delete" size={16} />
         </button>
         <button
           className="icon-btn"
@@ -321,10 +312,7 @@ export function LayersPanel() {
           style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
         >
           {/* a branch with a plus: a child row under the layer */}
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M3 2.5v5.5h4.5" />
-            <path d="M11.5 5.5v6M8.5 8.5h6" />
-          </svg>
+          <MenuIcon id="layer.addSub" size={16} />
         </button>
         <button
           className="icon-btn"
@@ -335,10 +323,7 @@ export function LayersPanel() {
           style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
         >
           {/* two layer rows and a cross: empty layers cleared away */}
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-            <path d="M2 4h7M2 8h5M2 12h4" />
-            <path d="M10.5 9.5l4 4M14.5 9.5l-4 4" />
-          </svg>
+          <MenuIcon id="layer.removeUnused" size={16} />
         </button>
       </div>}
     >
@@ -399,13 +384,7 @@ export function LayersPanel() {
                 onClick={(e) => { e.stopPropagation(); updateLayer(l.id, { airAssist: !l.airAssist }); }}
               >
                 {/* a fan: four blades round a hub */}
-                <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden>
-                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" />
-                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform="rotate(90 8 8)" />
-                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform="rotate(180 8 8)" />
-                  <path d="M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z" transform="rotate(270 8 8)" />
-                  <path fillRule="evenodd" d="M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 7.2a0.8 0.8 0 1 1 0 1.6a0.8 0.8 0 1 1 0-1.6z" />
-                </svg>
+                <MenuIcon id="layer.air" size={16} />
               </button>
             )}
             {/* tool layers aren't burned: keep the space so the output dots line up */}
@@ -802,7 +781,7 @@ function MaterialPicker({ layerId }: { layerId: string }) {
             <em>{t("✓ matches")}</em>
           )}
           <button className="icon-btn mat-unlink" title={t("Remove the link to this library entry (the layer keeps its settings)")} aria-label={t("Remove link")} onClick={() => updateLayer(layerId, { material: undefined })}>
-            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
+            <MenuIcon id="layer.unlink" size={12} />
           </button>
         </div>
       )}

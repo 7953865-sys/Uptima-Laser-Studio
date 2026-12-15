@@ -2,6 +2,7 @@
 // 2026-12-10). Click it for what that shape can change: corner radius, sides / points / teeth / scallops / turns,
 // and its own size ratio (a star's inner radius, a gear's root depth, an arrow's shaft width…), in a pop-up over
 // the design. Shapes with nothing to change (an ellipse, a heart) get no badge.
+import { MenuIcon } from "./MenuIcon";
 import { useEffect, useRef, useState } from "react";
 import { countRange, hasCount, updateShape } from "../lib/actions";
 import { itemBox, radiusCapable } from "../lib/geom";
@@ -32,12 +33,7 @@ export function shapeFields(sh: ShapeSpec) {
 const SHAPE_TOOLS = ["select", "rect", "polygon", "star", "shape"];
 
 /** The edit badges' pencil (a picture's uses it too: ImageBadge.tsx). */
-export const PencilIcon = () => (
-  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 20h4L19 9l-4-4L4 16z" />
-    <path d="M13.5 6.5l4 4" />
-  </svg>
-);
+export const PencilIcon = () => <MenuIcon id="edit.pencil" size={13} />;
 
 export function ShapeBadge({ view }: { view: View }) {
   const tool = useStore((s) => s.tool);

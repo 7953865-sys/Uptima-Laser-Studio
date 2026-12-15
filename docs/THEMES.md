@@ -96,6 +96,9 @@ theme by sending someone the file.
   which way to draw. If it's missing, the base theme's setting is used.
 - **colors**: the colors to change. Names may be written with or without the
   leading `--`.
+- **icons** (optional): the name of an icon set (a folder in your icons
+  folder, see below). Choosing the theme in Preferences switches to it too, if
+  it's there.
 
 Colors can be anything CSS understands: `#rgb`, `#rrggbb`, `#rrggbbaa`,
 `rgb(…)`, `rgba(…)`, `hsl(…)` or a color name such as `white`. Use a
@@ -144,6 +147,37 @@ The value column is the default theme, Slate.
 | `brand-pi` | The “Pi” of the PiLight word mark (the app icon's blue in every built-in theme; `#6a9fe8` in dark ones) | `#1f4f99` |
 | `brand-light` | The “Light” of the PiLight word mark | `#ffd97d` |
 | `brand-outline` | Outline round “Light”: a width and color such as 0.7px #000, or 0 transparent | `0.7px #1c2226` |
+
+## Icon sets
+
+Icons are chosen apart from colors, in **Preferences ▸ General ▸ Icons**, so
+any set goes with any theme. A theme file can still suggest one (`"icons"`,
+above).
+
+An icon set is a folder in the **icons folder** (next to the themes folder:
+`…/com.stevemakeseverything.pilight/icons`). The folder's name is the set's
+name, and each icon is an SVG file named by the icon's id, such as
+`file.save.svg` or `layer.air.svg`. **Customize icons…** lists every id. A set
+can hold as few icons as you like: the rest stay PiLight's own.
+
+- **Start from a copy.** In Customize Icons, **Make editable copy** writes
+  every icon as drawn now into a new set, with the right file names, sizes and
+  line widths. Edit the files, then press **Reload**.
+- **Colors.** `currentColor` draws in the theme's text color, so the icon
+  follows light and dark themes (and the native menus' light or dark look).
+  Any other color is drawn as it is.
+- **Size.** Icons are drawn from their `viewBox` (or `width` and `height`),
+  fitted into a square: 24 × 24 suits most; PiLight's layer buttons are drawn
+  in 16 × 16.
+- **What's kept out.** Scripts, links, outside pictures and fonts, and
+  animations are taken out when a set is read. Pictures inside the file
+  (`data:` PNG or JPEG) are kept. Each icon's ids and class names are made its
+  own, so one icon's styles can't change another's.
+- **Line weight** (Thin, Regular, Bold) applies to PiLight's own icons only:
+  the ones a set leaves out.
+
+If a file can't be read, Preferences ▸ General ▸ Icons says which one, and
+PiLight's own icon is used for it.
 
 ## Tips
 

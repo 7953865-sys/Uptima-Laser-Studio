@@ -10,6 +10,10 @@ export interface Prefs {
   language: string;
   /** switch between the theme's light and dark versions (Moss / Moss Dark) with the system */
   themeSystem: boolean;
+  /** icon set in use: a folder in the app's icons folder, "" = PiLight's own (iconSets.ts) */
+  iconSet: string;
+  /** line weight of PiLight's own icons */
+  iconWeight: "thin" | "regular" | "bold";
   // editor
   /** minutes between autosaves of unsaved work; 0 = off */
   autosaveMinutes: number;
@@ -60,6 +64,8 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   theme: DEFAULT_THEME,
   themeSystem: false,
+  iconSet: "",
+  iconWeight: "regular",
   language: "auto",
   speedTime: "auto",
   autosaveMinutes: 0.5,
@@ -103,6 +109,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
   if (p.theme === "light") p.theme = was("themeLight") || "pilight";
   if (p.theme === "dark") p.theme = was("themeDark") || "pilight-dark";
   if (!["auto", "s", "min"].includes(p.speedTime)) p.speedTime = "auto";
+  if (!["thin", "regular", "bold"].includes(p.iconWeight)) p.iconWeight = "regular";
   p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
   p.snapStep = Math.max(0, Math.min(100, p.snapStep));
   p.textSize = Math.max(0.5, Math.min(500, p.textSize));

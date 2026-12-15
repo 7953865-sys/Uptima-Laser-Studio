@@ -38,7 +38,7 @@ Out of the box there are two rows of toolbars:
   {{tools.dedupe}} Delete duplicates, {{tools.offset}} Offset, {{tools.smooth}} Smooth to curves,
   {{tools.mask}} Mask image to shape and {{tools.textOnPath}} Put text on path.
 - **Position & Size:** the selection's **X**, **Y**, **Width**, **Height** and **Rotate**, with a
-  {{props.lock}} lock to keep its proportions and a 3 × 3 grid that picks the *anchor* (the point that X and Y refer to, and that stays put when
+  {{size.lock}} lock to keep its proportions and a 3 × 3 grid that picks the *anchor* (the point that X and Y refer to, and that stays put when
   you resize).
 - **Arrange:** {{arrange.group}} group, {{arrange.ungroup}} ungroup, flip ({{arrange.flipH}} horizontal,
   {{arrange.flipV}} vertical), {{arrange.rotate90}} rotate 90°, align and space objects evenly (each button is shown in
@@ -65,16 +65,16 @@ The column down the left side holds the drawing tools. Click one, or press its k
 
 | Tool | Key | What it does |
 |---|---|---|
-| {{tool.select}} Select & move / {{tool.pan}} Pan | **V**, **H** | Select objects, then move, resize or rotate them; or drag to move your view of the work area. The top button shows the one you used last: click it again for the other |
-| {{tool.rect}} Shapes | **R**, **E**, **O**, **S** | {{tool.rect}} Rectangle, {{tool.ellipse}} Ellipse, {{tool.polygon}} Polygon, {{tool.star}} Star; click the button again for more shapes |
-| {{tool.line}} Line / polyline / {{tool.pen}} Pen | **L**, **B** | Line: click to add points. Pen: click for corners, drag for curves. One button: it shows the one you used last, click it again for the other |
-| {{tool.text}} Text | **T** | Click on the design and type |
-| {{tool.node}} Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
-| {{tool.measure}} Measure | **M** | Drag between two points to measure them |
+| {{tools.select}} Select & move / {{tools.pan}} Pan | **V**, **H** | Select objects, then move, resize or rotate them; or drag to move your view of the work area. The top button shows the one you used last: click it again for the other |
+| {{shape.rect}} Shapes | **R**, **E**, **O**, **S** | {{shape.rect}} Rectangle, {{shape.ellipse}} Ellipse, {{shape.polygon}} Polygon, {{shape.star}} Star; click the button again for more shapes |
+| {{tools.line}} Line / polyline / {{tools.pen}} Pen | **L**, **B** | Line: click to add points. Pen: click for corners, drag for curves. One button: it shows the one you used last, click it again for the other |
+| {{tools.text}} Text | **T** | Click on the design and type |
+| {{tools.node}} Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
+| {{tools.measure}} Measure | **M** | Drag between two points to measure them |
 
 Below them are {{tools.array}} **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly
-onto the bed) and {{tool.apps}} **Apps** (QR code / barcode, Box Maker and your art library). A shape's corner radius, sides,
-points or teeth are changed with the small {{shape.settings}} pencil button by the selected shape
+onto the bed) and {{tools.apps}} **Apps** (QR code / barcode, Box Maker and your art library). A shape's corner radius, sides,
+points or teeth are changed with the small {{edit.pencil}} pencil button by the selected shape
 ([Designing](04-designing.md#shapes)).
 
 > **Tip:** In [Preferences](#preferences) you can switch to LightBurn's keyboard shortcuts if your fingers already
@@ -256,6 +256,28 @@ button in the editor.
 You can also work with theme files directly. **Make editable copy** writes the theme in use to a file in your themes
 folder, **Themes folder** shows that folder, and **Reload** reads the files again after you've edited them. Theme
 files can be shared: put one in your themes folder and click **Reload** to use it.
+
+### Icons
+
+**Icons**, under Themes on the **General** tab, changes how PiLight's icons look: in the toolbars, the tool bar on
+the left, the panels and the menus.
+
+- **Icon set** picks a set of icons. **PiLight** is PiLight's own; any other set is a folder of SVG files in your
+  icons folder (**Icons folder** shows it). A set doesn't have to have every icon: the ones it leaves out stay
+  PiLight's own.
+- **Line weight** draws PiLight's own icons **Thin**, **Regular** or **Bold**.
+
+To change single icons, click **Customize icons…**. Every icon is listed by group with its name. Click one and choose
+an SVG file to use instead. If you were using PiLight's own icons, the new one is kept in a new set, "My icons". An
+icon you've replaced has a ↺ button that puts PiLight's back.
+
+To make a whole set, click **Make editable copy** in Customize Icons. It writes every icon, as it looks now, into a
+new set: a folder of SVG files named after the icons (`file.save.svg`, `tools.pen.svg`…). Edit them in any drawing
+app (Inkscape, Illustrator, Figma, Affinity), then click **Reload** in Preferences. Draw in `currentColor` and an icon
+follows the theme's text color; other colors stay as drawn. Share a set by zipping its folder.
+
+A theme file can name an icon set (`"icons": "Rounded"`), and choosing that theme switches to the set too, if you
+have it. You can still pick other icons afterwards.
 
 ## Preferences
 

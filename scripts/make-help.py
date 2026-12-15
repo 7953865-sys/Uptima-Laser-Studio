@@ -29,14 +29,18 @@ def load_icons() -> dict[str, str]:
         return (f'<span class="ic" aria-hidden="true"><svg viewBox="{box}" {at} stroke-linecap="round" '
                 f'stroke-linejoin="round">{body}</svg></span>')
 
-    for name, i in json.loads((ROOT / "src" / "lib" / "icons.json").read_text(encoding="utf-8")).items():
-        body = f'<path d="{i["d"]}"/>'
+    shared = (ROOT / "src" / "lib" / "icons.json").read_text(encoding="utf-8")
+    for name, i in json.loads(shared).items():
+        body = f'<path d="{i["d"]}"/>' if i.get("d") else ""
         if i.get("dash"):
             body += f'<path d="{i["dash"]}" stroke-dasharray="2 2.5"/>'
         if i.get("fill"):
             body += f'<path d="{i["fill"]}" fill="currentColor" stroke="none"/>'
-        icons[name] = svg(body)
-    app = "".join(p.read_text(encoding="utf-8") for p in [ROOT / "src" / "App.tsx", *(ROOT / "src" / "ui").glob("*.tsx")])
+        body += i.get("svg", "")
+        n = i.get("box", 24)
+        icons[name] = svg(body, f"0 0 {n} {n}", f'stroke-width="{i.get("w", 1.6)}"')
+    # icons the app draws from icons.json count as drawn by the app (its markup is JSON-escaped there)
+    app = "".join(p.read_text(encoding="utf-8") for p in [ROOT / "src" / "App.tsx", *(ROOT / "src" / "ui").glob("*.tsx")]) + shared.replace('\\"', '"')
     library = re.findall(r'type: "(\w+)"', (ROOT / "src" / "lib" / "shapeLibrary.ts").read_text(encoding="utf-8"))
     for name, i in json.loads((SRC / "icons.json").read_text(encoding="utf-8")).items():
         if name.split(".", 1)[1] not in library:  # the library's shapes are worked out in code, so there's no path to find

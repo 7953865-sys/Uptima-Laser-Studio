@@ -130,17 +130,17 @@ Press a single key on the canvas to pick a tool. These keys don't work while you
 
 | Key | Tool |
 | --- | --- |
-| V | {{tool.select}} Select & move |
-| N | {{tool.node}} Edit nodes |
-| B | {{tool.pen}} Pen (curves) |
-| R | {{tool.rect}} Rectangle |
-| E | {{tool.ellipse}} Ellipse |
-| O | {{tool.polygon}} Polygon |
-| S | {{tool.star}} Star |
-| L | {{tool.line}} Line / polyline |
-| T | {{tool.text}} Text |
-| H | {{tool.pan}} Pan |
-| M | {{tool.measure}} Measure |
+| V | {{tools.select}} Select & move |
+| N | {{tools.node}} Edit nodes |
+| B | {{tools.pen}} Pen (curves) |
+| R | {{shape.rect}} Rectangle |
+| E | {{shape.ellipse}} Ellipse |
+| O | {{shape.polygon}} Polygon |
+| S | {{shape.star}} Star |
+| L | {{tools.line}} Line / polyline |
+| T | {{tools.text}} Text |
+| H | {{tools.pan}} Pan |
+| M | {{tools.measure}} Measure |
 
 ## Canvas
 

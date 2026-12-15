@@ -115,6 +115,8 @@ export interface AppState {
   addLaserOpen: boolean;
   /** theme id open in the theme editor (null = closed) */
   themeEditor: string | null;
+  /** Preferences ▸ Icons ▸ Customize icons… (IconsDialog.tsx) */
+  iconsOpen: boolean;
   /** production runs: repeat settings and where the series is */
   seriesCfg: import("./series").SeriesSettings;
   series: import("./series").SeriesState;
@@ -383,6 +385,7 @@ let state: AppState = {
   updateOpen: false,
   addLaserOpen: false,
   themeEditor: null,
+  iconsOpen: false,
 };
 
 const subs = new Set<() => void>();

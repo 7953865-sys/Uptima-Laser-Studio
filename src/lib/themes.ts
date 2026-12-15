@@ -50,6 +50,8 @@ export interface Theme {
   colors: Record<string, string>;
   /** where it came from: built in, or the custom file's name */
   source?: string;
+  /** an icon set to switch to with this theme (a folder in the icons folder), if it names one */
+  icons?: string;
 }
 
 /** The "Pi" of the PiLight word mark: the app icon's blue (its tile, app-icon.svg), the same in every built-in
@@ -246,6 +248,7 @@ export function parseThemeFile(file: string, json: string): Theme | string {
     dark: typeof raw.dark === "boolean" ? raw.dark : base.dark,
     colors,
     source: file,
+    icons: typeof raw.icons === "string" && raw.icons.trim() ? raw.icons.trim() : undefined,
   };
 }
 
@@ -300,7 +303,7 @@ if (typeof window !== "undefined")
 
 /** A theme as a file people can start from (every color written out). */
 export function themeFileJson(t: Theme, name = `${t.name} (my copy)`): string {
-  return JSON.stringify({ name, base: BUILTIN_THEMES.some((b) => b.id === t.id) ? t.id : undefined, dark: t.dark, colors: t.colors }, null, 2) + "\n";
+  return JSON.stringify({ name, base: BUILTIN_THEMES.some((b) => b.id === t.id) ? t.id : undefined, dark: t.dark, icons: t.icons, colors: t.colors }, null, 2) + "\n";
 }
 
 /** Read a CSS color variable (for canvases). */

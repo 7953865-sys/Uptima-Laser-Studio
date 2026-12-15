@@ -1,18 +1,30 @@
-// Icons shared by the toolbars and the menus (src/lib/icons.json, keyed by
-// menu command id). The Rust side draws the same shapes into the native menus.
-import ICONS from "../lib/icons.json";
+// Icons shared by the toolbars, panels and menus (src/lib/icons.json, keyed by id; menu commands use their
+// menu id). The icon set in use (Preferences ▸ Icons, src/lib/iconSets.ts) can replace any of them, and
+// PiLight's own are drawn at the chosen line weight. The Rust side draws the same shapes into the native menus.
+import { ICON_SPECS, scaleWidths, useIconState, type IconSpec } from "../lib/iconSets";
 
-export type IconSpec = { d: string; fill?: string; dash?: string };
-export const ICON_SPECS = ICONS as Record<string, IconSpec>;
+export { ICON_SPECS };
+export type { IconSpec };
 
-export function MenuIcon({ id, size = 18 }: { id: string; size?: number }) {
+export function MenuIcon({ id, size = 18, className }: { id: string; size?: number; className?: string }) {
+  const st = useIconState();
+  const own = st.icons[id];
+  if (own) {
+    return <svg className={className} width={size} height={size} viewBox={own.viewBox} aria-hidden dangerouslySetInnerHTML={{ __html: own.body }} />;
+  }
   const ic = ICON_SPECS[id];
   if (!ic) return null;
+  const n = ic.box ?? 24;
+  const k = st.weight;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d={ic.d} />
+    <svg className={className} width={size} height={size} viewBox={`0 0 ${n} ${n}`} fill="none" stroke="currentColor" strokeWidth={(ic.w ?? 1.6) * k} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ic.d && <path d={ic.d} />}
       {ic.dash && <path d={ic.dash} strokeDasharray="2 2.5" />}
       {ic.fill && <path d={ic.fill} fill="currentColor" stroke="none" />}
+      {ic.svg && <g dangerouslySetInnerHTML={{ __html: scaleWidths(ic.svg, k) }} />}
     </svg>
   );
 }
+
+/** Any icon in the app, by id (the same as MenuIcon). */
+export const Icon = MenuIcon;

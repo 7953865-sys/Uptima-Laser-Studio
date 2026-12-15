@@ -633,6 +633,117 @@ fn themes_reveal(app: AppHandle) -> R<()> {
     Ok(())
 }
 
+/// The folder icon sets live in: one folder per set, an SVG file per icon named by its id (`file.save.svg`).
+fn icons_dir(app: &AppHandle) -> R<std::path::PathBuf> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("icons");
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+
+/// A set's or an icon's name as given, if it's safe as one file or folder name.
+fn plain_name(n: &str) -> R<&str> {
+    let n = n.trim();
+    if n.is_empty() || n.starts_with('.') || n.contains(['/', '\\', ':']) || n.len() > 120 {
+        return Err(format!("Not a usable name: {n}"));
+    }
+    Ok(n)
+}
+
+/// The icon sets: their folder names, A–Z.
+#[tauri::command]
+fn icon_sets_list(app: AppHandle) -> R<Vec<String>> {
+    let mut out: Vec<String> = std::fs::read_dir(icons_dir(&app)?)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    out.sort_by_key(|n| n.to_lowercase());
+    Ok(out)
+}
+
+/// One set's icons: (id, SVG text) for each `<id>.svg` up to 256 KB.
+#[tauri::command]
+fn icon_set_read(app: AppHandle, name: String) -> R<Vec<(String, String)>> {
+    let d = icons_dir(&app)?.join(plain_name(&name)?);
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(&d).map_err(|e| e.to_string())?.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("svg")) != Some(true) {
+            continue;
+        }
+        if e.metadata().map(|m| m.len() > 256 * 1024).unwrap_or(true) {
+            continue;
+        }
+        if let (Some(id), Ok(text)) = (p.file_stem().and_then(|x| x.to_str()), std::fs::read_to_string(&p)) {
+            out.push((id.to_string(), text));
+        }
+    }
+    Ok(out)
+}
+
+/// Write one icon into a set (made if missing): `svg` is the file's text, or `from` a file to copy in.
+#[tauri::command]
+fn icon_set_write(app: AppHandle, name: String, id: String, svg: Option<String>, from: Option<String>) -> R<()> {
+    let d = icons_dir(&app)?.join(plain_name(&name)?);
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let text = match (svg, from) {
+        (Some(t), _) => t,
+        (None, Some(f)) => {
+            if std::fs::metadata(&f).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
+                return Err("That SVG file is too big for an icon (over 256 KB)".into());
+            }
+            std::fs::read_to_string(&f).map_err(|e| e.to_string())?
+        }
+        _ => return Err("No icon given".into()),
+    };
+    std::fs::write(d.join(format!("{}.svg", plain_name(&id)?)), text).map_err(|e| e.to_string())
+}
+
+/// Take one icon out of a set, so PiLight's own shows again.
+#[tauri::command]
+fn icon_set_remove(app: AppHandle, name: String, id: String) -> R<()> {
+    let p = icons_dir(&app)?.join(plain_name(&name)?).join(format!("{}.svg", plain_name(&id)?));
+    match std::fs::remove_file(&p) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// Show the icons folder, or one set's folder, in Finder / Explorer / the file manager.
+#[tauri::command]
+fn icons_reveal(app: AppHandle, name: Option<String>) -> R<()> {
+    let mut d = icons_dir(&app)?;
+    if let Some(n) = name.filter(|n| !n.is_empty()) {
+        let s = d.join(plain_name(&n)?);
+        if s.is_dir() {
+            d = s;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let cmd = "open";
+    #[cfg(target_os = "windows")]
+    let cmd = "explorer";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let cmd = "xdg-open";
+    std::process::Command::new(cmd).arg(&d).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The icon set in use (id → whole SVG) and the line weight, for the native menus; rebuilds them if it changed.
+#[tauri::command]
+fn set_menu_icons(app: AppHandle, icons: std::collections::HashMap<String, String>, weight: f32) {
+    if !icons::set_custom(icons, weight) {
+        return;
+    }
+    if let Ok(m) = menu::build(&app) {
+        let _ = app.set_menu(m);
+        let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+        let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
+    }
+}
+
 /// Show a file selected in Finder / Explorer (or its folder in the file manager).
 #[tauri::command]
 fn reveal_file(path: String) -> R<()> {
@@ -1412,6 +1523,12 @@ fn main() {
             themes_reveal,
             themes_delete,
             icons::menu_icon,
+            icon_sets_list,
+            icon_set_read,
+            icon_set_write,
+            icon_set_remove,
+            icons_reveal,
+            set_menu_icons,
             generate,
             simulated_gcode,
             save_machine_file,

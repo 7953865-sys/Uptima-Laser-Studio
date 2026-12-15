@@ -7,6 +7,7 @@ import "./styles.css";
 import { getPrefs } from "./lib/prefs";
 import { applyTheme, prefTheme, loadCustomThemes } from "./lib/themes";
 import { loadLanguage } from "./lib/i18n";
+import { applyIcons, loadIconSetNames } from "./lib/iconSets";
 
 // macOS draws thin overlay scroll bars itself; Windows and Linux get PiLight's own (styles.css)
 if (!/Mac/.test(navigator.platform)) document.documentElement.classList.add("custom-scrollbars");
@@ -14,6 +15,11 @@ if (!/Mac/.test(navigator.platform)) document.documentElement.classList.add("cus
 // colors before the first paint; custom theme files arrive a moment later
 applyTheme(prefTheme(getPrefs()));
 loadCustomThemes().then(() => applyTheme(prefTheme(getPrefs())));
+// the icon set (Preferences ▸ Icons); the main window also sends it to the menus
+if (!isSimWindow()) {
+  applyIcons(getPrefs().iconSet, getPrefs().iconWeight);
+  loadIconSetNames();
+}
 
 // the language is read before the interface loads (App is imported after it), so text made when a module loads is
 // translated too; the Virtual Laser window leaves the menus to the main one

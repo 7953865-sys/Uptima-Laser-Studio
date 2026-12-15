@@ -31,12 +31,6 @@ import { t } from "../lib/i18n";
 // ---------------------------------------------------------------- icons
 
 
-const I = ({ d, fill }: { d: string; fill?: string }) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d={d} />
-    {fill && <path d={fill} fill="currentColor" stroke="none" />}
-  </svg>
-);
 type Cmd = { id: string; title: string; more?: string; needs?: "sel" | "two" | "three" | "vec2" | "laser" };
 const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
   file: [
@@ -284,16 +278,16 @@ export function PagesBar() {
       </div>
       <span className="tb-sep" />
       <button className="tb-btn" title={t("Rename this page")} onClick={() => setNaming({ mode: "rename", id: current.id, name: current.name })}>
-        <I d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />
+        <MenuIcon id="page.rename" />
       </button>
       <button className="tb-btn" title={t("Add a page (named; it starts with this page's layer settings)")} onClick={() => setNaming({ mode: "add", id: "", name: nextName() })}>
-        <I d="M6 3h8l4 4v14H6zM14 3v4h4M12 10v7M8.5 13.5h7" />
+        <MenuIcon id="page.add" />
       </button>
       <button className="tb-btn" title={t("Duplicate this page")} onClick={() => setNaming({ mode: "duplicate", id: "", name: unique(`${current.name} copy`) })}>
-        <I d="M9 7h7l3 3v11H9zM16 7v3h3M5 17V3h8" />
+        <MenuIcon id="page.duplicate" />
       </button>
       <button className="tb-btn" title={pages.length < 2 ? t("The last page can't be removed") : t("Remove this page")} disabled={pages.length < 2} onClick={remove}>
-        <I d="M6 3h8l4 4v14H6zM14 3v4h4M8.5 13.5h7" />
+        <MenuIcon id="page.remove" />
       </button>
       {naming && (
         <div className="tb-pop tb-name" onKeyDown={(e) => { if (e.key === "Escape") setNaming(null); }}>
@@ -419,7 +413,7 @@ function PropsBar() {
         <Num label="Y" unit="mm" value={upY(ay)} step={1} onChange={(y) => updateItems(ids, (it) => translate(it, 0, upY(y) - ay))} hint={t("Height of the anchor point above the lower-left corner (see the 3 × 3 grid)")} />
       </div>
       <button className={`tb-lock ${lock ? "on" : ""}`} title={lock ? t("Proportions locked — width and height change together") : t("Proportions unlocked")} onClick={() => setLock(!lock)}>
-        <I d={lock ? "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" : "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2"} />
+        <MenuIcon id={lock ? "size.lock" : "size.unlock"} />
       </button>
       <div className="tb-col">
         <Num label={t("Width")} unit="mm" value={w} min={0.01} step={1} onChange={setW} />

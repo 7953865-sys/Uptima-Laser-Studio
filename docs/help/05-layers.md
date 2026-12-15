@@ -41,8 +41,8 @@ Each row shows the layer's color, its name, and a short summary: the mode, speed
 | --- | --- |
 | {{layer.add}} **Add layer** | Adds a new layer with a free color, at the bottom of the list. |
 | {{layer.delete}} **Delete layer** | Deletes the selected layer. You can't delete the last layer, or a layer that still has objects on it: move or delete those first. With a sub-layer selected, it deletes that sub-layer. |
-| {{layer.sub}} **Add sub-layer** | Adds a sub-layer to the selected layer (see below). |
-| {{layer.unused}} **Remove unused layers** | Removes every layer with nothing on it, sub-layers and all, in one step you can undo. A design always keeps at least one layer. |
+| {{layer.addSub}} **Add sub-layer** | Adds a sub-layer to the selected layer (see below). |
+| {{layer.removeUnused}} **Remove unused layers** | Removes every layer with nothing on it, sub-layers and all, in one step you can undo. A design always keeps at least one layer. |
 
 PiLight adds layers as you pick settings, so empty ones can pile up; **Remove unused layers** clears them away.
 
@@ -63,7 +63,7 @@ example: engrave a shape on a **Fill** layer, then cut round it with a **Line** 
 onto a second layer.
 
 1. Select the layer.
-2. Click {{layer.sub}} **Add sub-layer**. A new **Line** sub-layer appears under it, with the layer's speed and power and one pass.
+2. Click {{layer.addSub}} **Add sub-layer**. A new **Line** sub-layer appears under it, with the layer's speed and power and one pass.
 3. Set its mode and settings like any layer.
 
 Things to know:
