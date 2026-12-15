@@ -53,3 +53,28 @@ export function anchorPoint(items: Item[], b: { minX: number; minY: number; maxX
   const a = anchorOf(items) ?? loadAnchor();
   return { x: b.minX + (b.maxX - b.minX) * a[0], y: b.minY + (b.maxY - b.minY) * a[1] };
 }
+
+/**
+ * Dragging resize handle `h` (0 tl, 1 t, 2 tr, 3 r, 4 br, 5 b, 6 bl, 7 l) of box `b` to `p`: how much to scale and
+ * about which point. What stays put is the anchor, or the opposite side when the anchor is on the side being
+ * dragged (`fixedAlong`). Without Shift it stretches freely. Shift keeps the proportions, as it keeps a new shape
+ * 1:1 while drawing (the user, 2026-12-15): from a corner the larger change wins; from a side the other way scales
+ * by as much, about its middle (or the anchor's line, if that's the center or the far side).
+ */
+export function resizeBy(b: { minX: number; minY: number; maxX: number; maxY: number }, h: number, anchor: [number, number], p: { x: number; y: number }, keep: boolean) {
+  const left = [0, 6, 7].includes(h), right = [2, 3, 4].includes(h);
+  const top = [0, 1, 2].includes(h), bottom = [4, 5, 6].includes(h);
+  const ax = fixedAlong(b.minX, b.maxX, anchor[0], left ? "lo" : "hi");
+  const ay = fixedAlong(b.minY, b.maxY, anchor[1], top ? "lo" : "hi");
+  const hx = left ? b.minX : b.maxX, hy = top ? b.minY : b.maxY; // the dragged edges
+  const rx = hx - ax || 1, ry = hy - ay || 1;
+  let sx = left || right ? (p.x - ax) / rx : 1;
+  let sy = top || bottom ? (p.y - ay) / ry : 1;
+  let ox = ax, oy = ay;
+  if (keep) {
+    if (h % 2 === 0) { const k = Math.max(sx, sy); sx = k; sy = k; }
+    else if (left || right) { sy = sx; oy = b.minY + (b.maxY - b.minY) * (anchor[1] || 0.5); }
+    else { sx = sy; ox = b.minX + (b.maxX - b.minX) * (anchor[0] || 0.5); }
+  }
+  return { sx: Math.max(sx, 0.01), sy: Math.max(sy, 0.01), ox, oy };
+}

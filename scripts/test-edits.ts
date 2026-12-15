@@ -197,6 +197,25 @@ function check(ok: unknown, what: string) {
   const at = parkParts([box(30, 60), box(30, 60), box(10, 500)], { w: 200, h: 100 }, [], 2).map((d) => [d.dx + 5, d.dy + 5].join());
   check(at.join(" ") === "210,0 245,0 280,0", `full columns go on to the right (${at.join(" ")})`);
 
+  // resize handles: free without Shift, proportions kept with it (corner or side)
+  {
+    const { resizeBy } = await import("../src/lib/anchor");
+    const b = { minX: 0, minY: 0, maxX: 40, maxY: 20 };
+    const tl: [number, number] = [0, 0];
+    const free = resizeBy(b, 4, tl, { x: 60, y: 22 }, false);
+    check(free.sx === 1.5 && Math.abs(free.sy - 1.1) < 1e-9, "a corner without Shift stretches freely");
+    const kept = resizeBy(b, 4, tl, { x: 60, y: 22 }, true);
+    check(kept.sx === 1.5 && kept.sy === 1.5 && kept.ox === 0 && kept.oy === 0, "a corner with Shift keeps the proportions, the larger change winning");
+    const side = resizeBy(b, 3, tl, { x: 60, y: 5 }, false);
+    check(side.sx === 1.5 && side.sy === 1, "a side without Shift changes only its own way");
+    const sideKept = resizeBy(b, 3, tl, { x: 60, y: 5 }, true);
+    check(sideKept.sx === 1.5 && sideKept.sy === 1.5 && sideKept.ox === 0 && sideKept.oy === 10, "a side with Shift scales the other way as much, about its middle");
+    const bottom = resizeBy(b, 5, [1, 1], { x: 0, y: 30 }, true);
+    check(bottom.sx === 1.5 && bottom.sy === 1.5 && bottom.ox === 40 && bottom.oy === 0, "a bottom side with Shift keeps a right-hand anchor's line");
+    const shrink = resizeBy(b, 0, tl, { x: 30, y: 18 }, true);
+    check(shrink.sx === shrink.sy && shrink.ox === 40 && shrink.oy === 20, "the top-left corner with Shift scales evenly about the far corner");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

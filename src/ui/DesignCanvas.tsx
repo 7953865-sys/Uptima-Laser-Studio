@@ -3,7 +3,7 @@ import { fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
-import { anchorOf, anchorPoint, fixedAlong, loadAnchor } from "../lib/anchor";
+import { anchorOf, anchorPoint, loadAnchor, resizeBy } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
@@ -954,23 +954,10 @@ export function DesignCanvas() {
       if (b0) ({ dx, dy } = snapBox(b0, dx, dy, ids, e.altKey));
       preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? translate(it, dx, dy) : it)) });
     } else if (d.kind === "scale") {
-      const { box: b, handle: h } = d;
-      // handles: 0 tl,1 t,2 tr,3 r,4 br,5 b,6 bl,7 l
-      const left = [0, 6, 7].includes(h), right = [2, 3, 4].includes(h);
-      const top = [0, 1, 2].includes(h), bottom = [4, 5, 6].includes(h);
-      // what stays put: the Position & Size anchor (center anchor = resize from the middle), or the opposite
-      // side when the anchor is on the side being dragged
-      const ax = fixedAlong(b.minX, b.maxX, d.anchor[0], left ? "lo" : "hi");
-      const ay = fixedAlong(b.minY, b.maxY, d.anchor[1], top ? "lo" : "hi");
-      const hx = left ? b.minX : b.maxX, hy = top ? b.minY : b.maxY; // the dragged edges
-      const rx = hx - ax || 1, ry = hy - ay || 1;
-      let sx = left || right ? (p.x - ax) / rx : 1;
-      let sy = top || bottom ? (p.y - ay) / ry : 1;
-      const corner = h % 2 === 0;
-      if (corner && !e.shiftKey) { const k = Math.max(sx, sy); sx = k; sy = k; }
-      sx = Math.max(sx, 0.01); sy = Math.max(sy, 0.01);
+      // Shift keeps the proportions (resizeBy, anchor.ts)
+      const { sx, sy, ox, oy } = resizeBy(d.box, d.handle, d.anchor, p, e.shiftKey);
       const ids = new Set(d.ids);
-      preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? scaleAbout(it, ax, ay, sx, sy) : it)) });
+      preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? scaleAbout(it, ox, oy, sx, sy) : it)) });
     } else if (d.kind === "pen") {
       // dragging pulls out symmetric handles → a smooth curve node
       const n = pen.current[d.idx];

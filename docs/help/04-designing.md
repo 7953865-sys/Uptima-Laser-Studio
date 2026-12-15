@@ -33,7 +33,8 @@ With the {{tools.select}} **Select & move** tool (**V**):
 - Clicking any part of a group selects the whole group (see [Groups](#groups)).
 - Drag a selected object to move it. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
   for 10 times that, or Alt for a tenth.
-- Drag a corner handle to resize and keep the proportions. Hold Shift while dragging a corner to stretch it freely.
+- Drag a handle to resize. Hold Shift while dragging to keep the proportions, as Shift keeps a new shape square or
+  round while drawing: from a corner, or from a side (the other way grows or shrinks by as much).
   The handles in the middle of each side stretch one way only.
 - Drag the round handle above the selection to rotate it. Hold Shift to turn in 15° steps.
 - **Esc** deselects. **⌘A** (Ctrl+A) selects everything; **Delete** or **Backspace** deletes the selection.
@@ -645,7 +646,7 @@ Copies of grouped objects get groups of their own, so they never join the origin
 | **P** or **C** | Center the selection on the work area |
 | Shift while drawing | Square, circle, regular shape, straight lines |
 | Shift while rotating | Turn in 15° steps |
-| Shift while dragging a corner | Stretch instead of keeping proportions |
+| Shift while dragging a handle | Keep the proportions |
 | Alt while dragging | Don't snap |
 | Shift-click | Add to or take out of the selection |
 | Arrow keys | Nudge 1 mm (Shift ×10, Alt ×0.1) |
