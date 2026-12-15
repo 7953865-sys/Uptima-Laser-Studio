@@ -77,7 +77,8 @@ const KNOWN = new Set((TOOLS as { name: string }[]).map((t) => t.name));
 const READ_ONLY = new Set((TOOLS as { name: string; annotations?: { readOnlyHint?: boolean } }[]).filter((t) => t.annotations?.readOnlyHint).map((t) => t.name));
 const TITLES = new Map((TOOLS as { name: string; title?: string }[]).map((t) => [t.name, t.title ?? t.name]));
 
-async function runTool(name: string, a: Args): Promise<Result> {
+/** Carry out one tool call (exported for scripts/test-text.ts). */
+export async function runTool(name: string, a: Args): Promise<Result> {
   const f = HANDLERS[name];
   if (!f || !KNOWN.has(name)) throw new Error(`PiLight has no tool called ${name}.`);
   // show the user something is happening (the action's own message, if any, follows)
