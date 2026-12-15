@@ -28,7 +28,7 @@ def load_icons() -> dict[str, str]:
         base = {"fill": "none", "stroke": "currentColor", "stroke-width": "1.6"}
         base.update(re.findall(r'([\w-]+)="([^"]*)"', attrs))
         at = " ".join(f'{k}="{v}"' for k, v in base.items())
-        return (f'<span class="ic" aria-hidden="true"><svg viewBox="{box}" {at} stroke-linecap="round" '
+        return (f'<span class="ic" aria-hidden="true"><svg width="18" height="18" viewBox="{box}" {at} stroke-linecap="round" '
                 f'stroke-linejoin="round">{body}</svg></span>')
 
     shared = (ROOT / "src" / "lib" / "icons.json").read_text(encoding="utf-8")
@@ -134,7 +134,7 @@ def convert(md: str):
                 title = text
             else:
                 anchor = slugify(text)
-                out.append(f'<h{level} id="{anchor}">{inline(text)}<a class="anchor" href="#{anchor}" aria-label="Link to this section">#</a></h{level}>')
+                out.append(f'<h{level} id="{anchor}">{inline(text)}<a class="anchor" href="#{anchor}" aria-label="Link to this section"></a></h{level}>')
                 if level == 2:
                     toc.append((anchor, plain(text)))
                     flush_section()
@@ -280,6 +280,7 @@ STYLE = """
   main h4 { font-size: 17px; margin: 20px 0 6px; }
   h2 .anchor, h3 .anchor, h4 .anchor { margin-left: 8px; color: var(--line); text-decoration: none; opacity: 0; }
   h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity: 1; }
+  .anchor::after { content: "#"; }
   main li { margin: 4px 0; }
   code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
     padding: 1px 5px; border-radius: 4px; }

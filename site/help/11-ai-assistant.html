@@ -48,6 +48,7 @@
   main h4 { font-size: 17px; margin: 20px 0 6px; }
   h2 .anchor, h3 .anchor, h4 .anchor { margin-left: 8px; color: var(--line); text-decoration: none; opacity: 0; }
   h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity: 1; }
+  .anchor::after { content: "#"; }
   main li { margin: 4px 0; }
   code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
     padding: 1px 5px; border-radius: 4px; }
@@ -103,47 +104,47 @@
 <h1>Using an AI assistant</h1>
 <p>PiLight can work together with an AI assistant, such as Claude Desktop or Claude Code. You describe what you want in the assistant's chat, and the assistant draws it on the open design, sets up the layers and prepares the job. You watch every change appear on the canvas, and you can undo anything you don't like.</p>
 <p>The assistant can never start the laser. Only you can, with <strong>Start</strong>.</p>
-<h2 id="what-the-connection-is">What the connection is<a class="anchor" href="#what-the-connection-is" aria-label="Link to this section">#</a></h2>
+<h2 id="what-the-connection-is">What the connection is<a class="anchor" href="#what-the-connection-is" aria-label="Link to this section"></a></h2>
 <p>PiLight includes an MCP server. MCP (the Model Context Protocol) is a standard way for an AI assistant app to use another program's tools. Any assistant app that supports MCP can connect to PiLight; Claude Desktop and Claude Code are two that do.</p>
 <p>The connection is off until you switch it on, and it only works on your own computer.</p>
 <p>Some things you could ask:</p>
 <ul><li>"Make a 100 mm round coaster with 'Steve's Workshop' round the edge and a star in the middle. Cut the outline, engrave the rest."</li><li>"Nest these parts as tightly as you can with 2 mm between them."</li><li>"Set the cut layer to my 3 mm basswood setting and tell me how long the job will take."</li><li>"Put the names in this list on 12 name tags, 60 × 20 mm, in a grid."</li></ul>
-<h2 id="switch-it-on">Switch it on<a class="anchor" href="#switch-it-on" aria-label="Link to this section">#</a></h2>
+<h2 id="switch-it-on">Switch it on<a class="anchor" href="#switch-it-on" aria-label="Link to this section"></a></h2>
 <ol><li>Open Preferences: <strong>PiLight ▸ Preferences…</strong> (<strong>⌘,</strong>) on a Mac, or <strong>File ▸ Preferences…</strong> (Ctrl+,) on Windows and Linux.</li><li>On the <strong>General</strong> tab, find <strong>AI Assistant</strong> and turn on <strong>Let AI assistants work in PiLight</strong>.</li><li>If you also want the assistant to be able to move the laser head, turn on <strong>AI assistants can move laser (laser will not fire)</strong>. Leave it off if you're not sure: you can turn it on later. See <a href="#moving-the-laser">Moving the laser</a> below.</li><li>Click <strong>OK</strong>.</li></ol>
 <p>PiLight says "Assistants can now work in PiLight." Under the switch, PiLight shows whether the connection is running, for example "Listening on this computer only".</p>
 <div class="callout note"><p><strong>Note:</strong> If PiLight says the port is in use and asks "Is another PiLight open?", another copy of PiLight already has the connection. Quit the other copy, then turn the switch off and on again.</p></div>
-<h2 id="connect-your-assistant">Connect your assistant<a class="anchor" href="#connect-your-assistant" aria-label="Link to this section">#</a></h2>
+<h2 id="connect-your-assistant">Connect your assistant<a class="anchor" href="#connect-your-assistant" aria-label="Link to this section"></a></h2>
 <p>You only do this once. Open <strong>Help ▸ Using an AI Assistant</strong>. It shows whether the connection is on, and has the exact settings for this copy of PiLight, with buttons to copy them.</p>
-<h3 id="claude-desktop">Claude Desktop<a class="anchor" href="#claude-desktop" aria-label="Link to this section">#</a></h3>
+<h3 id="claude-desktop">Claude Desktop<a class="anchor" href="#claude-desktop" aria-label="Link to this section"></a></h3>
 <ol><li>In <strong>Help ▸ Using an AI Assistant</strong>, click <strong>Copy for Claude Desktop</strong>.</li><li>In Claude Desktop, open <strong>Settings ▸ Developer ▸ Edit Config</strong>.</li><li>Paste what you copied into the file. If the file already has an <code>mcpServers</code> section, add only the "pilight" part to it.</li><li>Save the file, then quit Claude Desktop and open it again.</li></ol>
-<h3 id="claude-code">Claude Code<a class="anchor" href="#claude-code" aria-label="Link to this section">#</a></h3>
+<h3 id="claude-code">Claude Code<a class="anchor" href="#claude-code" aria-label="Link to this section"></a></h3>
 <ol><li>In <strong>Help ▸ Using an AI Assistant</strong>, click <strong>Copy Claude Code command</strong>.</li><li>Paste the command into a terminal and run it once. It looks like this, with the path to PiLight on your computer:</li></ol>
 <p>``<code> claude mcp add --scope user pilight -- &quot;/path/to/PiLight&quot; --mcp </code>``</p>
 <p>PiLight is then available in every Claude Code session.</p>
-<h3 id="other-assistants">Other assistants<a class="anchor" href="#other-assistants" aria-label="Link to this section">#</a></h3>
+<h3 id="other-assistants">Other assistants<a class="anchor" href="#other-assistants" aria-label="Link to this section"></a></h3>
 <p>Add an MCP server to your assistant that runs the PiLight program with the argument <code>--mcp</code>. <strong>Help ▸ Using an AI Assistant</strong> shows the full path to the program.</p>
 <div class="callout tip"><p><strong>Tip:</strong> The copied settings point at this copy of PiLight. If you move PiLight or install it somewhere else, copy them again and update your assistant.</p></div>
-<h2 id="what-the-assistant-can-do">What the assistant can do<a class="anchor" href="#what-the-assistant-can-do" aria-label="Link to this section">#</a></h2>
+<h2 id="what-the-assistant-can-do">What the assistant can do<a class="anchor" href="#what-the-assistant-can-do" aria-label="Link to this section"></a></h2>
 <ul><li><strong>Look:</strong> see the design, its objects, its layers and their settings, the fonts on your computer, your material library, the laser's status, and a picture of the design so it can check its own work.</li><li><strong>Draw:</strong> add artwork, shapes (rectangle, ellipse, polygon, star) and text, and change the words or font of a text.</li><li><strong>Arrange:</strong> move, resize, rotate, rename, group and ungroup objects; weld, subtract, intersect and exclude shapes; grow or shrink outlines (offset); make a grid of copies; nest parts; delete objects. It can also select objects to show you what it means.</li><li><strong>Layers:</strong> add layers, change their settings, add and remove sub-layers (extra passes over a layer's objects), and apply a setting from your material library.</li><li><strong>Prepare the job:</strong> work out the running time, the size and any warnings, such as parts outside the work area.</li><li><strong>Save</strong> the project where it was last saved. A project that has never been saved asks you where to put it.</li><li><strong>Undo and redo.</strong></li></ul>
 <p>Each change the assistant makes shows a short note in PiLight, such as "Assistant: Add text", and is one step of <strong>Undo</strong> (<strong>⌘Z</strong> (Ctrl+Z)), just like your own changes.</p>
 <p>The assistant always works on the laser tab in front. To have it work on another design, bring that tab to the front.</p>
 <div class="callout note"><p><strong>Note:</strong> The assistant works in millimeters, whatever units you've chosen to see in PiLight.</p></div>
-<h2 id="moving-the-laser">Moving the laser<a class="anchor" href="#moving-the-laser" aria-label="Link to this section">#</a></h2>
+<h2 id="moving-the-laser">Moving the laser<a class="anchor" href="#moving-the-laser" aria-label="Link to this section"></a></h2>
 <p>With <strong>AI assistants can move laser (laser will not fire)</strong> turned on, and the laser connected, the assistant can also:</p>
 <ul><li><strong>Home</strong> the laser (send the head to its home position).</li><li><strong>Jog</strong> the head (move it by a set distance).</li><li><strong>Frame</strong> the job (trace round its outline so you can see where it will burn), with the laser off or with the red dot.</li><li><strong>Turn the rotary</strong>, or run its one-turn test, when the rotary is on.</li></ul>
 <p>All of these run with the laser off. Galvo lasers (scan-head lasers with no moving head) can't be homed or jogged.</p>
 <div class="callout warning"><p><strong>Warning:</strong> A moving head can trap fingers. Leave this switch off whenever someone might have their hands in the machine.</p></div>
-<h2 id="what-it-can-never-do">What it can never do<a class="anchor" href="#what-it-can-never-do" aria-label="Link to this section">#</a></h2>
+<h2 id="what-it-can-never-do">What it can never do<a class="anchor" href="#what-it-can-never-do" aria-label="Link to this section"></a></h2>
 <p>The assistant can't start the laser. PiLight gives it no way to start a job, fire the beam or send its own commands to the laser. While the assistant is doing something, PiLight refuses anything that could turn the laser on.</p>
 <p>When a job is ready, the assistant tells you to check it and press <strong>Start</strong> in PiLight. PiLight also shows "The assistant prepared the job. Check it, then press Start when you're ready."</p>
 <p>Before you press <strong>Start</strong>, check the job as you would your own: the layers and their settings, the placement (use <strong>Frame</strong>), and the material. Never leave a running laser, wear the right eye protection, and make sure there's ventilation.</p>
 <div class="callout note"><p><strong>Note:</strong> If you press <strong>Start</strong> at the moment the assistant is doing something, PiLight asks you to press it again in a moment.</p></div>
-<h2 id="privacy-and-safety">Privacy and safety<a class="anchor" href="#privacy-and-safety" aria-label="Link to this section">#</a></h2>
+<h2 id="privacy-and-safety">Privacy and safety<a class="anchor" href="#privacy-and-safety" aria-label="Link to this section"></a></h2>
 <ul><li>The connection stays on your computer. PiLight only listens for connections from this computer, and turns away web pages that try to reach it.</li><li>The connection needs a secret key. PiLight makes it and keeps it in its own settings folder, and the assistant's connection reads it from there. You don't need to copy or type it, and you should never share it.</li><li>What the assistant reads from PiLight (your design, layers, material settings and pictures of the design) goes to the assistant's service, like anything else you share in a chat with it.</li><li>To stop all assistants, turn off <strong>Let AI assistants work in PiLight</strong> and click <strong>OK</strong>. PiLight says "Assistants are switched off."</li></ul>
-<h2 id="if-the-assistant-cant-reach-pilight">If the assistant can't reach PiLight<a class="anchor" href="#if-the-assistant-cant-reach-pilight" aria-label="Link to this section">#</a></h2>
+<h2 id="if-the-assistant-cant-reach-pilight">If the assistant can't reach PiLight<a class="anchor" href="#if-the-assistant-cant-reach-pilight" aria-label="Link to this section"></a></h2>
 <ul><li><strong>"PiLight isn't open, or assistants are switched off in it"</strong>: open PiLight and check that <strong>Let AI assistants work in PiLight</strong> is on. The assistant can connect while PiLight is closed, but it can't do anything until PiLight is open.</li><li><strong>"Moving the laser is switched off for assistants"</strong>: turn on <strong>AI assistants can move laser (laser will not fire)</strong> if you want it to move the head.</li><li><strong>"PiLight isn't connected to a laser."</strong>: connect the laser in PiLight first.</li><li><strong>"PiLight didn't answer in time (is a dialog open in it?)."</strong>: close any open dialog in PiLight, then ask again.</li><li><strong>Nothing happens after you moved PiLight</strong>: copy the settings again from <strong>Help ▸ Using an AI Assistant</strong>.</li></ul>
 <p>For other problems, see <a href="13-troubleshooting.html">Troubleshooting and getting help</a>.</p>
-<h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section">#</a></h2>
+<h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section"></a></h2>
 <ul><li><a href="02-interface.html">The PiLight window</a></li><li><a href="06-running-jobs.html">Running a job</a></li></ul>
 <div class="pager"><a href="10-calibration.html">‹ Calibrating your laser</a><a href="12-shortcuts.html">Keyboard and mouse ›</a></div>
   </div></main>
