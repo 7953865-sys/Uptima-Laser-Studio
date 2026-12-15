@@ -266,6 +266,14 @@
         "italic": {
           "type": "boolean"
         },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ],
+          "description": "vertical: letters stacked upright, each line a column, left to right (align then means top / middle / bottom)"
+        },
         "align": {
           "type": "string",
           "enum": [
@@ -309,6 +317,14 @@
         },
         "italic": {
           "type": "boolean"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ],
+          "description": "vertical: letters stacked upright, each line a column, left to right (align then means top / middle / bottom)"
         },
         "align": {
           "type": "string",

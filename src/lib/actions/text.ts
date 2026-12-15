@@ -73,6 +73,7 @@ export async function textToPaths(spec: TextSpec, x: number, y: number) {
   const ctx = c.getContext("2d")!;
   const font = `${spec.italic ? "italic " : ""}${spec.bold ? "bold " : ""}${fontPx}px "${spec.font}", sans-serif`;
   ctx.font = font;
+  if (spec.orientation === "vertical") return verticalPaths(spec, x, y);
   const lay = layoutText(spec.content, (t) => ctx.measureText(t).width, fontPx, {
     align: spec.align ?? "left",
     lineSpacing: spec.lineSpacing ?? 1.2,
@@ -98,6 +99,40 @@ export async function textToPaths(spec: TextSpec, x: number, y: number) {
   const wMm = c.width / pxPerMm, hMm = c.height / pxPerMm;
   const raw = await api.tracePng(data, x - pad / pxPerMm, y - pad / pxPerMm, wMm, hMm, 0.5);
   // smooth the pixel outline into real curves (half a render pixel of tolerance)
+  return api.fitCurves(raw, Math.max(0.01, 0.5 / pxPerMm), 45).catch(() => raw);
+}
+
+/**
+ * Vertical text: each character upright, one under the other (a step of the text size plus the letter
+ * spacing), each line a column, columns left to right (a pitch of the size × line spacing). Alignment
+ * puts shorter columns at the top, middle or bottom.
+ */
+async function verticalPaths(spec: TextSpec, x: number, y: number) {
+  const pxPerMm = Math.max(8, Math.min(40, 1200 / spec.size));
+  const fontPx = spec.size * pxPerMm;
+  const font = `${spec.italic ? "italic " : ""}${spec.bold ? "bold " : ""}${fontPx}px "${spec.font}", sans-serif`;
+  const cols = spec.content.split("\n").map((l) => Array.from(l));
+  const step = Math.max(fontPx * 0.2, fontPx + (spec.letterSpacing ?? 0) * pxPerMm);
+  const pitch = fontPx * (spec.lineSpacing ?? 1.2);
+  const lens = cols.map((c) => (c.length ? (c.length - 1) * step + fontPx : 0));
+  const tall = Math.max(fontPx, ...lens);
+  const pad = Math.ceil(fontPx * 0.5);
+  const c = document.createElement("canvas");
+  c.width = Math.ceil((cols.length - 1) * pitch + fontPx + pad * 2);
+  c.height = Math.ceil(tall + fontPx * 0.4 + pad * 2);
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#000";
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const align = spec.align ?? "left";
+  cols.forEach((col, i) => {
+    const shift = align === "center" ? (tall - lens[i]) / 2 : align === "right" ? tall - lens[i] : 0;
+    col.forEach((ch, j) => { if (ch.trim()) ctx.fillText(ch, pad + i * pitch + fontPx / 2, pad + shift + j * step); });
+  });
+  const raw = await api.tracePng(c.toDataURL("image/png"), x - pad / pxPerMm, y - pad / pxPerMm, c.width / pxPerMm, c.height / pxPerMm, 0.5);
   return api.fitCurves(raw, Math.max(0.01, 0.5 / pxPerMm), 45).catch(() => raw);
 }
 
@@ -191,9 +226,11 @@ export function keepAnchor(paths: Path[], before: BBox, spec: TextSpec): Path[] 
   const nb = unionBox([{ kind: "vector", id: "", layerId: "", name: "", paths } as VectorItem]);
   if (!nb) return paths;
   const align = spec.align ?? "left";
-  const dx =
-    align === "center" ? (before.minX + before.maxX) / 2 - (nb.minX + nb.maxX) / 2 : align === "right" ? before.maxX - nb.maxX : before.minX - nb.minX;
-  const dy = before.minY - nb.minY;
+  // vertical text: the left edge holds, and the top, middle or bottom to match its alignment
+  const along = (lo: number, hi: number, nlo: number, nhi: number) => (align === "center" ? (lo + hi) / 2 - (nlo + nhi) / 2 : align === "right" ? hi - nhi : lo - nlo);
+  const vert = spec.orientation === "vertical";
+  const dx = vert ? before.minX - nb.minX : along(before.minX, before.maxX, nb.minX, nb.maxX);
+  const dy = vert ? along(before.minY, before.maxY, nb.minY, nb.maxY) : before.minY - nb.minY;
   return paths.map((p) => ({ ...p, pts: p.pts.map((q) => ({ x: q.x + dx, y: q.y + dy })), ...(p.nodes ? { nodes: p.nodes.map((n) => mapNode(n, (q) => ({ x: q.x + dx, y: q.y + dy }))) } : {}) }));
 }
 

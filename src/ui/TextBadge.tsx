@@ -1,5 +1,5 @@
 // A small "Aa" badge at the top-right corner of a selected text. Click it for the text's settings
-// (font, size, bold / italic, alignment, letter and line spacing, variable text), in a pop-up over the design.
+// (font, size, bold / italic, horizontal or vertical, alignment, letter and line spacing, variable text), in a pop-up over the design.
 // It shows while typing in the text too (double-click a text to type in it).
 // New text starts from Preferences ▸ New text, so nothing needs setting before typing.
 import { MenuIcon } from "./MenuIcon";
@@ -9,7 +9,7 @@ import { patchText } from "../lib/actions";
 import { itemBox } from "../lib/geom";
 import { useStore } from "../lib/store";
 import type { TextSpec, VectorItem } from "../lib/types";
-import { Num } from "./fields";
+import { Num, Segmented } from "./fields";
 import { FontPicker } from "./FontPicker";
 import { VariableTextBox } from "./VariableText";
 import { t } from "../lib/i18n";
@@ -107,6 +107,7 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
   const spec = it.text!;
   const s: TextSpec = spec;
   const al = s.align ?? "left";
+  const vert = s.orientation === "vertical";
   const apply = (p: Partial<TextSpec>) => patchText(it.id, p);
   // a variable-text token goes in at the cursor while typing in the text, else at the end
   const insert = (tok: string) => {
@@ -122,6 +123,16 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
         <span className="field-label">{t("Font")}</span>
         <FontPicker value={s.font} onChange={(font) => apply({ font })} />
       </div>
+      {!s.onPath && (
+        <div className="field">
+          <span className="field-label">{t("Orientation")}</span>
+          <Segmented<"horizontal" | "vertical">
+            value={vert ? "vertical" : "horizontal"}
+            onChange={(o) => apply({ orientation: o === "vertical" ? "vertical" : undefined })}
+            options={[["horizontal", t("Horizontal")], ["vertical", t("Vertical"), t("Letters one under the other; each line is a column")]]}
+          />
+        </div>
+      )}
       <div className="grid2">
         <Num label={t("Size")} unit="mm" value={s.size} min={1} step={1} onChange={(size) => apply({ size })} hint={t("Height of the text")} />
         <div className="field">
@@ -131,14 +142,14 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
             <button className={`tb-btn tb-txt ${s.italic ? "on" : ""}`} title={t("Italic")} onClick={() => apply({ italic: !s.italic })}><i>I</i></button>
             {!s.onPath &&
               (["left", "center", "right"] as const).map((a) => (
-                <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={a === "center" ? t("Align lines centered") : a === "left" ? t("Align lines left") : t("Align lines right")} onClick={() => apply({ align: a })}>
-                  <MenuIcon id={ALIGN_ICON[a]} size={16} />
+                <button key={a} className={`tb-btn tb-txt ${al === a ? "on" : ""}`} title={vert ? (a === "center" ? t("Align columns to the middle") : a === "left" ? t("Align columns to the top") : t("Align columns to the bottom")) : a === "center" ? t("Align lines centered") : a === "left" ? t("Align lines left") : t("Align lines right")} onClick={() => apply({ align: a })}>
+                  <span className={vert ? "text-align-vert" : undefined}><MenuIcon id={ALIGN_ICON[a]} size={16} /></span>
                 </button>
               ))}
           </div>
         </div>
         <Num label={t("Letter spacing")} unit="mm" value={s.letterSpacing ?? 0} step={0.1} onChange={(letterSpacing) => apply({ letterSpacing })} hint={t("Extra space between letters (negative tightens)")} />
-        <Num label={t("Line spacing")} value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint={t("Distance between lines, as a multiple of the text size")} />
+        <Num label={vert ? t("Column spacing") : t("Line spacing")} value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint={vert ? t("Distance between columns, as a multiple of the text size") : t("Distance between lines, as a multiple of the text size")} />
       </div>
       <VariableTextBox showHelp onInsert={insert} />
     </FloatPanel>

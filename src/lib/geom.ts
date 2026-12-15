@@ -121,7 +121,7 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
   // (the height sets the size; a sideways-only stretch isn't kept when it's re-drawn)
   if (m.kind === "vector" && m.text && !m.text.onPath && sx > 0 && sy > 0) {
     const t = m.text;
-    return { ...m, text: { ...t, size: t.size * sy, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * sx } : {}) } };
+    return { ...m, text: { ...t, size: t.size * sy, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * (t.orientation === "vertical" ? sy : sx) } : {}) } };
   }
   return m;
 }

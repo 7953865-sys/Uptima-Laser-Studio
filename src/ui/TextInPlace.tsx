@@ -71,6 +71,25 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
   const boxTop = (isFinite(b.minY) ? b.minY : 0) * view.scale + view.oy - fontPx * 0.25 - 3 - extra;
   const boxW = isFinite(b.maxX) ? (b.maxX - b.minX) * view.scale : 0;
   const align = spec.onPath ? "left" : spec.align ?? "left";
+  // vertical text types in a box of upright letters in columns, left to right, as it is drawn
+  const vert = !spec.onPath && spec.orientation === "vertical";
+  const boxH = isFinite(b.maxY) ? (b.maxY - b.minY) * view.scale : 0;
+  const tallest = Math.max(fontPx, ...lines.map((l) => Array.from(l).length * (fontPx + spacing)));
+  const vertical: React.CSSProperties = vert
+    ? {
+        writingMode: "vertical-lr",
+        textOrientation: "upright",
+        top: (isFinite(b.minY) ? b.minY : 0) * view.scale + view.oy - 4,
+        left: boxLeft - (lh - 1) * fontPx * 0.5,
+        paddingTop: 1,
+        paddingBottom: 1,
+        paddingLeft: 1,
+        paddingRight: 1,
+        width: lines.length * lh * fontPx + 6,
+        height: Math.max(boxH, tallest) + 15,
+        textAlign: align === "center" ? "center" : align === "right" ? "end" : "start",
+      }
+    : {};
   return (
     <textarea
       ref={ta}
@@ -94,6 +113,7 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
         fontStyle: spec.italic ? "italic" : "normal",
         letterSpacing: (spec.letterSpacing ?? 0) * view.scale,
         textAlign: align,
+        ...vertical,
       }}
       onChange={(e) => setText(e.target.value)}
       onBlur={finish}

@@ -39,6 +39,11 @@ export function TextEditor({ item }: { item: VectorItem }) {
       </div>
       {!spec.onPath && (
         <>
+          <Segmented<"horizontal" | "vertical">
+            value={spec.orientation === "vertical" ? "vertical" : "horizontal"}
+            onChange={(o) => apply({ ...spec, orientation: o === "vertical" ? "vertical" : undefined })}
+            options={[["horizontal", "Horizontal"], ["vertical", "Vertical", "Letters one under the other; each line is a column"]]}
+          />
           {spec.content.includes("\n") && (
             <Segmented<"left" | "center" | "right">
               value={spec.align ?? "left"}

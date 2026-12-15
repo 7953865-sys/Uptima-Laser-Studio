@@ -1220,6 +1220,8 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .shape-fields { display: flex; flex-direction: column; gap: 6px; }
 .shape-fields .field { width: 110px; }
 .text-options-btns { gap: 2px; }
+/* vertical text: the alignment pictures turned a quarter, so left / center / right read as top / middle / bottom */
+.text-align-vert { display: inline-flex; transform: rotate(90deg); }
 .text-options .var-text { margin: 0; gap: 8px; }
 .text-in-place {
   position: absolute; z-index: 5; margin: 0; padding: 1px 6px; resize: none; overflow: hidden; white-space: pre;

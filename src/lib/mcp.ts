@@ -422,6 +422,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const spec: TextSpec = {
       content, font: a.font || pf.textFont, size: a.size ?? pf.textSize, bold: a.bold ?? pf.textBold, italic: !!a.italic,
       ...(a.align ? { align: a.align } : {}),
+      ...(a.orientation === "vertical" ? { orientation: "vertical" as const } : {}),
     };
     const paths = await textToPaths(spec, 0, 0);
     let it: Item = { kind: "vector", id: newId(), layerId: layerForNew(a.layer_id, "fill"), name: `Text “${content.slice(0, 16)}”`, paths, text: spec };
@@ -437,6 +438,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const patch: Partial<TextSpec> = {};
     if (a.text !== undefined) patch.content = String(a.text);
     for (const k of ["size", "font", "bold", "italic", "align"] as const) if (a[k] !== undefined) (patch as Args)[k] = a[k];
+    if (a.orientation !== undefined) patch.orientation = a.orientation === "vertical" ? "vertical" : undefined;
     await editText(it.id, { ...it.text, ...patch });
     const now = getState().doc.items.find((i) => i.id === it.id);
     return { id: it.id, box: now ? boxOut(itemBox(now)) : null };

@@ -112,7 +112,9 @@ export interface TextSpec {
   size: number; // cap height-ish, mm
   bold: boolean;
   italic: boolean;
-  /** multi-line alignment (default left) */
+  /** "vertical": letters stacked upright, top to bottom, each line a column, left to right (default horizontal) */
+  orientation?: "horizontal" | "vertical";
+  /** multi-line alignment (default left); in vertical text left / center / right = top / middle / bottom */
   align?: "left" | "center" | "right";
   /** line pitch as a multiple of the size (default 1.2) */
   lineSpacing?: number;
