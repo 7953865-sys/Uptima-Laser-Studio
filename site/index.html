@@ -43,7 +43,9 @@
   .current { display: inline-block; margin: 24px 0 0; padding: 4px 14px; border-radius: 999px;
     background: var(--soft); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; }
   .current:hover { text-decoration: underline; }
-  .version { text-align: center; color: var(--weak); font-size: 14px; margin: 0 0 32px; }
+  /* the links under the downloads: big enough to be seen beside the buttons */
+  .version { text-align: center; color: var(--weak); font-size: 18px; margin: 4px 0 32px; line-height: 1.8; }
+  .version a { font-weight: 600; }
   /* the promo film: starts only when the visitor presses play (it has music), nothing but the picture loads before */
   .film { max-width: 900px; margin: 0 auto 56px; }
   .film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #040a15;
@@ -75,7 +77,7 @@
       <a class="btn" data-os="linux" data-file="PiLight_{v}_amd64.deb" href="#" download><span>⬇ Download for Linux</span><small>Ubuntu, Debian, Mint · .deb</small></a>
       <a class="btn" data-os="linux" data-file="PiLight_{v}_amd64.AppImage" href="#" download><span>⬇ Download for Linux</span><small>Other distributions · AppImage</small></a>
     </div>
-    <p class="version" id="version">Free. <a href="#" id="all">All versions and release notes</a> · <a href="help/index.html">Help and user guide</a> · <a href="mission.html">Our mission</a></p>
+    <p class="version" id="version">Free. <a href="#" id="all">All versions and release notes</a> · <a href="help/index.html">Help and user guide</a> · <a href="mission.html">Our mission</a> · <a href="https://github.com/stevemakeseverything/PiLight/blob/main/docs/DRIVER-TUTORIAL.md">Driver guide for manufacturers</a></p>
   </header>
 
   <!-- the promo film (44 s, music and sound effects, no speech) -->
@@ -128,7 +130,8 @@
   <div class="grid">
     <div class="card big"><h3>Free laser software for everyone</h3><p>PiLight's aim is to make lasers more approachable
       to everyone, from a first-time maker to a small business. Laser manufacturers are invited to support their
-      lasers in PiLight and ship it with them. <a href="mission.html">Read our mission →</a></p></div>
+      lasers in PiLight and ship it with them. <a href="mission.html">Read our mission →</a>
+      · <a href="https://github.com/stevemakeseverything/PiLight/blob/main/docs/DRIVER-TUTORIAL.md">Step-by-step driver guide →</a></p></div>
   </div>
 
   <h2>Installing</h2>
