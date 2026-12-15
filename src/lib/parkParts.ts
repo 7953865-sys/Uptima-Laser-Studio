@@ -24,9 +24,10 @@ export function parkParts(parts: BBox[], area: { w: number; h: number }, others:
   });
 }
 
-/** How far to move the packed rectangle so it sits where the parts were (middle on middle), kept inside the work area. */
-export function placeBox(packed: BBox, before: BBox, area: { w: number; h: number }): { dx: number; dy: number } {
+/** How far to move the packed rectangle so it sits where the parts were (middle on middle), kept inside the work area and at
+ *  least `margin` from its edges (the user, 2026-12-15: the part margin applies to the edges too). */
+export function placeBox(packed: BBox, before: BBox, area: { w: number; h: number }, margin = 0): { dx: number; dy: number } {
   const along = (p0: number, p1: number, b0: number, b1: number, room: number) =>
-    Math.max(0, Math.min(room - (p1 - p0), (b0 + b1) / 2 - (p1 - p0) / 2)) - p0;
+    Math.max(margin, Math.min(room - margin - (p1 - p0), (b0 + b1) / 2 - (p1 - p0) / 2)) - p0;
   return { dx: along(packed.minX, packed.maxX, before.minX, before.maxX, area.w), dy: along(packed.minY, packed.maxY, before.minY, before.maxY, area.h) };
 }

@@ -442,7 +442,12 @@ group with such an object in it.
 - **Packing style**: how parts may turn to take up the smallest area.
   **Any angle** turns each part whichever way packs best. **90 degree increments** allows 0, 90, 180 and 270 degrees.
   **Maintain orientation** doesn't turn anything, for example to keep the wood's grain running one way.
-- **Part margin**: the least distance between any two parts' outlines. At 0 they touch. Allow for the kerf.
+- **Part margin**: the least distance between any two parts' outlines, and between the parts and the edges of the work
+  area or the piece of material. At 0 they touch. Allow for the kerf.
+- **Nest into**: **Work area** packs the parts anywhere on it. **Measured material** packs them into a piece of the
+  **Width** and **Height** you give: the piece is drawn dashed, with its size, where the parts were, and the parts go in
+  its top-left corner, so what's left of the piece stays in one part. Lay the material there on the laser, or move the
+  nested parts to where it is.
 - **Group**: on, the nested parts go into one group, so they move together.
 
 Click **OK** to keep the result, or **Cancel** to put everything back. Groups nest as one piece, except the ones arrays and nesting make with their own **Group** setting: those

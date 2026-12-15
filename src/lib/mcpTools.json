@@ -557,7 +557,7 @@
   {
     "name": "nest",
     "title": "Nest parts",
-    "description": "Pack parts by their true shape into the smallest rectangle, which stays about where they were, inside the work area. Groups nest as one part. Parts that don't fit are moved beside the work area, where they aren't burned. Without ids, everything is nested.",
+    "description": "Pack parts by their true shape into the smallest rectangle, which stays about where they were, inside the work area, or into a piece of material (piece_width × piece_height, mm), packed in its top-left corner. The margin is kept between parts and from the edges. Groups nest as one part. Parts that don't fit are moved beside the work area, where they aren't burned. Without ids, everything is nested.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -579,6 +579,14 @@
             "keep"
           ],
           "description": "how parts may turn: any angle, 90 degree steps, or keep them as they are; the user's own setting if left out"
+        },
+        "piece_width": {
+          "type": "number",
+          "description": "Width of a piece of material to nest into, mm (give piece_height too). Leave both out for the work area."
+        },
+        "piece_height": {
+          "type": "number",
+          "description": "Height of the piece of material, mm."
         }
       }
     }

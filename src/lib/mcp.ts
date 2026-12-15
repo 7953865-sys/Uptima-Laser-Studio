@@ -528,6 +528,12 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       if (!["any", "right", "keep"].includes(a.style)) throw new Error("style must be any, right or keep.");
       ns.style = a.style;
     }
+    // a piece of material: both sizes given; neither: the work area
+    if (a.piece_width !== undefined || a.piece_height !== undefined) {
+      ns.into = "piece";
+      ns.pieceW = num(a.piece_width, "piece_width");
+      ns.pieceH = num(a.piece_height, "piece_height");
+    } else ns.into = "area";
     return onSelection(ids, () => nestSelection(ns));
   },
 

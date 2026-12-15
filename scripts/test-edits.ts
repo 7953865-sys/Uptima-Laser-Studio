@@ -116,7 +116,7 @@ function check(ok: unknown, what: string) {
   check([l, h, g].every((i) => getState().doc.items.includes(i)), "and leaves locked and hidden ones, and a group with one in it");
 
   // parts that don't fit go off the work area (400 × 400 with no laser), clear of each other and of what's there
-  const { itemBox } = await import("../src/lib/geom");
+  const { itemBox, unionBox } = await import("../src/lib/geom");
   const boxOf = (id: string) => itemBox(getState().doc.items.find((i) => i.id === id)!);
   fits = 1;
   const there = sq("there", 450);
@@ -136,8 +136,18 @@ function check(ok: unknown, what: string) {
   reset([sq("a", 100), sq("b", 160)], ["a", "b"]);
   const mid = (Math.min(boxOf("a").minX, boxOf("b").minX) + Math.max(boxOf("a").maxX, boxOf("b").maxX)) / 2;
   await C.nestSelection({ style: "keep", margin: 5, group: false });
-  check(nested.style === "keep" && nested.margin === 5 && nested.areaW === 400, `what the packer is asked (${JSON.stringify(nested)})`);
+  check(nested.style === "keep" && nested.margin === 5 && nested.areaW === 390, `what the packer is asked (${JSON.stringify(nested)})`);
   check(Math.abs((Math.min(boxOf("a").minX, boxOf("b").minX) + Math.max(boxOf("a").maxX, boxOf("b").maxX)) / 2 - mid) < 1e-6, "the packed parts' middle is where it was");
+  // a piece of material: packed inside it, less the margin, in its top-left corner; the piece lies where the parts were
+  reset([sq("a", 100), sq("b", 160)], ["a", "b"]);
+  const was = unionBox(getState().doc.items.filter((i) => i.id === "a" || i.id === "b"))!;
+  const pr = await C.previewNest({ style: "keep", margin: 5, group: false, into: "piece", pieceW: 120, pieceH: 80 });
+  const pc = getState().nestPreview?.piece;
+  check(!!pr && nested.areaW === 110 && nested.areaH === 70, `the packer gets the piece less the margin (${JSON.stringify(nested)})`);
+  check(!!pc && pc.maxX - pc.minX === 120 && Math.abs((pc.minX + pc.maxX) / 2 - (was.minX + was.maxX) / 2) < 1e-6, `the piece lies where the parts were (${JSON.stringify(pc)})`);
+  const pk = unionBox([...S.packedPreview()!.values()])!;
+  check(!!pc && Math.abs(pk.minX - pc.minX - 5) < 1e-6 && Math.abs(pk.minY - pc.minY - 5) < 1e-6, "the parts sit in its top-left corner, the margin in from its edges");
+  C.clearNestPreview();
   // the panel's live preview: shown, not in the design, gone once the design changes; OK puts in exactly that
   reset([sq("a", 100), sq("b", 160), sq("z", 300)], ["a", "b"]);
   const set = { style: "any" as const, margin: 2, group: false };
@@ -180,6 +190,8 @@ function check(ok: unknown, what: string) {
   const { placeBox } = await import("../src/lib/parkParts");
   const off = placeBox({ minX: 0, minY: 0, maxX: 100, maxY: 50 }, { minX: 380, minY: -40, maxX: 500, maxY: 0 }, { w: 400, h: 300 });
   check(off.dx === 300 && off.dy === 0, `parts lying off the work area are packed at its edge (${JSON.stringify(off)})`);
+  const inset = placeBox({ minX: 0, minY: 0, maxX: 100, maxY: 50 }, { minX: 380, minY: -40, maxX: 500, maxY: 0 }, { w: 400, h: 300 }, 5);
+  check(inset.dx === 295 && inset.dy === 5, `and kept the part margin from the edges (${JSON.stringify(inset)})`);
   const { parkParts } = await import("../src/lib/parkParts");
   const box = (w: number, h: number) => ({ minX: 5, minY: 5, maxX: 5 + w, maxY: 5 + h });
   const at = parkParts([box(30, 60), box(30, 60), box(10, 500)], { w: 200, h: 100 }, [], 2).map((d) => [d.dx + 5, d.dy + 5].join());

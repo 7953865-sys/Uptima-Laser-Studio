@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { rulerSteps, snapPitch, type Units } from "../lib/units";
+import { fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
@@ -22,7 +22,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, packedPreview, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { canMeasureHeight, measureMaterial } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
@@ -91,6 +91,7 @@ export function DesignCanvas() {
   const boolPreview = useStore((s) => s.boolPreview);
   // the nest panel's live result: its parts are drawn and picked where they'd go, until OK puts them in the design
   const packed = useStore((s) => packedPreview(s));
+  const piece = useStore((s) => packedPiece(s));
   const packing = useStore((s) => s.packing);
   const drawn = packed ? { ...doc, items: doc.items.map((i) => packed.get(i.id) ?? i) } : doc;
   const camShow = useStore((s) => s.cameraOverlay);
@@ -459,6 +460,21 @@ export function DesignCanvas() {
           ctx.fillText(t("Nothing left: the shapes don't overlap that way"), m.x, m.y);
         }
       }
+      ctx.restore();
+    }
+
+    // the piece of material being nested into, dashed, with its size
+    if (piece) {
+      const a = toPx({ x: piece.minX, y: piece.minY }), z = toPx({ x: piece.maxX, y: piece.maxY });
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = ctx.fillStyle = col("--accent");
+      ctx.strokeRect(a.x, a.y, z.x - a.x, z.y - a.y);
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(t("Material {size}", { size: fmtSizeU(piece.maxX - piece.minX, piece.maxY - piece.minY, units) }), a.x, a.y - 3);
       ctx.restore();
     }
 

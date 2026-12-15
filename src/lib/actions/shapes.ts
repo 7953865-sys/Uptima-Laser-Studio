@@ -9,7 +9,7 @@ import { breakApartGroups, imageCorners, itemBox, rotateAbout, translate, unionB
 import { commit, finishEdit, getState, layerFor, newId, pickable, selectedItems, setState, toast, updateItems } from "../store";
 import { getPrefs } from "../prefs";
 import { cacheImage } from "./importing";
-import type { ImageItem, Item, Path, VectorItem } from "../types";
+import type { BBox, ImageItem, Item, Path, VectorItem } from "../types";
 import { autoGroupId, openAutoGroup, pushGroup } from "../groups";
 import { withGroups } from "./arrange";
 
@@ -216,11 +216,16 @@ export interface NestSettings {
   margin: number;
   /** put the nested parts in one group */
   group: boolean;
+  /** pack into the whole work area, or a piece of material this size (the user, 2026-12-15) */
+  into: "area" | "piece";
+  /** the piece of material, mm */
+  pieceW: number;
+  pieceH: number;
 }
 
 const NEST_KEY = "pilight.nesting";
 export function nestSettings(): NestSettings {
-  const d: NestSettings = { style: "any", margin: 2, group: true };
+  const d: NestSettings = { style: "any", margin: 2, group: true, into: "area", pieceW: 300, pieceH: 300 };
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(NEST_KEY) ?? "{}") };
   } catch {
@@ -277,11 +282,18 @@ interface Pack {
   /** the parts that fit: their objects' ids */
   placed: Map<number, string[]>;
   total: number;
+  /** the piece of material they were packed into, where it lies on the work area */
+  piece: BBox | null;
 }
 /** What the panel shows now: OK puts in exactly that. */
 let shownPack: (Pack & { key: string }) | null = null;
 let packSeq = 0;
-const packKey = (s: NestSettings) => JSON.stringify([s.style, s.margin, workArea(getState().machine)]);
+const packKey = (s: NestSettings) => JSON.stringify([s.style, s.margin, workArea(getState().machine), s.into, s.pieceW, s.pieceH]);
+
+/** Where the parts are packed: the work area, or the piece of material (no bigger than the work area). */
+function nestRegion(s: NestSettings, area: { w: number; h: number }) {
+  return s.into === "piece" ? { w: Math.min(Math.max(0, s.pieceW), area.w), h: Math.min(Math.max(0, s.pieceH), area.h) } : area;
+}
 
 /** Show "Packing the parts…" on the canvas until the returned function is called (any number at once). */
 const packings = new Set<object>();
@@ -321,7 +333,7 @@ export async function previewNest(s: NestSettings): Promise<{ placed: number; to
   const st = getState();
   const now = r && st.doc === r.start.doc && st.selection === r.start.selection;
   shownPack = now ? { ...r, key } : null;
-  setState({ nestPreview: now && r.moved.size ? { of: r.start.doc.items, items: r.moved } : null });
+  setState({ nestPreview: now && (r.moved.size || r.piece) ? { of: r.start.doc.items, items: r.moved, piece: r.piece } : null });
   return now ? { placed: r.placed.size, total: r.total } : { placed: 0, total: 0 };
 }
 
@@ -354,7 +366,10 @@ async function pack(s: NestSettings): Promise<Pack | null> {
   const list = [...parts.values()];
   const outline = (it: Item): Path[] => (it.kind === "image" ? [{ closed: true, pts: imageCorners(it) }] : it.paths);
   const area = workArea(m);
-  const res = await api.nestParts(list.map((p) => p.flatMap(outline)), { areaW: area.w, areaH: area.h, margin: s.margin, style: s.style });
+  const region = nestRegion(s, area);
+  // the part margin is kept from the edges too (the work area's, or the piece's): the packer gets the area inside it
+  const edge = Math.max(0, s.margin);
+  const res = await api.nestParts(list.map((p) => p.flatMap(outline)), { areaW: region.w - 2 * edge, areaH: region.h - 2 * edge, margin: s.margin, style: s.style });
   const moved = new Map<string, Item>();
   const placed = new Map<number, string[]>();
   const missedParts: Item[][] = [];
@@ -372,8 +387,16 @@ async function pack(s: NestSettings): Promise<Pack | null> {
       moved.set(it.id, translate(r, pl.dx, pl.dy));
     }
   });
+  // a piece of material lies where the parts were, on the work area; the parts go in its top-left corner, so what's
+  // left of it stays in one piece
+  let piece: BBox | null = null;
+  if (s.into === "piece") {
+    const at = placeBox({ minX: 0, minY: 0, maxX: region.w, maxY: region.h }, unionBox(items)!, area);
+    piece = { minX: at.dx, minY: at.dy, maxX: at.dx + region.w, maxY: at.dy + region.h };
+  }
   if (moved.size) {
-    const to = placeBox(unionBox([...moved.values()])!, unionBox(items)!, area);
+    const packed = unionBox([...moved.values()])!;
+    const to = piece ? { dx: piece.minX + edge - packed.minX, dy: piece.minY + edge - packed.minY } : placeBox(packed, unionBox(items)!, area, edge);
     for (const [id, it] of moved) moved.set(id, translate(it, to.dx, to.dy));
   }
   if (moved.size && missedParts.length) {
@@ -383,5 +406,5 @@ async function pack(s: NestSettings): Promise<Pack | null> {
     const to = parkParts(missedParts.map((p) => unionBox(p)!), area, rest, s.margin);
     missedParts.forEach((p, i) => p.forEach((it) => moved.set(it.id, translate(it, to[i].dx, to[i].dy))));
   }
-  return { start: st, used: items.map((it) => before.get(it.id)!), moved, placed, total: list.length };
+  return { start: st, used: items.map((it) => before.get(it.id)!), moved, placed, total: list.length, piece };
 }

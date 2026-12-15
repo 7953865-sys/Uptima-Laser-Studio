@@ -164,7 +164,7 @@ export interface AppState {
    *  counts while that's still the design, `packedPreview`), `items` each part where it would go, by id */
   /** nesting is being worked out: the canvas says so */
   packing: boolean;
-  nestPreview: { of: import("./types").Item[]; items: Map<string, import("./types").Item> } | null;
+  nestPreview: { of: import("./types").Item[]; items: Map<string, import("./types").Item>; piece?: import("./types").BBox | null } | null;
   /** Weld / Subtract / Intersect / Exclude result shown while the pointer is on its button */
   /** `lines`: an offset, drawn as outlines; `keep`: its originals stay, so they don't fade */
   boolPreview: { ids: string[]; paths: import("./types").Path[]; lines?: boolean; keep?: boolean } | null;
@@ -785,6 +785,8 @@ export function inBurnOrder(doc: Pick<Doc, "layers" | "items">): Item[] {
 }
 /** The parts the nest panel shows packed (not yet in the design), by id; null when it shows none. */
 export const packedPreview = (s: AppState = state) => (s.nestPreview?.of === s.doc.items ? s.nestPreview.items : null);
+/** The piece of material the parts are shown packed into, while that's still the design. */
+export const packedPiece = (s: AppState = state) => (s.nestPreview?.of === s.doc.items ? s.nestPreview.piece ?? null : null);
 
 /** Is this item drawn on the canvas? */
 export function shown(it: Item, doc: Doc = state.doc): boolean {

@@ -198,7 +198,7 @@ function NestPanel({ onDone }: { onDone: () => void }) {
     // a short wait, so typing a number or dragging a part doesn't start one at every step
     const timer = setTimeout(() => { previewNest(s).then((r) => r && setFit(r)); }, 120);
     return () => clearTimeout(timer);
-  }, [doc, sel, s.style, s.margin, area.w, area.h]);
+  }, [doc, sel, s.style, s.margin, area.w, area.h, s.into, s.pieceW, s.pieceH]);
   useEffect(() => clearNestPreview, []);
   // another page or tab, or a calibration's own page: this isn't about that one
   const page = useStore((st) => st.pageId);
@@ -215,8 +215,21 @@ function NestPanel({ onDone }: { onDone: () => void }) {
         options={[["any", t("Any angle")], ["right", t("90 degree increments")], ["keep", t("Maintain orientation")]]}
         hint={t("How parts may turn to take up the smallest area")}
       />
-      <Num label={t("Part margin")} unit="mm" value={s.margin} min={0} step={0.5} onChange={(margin) => up({ margin })} hint={t("Gap between parts (allow for the kerf)")} />
-      {left > 0 && <div className="muted-text">{t("{n} of {total} parts don't fit the work area.", { n: left, total: fit!.total })}</div>}
+      <Num label={t("Part margin")} unit="mm" value={s.margin} min={0} step={0.5} onChange={(margin) => up({ margin })} hint={t("Gap between parts, and from the edges (allow for the kerf)")} />
+      <Select<NestSettings["into"]>
+        label={t("Nest into")}
+        value={s.into}
+        onChange={(into) => up({ into })}
+        options={[["area", t("Work area")], ["piece", t("Measured material")]]}
+        hint={t("The whole work area, or a piece of material of the size you give")}
+      />
+      {s.into === "piece" && (
+        <div className="grid2">
+          <Num label={t("Width")} unit="mm" value={s.pieceW} min={1} max={area.w} step={10} onChange={(pieceW) => up({ pieceW })} hint={t("The piece of material's width")} />
+          <Num label={t("Height")} unit="mm" value={s.pieceH} min={1} max={area.h} step={10} onChange={(pieceH) => up({ pieceH })} hint={t("The piece of material's height")} />
+        </div>
+      )}
+      {left > 0 && <div className="muted-text">{s.into === "piece" ? t("{n} of {total} parts don't fit the piece of material.", { n: left, total: fit!.total }) : t("{n} of {total} parts don't fit the work area.", { n: left, total: fit!.total })}</div>}
       <Toggle label={t("Group")} value={s.group} onChange={(group) => up({ group })} hint={t("Put the nested parts in one group, so they move together")} />
       <div className="row array-ok">
         <button className="btn small" title={t("Close without changing the design (Esc)")} onClick={onDone}>{t("Cancel")}</button>
