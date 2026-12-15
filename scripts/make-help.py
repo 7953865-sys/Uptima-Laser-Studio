@@ -303,12 +303,15 @@ STYLE = """
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
-  .cards a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
+    list-style: none; margin: 0; padding: 0; }
+  .cards li { margin: 0; }
+  .cards a { display: block; height: 100%; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     padding: 16px 18px; text-decoration: none; color: var(--ink); }
   .cards a:hover { border-color: var(--accent); }
-  .cards b { display: block; color: var(--accent); margin-bottom: 4px; }
-  .cards span { color: var(--weak); font-size: 15px; }
+  main .cards h2 { font-size: 17px; margin: 0 0 4px; padding: 0; border: 0; color: var(--accent); }
+  .cards p { margin: 0; color: var(--weak); font-size: 15px; }
   #results { display: none; }
   #results.on { display: block; }
   #results a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
@@ -424,9 +427,9 @@ def main():
     cards = []
     for p in pages:
         first = re.split(r"(?<=[.!?])\s", p["intro"], maxsplit=1)[0] if p["intro"] else ""
-        cards.append(f'<a href="{p["file"]}"><b>{html.escape(p["title"])}</b><span>{html.escape(first)}</span></a>')
+        cards.append(f'<li><a href="{p["file"]}"><h2>{html.escape(p["title"])}</h2><p>{html.escape(first)}</p></a></li>')
     front = ("<h1>PiLight Help</h1>\n<p>Everything about setting up your laser, designing, layers and running jobs. "
-             "Pick a page, or search above.</p>\n" f'<div class="cards">{"".join(cards)}</div>')
+             "Pick a page, or search above.</p>\n" f'<ul class="cards">{"".join(cards)}</ul>')
     (OUT / "index.html").write_text(page("PiLight Help", "index.html", front, pages, [], "index.html", None, pages[0] if pages else None))
     index = [{"file": p["file"], "title": p["title"], "sections": p["search"]} for p in pages]
     (OUT / "help-index.json").write_text(json.dumps(index, ensure_ascii=False))
