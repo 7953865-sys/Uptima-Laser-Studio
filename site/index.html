@@ -177,7 +177,7 @@
 // they're made from the version written in the page (id="current", data-tag); the newest release read from GitHub
 // replaces it when the page loads, so a newer release needs no change here to be downloaded (the version written in
 // the page is only the fallback when GitHub's API can't be reached).
-const REPO = "stevemakeseverything/pilight"; // the public repo that holds the site and the release files
+const REPO = "stevemakeseverything/PiLight-site"; // the public repo that holds the site and the release files
 const buttons = [...document.querySelectorAll("#downloads .btn")];
 document.getElementById("all").href = `https://github.com/${REPO}/releases`;
 const current = document.getElementById("current");
