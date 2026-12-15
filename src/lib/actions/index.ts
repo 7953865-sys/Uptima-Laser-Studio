@@ -6,6 +6,7 @@ export * from "./text";
 export * from "./production";
 export * from "./art";
 export * from "./shapes";
+export * from "./tangent";
 export * from "./printAndCut";
 export * from "./menu";
 export * from "./project";

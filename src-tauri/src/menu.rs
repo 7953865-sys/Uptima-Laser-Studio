@@ -202,6 +202,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.join", &tr("Auto-join Shapes"), None)?)
         .item(&item(app, "tools.dedupe", &tr("Delete Duplicates"), None)?)
         .item(&item(app, "tools.array", &tr("Grid / Circular Array…"), None)?)
+        .item(&item(app, "tools.tangent", &tr("Tangent Circles"), None)?)
         .separator()
         .item(&item(app, "tools.trace", &tr("Trace Image Simple"), Some("Alt+T"))?)
         .item(&item(app, "tools.mask", &tr("Mask Image to Shape"), None)?)

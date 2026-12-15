@@ -24,7 +24,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
 }
 import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
-import { canMeasureHeight, measureMaterial } from "../lib/actions";
+import { addTangentCircle, canMeasureHeight, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { addText, handleMenu, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
 import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
@@ -58,6 +58,7 @@ export function DesignCanvas() {
   const doc = useStore((s) => s.doc);
   const sel = useStore((s) => s.selection);
   const tool = useStore((s) => s.tool);
+  const tangentPick = useStore((s) => s.tangentPick);
   const machine = useStore((s) => s.machine);
   const status = useStore((s) => s.status);
   const connected = useStore((s) => s.connected);
@@ -81,6 +82,8 @@ export function DesignCanvas() {
   // the last measurement stays on screen until Esc, another measurement, or another tool
   const measure = useRef<{ a: Pt; b: Pt } | null>(null);
   useEffect(() => { if (tool !== "measure") measure.current = null; }, [tool]);
+  // picking a tool stops offering tangent circles
+  useEffect(() => { stopTangentCircles(); }, [tool]);
   const pen = useRef<CurveNode[]>([]);
   const spaceDown = useRef(false);
   const userZoomed = useRef(false);
@@ -640,6 +643,23 @@ export function DesignCanvas() {
       ctx.restore();
     }
 
+    // Tools ▸ Tangent Circles: the circles on offer in light red, the one under the mouse stronger
+    if (tangentPick) {
+      const hot = cursor ? tangentAt(cursor, 8 / view.scale) : null;
+      ctx.save();
+      for (const c of tangentPick) {
+        const q = toPx(c);
+        ctx.strokeStyle = "#e5484d";
+        ctx.globalAlpha = c === hot ? 1 : 0.45;
+        ctx.lineWidth = c === hot ? 2.5 : 1.25;
+        ctx.setLineDash(c === hot ? [] : [6, 4]);
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, c.r * view.scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // pen preview
     if (tool === "pen" && pen.current.length) {
       const ns = pen.current;
@@ -853,6 +873,14 @@ export function DesignCanvas() {
     if (ownFocus && picking) {
       setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) }, heightPicking: false });
       measureMaterial();
+      return;
+    }
+    // Tools ▸ Tangent Circles: a click on an offered circle adds it (Shift keeps the rest on offer); a click
+    // elsewhere leaves the offers up
+    if (getState().tangentPick) {
+      const c = tangentAt(p, 8 / view.scale);
+      if (c) addTangentCircle(c, e.shiftKey);
+      force((n) => n + 1);
       return;
     }
     if (tool === "measure") {
@@ -1121,6 +1149,7 @@ export function DesignCanvas() {
         if (getState().heightPicking && !getState().measuring) { setState({ heightPicking: false }); return; }
         if (getState().headCam.picking) { setState((s) => ({ headCam: { ...s.headCam, picking: false } })); return; }
         if (measure.current) { measure.current = null; force((n) => n + 1); return; }
+        if (getState().tangentPick) { stopTangentCircles(); return; }
         if (nodeMode) setState({ tool: "select", nodeSel: [] });
         else setState({ selection: [], tool: "select" });
         force((n) => n + 1);

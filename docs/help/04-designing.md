@@ -319,6 +319,19 @@ nothing is selected, except objects on locked and hidden layers.
 
 Both join the selected objects on each layer into one object.
 
+### Tangent circles
+
+{{tools.tangent}} **Tools ▸ Tangent Circles** draws a circle that touches three circles you already have, handy for
+filling the gaps between round parts or laying out rings and medallions.
+
+1. Select exactly three circles (shapes as wide as they are tall, such as circles drawn with the Ellipse tool and Shift).
+2. Choose **Tools ▸ Tangent Circles**. Every circle that touches all three shows in light red: up to eight, some
+   between the three, some round them.
+3. Click the one you want. It's added as a circle on the current layer. Shift-click to add one and keep the others
+   on offer; press Esc when you're done.
+
+The circles you add are circles too, so you can select them with others to make more.
+
 ### Offset
 
 An offset draws an outline again a set distance further out, further in or both, for example a border round a sign or

@@ -161,6 +161,9 @@
  "tools.array": {
   "d": "M3 3h5v5H3zM10 3h5v5h-5zM17 3h4v5h-4zM3 10h5v5H3zM10 10h5v5h-5zM17 10h4v5h-4zM3 17h5v4H3zM10 17h5v4h-5zM17 17h4v4h-4z"
  },
+ "tools.tangent": {
+  "svg": "<circle cx=\"6\" cy=\"7\" r=\"3.5\"/><circle cx=\"18\" cy=\"7\" r=\"3.5\"/><circle cx=\"12\" cy=\"17.4\" r=\"3.5\"/><circle cx=\"12\" cy=\"10.47\" r=\"3.43\" stroke-dasharray=\"2 1.4\"/>"
+ },
  "array.circular": {
   "d": "M10.5 2.5h3v3h-3zM18.5 10.5h3v3h-3zM10.5 18.5h3v3h-3zM2.5 10.5h3v3h-3z",
   "dash": "M12 12m-7.5 0a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0"

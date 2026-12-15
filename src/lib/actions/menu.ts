@@ -13,6 +13,7 @@ import { simulating } from "../connKinds";
 import { connectOrOffer, simulateLaser, disconnectLaser, exportMachineFile, frameJob, home, materialTest, pauseResume, startJob, stopLaser } from "./laser";
 import { exportArtworkSvg } from "./printAndCut";
 import { chooseLanguage, newProject, openProject, requestClose, saveProject } from "./project";
+import { startTangentCircles } from "./tangent";
 import { breakApart, cleanUp, combineSelection, convertToPath, maskImage, nestSelection } from "./shapes";
 
 // ---------------------------------------------------------------- units
@@ -91,6 +92,7 @@ export function handleMenu(id: string) {
       getState().doc.items.some((i) => i.kind === "vector" && getState().selection.includes(i.id))
         ? setState({ offsetOpen: true })
         : toast("Select the shapes to offset first."),
+    "tools.tangent": startTangentCircles,
     "tools.array": () => (getState().selection.length ? setState({ view: "design", arrayAsk: getState().arrayAsk + 1 }) : toast("Select the objects to copy first.")),
     "arrange.group": groupSelection,
     "arrange.nest": () => nestSelection(),

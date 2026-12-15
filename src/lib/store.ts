@@ -134,6 +134,8 @@ export interface AppState {
   setupOpen: boolean;
   /** Tools ▸ Offset Shapes… dialog */
   offsetOpen: boolean;
+  /** Tools ▸ Tangent Circles: the circles on offer, drawn in red until one is clicked (null = not picking) */
+  tangentPick: import("./tangent").Circle[] | null;
   /** bumped by Tools ▸ Grid / Circular Array… to open the Array pop-up */
   arrayAsk: number;
   /** the machine being edited in Machine Settings (null = closed) */
@@ -348,6 +350,7 @@ let state: AppState = {
   materialTestOpen: false,
   setupOpen: false,
   offsetOpen: false,
+  tangentPick: null,
   arrayAsk: 0,
   machineDraft: null,
   deviceEditor: null,
@@ -537,7 +540,7 @@ export function setPages(pages: Page[], activeId: string) {
 /** What of the state belongs to a tab. Everything else (the laser list, dialogs, tools, preferences, toasts) is the
  *  app's, whichever tab is in front. */
 export const TAB_KEYS = [
-  "doc", "pages", "pageId", "selection", "activeLayerId", "view", "machine", "output", "outputFor", "generating", "genError",
+  "doc", "pages", "pageId", "selection", "activeLayerId", "tangentPick", "view", "machine", "output", "outputFor", "generating", "genError",
   "projectPath", "dirty", "connected", "connKind", "address", "status", "progress", "jobPageId", "console", "simSpeed",
   "frameMode", "framing", "paused", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "headCam",
   "heightTarget", "laserModel", "upload", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",

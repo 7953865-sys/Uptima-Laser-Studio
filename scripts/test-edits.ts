@@ -216,6 +216,31 @@ function check(ok: unknown, what: string) {
     check(shrink.sx === shrink.sy && shrink.ox === 40 && shrink.oy === 20, "the top-left corner with Shift scales evenly about the far corner");
   }
 
+  // tangent circles: every answer touches all three; three equal separate circles have all 8
+  {
+    const { tangentCircles, touches, circleOf } = await import("../src/lib/tangent");
+    const { shapePaths } = await import("../src/lib/geom");
+    const three: [any, any, any] = [{ x: 0, y: 0, r: 10 }, { x: 40, y: 0, r: 10 }, { x: 20, y: 30, r: 10 }];
+    const sol = tangentCircles(three);
+    check(sol.length === 8, `three equal separate circles have 8 tangent circles (got ${sol.length})`);
+    check(sol.every((c) => three.every((g) => touches(c, g, 1e-6))), "every tangent circle touches all three");
+    const odd: [any, any, any] = [{ x: 3, y: 7, r: 4 }, { x: 31, y: 2, r: 9 }, { x: 18, y: 26, r: 2.5 }];
+    const s2 = tangentCircles(odd);
+    check(s2.length === 8 && s2.every((c) => odd.every((g) => touches(c, g, 1e-6))), `uneven circles: 8 that all touch (got ${s2.length})`);
+    const line: [any, any, any] = [{ x: 0, y: 0, r: 5 }, { x: 20, y: 0, r: 5 }, { x: 40, y: 0, r: 5 }];
+    const s3 = tangentCircles(line);
+    check(s3.length > 0 && s3.every((c) => line.every((g) => touches(c, g, 1e-6))), `centers in a line still give touching circles (got ${s3.length})`);
+    const nested: [any, any, any] = [{ x: 0, y: 0, r: 30 }, { x: 0, y: 0, r: 10 }, { x: 0, y: 20, r: 3 }];
+    check(tangentCircles(nested).every((c) => nested.every((g) => touches(c, g, 1e-6))), "nested circles: whatever comes back touches all three");
+    const ring = { kind: "vector", id: "c", layerId: "", name: "", paths: shapePaths({ type: "ellipse", x: 10, y: 20, w: 30, h: 30, radius: 0, sides: 0, inner: 0 }) } as any;
+    const c = circleOf(ring);
+    check(c && Math.abs(c.x - 25) < 0.01 && Math.abs(c.y - 35) < 0.01 && Math.abs(c.r - 15) < 0.05, "an ellipse shape drawn round is a circle");
+    const oval = { ...ring, paths: shapePaths({ type: "ellipse", x: 10, y: 20, w: 30, h: 20, radius: 0, sides: 0, inner: 0 }) };
+    check(circleOf(oval) === null, "an oval isn't a circle");
+    const box = { ...ring, paths: shapePaths({ type: "rect", x: 0, y: 0, w: 20, h: 20, radius: 0, sides: 0, inner: 0 }) };
+    check(circleOf(box) === null, "a square isn't a circle");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();
