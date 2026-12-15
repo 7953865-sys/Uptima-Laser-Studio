@@ -7,6 +7,8 @@ sandboxed (WebAssembly), can only talk to their own laser, and are signed throug
 parked (§6.0): it would only come in a separate *PiLight for Developers*, if a manufacturer asks. A `.pidev`
 stays data only (docs/PIDEV.md §6.4, §12).
 
+To add a laser with its own protocol, follow [DRIVER-TUTORIAL.md](DRIVER-TUTORIAL.md). This document is the design behind it.
+
 ## 1. Why
 
 The user's direction (CLAUDE.md, "Direction", 2026-12-01): model-specific behaviour should become plug-in libraries,

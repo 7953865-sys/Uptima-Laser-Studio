@@ -14,6 +14,10 @@ import type { FieldCorrection, Machine } from "../lib/types";
 import { fmtLen } from "../lib/units";
 import { Num, Segmented } from "./fields";
 import { CalSteps, type CalStep } from "./CalSteps";
+import { t } from "../lib/i18n";
+
+/** Translated text with **bold** parts (the numbers a sentence gives) shown in bold. */
+const withBold = (s: string) => s.split("**").map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
 
 // remembered while PiLight runs
 /** the burn's settings, kept while PiLight runs; frequency and Q-pulse start from the laser's own range (0 = not yet) */
@@ -180,7 +184,7 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
   const noSheet = !byRuler && !!photo && !photo.read.sheet;
   const tall = card ? fmtLen(2 * card.layout.hy, units) : "";
   const diag = card ? fmtLen(2 * Math.hypot(card.layout.hx, card.layout.hy), units) : "";
-  const about = (x: string) => (x ? `about ${x.replace(/ (mm|in)$/, "")}` : undefined);
+  const about = (x: string) => (x ? t("about {length}", { length: x.replace(/ (mm|in)$/, "") }) : undefined);
   const scanned = !byRuler && (scan || !!photo?.read.scan);
 
   // the picture: the sheet until the burn's done, then the photo (or where to drop it); the six lengths for a ruler
@@ -199,10 +203,10 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
     </div>
   ) : burned || reading ? (
     <div className="galvo-cal-drop" onClick={choose}>
-      {reading ? <span>Reading the photo…</span> : (
+      {reading ? <span>{t("Reading the photo…")}</span> : (
         <>
-          <strong>Drop the photo here</strong>
-          <span>or click to choose it</span>
+          <strong>{t("Drop the photo here")}</strong>
+          <span>{t("or click to choose it")}</span>
         </>
       )}
     </div>
@@ -213,26 +217,25 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
   const steps: CalStep[] = [
     {
       done: printed || noPrinter,
-      title: "Choose what to burn on",
+      title: t("Choose what to burn on"),
       body: (
         <>
           <Segmented<"sheet" | "scrap"> value={noPrinter ? "scrap" : "sheet"} onChange={(x) => setNoPrinter(x === "scrap")} options={[
-            ["scrap", "Plain scrap (no printer)", "Burn on plain paper, card or black scratch paper"],
-            ["sheet", "Printed sheet", "PiLight's sheet, printed at 100 %: the most exact"],
+            ["scrap", t("Plain scrap (no printer)"), t("Burn on plain paper, card or black scratch paper")],
+            ["sheet", t("Printed sheet"), t("PiLight's sheet, printed at 100 %: the most exact")],
           ]} />
           {noPrinter ? (
             <div className="muted-text">
-              No printing needed: PiLight measures the burn from its own four crosses (or a ruler). A little less exact than
-              the sheet, since a phone's angle can look like the laser's own distortion.
+              {t("No printing needed: PiLight measures the burn from its own four crosses (or a ruler). A little less exact than the sheet, since a phone's angle can look like the laser's own distortion.")}
             </div>
           ) : (
             <>
-              <div className="muted-text">Print it at 100 % (“Actual Size”), not “Fit to Page”.</div>
+              <div className="muted-text">{t("Print it at 100 % (“Actual Size”), not “Fit to Page”.")}</div>
               <div className="row">
                 <Segmented<Paper> value={paper} onChange={setPaper} options={PAPERS} />
-                <button className="btn small" disabled={busy === "print"} onClick={print}>Print the Sheet…</button>
+                <button className="btn small" disabled={busy === "print"} onClick={print}>{t("Print the Sheet…")}</button>
               </div>
-              {card?.short && <div className="muted-text">This paper covers the middle {covered} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.</div>}
+              {card?.short && <div className="muted-text">{t("This paper covers the middle {length} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.", { length: covered })}</div>}
             </>
           )}
         </>
@@ -241,109 +244,103 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
     {
       done: framed,
       title: noPrinter
-        ? "Lay a flat piece of scrap under the lens (plain paper, card or black scratch paper, at least as big as the frame) and focus. Frame, move the scrap until the frame sits on it, then stop the frame."
-        : "Lay it flat under the lens and focus. Frame, and move the sheet until the frame sits inside the gray box, then stop the frame. (To burn on black scratch paper, tape a piece inside the box, leaving the black dots around it uncovered.)",
-      body: <button className="btn small" disabled={!ready || !!busy || (running && !framing) || !card} onClick={frame}>{framing ? "Stop Frame" : "Frame"}</button>,
+        ? t("Lay a flat piece of scrap under the lens (plain paper, card or black scratch paper, at least as big as the frame) and focus. Frame, move the scrap until the frame sits on it, then stop the frame.")
+        : t("Lay it flat under the lens and focus. Frame, and move the sheet until the frame sits inside the gray box, then stop the frame. (To burn on black scratch paper, tape a piece inside the box, leaving the black dots around it uncovered.)"),
+      body: <button className="btn small" disabled={!ready || !!busy || (running && !framing) || !card} onClick={frame}>{framing ? t("Stop Frame") : t("Frame")}</button>,
     },
     {
       done: burned,
-      title: noPrinter ? "Burn the dots. Don't move the scrap until it's done." : "Burn the dots. Don't move the sheet until it's done.",
+      title: noPrinter ? t("Burn the dots. Don't move the scrap until it's done.") : t("Burn the dots. Don't move the sheet until it's done."),
       body: (
         <>
           <div className="row">
-            <button className="btn small go" disabled={!ready || !!busy || framing || running || !card} onClick={burn}>{running && !framing ? "Burning…" : "Burn"}</button>
-            {running && !framing && <button className="btn small" onClick={() => stopLaser()}>Stop</button>}
+            <button className="btn small go" disabled={!ready || !!busy || framing || running || !card} onClick={burn}>{running && !framing ? t("Burning…") : t("Burn")}</button>
+            {running && !framing && <button className="btn small" onClick={() => stopLaser()}>{t("Stop")}</button>}
           </div>
           <div className="calibrate-settings">
-            <Num label="Speed" unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
-            <Num label="Interval" unit="mm" value={v.interval} min={0.02} max={0.5} step={0.01} digits={3} onChange={(interval) => setBurn({ interval })} hint="The fill lines' spacing: smaller burns the dots and crosses darker" />
+            <Num label={t("Speed")} unit="mm/s" value={v.speed} min={1} step={50} onChange={(speed) => setBurn({ speed })} />
+            <Num label={t("Interval")} unit="mm" value={v.interval} min={0.02} max={0.5} step={0.01} digits={3} onChange={(interval) => setBurn({ interval })} hint={t("The fill lines' spacing: smaller burns the dots and crosses darker")} />
             {fields.has("power") && (
-              <Num label="Power" unit="%" value={v.power} min={fields.range("power").min ?? 1} max={fields.range("power").max ?? 100} step={1} onChange={(power) => setBurn({ power })} />
+              <Num label={t("Power")} unit="%" value={v.power} min={fields.range("power").min ?? 1} max={fields.range("power").max ?? 100} step={1} onChange={(power) => setBurn({ power })} />
             )}
             {fields.has("frequency") && (
-              <Num label="Frequency" unit="kHz" value={v.frequencyKhz} min={fields.range("frequency").min ?? 1} max={fields.range("frequency").max} step={fields.range("frequency").step ?? 5} onChange={(frequencyKhz) => setBurn({ frequencyKhz })} />
+              <Num label={t("Frequency")} unit="kHz" value={v.frequencyKhz} min={fields.range("frequency").min ?? 1} max={fields.range("frequency").max} step={fields.range("frequency").step ?? 5} onChange={(frequencyKhz) => setBurn({ frequencyKhz })} />
             )}
             {fields.has("qPulse") && (
-              <Num label="Q-Pulse" unit="ns" value={v.pulseNs} min={fields.range("qPulse").min ?? 1} max={fields.range("qPulse").max} step={fields.range("qPulse").step ?? 1} onChange={(pulseNs) => setBurn({ pulseNs })} />
+              <Num label={t("Q-Pulse")} unit="ns" value={v.pulseNs} min={fields.range("qPulse").min ?? 1} max={fields.range("qPulse").max} step={fields.range("qPulse").step ?? 1} onChange={(pulseNs) => setBurn({ pulseNs })} />
             )}
           </div>
-          <div className="muted-text">Dots too faint or burned through? Change these and burn again on fresh scrap.</div>
+          <div className="muted-text">{t("Dots too faint or burned through? Change these and burn again on fresh scrap.")}</div>
         </>
       ),
     },
     {
       done: !!c,
-      title: "Measure the burn",
+      title: t("Measure the burn"),
       body: (
         <>
           <Segmented<Method> value={method} onChange={setMethod} options={[
-            ["photo", "Photo", "A phone photo of the sheet, and the top edge measured with a ruler"],
-            ["scan", "Flatbed scan", "A scanner keeps the sheet true to size: no ruler, and no phone angle"],
-            ["ruler", "Ruler only", "No photo or scanner: six lengths between the crosses, measured with a ruler"],
+            ["photo", t("Photo"), t("A phone photo of the sheet, and the top edge measured with a ruler")],
+            ["scan", t("Flatbed scan"), t("A scanner keeps the sheet true to size: no ruler, and no phone angle")],
+            ["ruler", t("Ruler only"), t("No photo or scanner: six lengths between the crosses, measured with a ruler")],
           ]} />
           {byRuler ? (
             <>
               <div>
-                With a steel ruler, measure between the four crosses, middle to middle: the four edges (about {expected} across
-                and {tall} down) and both diagonals (about {diag}). The top-left cross is the one with the small square beside it.
+                {t("With a steel ruler, measure between the four crosses, middle to middle: the four edges (about {across} across and {down} down) and both diagonals (about {diagonal}). The top-left cross is the one with the small square beside it.", { across: expected, down: tall, diagonal: diag })}
               </div>
               <div className="grid2">
-                {([["top", "Top edge", expected], ["bottom", "Bottom edge", expected], ["left", "Left edge", tall], ["right", "Right edge", tall],
-                  ["down", "Top-left to bottom-right", diag], ["up", "Bottom-left to top-right", diag]] as const).map(([key, label, want]) => (
+                {([["top", t("Top edge"), expected], ["bottom", t("Bottom edge"), expected], ["left", t("Left edge"), tall], ["right", t("Right edge"), tall],
+                  ["down", t("Top-left to bottom-right"), diag], ["up", t("Bottom-left to top-right"), diag]] as const).map(([key, label, want]) => (
                   <Num key={key} label={label} unit="mm" value={lengths[key]} min={0} step={0.1} blank={0} placeholder={about(want)} onChange={(x) => setLength(key, x)} />
                 ))}
               </div>
               <div className="galvo-cal-note">
-                A ruler sees only the crosses, so this fixes the field's size and squareness but not a bulge between them. For
-                that, use a photo or a scan.
+                {t("A ruler sees only the crosses, so this fixes the field's size and squareness but not a bulge between them. For that, use a photo or a scan.")}
               </div>
             </>
           ) : scanned ? (
             <>
               <div>
-                Lay the sheet face down on a flatbed scanner and scan the whole burn (300 or 600 DPI is plenty), then drop the
-                scan on the picture. A scan is true to size, so there's nothing to measure.
+                {t("Lay the sheet face down on a flatbed scanner and scan the whole burn (300 or 600 DPI is plenty), then drop the scan on the picture. A scan is true to size, so there's nothing to measure.")}
               </div>
               <div className="grid2">
-                <Num label="Resolution" unit="DPI" value={dpi} min={0} step={1} digits={0} blank={0} spin={false}
-                  placeholder={photo?.dpi ? String(Math.round(photo.dpi)) : "from the file"} onChange={setDpi}
-                  hint="The resolution the scan was made at; empty: the one the file says" />
+                <Num label={t("Resolution")} unit="DPI" value={dpi} min={0} step={1} digits={0} blank={0} spin={false}
+                  placeholder={photo?.dpi ? String(Math.round(photo.dpi)) : t("from the file")} onChange={setDpi}
+                  hint={t("The resolution the scan was made at; empty: the one the file says")} />
               </div>
             </>
           ) : (
             <>
               <div>
                 {noSheet
-                  ? `With a steel ruler, measure the top edge (top-left cross, the one with the small square beside it, to the top-right cross) and the left edge (top-left cross to bottom-left cross), middle to middle. Both should be close to ${expected}.`
-                  : `With a steel ruler, measure the top edge: from the middle of the top-left cross (the one with the small square beside it) to the middle of the top-right cross. It should be close to ${expected}.`}
+                  ? t("With a steel ruler, measure the top edge (top-left cross, the one with the small square beside it, to the top-right cross) and the left edge (top-left cross to bottom-left cross), middle to middle. Both should be close to {length}.", { length: expected })
+                  : t("With a steel ruler, measure the top edge: from the middle of the top-left cross (the one with the small square beside it) to the middle of the top-right cross. It should be close to {length}.", { length: expected })}
               </div>
               <div className="grid2">
                 {/* 0 = not measured yet: an empty field with the length to expect */}
-                <Num label="Top edge" unit="mm" value={top} min={0} step={0.1} blank={0} placeholder={about(expected)} onChange={setTop} />
-                {noSheet && <Num label="Left edge" unit="mm" value={left} min={0} step={0.1} blank={0} placeholder={about(tall)} onChange={setLeft} />}
+                <Num label={t("Top edge")} unit="mm" value={top} min={0} step={0.1} blank={0} placeholder={about(expected)} onChange={setTop} />
+                {noSheet && <Num label={t("Left edge")} unit="mm" value={left} min={0} step={0.1} blank={0} placeholder={about(tall)} onChange={setLeft} />}
               </div>
               {!photo && (
                 <div className="muted-text">
-                  Then take a photo of the whole sheet, from above, in even light without shadows or glare. Standing back a little
-                  and using the phone's 2× lens gives a straighter picture. Send it to this computer (AirDrop, email…) and drop it on
-                  the picture.
+                  {t("Then take a photo of the whole sheet, from above, in even light without shadows or glare. Standing back a little and using the phone's 2× lens gives a straighter picture. Send it to this computer (AirDrop, email…) and drop it on the picture.")}
                 </div>
               )}
               {noSheet && (
                 <div className="galvo-cal-note">
-                  This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the
-                  phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.
+                  {t("This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.")}
                 </div>
               )}
             </>
           )}
           {!byRuler && (
             <div className="row">
-              {photo && <span className="muted-text" style={{ flex: 1 }}>Found {photo.read.dots.length} of {photo.read.dots.length + photo.read.missing.length} dots.</span>}
-              <button className="btn small" onClick={choose}>{photo ? "Another Photo…" : scanned ? "Choose the Scan…" : "Choose the Photo…"}</button>
+              {photo && <span className="muted-text" style={{ flex: 1 }}>{t("Found {found} of {total} dots.", { found: photo.read.dots.length, total: photo.read.dots.length + photo.read.missing.length })}</span>}
+              <button className="btn small" onClick={choose}>{photo ? t("Another Photo…") : scanned ? t("Choose the Scan…") : t("Choose the Photo…")}</button>
             </div>
           )}
-          {photo?.paper && !byRuler && <div className="galvo-cal-note">This is the {PAPERS.find(([x]) => x === photo.paper)?.[1]} sheet, so PiLight switched the paper size to it.</div>}
+          {photo?.paper && !byRuler && <div className="galvo-cal-note">{t("This is the {paper} sheet, so PiLight switched the paper size to it.", { paper: PAPERS.find(([x]) => x === photo.paper)?.[1] ?? "" })}</div>}
           {photoErr && !byRuler && <div className="galvo-cal-warn">{photoErr}</div>}
           {fitErr && <div className="galvo-cal-warn">{fitErr}</div>}
         </>
@@ -351,19 +348,20 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
     },
     {
       done: saved,
-      title: "Save the calibration",
+      title: t("Save the calibration"),
       body: c && (
         <div className="galvo-cal-result">
           <div>
-            Without calibration the dots landed up to <b>{fmtLen(c.beforeMaxMm, units)}</b> from where they should
-            (about {fmtLen(c.beforeRmsMm, units)} on average). With it, PiLight expects them within{" "}
-            <b>{fmtLen(Math.max(c.afterMaxMm, 0.05), units)}</b>.
+            {withBold(t("Without calibration the dots landed up to **{before}** from where they should (about {average} on average). With it, PiLight expects them within **{after}**.", {
+              before: fmtLen(c.beforeMaxMm, units), average: fmtLen(c.beforeRmsMm, units), after: fmtLen(Math.max(c.afterMaxMm, 0.05), units),
+            }))}
           </div>
           <div className="muted-text">
-            The field burned {pct(c.scaleXPct)} too {c.scaleXPct >= 0 ? "wide" : "narrow"} and {pct(c.scaleYPct)} too{" "}
-            {c.scaleYPct >= 0 ? "tall" : "short"}.{!byRuler && " On the photo: green dots were close, yellow up to 1 mm off, red further."}
+            {c.scaleXPct >= 0 ? t("The field burned {x} too wide", { x: pct(c.scaleXPct) }) : t("The field burned {x} too narrow", { x: pct(c.scaleXPct) })}{" "}
+            {c.scaleYPct >= 0 ? t("and {y} too tall.", { y: pct(c.scaleYPct) }) : t("and {y} too short.", { y: pct(c.scaleYPct) })}
+            {!byRuler && " " + t("On the photo: green dots were close, yellow up to 1 mm off, red further.")}
           </div>
-          <button className="btn small primary" disabled={saved} onClick={save}>{saved ? "Saved ✓" : "Save Calibration"}</button>
+          <button className="btn small primary" disabled={saved} onClick={save}>{saved ? t("Saved ✓") : t("Save Calibration")}</button>
         </div>
       ),
     },
@@ -373,7 +371,7 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
     <div className="calibrate-position galvo-lens">
       <div className="calibrate-bed galvo-lens-pic">{picture}</div>
       <CalSteps steps={steps}>
-        {!ready && <p className="muted-text">Connect to this laser first (Laser panel), then come back here.</p>}
+        {!ready && <p className="muted-text">{t("Connect to this laser first (Laser panel), then come back here.")}</p>}
         {err && <div className="warning">⚠ {err}</div>}
       </CalSteps>
     </div>
@@ -436,11 +434,11 @@ function SheetPicture({ card, ruler, left, six }: { card: CalCard | null; ruler?
       {ruler && !six && (
         <g className="ruler">
           <line x1={x0} y1={y0 - 8} x2={x1} y2={y0 - 8} markerStart="url(#gc-a)" markerEnd="url(#gc-a)" />
-          <text x={(x0 + x1) / 2} y={y0 - 10}>{left ? "Top" : "Measure this"}</text>
+          <text x={(x0 + x1) / 2} y={y0 - 10}>{left ? t("Top") : t("Measure this")}</text>
           {left && (
             <>
               <line x1={x0 - 8} y1={y0} x2={x0 - 8} y2={c + hy} markerStart="url(#gc-a)" markerEnd="url(#gc-a)" />
-              <text x={x0 - 10} y={c} transform={`rotate(-90 ${x0 - 10} ${c})`}>Left</text>
+              <text x={x0 - 10} y={c} transform={`rotate(-90 ${x0 - 10} ${c})`}>{t("Left")}</text>
             </>
           )}
         </g>

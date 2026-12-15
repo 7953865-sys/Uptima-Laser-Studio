@@ -2,6 +2,8 @@
 
 Status: **draft for discussion** (2026-12-05). Nothing here is built yet. Format version: `pidev: 1`.
 
+For a laser whose protocol PiLight doesn't speak yet, see [DRIVER-TUTORIAL.md](DRIVER-TUTORIAL.md).
+
 A `.pidev` file describes one laser product completely enough for PiLight to set it up, show the right layer fields with the right ranges, drive it through one of PiLight's controller drivers, and start the user off with the manufacturer's materials, settings pages and corrections. Anyone can write one: a manufacturer for its lasers, a user for a laser nobody has added yet, or PiLight's own developers for the lasers PiLight ships with.
 
 ## 1. Why

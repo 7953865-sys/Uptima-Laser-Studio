@@ -1383,7 +1383,9 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .layer-row.sub .sub-remove:hover { color: var(--text); border-color: var(--muted); }
 
 /* Calibrate Laser… (CalibrateDialog.tsx) */
-.modal.calibrate-dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+/* one size whichever tab shows (the user, 2026-12-14: switching tabs resized it): fits every tab in German (the
+   tallest, Rotary on a galvo, 711 px) except the Galvo lens steps, which scroll in the body, as any tab does on a short screen */
+.modal.calibrate-dialog { width: min(920px, calc(100vw - 40px)); height: min(780px, calc(100vh - 40px)); display: flex; flex-direction: column; }
 .calibrate-tabs { padding: 0 16px; }
 .calibrate-body { overflow: auto; flex: 1; min-height: 0; }
 .calibrate-position { display: flex; gap: 18px; padding: 14px 16px; align-items: flex-start; }

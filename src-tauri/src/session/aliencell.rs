@@ -36,8 +36,7 @@ impl Connect for AliencellConnect {
         let feed = Feed::connect(&client.host).map_err(|e| format!("The Aliencell's reports didn't connect: {e}"))?;
         let bed = (machine.bed_w, machine.bed_h);
         cx.start(move |app, rx| {
-            let state = info.state;
-            let mut s = Session_ { client, feed, info, state, job: Job::None, last_report: Instant::now(), last_status: Instant::now(), pos: None, bed };
+            let mut s = Session_::new(client, feed, info, bed);
             crate::session::emit(&app, "laser-console", ConsoleMsg {
                 dir: "info",
                 text: format!(
@@ -60,6 +59,8 @@ impl Connect for AliencellConnect {
 #[derive(PartialEq, Debug)]
 enum Job {
     None,
+    /// sent, but the laser's answer got lost: it may be waiting for its button, though PiLight said it failed
+    Unsure { est_ms: u64 },
     /// sent; the laser waits for its button
     Ready { sent: Instant, est_ms: u64 },
     /// the button was pressed: the laser gets ready (states 3, 5)
@@ -94,7 +95,12 @@ fn state_name(state: i32) -> &'static str {
 }
 
 impl Session_ {
-    fn take_photo(&mut self, h: &Host) -> Result<String, String> {
+    fn new(client: Aliencell, feed: Feed, info: crate::aliencell::Info, bed: (f64, f64)) -> Self {
+        let state = info.state;
+        Session_ { client, feed, info, state, job: Job::None, last_report: Instant::now(), last_status: Instant::now(), pos: None, bed }
+    }
+
+    fn take_photo<R: Runtime>(&mut self, h: &Host<R>) -> Result<String, String> {
         if let Some(why) = self.not_ready() {
             return Err(why);
         }
@@ -149,7 +155,7 @@ impl Session_ {
         }
     }
 
-    fn progress(&self, h: &Host, running: bool, est_ms: u64, done_ms: u64, since: Instant) {
+    fn progress<R: Runtime>(&self, h: &Host<R>, running: bool, est_ms: u64, done_ms: u64, since: Instant) {
         let est = est_ms.max(1) as usize;
         let p = Progress {
             running,
@@ -164,7 +170,7 @@ impl Session_ {
         crate::session::emit(h.app, "laser-progress", p);
     }
 
-    fn status(&mut self, h: &Host, force: bool) {
+    fn status<R: Runtime>(&mut self, h: &Host<R>, force: bool) {
         if !force && self.last_status.elapsed() < Duration::from_millis(100) {
             return;
         }
@@ -174,7 +180,7 @@ impl Session_ {
         crate::session::emit(h.app, "laser-status", st);
     }
 
-    fn on_state(&mut self, h: &Host, state: i32) {
+    fn on_state<R: Runtime>(&mut self, h: &Host<R>, state: i32) {
         if state == self.state {
             return;
         }
@@ -182,10 +188,17 @@ impl Session_ {
         self.state = state;
         self.status(h, true);
         match (&self.job, state) {
-            (Job::Ready { est_ms, .. }, 3 | 5 | 6) => {
+            (Job::Ready { est_ms, .. } | Job::Unsure { est_ms }, 3 | 5 | 6) => {
                 let est = *est_ms;
                 h.console("info", "The button was pressed: the laser is getting ready…".into());
                 self.job = Job::Preparing { since: Instant::now(), est_ms: est };
+            }
+            (Job::Unsure { .. }, 4) => {
+                h.console("error", "The laser did get that job: its button would start it. Turn the laser off and on to drop it.".into());
+            }
+            (Job::Unsure { .. }, 2) if was == 4 => {
+                h.console("info", "The laser dropped that job.".into());
+                self.job = Job::None;
             }
             _ => {}
         }
@@ -228,7 +241,7 @@ impl Session_ {
         }
     }
 
-    fn report(&mut self, h: &Host, name: &str, f: &Fields) {
+    fn report<R: Runtime>(&mut self, h: &Host<R>, name: &str, f: &Fields) {
         match name {
             "RealtimeData" => {
                 if let Some(p) = f.obj("d.pos") {
@@ -260,12 +273,12 @@ impl Session_ {
     }
 }
 
-impl Session for Session_ {
-    fn line(&mut self, h: &Host, _l: String) {
+impl<R: Runtime> Session<R> for Session_ {
+    fn line(&mut self, h: &Host<R>, _l: String) {
         h.console("error", "This connection (Aliencell's own, on Wi-Fi) doesn't take typed G-code.".into());
     }
 
-    fn planned_frame(&mut self, h: &Host, path: Vec<(f64, f64)>, m: Box<Machine>, _thickness: f64) {
+    fn planned_frame(&mut self, h: &Host<R>, path: Vec<(f64, f64)>, m: Box<Machine>, _thickness: f64) {
         if let Some(why) = self.not_ready() {
             return h.console("error", why);
         }
@@ -284,8 +297,8 @@ impl Session for Session_ {
         }
     }
 
-    fn planned_job(&mut self, h: &Host, job: Box<pilight_core::plan::Job>, m: Box<Machine>, thickness: f64, _task: String) -> Next {
-        if !matches!(self.job, Job::None) {
+    fn planned_job(&mut self, h: &Host<R>, job: Box<pilight_core::plan::Job>, m: Box<Machine>, thickness: f64, _task: String) -> Next {
+        if !matches!(self.job, Job::None | Job::Unsure { .. }) {
             h.console("error", "A job is already waiting or running on the laser. Press its button to stop it first.".into());
             return Next::Go;
         }
@@ -329,14 +342,21 @@ impl Session for Session_ {
                 h.console("info", "Ready ✓ — press the button on the laser to start. Pressing it again pauses the job.".into());
                 self.job = Job::Ready { sent: Instant::now(), est_ms };
             }
-            Err(e) => h.console("error", format!("Could not send the job: {e}")),
+            Err(e) => {
+                h.console("error", format!("Could not send the job: {e}"));
+                // it may have heard ExecFile, with only its answer lost, and no known command takes a job back
+                if self.client.unanswered {
+                    self.job = Job::Unsure { est_ms };
+                    h.alert("The laser stopped answering while it got the job ready, so it may have it. Don't press its button: turn the laser off and on first.".into());
+                }
+            }
         }
         Next::Go
     }
 
     /// The bed photo (the Camera panel's Take photo): the laser takes it (state 10, ~15 s), then it's cut to the work
     /// area and sent as a field photo, which lines up with the bed by scale alone.
-    fn photo(&mut self, h: &Host, _camera: String, _thickness: f64) -> Next {
+    fn photo(&mut self, h: &Host<R>, _camera: String, _thickness: f64) -> Next {
         let res = self.take_photo(h);
         let msg = match res {
             Ok(path) => {
@@ -352,17 +372,17 @@ impl Session for Session_ {
         Next::Go
     }
 
-    fn realtime(&mut self, h: &Host, b: u8) {
+    fn realtime(&mut self, h: &Host<R>, b: u8) {
         if matches!(b, b'!' | b'~') {
             h.console("error", "PiLight can't pause this laser: press the button on the laser to pause or carry on.".into());
         }
     }
 
-    fn stop(&mut self, h: &Host) {
+    fn stop(&mut self, h: &Host<R>) {
         h.console("error", "PiLight can't stop this laser: press the button on the laser to pause the job (turning the laser off and on drops it).".into());
     }
 
-    fn poll(&mut self, h: &Host) -> Next {
+    fn poll(&mut self, h: &Host<R>) -> Next {
         for _ in 0..20 {
             match self.feed.next() {
                 Ok(Some((name, f))) => {
@@ -388,6 +408,16 @@ impl Session for Session_ {
         }
         Next::Go
     }
+
+    /// The connection is ending. The laser keeps its job, and no known command takes it back: say so.
+    fn close(&mut self, h: &Host<R>) {
+        match self.job {
+            Job::Ready { .. } => h.alert("The job is still on the laser, and its button would start it. Turn the laser off and on to drop the job.".into()),
+            Job::Preparing { .. } | Job::Running { .. } => h.alert("The job may still be running on the laser. Check it: its button pauses the job.".into()),
+            // Unsure: already told not to press the button
+            Job::None | Job::Unsure { .. } => {}
+        }
+    }
 }
 
 /// The job's time at its feeds (no acceleration), for the progress bar until the laser reports.
@@ -400,4 +430,179 @@ fn estimate_ms(job: &pilight_core::plan::Job, m: &Machine, b: &pilight_core::ali
         (x, y) = (nx, ny);
     }
     (s * 1000.0) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::aliencell::fake;
+    use std::sync::mpsc::{channel, Sender};
+    use std::sync::{Arc, Mutex};
+    use tauri::{test::MockRuntime, Listener};
+
+    /// PiLight's side of a connection to the pretend laser.
+    struct Bench {
+        _app: tauri::App<MockRuntime>,
+        laser: fake::Shared,
+        tx: Sender<Cmd>,
+        log: Arc<Mutex<Vec<String>>>,
+        thread: std::thread::JoinHandle<()>,
+    }
+
+    fn x1() -> Box<Machine> {
+        serde_json::from_str(r#"{"controller":"grbl","family":"aliencell","model":"X1-PW20-01","watts":20,"origin":"rearLeft","bedW":610,"bedH":465,"maxRate":24000}"#).unwrap()
+    }
+
+    impl Bench {
+        fn new() -> Bench {
+            let (net, laser) = fake::start();
+            let mut client = Aliencell::connect_at("127.0.0.1", net).unwrap();
+            let info = client.info().unwrap();
+            let feed = Feed::connect_at("127.0.0.1", net).unwrap();
+            let app = tauri::test::mock_app();
+            let log = Arc::new(Mutex::new(Vec::new()));
+            for name in ["laser-console", "laser-alert", "laser-closed"] {
+                let log = log.clone();
+                app.listen_any(name, move |e| log.lock().unwrap().push(format!("{name} {}", e.payload())));
+            }
+            let (tx, rx) = channel();
+            let h = app.handle().clone();
+            let thread = std::thread::spawn(move || crate::session::run(&h, &rx, &mut Session_::new(client, feed, info, (610.0, 465.0))));
+            Bench { _app: app, laser, tx, log, thread }
+        }
+        fn heard(&self, event: &str, text: &str) -> bool {
+            self.log.lock().unwrap().iter().any(|l| l.starts_with(event) && l.contains(text))
+        }
+        /// wait until `event` says `text` (at most 8 s)
+        fn hears(&self, event: &str, text: &str) {
+            let end = Instant::now() + Duration::from_secs(8);
+            while !self.heard(event, text) {
+                assert!(Instant::now() < end, "never heard {event} {text:?}: {:#?}", self.log.lock().unwrap());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        fn start_job(&self) {
+            let mv = |x, power, rapid| pilight_core::plan::Mv { x, y: 20.0, power, feed: 3000.0, rapid };
+            let section = pilight_core::plan::Section { layer: Default::default(), moves: vec![mv(20.0, 0.0, true), mv(60.0, 0.5, false)], depth: 0.0, repeat: 1 };
+            let job = pilight_core::plan::Job { sections: vec![section], ..Default::default() };
+            self.tx.send(Cmd::JobV2(Box::new(job), x1(), 0.0, String::new())).unwrap();
+        }
+        fn frame(&self) {
+            let path = vec![(20.0, 20.0), (60.0, 20.0), (60.0, 60.0), (20.0, 20.0)];
+            self.tx.send(Cmd::FrameV2(path, x1(), 0.0)).unwrap();
+        }
+        /// the laser goes through these states
+        fn laser_goes(&self, states: &[i32]) {
+            for &s in states {
+                self.laser.lock().unwrap().state = s;
+                std::thread::sleep(Duration::from_millis(150));
+            }
+        }
+        /// disconnect; everything said, and what the laser was asked
+        fn leave(self) -> (String, Vec<String>) {
+            let _ = self.tx.send(Cmd::Disconnect);
+            self.thread.join().unwrap();
+            let asked = self.laser.lock().unwrap().asked.clone();
+            let log = self.log.lock().unwrap().join("\n");
+            (log, asked)
+        }
+    }
+
+    #[test]
+    fn a_job_waits_for_the_button_then_runs_to_the_end() {
+        let b = Bench::new();
+        b.start_job();
+        b.hears("laser-console", "Ready ✓");
+        b.laser_goes(&[3, 5, 6]);
+        b.hears("laser-console", "The job is running.");
+        b.laser_goes(&[2]);
+        b.hears("laser-console", "Job complete");
+        let (log, asked) = b.leave();
+        assert!(!log.contains("laser-alert"), "nothing to warn about: {log}");
+        assert_eq!(asked, ["ExecFile", "CancelReadyTask"]);
+    }
+
+    /// The laser took the job and only its answer got lost: its button would start it, so say so, and follow the job if
+    /// the button is pressed all the same.
+    #[test]
+    fn a_job_whose_answer_got_lost_is_an_alert() {
+        let b = Bench::new();
+        b.laser.lock().unwrap().late = Some(("ExecFile", 1500));
+        b.start_job();
+        b.hears("laser-console", "Could not send the job");
+        b.hears("laser-alert", "Don't press its button");
+        b.hears("laser-console", "The laser did get that job");
+        b.start_job();
+        b.hears("laser-console", "A job is waiting on the laser for its button");
+        b.laser_goes(&[3, 5, 6]);
+        b.hears("laser-console", "The job is running.");
+        b.laser_goes(&[2]);
+        b.hears("laser-console", "Job complete");
+        assert_eq!(b.leave().1, ["ExecFile", "CancelReadyTask"]);
+    }
+
+    /// It never got the job: PiLight can't know that, but Start works again.
+    #[test]
+    fn start_works_again_after_a_lost_answer_if_the_laser_is_idle() {
+        let b = Bench::new();
+        {
+            let mut l = b.laser.lock().unwrap();
+            (l.late, l.refuse) = (Some(("ExecFile", 600)), Some("ExecFile"));
+        }
+        b.start_job();
+        b.hears("laser-alert", "Don't press its button");
+        {
+            let mut l = b.laser.lock().unwrap();
+            (l.late, l.refuse) = (None, None);
+        }
+        b.start_job();
+        b.hears("laser-console", "Ready ✓");
+        b.leave();
+    }
+
+    /// The frame's late OK must not be taken for the job's answer (the laser refused the job).
+    #[test]
+    fn a_late_answer_is_not_taken_for_the_next_one() {
+        let b = Bench::new();
+        {
+            let mut l = b.laser.lock().unwrap();
+            (l.late, l.refuse) = (Some(("WalkBorder", 600)), Some("ExecFile"));
+        }
+        b.frame();
+        b.hears("laser-console", "Could not frame");
+        std::thread::sleep(Duration::from_millis(500));
+        b.start_job();
+        b.hears("laser-console", "the laser refused ExecFile");
+        let (log, _) = b.leave();
+        assert!(!log.contains("Ready ✓"), "{log}");
+        assert!(!log.contains("laser-alert"), "a refused job isn't on the laser: {log}");
+    }
+
+    #[test]
+    fn disconnecting_with_a_job_on_the_laser_is_an_alert() {
+        let b = Bench::new();
+        b.start_job();
+        b.hears("laser-console", "Ready ✓");
+        let (log, _) = b.leave();
+        assert!(log.contains("laser-alert") && log.contains("its button would start it"), "{log}");
+        let alert = log.find("laser-alert").unwrap();
+        assert!(alert < log.find("laser-closed").unwrap(), "said while the tab still has the connection");
+    }
+
+    #[test]
+    fn losing_the_laser_is_an_alert_if_it_has_a_job() {
+        for (states, says) in [(&[][..], "its button would start it"), (&[3, 5, 6][..], "may still be running")] {
+            let b = Bench::new();
+            b.start_job();
+            b.hears("laser-console", "Ready ✓");
+            b.laser_goes(states);
+            b.laser.lock().unwrap().gone = true;
+            b.hears("laser-closed", "");
+            assert!(b.heard("laser-alert", says), "{:#?}", b.log.lock().unwrap());
+        }
+        let b = Bench::new();
+        b.laser.lock().unwrap().gone = true;
+        b.hears("laser-closed", "");
+        assert!(!b.heard("laser-alert", ""), "no job, nothing to warn about");
+    }
 }

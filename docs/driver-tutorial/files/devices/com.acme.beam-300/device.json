@@ -1,0 +1,17 @@
+{
+  "pidev": 1,
+  "id": "com.acme.beam-300",
+  "version": "1.0.0",
+  "manufacturer": "Acme",
+  "model": "Beam 300",
+  "author": "Acme",
+  "about": "Diode laser. On Wi-Fi PiLight uses Acme's own connection: jobs go to the laser and start with its button. On USB it takes GRBL G-code.",
+  "laser": {
+    "kind": "diode",
+    "motion": "gantry",
+    "watts": [10, 20],
+    "workArea": { "x": 300, "y": 200, "origin": "rearLeft" }
+  },
+  "driver": { "id": "acme", "settings": { "profile": "beam" } },
+  "connect": { "start": "wifi", "wifi": {}, "usb": {} }
+}
