@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pilight.app/schema/pidev-1.json",
+  "title": "PiLight laser device (device.json in a .pidev)",
+  "description": "docs/PIDEV.md. Unknown keys are kept and ignored. Driver settings and layer fields are checked against the driver's descriptor (src/lib/pidev/drivers.ts).",
+  "type": "object",
+  "required": ["pidev", "id", "version", "manufacturer", "model", "laser", "driver"],
+  "properties": {
+    "pidev": { "type": "integer", "enum": [1] },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9][a-z0-9-]*)+$", "description": "reverse-domain style, never reused" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "manufacturer": { "type": "string", "minLength": 1 },
+    "model": { "type": "string", "minLength": 1 },
+    "author": { "type": "string" },
+    "license": { "type": "string" },
+    "about": { "type": "string" },
+    "image": { "type": "string" },
+    "app": { "type": "string", "description": "the manufacturer's own app for its lasers (named in the laser test); LightBurn if not given" },
+    "supportUrl": { "type": "string", "pattern": "^https://" },
+    "verified": { "type": "boolean" },
+    "laser": {
+      "type": "object",
+      "required": ["kind", "motion"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["diode", "co2", "fiber", "mopa", "uv"] },
+        "motion": { "type": "string", "enum": ["gantry", "galvo"] },
+        "watts": { "type": "array", "items": { "type": "number", "minimum": 0 } },
+        "spot": { "type": "number", "minimum": 0 },
+        "workArea": {
+          "type": "object",
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number", "minimum": 1 },
+            "y": { "type": "number", "minimum": 1 },
+            "origin": { "type": "string", "enum": ["frontLeft", "rearLeft", "rearRight", "center"] }
+          }
+        },
+        "maxHeight": { "type": "number", "minimum": 0 },
+        "features": {
+          "type": "object",
+          "properties": {
+            "zAxis": { "type": "boolean" },
+            "rotary": { "type": "boolean" },
+            "airAssist": { "type": "boolean" },
+            "camera": { "type": "boolean" },
+            "autoFocus": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "driver": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" },
+        "minDriverVersion": { "type": "integer", "minimum": 1 },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "profile": { "type": "string", "description": "Drivers with profiles (xTool): one the driver's descriptor lists" },
+            "options": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Driver options that differ from the profile's (docs/PIDEV.md §6.3)" }
+          }
+        }
+      }
+    },
+    "connect": {
+      "type": "object",
+      "properties": {
+        "start": { "type": "string", "enum": ["usb", "wifi", "ethernet", "file"] },
+        "usb": {
+          "type": "object",
+          "properties": {
+            "ids": { "type": "array", "items": { "type": "object", "required": ["vid", "pid"], "properties": { "vid": { "type": "string", "pattern": "^0x[0-9a-fA-F]{4}$" }, "pid": { "type": "string", "pattern": "^0x[0-9a-fA-F]{4}$" } } } },
+            "baud": { "type": "integer", "minimum": 1200 }
+          }
+        },
+        "wifi": { "$ref": "#/$defs/network" },
+        "ethernet": { "$ref": "#/$defs/network" },
+        "file": { "type": "object", "properties": { "extension": { "type": "string" } } },
+        "grblBanner": { "type": "array", "items": { "type": "string" } },
+        "reportsAs": { "type": "array", "items": { "type": "string" }, "description": "What the laser answers when asked which model it is (an xTool's machineInfo machineType)" }
+      }
+    },
+    "layerFields": {
+      "type": "object",
+      "properties": {
+        "hide": { "type": "array", "items": { "type": "string" } },
+        "show": { "type": "array", "items": { "type": "string" } },
+        "ranges": { "type": "object", "additionalProperties": { "$ref": "#/$defs/range" } },
+        "custom": { "type": "array", "items": { "type": "object", "required": ["key", "label", "kind"] } }
+      }
+    },
+    "corrections": { "$ref": "#/$defs/corrections" },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "default": { "type": "boolean" },
+          "about": { "type": "string" },
+          "verified": { "type": "boolean" },
+          "set": { "type": "object", "description": "dotted paths (\"laser.workArea\") to values; objects merge, anything else replaces" },
+          "materials": { "type": "string", "description": "the materials set this version uses" }
+        }
+      }
+    },
+    "settingsPages": { "type": "array", "items": { "type": "object" } },
+    "materials": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string" },
+        "sets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["byWatts"],
+            "properties": {
+              "source": { "type": "string" },
+              "byWatts": { "type": "object", "additionalProperties": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "macros": { "type": "array", "items": { "type": "object" } }
+  },
+  "$defs": {
+    "network": {
+      "type": "object",
+      "properties": {
+        "discover": { "type": "object", "properties": { "family": { "type": "string" }, "nameStartsWith": { "type": "string" } } },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "setupVia": { "type": "string", "enum": ["usb", "wifi", "ethernet"] },
+        "note": { "type": "string" }
+      }
+    },
+    "range": {
+      "type": "object",
+      "properties": {
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "minimum": 0 },
+        "default": { "type": "number" },
+        "hint": { "type": "string" }
+      }
+    },
+    "corrections": {
+      "type": "object",
+      "properties": {
+        "lens": {
+          "type": "object",
+          "properties": {
+            "fieldSize": { "type": "number", "minimum": 1 },
+            "cor": { "type": "string", "description": "a lens corrections table in the package: PiLight's JSON form ({unitsPerMm, dx, dy})" },
+            "calibration": { "type": "string", "description": "a PiLight field calibration in the package (JSON)" }
+          }
+        },
+        "scale": { "type": "object", "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "skew": { "type": "number" } } }
+      }
+    }
+  }
+}

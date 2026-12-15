@@ -15,6 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "docs" / "help"
 OUT = ROOT / "site" / "help"
+# the website's own address (the user registered it 2026-12-15): canonical links and the sitemap
+SITE_URL = "https://pilight.app"
 
 
 def load_icons() -> dict[str, str]:
@@ -379,6 +381,7 @@ def page(title: str, file: str, body: str, pages, toc, current: str, prev=None, 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{head_title}</title>
+<link rel="canonical" href="{SITE_URL}/help/{'' if file == 'index.html' else file}">
 <link rel="icon" href="../img/favicon.png">
 <!-- made by scripts/make-help.py from docs/help/: edit the Markdown there, not this file -->
 <style>{STYLE}</style>
@@ -427,7 +430,15 @@ def main():
     (OUT / "index.html").write_text(page("PiLight Help", "index.html", front, pages, [], "index.html", None, pages[0] if pages else None))
     index = [{"file": p["file"], "title": p["title"], "sections": p["search"]} for p in pages]
     (OUT / "help-index.json").write_text(json.dumps(index, ensure_ascii=False))
-    print(f"{len(pages)} pages → {OUT.relative_to(ROOT)}/")
+    # the site's sitemap (its two pages and every help page) and the device-file schema at the address its $id
+    # gives, kept in step with the app's copy
+    urls = [f"{SITE_URL}/", f"{SITE_URL}/mission.html", f"{SITE_URL}/help/"] + [f"{SITE_URL}/help/{p['file']}" for p in pages]
+    (ROOT / "site" / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                               + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+    schema = ROOT / "site" / "schema" / "pidev-1.json"
+    schema.parent.mkdir(exist_ok=True)
+    schema.write_text((ROOT / "src" / "lib" / "pidev" / "pidev.schema.json").read_text())
+    print(f"{len(pages)} pages → {OUT.relative_to(ROOT)}/, sitemap.xml, schema/pidev-1.json")
 
 
 if __name__ == "__main__":
