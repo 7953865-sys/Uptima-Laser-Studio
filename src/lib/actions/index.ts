@@ -7,6 +7,7 @@ export * from "./production";
 export * from "./art";
 export * from "./shapes";
 export * from "./tangent";
+export * from "./materialTest";
 export * from "./printAndCut";
 export * from "./menu";
 export * from "./project";

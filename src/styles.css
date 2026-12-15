@@ -605,7 +605,20 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .job-result.run { color: var(--accent); }
 
 /* ---- Material test */
-.test-dialog { width: 780px; }
+.test-dialog { width: min(1140px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+/* the picture of the test on the left, the settings on the right */
+.test-split { display: flex; min-height: 0; flex: 1; }
+.test-split > .test-body { flex: 1; min-width: 0; }
+.test-side { width: 340px; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 0 14px 16px; }
+.test-preview { aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); background: #efe9df; display: flex; padding: 6px; box-sizing: border-box; }
+.test-preview svg { width: 100%; height: 100%; }
+.test-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.test-facts > div { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 7px; background: var(--panel-2, color-mix(in srgb, var(--text) 5%, transparent)); }
+.test-facts em { font-style: normal; font-size: 11px; color: var(--muted); }
+.test-facts b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.test-facts b.stale { opacity: 0.45; }
+.test-note { font-size: 11px; line-height: 1.4; }
+.test-dialog footer .btn.danger { min-width: 70px; }
 .test-size { box-sizing: border-box; min-height: calc(2 * 1.45em + 14px); line-height: 1.45; padding: 6px 8px; border-width: 1px; border-style: solid; border-radius: 7px; font-size: 12px; }
 .test-size.muted-text { border-color: transparent; }
 .test-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; }

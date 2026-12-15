@@ -29,7 +29,7 @@ import { parseLbdev } from "../src/lib/lbdev";
 import { parseLbrn } from "../src/lib/lbrn";
 import { expandSubLayers, findLayer, fullName, moveSub, pictureOutline } from "../src/lib/subLayers";
 import { DEFAULT_SETTINGS, normalizeEntry } from "../src/lib/library";
-import { PARAM_INFO, defaultAxis, labelWidth, planTest, type TestParam } from "../src/lib/materialTest";
+import { PARAM_INFO, defaultAxis, labelWidth, planTest, testShades, type TestParam } from "../src/lib/materialTest";
 
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
@@ -842,6 +842,24 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const spec = (cell: number) => ({ name: "t", rows: defaultAxis("speed", true), cols: defaultAxis("power", true), mode: "fill" as const, base: { speed: 100, power: 50, interval: 0.1, passes: 1, frequency: 30 }, cell, gap: 3, x: 0, y: 0, labels: true, labelSize: 2 });
   const fits = (cell: number) => { const p = planTest(spec(cell)); return p.fullWidth <= 110 && p.fullHeight <= 110; };
   ok(fits(8) && !fits(20), `material test fit check: 8 mm squares fit a 110 mm field (${fits(8)}), 20 mm squares don't (${!fits(20)})`);
+}
+
+// the Material Test picture (2026-12-15): slower and stronger squares come out darker, 0 % power stays blank, and
+// every shade is between blank and black; passes and a closer fill interval darken too
+{
+  const base = { speed: 100, power: 50, interval: 0.1, passes: 1, frequency: 30 };
+  const spec = { name: "t", rows: { param: "speed" as const, from: 20, to: 200, count: 5 }, cols: { param: "power" as const, from: 0, to: 100, count: 5 }, mode: "fill" as const, base, cell: 10, gap: 4, x: 0, y: 0, labels: false, labelSize: 3 };
+  const p = planTest(spec);
+  const sh = testShades(p.cells, "fill");
+  const at = (r: number, c: number) => sh[p.cells.findIndex((q) => q.row === r && q.col === c)];
+  const rowsDarken = [0, 1, 2, 3].every((r) => at(r, 3) > at(r + 1, 3)); // faster down the rows: lighter
+  const colsDarken = [1, 2, 3].every((c) => at(2, c) < at(2, c + 1)); // more power across: darker
+  const blank = [0, 1, 2, 3, 4].every((r) => at(r, 0) === 0);
+  const inRange = sh.every((v) => v >= 0 && v < 1);
+  const passes = testShades([{ settings: { speed: 100, powerMax: 50, interval: 0.1, passes: 1 } }, { settings: { speed: 100, powerMax: 50, interval: 0.1, passes: 3 } }], "fill");
+  const interval = testShades([{ settings: { speed: 100, powerMax: 50, interval: 0.2 } }, { settings: { speed: 100, powerMax: 50, interval: 0.05 } }], "fill");
+  ok(rowsDarken && colsDarken && blank && inRange && passes[1] > passes[0] && interval[1] > interval[0],
+    `material test shading: slower darker ${rowsDarken}, more power darker ${colsDarken}, 0 % blank ${blank}, in range ${inRange}, passes ${passes}, interval ${interval}`);
 }
 
 // connecting by itself (at launch and when picked in the Laser pane, `connectionOf`): only a connection the laser's

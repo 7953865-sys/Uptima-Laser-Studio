@@ -40,18 +40,21 @@ export interface TestSpec {
   labelSize: number;
 }
 
-/** Evenly spaced values from `from` to `to` (rounded sensibly; integers for passes). */
+/** Evenly spaced values from `from` to `to`: whole numbers for everything but the line interval (the user,
+ *  2026-12-15: "137.5 mm/s" was more than a test card needs), at least 1 for speed and passes. */
 export function axisValues(a: Axis): number[] {
   const n = Math.max(1, Math.round(a.count));
   const vals = Array.from({ length: n }, (_, i) => (n === 1 ? a.from : a.from + ((a.to - a.from) * i) / (n - 1)));
-  const int = PARAM_INFO[a.param].integer;
-  return vals.map((v) => (int ? Math.max(1, Math.round(v)) : Math.round(v * 1000) / 1000));
+  if (a.param === "interval") return vals.map((v) => Math.round(v * 1000) / 1000);
+  const least = a.param === "speed" || a.param === "passes" ? 1 : 0;
+  return vals.map((v) => Math.max(least, Math.round(v)));
 }
 
 /** A value as written on the test card; speeds in the laser's speed unit (stored in mm/s). */
 export const fmtValue = (p: TestParam, v: number, su: SpeedUnit = "mm/s") =>
   p === "speed" ? fmtSpeed(v, su).split(" ")[0]
   : p === "interval" && su.startsWith("in") ? String(+(v / 25.4).toFixed(4))
+  : p === "interval" ? v.toFixed(3) // always three places, "0.100" (the user, 2026-12-15)
   : `${v}${p === "power" ? "%" : p === "passes" ? "×" : ""}`;
 
 export interface CellPlan {
@@ -146,4 +149,22 @@ export function defaultAxis(p: TestParam, galvo: boolean): Axis {
     case "passes": return { param: p, from: 1, to: 4, count: 4 };
     case "frequency": return { param: p, from: 20, to: 100, count: 5 };
   }
+}
+
+/** Roughly how much a square's settings put into the material: power and passes, over speed, and over the line
+ *  interval for a fill. Frequency isn't counted (its effect depends on the source). Only compared within a test. */
+export function testEnergy(st: Partial<Layer>, mode: LayerMode): number {
+  const p = Math.max(0, st.powerMax ?? 0) * Math.max(1, st.passes ?? 1);
+  const v = Math.max(0.001, st.speed ?? 1);
+  return mode === "fill" ? p / (v * Math.max(0.001, st.interval ?? 0.1)) : p / v;
+}
+
+/** How dark each square might come out, 0 (untouched) to 1 (black), for the dialog's picture: the middle square of
+ *  the test is a mid grey, more energy darker and less lighter, 0 power blank. A guide, not a prediction. */
+export function testShades(cells: { settings: Partial<Layer> }[], mode: LayerMode): number[] {
+  const e = cells.map((c) => testEnergy(c.settings, mode));
+  const sorted = e.filter((v) => v > 0).sort((a, b) => a - b);
+  if (!sorted.length) return e.map(() => 0);
+  const mid = sorted[Math.floor(sorted.length / 2)];
+  return e.map((v) => (v <= 0 ? 0 : Math.min(0.94, Math.max(0.1, 1 - Math.exp((-Math.LN2 * v) / mid)))));
 }

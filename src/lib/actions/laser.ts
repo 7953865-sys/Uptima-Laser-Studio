@@ -1,9 +1,8 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
-import { workArea } from "../workArea";
 import { rotarySteps } from "../rotarySteps";
 import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
-import { fmtLen, speedUnitFor } from "../units";
+import { fmtLen } from "../units";
 import { capsFor, linkCaps, measureHow, rotaryRefused } from "../caps";
 import { openSimWindow } from "../simLink";
 import { patchMachine } from "../machineSettings";
@@ -12,17 +11,15 @@ import { getPrefs } from "../prefs";
 import { t } from "../i18n";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import { rectPath, translate, unionBox } from "../geom";
-import { commit, getState, packedPreview, holdTab, inTab, makeLayer, newId, newSessionId, setState, tabLocal, toast, log, type ConnKind } from "../store";
+import { unionBox } from "../geom";
+import { getState, packedPreview, holdTab, inTab, newSessionId, setState, tabLocal, toast, log, type ConnKind } from "../store";
 import { jobLost, jobStarted, jobStopping } from "../jobLog";
 import { onStart } from "../series";
-import { PARAM_INFO, planTest, testName, type TestSpec } from "../materialTest";
-import type { Item, Machine, TextSpec } from "../types";
+import type { Machine } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
 import { frameMoves, galvoRotaryLoop } from "../frame";
 import { isGrbl } from "../macros";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
-import { textToPaths } from "./text";
 import { heldToRanges } from "../pidev/layerFields";
 
 // ---------------------------------------------------------------- output
@@ -121,48 +118,9 @@ export async function exportMachineFile() {
   toast(`Exported ${path.split(/[\\/]/).pop()}`);
 }
 
-/** Power × speed grid. Each cell gets its own layer so settings can differ. */
 /** Tools ▸ Material Test…: open the generator. */
 export function materialTest() {
   setState({ materialTestOpen: true });
-}
-
-/**
- * Build a test grid: one layer per cell (so each burns with its own values),
- * labels engraved on their own layer, the whole lot grouped so it moves as one.
- */
-export async function materialTestGrid(spec: TestSpec) {
-  const m = getState().machine;
-  const galvo = m?.motion === "galvo";
-  const plan = planTest(spec, speedUnitFor(getState().units, getPrefs().speedTime));
-  const doc = getState().doc;
-  const layers = [...doc.layers];
-  const gid = newId("g");
-  const items: Item[] = [];
-  for (const c of plan.cells) {
-    const l = makeLayer(layers.length, { ...c.settings, name: c.name });
-    layers.push(l);
-    items.push({ kind: "vector", id: newId(), layerId: l.id, name: c.name, paths: [rectPath(c.x, c.y, spec.cell, spec.cell)], groupId: gid });
-  }
-  if (plan.labels.length) {
-    const lab = makeLayer(layers.length, { name: `${testName(spec)} labels`, mode: "fill", speed: galvo ? 1000 : Math.max(spec.base.speed, 100), powerMax: 30, interval: galvo ? 0.03 : 0.1, color: "#9aa3ad" });
-    layers.push(lab);
-    for (const t of plan.labels) {
-      try {
-        const ts: TextSpec = { content: t.text, font: "Helvetica", size: spec.labelSize, bold: true, italic: false };
-        const paths = await textToPaths(ts, t.x, t.y);
-        items.push({ kind: "vector", id: newId(), layerId: lab.id, name: `Label ${t.text}`, paths, groupId: gid });
-      } catch {
-        /* a missing label isn't worth failing the grid for */
-      }
-    }
-  }
-  // the whole test (squares and labels) goes in the middle of the work area
-  const box = unionBox(items);
-  const placed = box && m ? items.map((it) => translate(it, workArea(m).w / 2 - (box.minX + box.maxX) / 2, workArea(m).h / 2 - (box.minY + box.maxY) / 2)) : items;
-  commit({ ...getState().doc, layers, items: [...getState().doc.items, ...placed] }, { selection: placed.map((i) => i.id) });
-  const r = PARAM_INFO[spec.rows.param].label.toLowerCase(), c = PARAM_INFO[spec.cols.param].label.toLowerCase();
-  toast(`Added “${testName(spec)}”, a ${spec.rows.count}×${spec.cols.count} test: rows = ${r}, columns = ${c}${plan.labels.length ? ", labels on their own layer" : ""}.`);
 }
 
 // ---------------------------------------------------------------- laser

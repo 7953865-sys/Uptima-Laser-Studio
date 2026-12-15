@@ -485,19 +485,29 @@ looks best on your material. Then you copy that square's settings into a layer a
 4. Under **Everything else**, choose **Line** or **Fill** and set the values that stay the same in every square.
 5. Under **Layout**, set the **Square** size, the **Gap** between squares and the **Label height**.
 6. Leave **Engrave labels** on to burn the row and column values beside the grid.
-7. Click **Add test grid**.
+7. Choose where it goes under **Place it**: **Middle of the work area**, or **At position**, then set **X** and **Y**
+   for the test's lower-left corner (labels included). Like the rulers, they count from the lower-left corner of the
+   work area, Y going up. The dialog warns you if the test would run off the work area.
+8. Click **Frame** to see where it will burn, then **Start**.
 
-The grid is placed in the middle of the work area. Each square gets its own layer, named with its values (for
-example "Material test: S100 · P50%"), and the labels go on a layer of their own ("Material test labels") that you
-can adjust. The dialog shows the test's size, and warns you if it's bigger than the work area.
+The picture on the left shows the test as you set it up, with each square shaded by how much its settings put into
+the material: darker for slower, stronger or more passes. It's a guide only; your material decides the real result.
+Under it are the number of squares, the estimated time and the test's size. The dialog warns you if the test is
+bigger than the work area.
+
+The test burns straight from the dialog and nothing is added to your design, so there are no test layers to clean
+up afterwards. While the dialog is open the test is shown on a page of its own; closing the dialog takes it away.
+
+To move or change the test before burning it, click **Add to Project** instead. The test is then added to your
+design: each square on its own layer, named with its values (for example "Material test: S100 · P50%"), and the
+labels on a layer of their own ("Material test labels").
 
 A sensible first test on a diode or CO2 laser is the one the dialog starts with: speed down the rows (50 to
 400 mm/s) and power across the columns (20 to 100%), five of each, on a Fill. Galvo lasers start with their own
 faster speeds and finer line interval.
 
-After the test, find the best square, select it to see its layer's settings, and save them to the library (see
-[Saving a layer's settings](#saving-a-layers-settings)). Remove the test layers afterwards with **Remove unused
-layers** once their squares are deleted.
+After the test, find the best square and read its speed and power from the labels. Set a layer to those values and
+save them to the library (see [Saving a layer's settings](#saving-a-layers-settings)).
 
 ### Test presets
 
