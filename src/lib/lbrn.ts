@@ -6,7 +6,7 @@
 // Projects saved with MirrorY="True" already run Y down (MirrorX="True": X runs leftward). Everything
 // comes out the way LightBurn showed it, measured from LightBurn's origin; lbrnPlace puts it on the bed.
 import { ellipseNodes, filletNodes, flattenNodes } from "./bezier";
-import type { CurveNode, Dither, Layer, Path, Pt } from "./types";
+import type { BarcodeSpec, BarKind, CurveNode, Dither, Layer, Path, Pt } from "./types";
 
 // ---------------------------------------------------------------- XML
 
@@ -292,7 +292,24 @@ export type LbImage = {
   cx: number; cy: number; w: number; h: number; rotation: number; flipX: boolean; flipY: boolean;
   gamma: number; contrast: number; brightness: number;
 };
-export type LbItem = LbVector | LbImage;
+/** a LightBurn barcode, made again by PiLight's own encoder when it's placed (so it stays editable) */
+export type LbBarcode = {
+  kind: "barcode"; cut: number; name: string; group?: number;
+  barKind: BarKind; data: string; ec: BarcodeSpec["ec"];
+  /** center, size, mm, and turn (clockwise on screen, degrees) */
+  cx: number; cy: number; w: number; h: number; rotation: number;
+};
+export type LbItem = LbVector | LbImage | LbBarcode;
+
+/**
+ * LightBurn saves a barcode's type as the number the Zint barcode library gives it (58 = QR code, seen in a
+ * real file); the rest follow Zint's list. Types PiLight doesn't make are skipped with a note.
+ */
+const ZINT_KINDS: Record<number, BarKind> = {
+  58: "qr", 97: "microqr", 71: "datamatrix", 20: "code128", 60: "code128", 8: "code39", 25: "code93",
+  18: "codabar", 3: "itf", 13: "ean13", 14: "ean13", 34: "upca", 35: "upca",
+};
+const ZINT_EC: Record<string, BarcodeSpec["ec"]> = { "1": "L", "2": "M", "3": "Q", "4": "H" };
 
 export interface LbProject {
   layers: LbLayer[];
@@ -376,8 +393,23 @@ export function parseLbrn(text: string): LbProject {
         });
         return;
       }
-      case "BarCode":
-        return skip("barcode");
+      case "BarCode": {
+        const z = num(e.attrs.BarCodeType, -1);
+        let barKind = ZINT_KINDS[z];
+        const data = e.attrs.Content ?? "";
+        if (!barKind) return skip("barcode{s} of a kind PiLight doesn't make");
+        if (!data) return skip("empty barcode");
+        // Zint's EAN takes EAN-8 and EAN-13 by length
+        if (barKind === "ean13" && data.replace(/\D/g, "").length <= 8) barKind = "ean8";
+        const sx = Math.hypot(m[0], m[1]), sy = Math.hypot(m[2], m[3]);
+        const rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+        items.push({
+          kind: "barcode", cut, name: data.slice(0, 20), barKind, data, ec: ZINT_EC[e.attrs.Option_1 ?? ""] ?? "M",
+          cx: m[4], cy: m[5], w: num(e.attrs.W, 10) * sx, h: num(e.attrs.H, 10) * sy, rotation: Math.abs(rot) < 1e-6 ? 0 : rot,
+          ...(group !== undefined ? { group } : {}),
+        });
+        return;
+      }
       default:
         return skip(type ? `${type} shape` : "unknown shape");
     }

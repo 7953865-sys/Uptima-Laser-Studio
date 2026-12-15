@@ -5,9 +5,10 @@ import { workArea } from "../workArea";
 import { toSub } from "../subLayers";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
-import { lbrnPlace, parseLbrn, LB_COLORS, type LbProject } from "../lbrn";
+import { lbrnPlace, parseLbrn, LB_COLORS, type LbBarcode, type LbProject } from "../lbrn";
+import { BAR_NAMES, defaultBarcode, is2dBarcode } from "./text";
 import { commit, getState, makeLayer, newId, newPageId, resetHistory, setPages, setState, toast } from "../store";
-import type { Doc, ImageItem, Item, Layer, Pt, VectorItem } from "../types";
+import type { BarcodeSpec, Doc, ImageItem, Item, Layer, Pt, VectorItem } from "../types";
 import { translate } from "../geom";
 import { cacheImage } from "./importing";
 import { clearAutosave } from "./project";
@@ -32,7 +33,7 @@ function layersOf(p: LbProject, existing: Layer[]): Map<number, Layer> {
   // shapes on a layer the file has no settings for (LightBurn's defaults aren't saved)
   for (const it of p.items) {
     if (out.has(it.cut)) continue;
-    const mode = it.kind === "image" ? "image" : "line";
+    const mode = it.kind === "image" ? "image" : it.kind === "barcode" ? "fill" : "line";
     out.set(it.cut, makeLayer(firstIndex + out.size, { name: `C${String(it.cut).padStart(2, "0")}`, color: free(LB_COLORS[it.cut % LB_COLORS.length]), mode }));
   }
   return out;
@@ -54,6 +55,12 @@ async function itemsOf(p: LbProject, layers: Map<number, Layer>, at: Pt): Promis
       items.push(translate(v, at.x, at.y) as VectorItem);
       continue;
     }
+    if (it.kind === "barcode") {
+      const b = await barcodeOf(it, at);
+      if (b) items.push({ ...b, layerId, ...gid(it.group) });
+      else p.warnings.push(`${BAR_NAMES[it.barKind]} “${it.data.slice(0, 20)}” skipped: PiLight can't make it from that content`);
+      continue;
+    }
     const info = await api.importImage(it.data);
     await cacheImage(info.id, `data:${it.mime};base64,${it.data}`);
     const im: ImageItem = {
@@ -67,6 +74,31 @@ async function itemsOf(p: LbProject, layers: Map<number, Layer>, at: Pt): Promis
     items.push(im);
   }
   return items;
+}
+
+/**
+ * A LightBurn barcode made again by PiLight's encoder, the same size and place, so it stays editable. The
+ * module size is worked out from LightBurn's width. Turned codes keep the turn as plain outlines.
+ */
+async function barcodeOf(it: LbBarcode, at: Pt): Promise<VectorItem | null> {
+  const twoD = is2dBarcode(it.barKind);
+  const base: BarcodeSpec = { ...defaultBarcode(), kind: it.barKind, data: it.data, ec: it.ec, module: 1, height: Math.max(1, it.h), x: 0, y: 0 };
+  try {
+    const unit = await api.barcodePaths(base);
+    const xs = unit.flatMap((pa) => pa.pts.map((q) => q.x));
+    const module = it.w / Math.max(1e-9, Math.max(...xs) - Math.min(...xs));
+    const x = it.cx + at.x - it.w / 2, y = it.cy + at.y - (twoD ? it.w : it.h) / 2;
+    const spec: BarcodeSpec = { ...base, module, x, y };
+    let paths = await api.barcodePaths(spec);
+    const name = `${BAR_NAMES[it.barKind]} “${it.data.slice(0, 20)}”`;
+    if (!it.rotation) return { kind: "vector", id: newId(), layerId: "", name, paths, barcode: spec };
+    const a = (it.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    const cx = it.cx + at.x, cy = it.cy + at.y;
+    paths = paths.map((pa) => ({ ...pa, pts: pa.pts.map((q) => ({ x: cx + (q.x - cx) * c - (q.y - cy) * s, y: cy + (q.x - cx) * s + (q.y - cy) * c })) }));
+    return { kind: "vector", id: newId(), layerId: "", name, paths };
+  } catch {
+    return null;
+  }
 }
 
 /** where the design goes on this laser's bed */

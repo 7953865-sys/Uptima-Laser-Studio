@@ -1,36 +1,68 @@
 // QR code / barcode: a dialog to add one, and the same fields to edit one.
 import { useState } from "react";
 import { setState, useStore } from "../lib/store";
-import { addBarcode, defaultBarcode, editBarcode } from "../lib/actions";
+import { addBarcode, BAR_NAMES, defaultBarcode, editBarcode, is2dBarcode } from "../lib/actions";
 import { defaultVars, expand, hasTokens } from "../lib/variableText";
 import type { BarKind, BarcodeSpec, VectorItem } from "../lib/types";
-import { Num, Segmented, Select, Toggle } from "./fields";
+import { Num, Select, Toggle } from "./fields";
 
 const EXAMPLES: Record<BarKind, string> = {
   qr: "https://… · WIFI:T:WPA;S:name;P:password;; · SN-{n:4}",
+  microqr: "A short label — up to 35 digits or about 15 letters, e.g. SN-{n:4}",
+  datamatrix: "A part number, serial or link — e.g. PN-1042 SN-{n:6}",
   code128: "Letters, digits, punctuation — e.g. SME-{n:5}",
+  code39: "A–Z, 0–9, spaces and - . $ / + % — e.g. ASSET-{n:4}",
+  code93: "A–Z, 0–9, spaces and - . $ / + % — e.g. BIN 42",
+  codabar: "Digits and - $ : / . + — e.g. 40156",
+  itf: "Digits — e.g. 1234567890 (an odd count gets a check digit)",
   ean13: "12 digits (the check digit is added) — e.g. 400638133393",
+  ean8: "7 digits (the check digit is added) — e.g. 9638507",
+  upca: "11 digits (the check digit is added) — e.g. 03600029145",
+};
+
+// grouped the way people look for them: square codes, shop barcodes, the rest
+const KINDS: BarKind[] = ["qr", "microqr", "datamatrix", "ean13", "upca", "ean8", "code128", "code39", "code93", "itf", "codabar"];
+const KIND_NOTES: Partial<Record<BarKind, string>> = {
+  microqr: "small parts",
+  datamatrix: "part marking",
+  ean13: "retail",
+  upca: "US / Canada retail",
+  ean8: "small packs",
+  itf: "cartons",
 };
 
 function BarcodeFields({ spec, onChange }: { spec: BarcodeSpec; onChange: (s: BarcodeSpec) => void }) {
   const vars = useStore((s) => s.doc.vars) ?? defaultVars();
   const [data, setData] = useState(spec.data);
   const up = (p: Partial<BarcodeSpec>) => onChange({ ...spec, ...p });
-  const is1d = spec.kind !== "qr";
+  const is1d = !is2dBarcode(spec.kind);
+  const hasEc = spec.kind === "qr" || spec.kind === "microqr";
   return (
     <>
-      <Segmented<BarKind> value={spec.kind} onChange={(kind) => up({ kind, module: kind === "qr" ? Math.max(spec.module, 0.5) : Math.min(spec.module, 0.4) })} options={[["qr", "QR code"], ["code128", "Code 128"], ["ean13", "EAN-13"]]} />
+      <Select<BarKind>
+        label="Type"
+        value={spec.kind}
+        onChange={(kind) => up({ kind, module: is2dBarcode(kind) ? (is1d ? Math.max(spec.module, 0.5) : spec.module) : Math.min(spec.module, 0.4) })}
+        options={KINDS.map((k): [BarKind, string] => [k, KIND_NOTES[k] ? `${BAR_NAMES[k]} — ${KIND_NOTES[k]}` : BAR_NAMES[k]])}
+      />
       <label className="field">
         <span className="field-label">Data</span>
         <textarea rows={2} value={data} placeholder={EXAMPLES[spec.kind]} onChange={(e) => setData(e.target.value)} onBlur={() => data !== spec.data && up({ data })} />
       </label>
       {hasTokens(data) && <div className="muted-text">Next job encodes: <b>{expand(data, vars)}</b></div>}
       <div className="grid2">
-        <Num label={is1d ? "Narrowest bar" : "Module size"} unit="mm" value={spec.module} min={0.05} step={0.1} onChange={(module) => up({ module })} hint={is1d ? "Width of the thinnest bar — 0.25–0.4 mm suits most scanners" : "Size of one QR square — about 0.5 mm and up for phones"} />
+        <Num label={is1d ? "Narrowest bar" : "Module size"} unit="mm" value={spec.module} min={0.05} step={0.1} onChange={(module) => up({ module })} hint={is1d ? "Width of the thinnest bar — 0.25–0.4 mm suits most scanners" : spec.kind === "qr" ? "Size of one QR square — about 0.5 mm and up for phones" : "Size of one square — 0.2–0.3 mm for a fiber laser and a handheld scanner, 0.5 mm and up for phones"} />
         {is1d ? (
           <Num label="Bar height" unit="mm" value={spec.height} min={1} step={1} onChange={(height) => up({ height })} />
+        ) : hasEc ? (
+          <Select
+            label="Error correction"
+            value={spec.kind === "microqr" && spec.ec === "H" ? "Q" : spec.ec}
+            onChange={(ec) => up({ ec })}
+            options={spec.kind === "microqr" ? [["L", "Low (7 %)"], ["M", "Medium (15 %)"], ["Q", "Quartile (25 %)"]] : [["L", "Low (7 %)"], ["M", "Medium (15 %)"], ["Q", "Quartile (25 %)"], ["H", "High (30 %) — survives scuffs"]]}
+          />
         ) : (
-          <Select label="Error correction" value={spec.ec} onChange={(ec) => up({ ec })} options={[["L", "Low (7 %)"], ["M", "Medium (15 %)"], ["Q", "Quartile (25 %)"], ["H", "High (30 %) — survives scuffs"]]} />
+          <span />
         )}
       </div>
       <Toggle label="Invert (burn the light parts)" value={spec.invert} onChange={(invert) => up({ invert })} hint="For materials whose burn shows light: slate, anodized aluminum, painted surfaces" />

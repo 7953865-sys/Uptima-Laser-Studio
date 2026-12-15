@@ -519,8 +519,9 @@ PiLight reads LightBurn project files (.lbrn and .lbrn2), so you can keep using 
 
 Each LightBurn layer becomes a PiLight layer with its settings (sub-layers too), and shapes, pictures and groups keep
 their places. Text comes in as the outlines LightBurn saved with it, so it can't be retyped. Text with no saved
-outlines, and barcodes, are skipped; PiLight tells you how many. If the design doesn't fit your work area where it
-was, it's centered.
+outlines is skipped. Barcodes come in as PiLight barcodes you can still edit, at the same size and place; a turned one
+comes in as outlines, and types PiLight doesn't make (Aztec or PDF417, say) are skipped. PiLight tells you what it
+skipped. If the design doesn't fit your work area where it was, it's centered.
 
 ## Pictures
 
@@ -588,8 +589,14 @@ right-clicking.
 
 The {{tools.apps}} Apps button on the rail opens three built-in tools:
 
-- {{tools.barcode}} **QR code / barcode**: makes a scannable code from text or a link. Right-click one later and choose **Edit
-  Barcode…** to change it.
+- {{tools.barcode}} **QR code / barcode**: makes a scannable code from text or a link. Pick the **Type**:
+  - **Square codes:** QR code; Micro QR for small parts; Data Matrix, the code marked on tools, electronics and
+    machined parts.
+  - **Shop barcodes:** EAN-13, UPC-A (US and Canada) and EAN-8 for small packs. Type the digits and PiLight adds the
+    check digit, or tells you the right one if yours is wrong.
+  - **Other barcodes:** Code 128, Code 39, Code 93, Interleaved 2 of 5 for cartons, and Codabar.
+
+  Right-click one later and choose **Edit Barcode…** to change it.
 - {{tools.boxMaker}} **Box Maker**: designs boxes with finger joints, or tabs and slots, ready to cut.
 - {{tools.artLibrary}} **Art library**: see [Art Library](#art-library).
 

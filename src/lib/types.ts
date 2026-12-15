@@ -126,7 +126,7 @@ export interface TextSpec {
   rotation?: number;
 }
 
-export type BarKind = "qr" | "code128" | "ean13";
+export type BarKind = "qr" | "microqr" | "datamatrix" | "code128" | "code39" | "code93" | "codabar" | "itf" | "ean13" | "ean8" | "upca";
 
 /** A QR code / barcode that stays editable (data may use variable-text tokens). */
 export interface BarcodeSpec {
@@ -136,7 +136,7 @@ export interface BarcodeSpec {
   module: number;
   /** 1-D bar height, mm */
   height: number;
-  /** QR error correction */
+  /** QR / Micro QR error correction */
   ec: "L" | "M" | "Q" | "H";
   /** burn the light parts (slate, anodized aluminum) */
   invert: boolean;

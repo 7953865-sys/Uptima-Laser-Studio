@@ -126,3 +126,76 @@ fn inverted_1d_adds_quiet_bands() {
     assert!((x1 - (g.w + 20) as f64 * 0.5).abs() < 1e-9, "width {x1}");
     assert!((y1 - (10.0 + 2.0 * 10.0 * 0.5)).abs() < 1e-9, "height {y1}");
 }
+
+/// Samples the middle of each module of a rastered 2-D code (no quiet zone) back into a grid.
+fn sample(ps: &[Path], w: usize, h: usize, module: f64) -> Vec<bool> {
+    let ppm = 20.0;
+    let img = raster(ps, w as f64 * module, h as f64 * module, ppm);
+    let mut out = Vec::with_capacity(w * h);
+    for r in 0..h {
+        for c in 0..w {
+            let (px, py) = (((c as f64 + 0.5) * module * ppm) as u32, ((r as f64 + 0.5) * module * ppm) as u32);
+            out.push(img.get_pixel(px, py)[0] == 0);
+        }
+    }
+    out
+}
+
+#[test]
+fn data_matrix_round_trips_through_a_decoder() {
+    for text in ["SN-00042", "https://pilight.app/", "0123456789012345678901234567890123456789"] {
+        let spec = BarcodeSpec { kind: BarKind::DataMatrix, data: text.into(), module: 0.5, ..Default::default() };
+        let g = encode(&spec).unwrap();
+        assert_eq!(g.w, g.h, "square symbol");
+        // the L-shaped finder: the left column and the bottom row are all dark
+        assert!((0..g.h).all(|r| g.cells[r * g.w]) && (0..g.w).all(|c| g.cells[(g.h - 1) * g.w + c]));
+        let bits = sample(&paths(&spec).unwrap(), g.w, g.h, 0.5);
+        assert_eq!(datamatrix::DataMatrix::decode(&bits, g.w).expect("decodes"), text.as_bytes());
+    }
+    let long = BarcodeSpec { kind: BarKind::DataMatrix, data: "x".repeat(5000), ..Default::default() };
+    assert!(encode(&long).is_err());
+}
+
+#[test]
+fn micro_qr_picks_the_smallest_size() {
+    let mk = |d: &str| encode(&BarcodeSpec { kind: BarKind::MicroQr, data: d.into(), ec: 'L', ..Default::default() });
+    assert_eq!(mk("12345").unwrap().w, 11, "M1 holds 5 digits");
+    assert_eq!(mk("SN-0042").unwrap().w, 13, "M2: letters and digits packed in mixed modes");
+    assert_eq!(mk("SERIAL-000042").unwrap().w, 15, "M3 holds 14 letters or digits");
+    assert_eq!(mk("SERIAL-0000000042").unwrap().w, 17, "M4 for a longer label");
+    assert!(mk(&"A".repeat(40)).is_err(), "too long for Micro QR");
+}
+
+#[test]
+fn retail_codes_and_check_digits() {
+    let mk = |kind, d: &str| encode(&BarcodeSpec { kind, data: d.into(), ..Default::default() });
+    // UPC-A is an EAN-13 with a leading 0
+    let upc = mk(BarKind::Upca, "03600029145").unwrap();
+    assert_eq!(upc.cells, mk(BarKind::Ean13, "003600029145").unwrap().cells);
+    assert!(mk(BarKind::Upca, "036000291452").is_ok(), "right check digit");
+    assert_eq!(mk(BarKind::Upca, "036000291453").unwrap_err(), "That UPC-A's check digit should be 2.");
+    // EAN-8: 3 + 22 + 4 × 7 + 5 + 3 = 67 modules
+    assert_eq!(mk(BarKind::Ean8, "9638507").unwrap().w, 67);
+    assert!(mk(BarKind::Ean8, "96385074").is_ok());
+    assert_eq!(mk(BarKind::Ean8, "96385075").unwrap_err(), "That EAN-8's check digit should be 4.");
+}
+
+#[test]
+fn other_1d_codes() {
+    let mk = |kind, d: &str| encode(&BarcodeSpec { kind, data: d.into(), ..Default::default() });
+    for (kind, ok, bad) in [
+        (BarKind::Code39, "sme-0042", "a@b"),
+        (BarKind::Code93, "SME 42", "é"),
+        (BarKind::Codabar, "40156", "12ab"),
+        (BarKind::Itf, "1234567", "12A4"),
+    ] {
+        let g = mk(kind, ok).unwrap_or_else(|e| panic!("{kind:?} {ok}: {e}"));
+        assert_eq!(g.h, 1);
+        assert!(g.cells[0] && g.cells[g.w - 1], "{kind:?} starts and ends with a bar");
+        assert!(mk(kind, bad).is_err(), "{kind:?} refuses {bad}");
+    }
+    // Code 39 takes lower case as upper case
+    assert_eq!(mk(BarKind::Code39, "abc").unwrap().cells, mk(BarKind::Code39, "ABC").unwrap().cells);
+    // Codabar gets A…A when the start/stop letters are left out
+    assert_eq!(mk(BarKind::Codabar, "40156").unwrap().cells, mk(BarKind::Codabar, "A40156A").unwrap().cells);
+}

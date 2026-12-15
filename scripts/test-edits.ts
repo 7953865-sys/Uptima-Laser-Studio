@@ -283,6 +283,21 @@ function check(ok: unknown, what: string) {
     check(names.some((c) => c.id === "laser.frame") && names.some((c) => c.id === "tool.text") && names[0].id === "arrange.group", "every command is listed, menus first");
   }
 
+  {
+    // LightBurn barcodes come in as barcodes PiLight can make again (Zint's type numbers), the rest are skipped with a note
+    const { parseLbrn } = await import("../src/lib/lbrn");
+    const p = parseLbrn(`<?xml version="1.0"?><LightBurnProject AppVersion="1.7" FormatVersion="1">
+<Shape Type="BarCode" CutIndex="0" W="18" H="18" Content="https://example.com/" BarCodeType="58" Option_1="4"><XForm>0.5 0 0 0.5 60 150</XForm></Shape>
+<Shape Type="BarCode" CutIndex="1" W="40" H="15" Content="9638507" BarCodeType="13"><XForm>1 0 0 1 20 20</XForm></Shape>
+<Shape Type="BarCode" CutIndex="1" W="40" H="15" Content="SN-1" BarCodeType="71"><XForm>1 0 0 1 20 20</XForm></Shape>
+<Shape Type="BarCode" CutIndex="1" W="40" H="15" Content="x" BarCodeType="92"><XForm>1 0 0 1 20 20</XForm></Shape>
+</LightBurnProject>`);
+    const bars = p.items.filter((i) => i.kind === "barcode") as Extract<(typeof p.items)[number], { kind: "barcode" }>[];
+    check(bars.map((b) => b.barKind).join() === "qr,ean8,datamatrix", "LightBurn QR, EAN (8 digits) and Data Matrix read as barcodes");
+    check(bars[0].ec === "H" && Math.abs(bars[0].w - 9) < 1e-9 && bars[0].cx === 60, "QR error correction, size and place from the file");
+    check(p.warnings.some((w) => w.includes("barcode of a kind PiLight doesn't make")), "an Aztec code is skipped with a note");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

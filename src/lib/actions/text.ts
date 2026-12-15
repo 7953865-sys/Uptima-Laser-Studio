@@ -243,7 +243,12 @@ export function keepAnchor(paths: Path[], before: BBox, spec: TextSpec): Path[] 
 
 // ---------------------------------------------------------------- QR codes / barcodes
 
-const BAR_NAMES: Record<BarKind, string> = { qr: "QR code", code128: "Code 128", ean13: "EAN-13" };
+export const BAR_NAMES: Record<BarKind, string> = {
+  qr: "QR code", microqr: "Micro QR", datamatrix: "Data Matrix", code128: "Code 128", code39: "Code 39", code93: "Code 93",
+  codabar: "Codabar", itf: "Interleaved 2 of 5", ean13: "EAN-13", ean8: "EAN-8", upca: "UPC-A",
+};
+/** the square codes (modules), as against bars */
+export const is2dBarcode = (k: BarKind) => k === "qr" || k === "microqr" || k === "datamatrix";
 
 /** Outline of a barcode with variable-text tokens filled in, top-left at (x, y). */
 export function barcodePaths(spec: BarcodeSpec, x: number, y: number) {
