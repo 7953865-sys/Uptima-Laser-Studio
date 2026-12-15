@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { getState, setState, useStore } from "../lib/store";
 import { api } from "../lib/api";
-import { canvasKeys, keysMatch, prettyKey, typedCombo } from "../lib/shortcuts";
+import { canvasKeys, commandList, keysMatch, prettyKey, typedCombo } from "../lib/shortcuts";
 import { importDialog, simulateLaser, setUnits } from "../lib/actions";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
@@ -13,7 +13,7 @@ const onMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
 import { fmtSizeU } from "../lib/units";
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
-const MENU_GROUP: Record<string, string> = { file: "File", edit: "Edit", arrange: "Arrange", tools: "Tools", laser: "Laser", view: "View", help: "Help", app: "App" };
+const MENU_GROUP: Record<string, string> = { file: "File", edit: "Edit", arrange: "Arrange", tools: "Tools", tool: "Tools", laser: "Laser", view: "View", help: "Help", app: "App" };
 
 /** The groups split in two at the group boundary that makes the printed columns most even by height
  *  (each group's rows together first: the menu's Tools and the tool keys share one heading). A heading is about
@@ -33,19 +33,18 @@ function halves<T extends { group: string; what: string }>(list: T[]): [T[], T[]
 
 export function ShortcutsDialog() {
   const open = useStore((s) => s.helpOpen === "shortcuts");
-  const [menu, setMenu] = useState<[string, string, string][]>([]);
   const [q, setQ] = useState("");
   const { lightburnKeys: lightburn, wheelZooms } = usePrefs();
-  // read again once the menu is rebuilt in a new style (App sets menuKeys after set_shortcut_style)
-  const menuKeys = useStore((s) => s.menuKeys);
-  useEffect(() => {
-    if (open) invoke<[string, string, string][]>("menu_shortcuts").then(setMenu).catch(() => setMenu([]));
-  }, [open, menuKeys]);
+  // every command's keys (the style's and the user's own: Preferences ▸ Customize Shortcuts)
+  const keyMap = useStore((s) => s.keyMap);
+  const menuItems = useStore((s) => s.menuItems);
   const all = useMemo(() => {
     // one row per command: two keys for the same thing (P / C, L / ⌥←) share it
     const all: { group: string; keys: string; what: string }[] = [];
     for (const r of [
-      ...menu.map(([id, label, accel]) => ({ group: MENU_GROUP[id.split(".")[0]] ?? "Menu", keys: prettyKey(accel, mac), what: label })),
+      ...commandList(menuItems)
+        .filter((c) => keyMap[c.id]?.length)
+        .map((c) => ({ group: MENU_GROUP[c.id.split(".")[0]] ?? "Menu", keys: keyMap[c.id].map((a) => prettyKey(a, mac)).join(" / "), what: c.name })),
       ...canvasKeys(lightburn, wheelZooms),
     ]) {
       const same = all.find((x) => x.group === r.group && x.what === r.what);
@@ -53,7 +52,7 @@ export function ShortcutsDialog() {
       else all.push({ ...r });
     }
     return all;
-  }, [menu, lightburn, wheelZooms]);
+  }, [keyMap, menuItems, lightburn, wheelZooms]);
   const rows = useMemo(() => {
     const n = q.trim().toLowerCase();
     if (!n) return all;
@@ -85,6 +84,7 @@ export function ShortcutsDialog() {
         <header>
           <h2>Keyboard Shortcuts{lightburn ? " (LightBurn)" : ""}</h2>
           <input autoFocus placeholder={mac ? "Search: a command, or a key like cmd+u" : "Search: a command, or a key like ctrl+u"} value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn small" title="Give any command a key of your own" onClick={() => setState({ helpOpen: null, shortcutsOpen: true })}>Customize…</button>
           <button className="btn small" title="Print the whole list (or save it as a PDF from the print dialog)" onClick={print}>Print…</button>
           <button className="icon-btn" onClick={close}>✕</button>
         </header>

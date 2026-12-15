@@ -19,6 +19,9 @@ export interface Prefs {
   autosaveMinutes: number;
   /** go back to the Select tool after drawing a shape, line or curve */
   selectAfterDraw: boolean;
+  /** the user's own keyboard shortcuts (Preferences ▸ Customize Shortcuts): command id → key ("CmdOrCtrl+K"; "" = no
+   *  key), over the PiLight or LightBurn style's */
+  customKeys: Record<string, string>;
   /** what a selection box picks: what's wholly inside it, everything it touches, or by drag direction
    *  (left to right inside, right to left touching) */
   boxSelect: "inside" | "touch" | "direction";
@@ -74,6 +77,7 @@ export const DEFAULT_PREFS: Prefs = {
   autosaveMinutes: 0.5,
   selectAfterDraw: false,
   boxSelect: "inside",
+  customKeys: {},
   wheelZooms: false,
   invertWheelZoom: false,
   lightburnKeys: false,
@@ -113,6 +117,8 @@ export function sanitizePrefs(raw: unknown): Prefs {
   if (p.theme === "light") p.theme = was("themeLight") || "pilight";
   if (p.theme === "dark") p.theme = was("themeDark") || "pilight-dark";
   if (!["auto", "s", "min"].includes(p.speedTime)) p.speedTime = "auto";
+  if (!p.customKeys || Array.isArray(p.customKeys)) p.customKeys = {};
+  p.customKeys = Object.fromEntries(Object.entries(p.customKeys).filter(([k, v]) => typeof k === "string" && typeof v === "string"));
   if (!["thin", "regular", "bold"].includes(p.iconWeight)) p.iconWeight = "regular";
   p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
   p.snapStep = Math.max(0, Math.min(100, p.snapStep));

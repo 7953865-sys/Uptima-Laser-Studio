@@ -256,6 +256,32 @@ function check(ok: unknown, what: string) {
     check(!touchesBox(pic, { minX: -0.6, minY: -5.6, maxX: 0.4, maxY: -4.6 }), "a box in a rotated picture's empty corner doesn't");
   }
 
+  // Customize Shortcuts: key presses read by place, the user's keys over the style's, clashes, kept keys
+  {
+    const sc = await import("../src/lib/shortcuts");
+    const ev = (code: string, m: Partial<KeyboardEvent> = {}) => ({ code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m });
+    check(sc.accelFromEvent(ev("KeyK", { metaKey: true, shiftKey: true }), true) === "CmdOrCtrl+Shift+K", "⇧⌘K reads as CmdOrCtrl+Shift+K");
+    check(sc.accelFromEvent(ev("KeyE", { altKey: true }), true) === "Alt+E", "⌥E reads as Alt+E (not the accent it types)");
+    check(sc.accelFromEvent(ev("ShiftLeft", { shiftKey: true }), true) === null, "a modifier on its own isn't a key");
+    check(sc.normAccel("Cmd+Shift+z", true) === "CmdOrCtrl+Shift+Z" && sc.normAccel("Shift+CmdOrCtrl+Z", true) === "CmdOrCtrl+Shift+Z", "keys written either way match");
+    check(sc.isMenuKey("CmdOrCtrl+J") && sc.isMenuKey("Alt+J") && sc.isMenuKey("F5") && !sc.isMenuKey("J") && !sc.isMenuKey("Shift+J"), "only ⌘ / Alt / function keys go on the menus");
+    check(sc.reservedKey("CmdOrCtrl+C", true) === "Copy" && sc.reservedKey("Left", true) && !sc.reservedKey("CmdOrCtrl+J", true), "Copy and the arrows are kept");
+    const items: [string, string, string][] = [["arrange.group", "Group", "CmdOrCtrl+G"], ["arrange.flipH", "Flip Horizontal", ""]];
+    const base = sc.effectiveKeys(items, false, {});
+    check(base["arrange.group"][0] === "CmdOrCtrl+G" && base["tool.rect"].includes("R") && base["laser.start"].length === 1, "the style's keys: menus, tools and laser");
+    const mine = sc.effectiveKeys(items, false, { "arrange.flipH": "H", "tool.pan": "", "arrange.group": "" });
+    check(mine["arrange.flipH"][0] === "H" && !mine["tool.pan"].length && !mine["arrange.group"].length, "the user's keys replace the style's, \"\" is none");
+    const menuIds = new Set(items.map(([i]) => i));
+    check(sc.commandForKey(mine, menuIds, "H", false) === "arrange.flipH", "a single key given to a menu command works on the design");
+    check(sc.commandForKey(base, menuIds, "CmdOrCtrl+G", true) === null, "a menu's own key is left to the menu");
+    check(sc.commandForKey(base, menuIds, "R", true) === null && sc.commandForKey(base, menuIds, "R", false) === "tool.rect", "single keys only on the design");
+    const laser = base["laser.start"][0];
+    check(sc.commandForKey(base, menuIds, laser, true) === "laser.start", "a laser key works anywhere");
+    check(sc.keyUsers(base, "r", "tool.select").includes("tool.rect"), "a clash names the command that has the key");
+    const names = sc.commandList(items);
+    check(names.some((c) => c.id === "laser.frame") && names.some((c) => c.id === "tool.text") && names[0].id === "arrange.group", "every command is listed, menus first");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

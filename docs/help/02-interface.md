@@ -296,8 +296,9 @@ It happens straight away, without waiting for **OK**.
 - **Units:** **Millimeters** or **Inches**, and **Speed** per second or per minute. See [Units](#units).
 - **Keyboard shortcuts:** **PiLight** (single keys such as V, N, B, R and E pick the tools) or **LightBurn**
   (LightBurn's keys for the commands PiLight has: L, R, T, B, C and E align, and ⌘ / Ctrl + L, R, E and T pick
-  drawing tools). The laser keys stay the same either way. **Save and show the keys** saves your choice and opens
-  the list of shortcuts.
+  drawing tools). The laser keys stay the same either way. **Customize Shortcuts…** gives any command a key of your
+  own (see [Your own shortcuts](12-shortcuts.md#your-own-shortcuts)). **Save and show the keys** saves your choice and
+  opens the list of shortcuts.
 - **Mouse wheel:** **Scroll pans · ⌘ + scroll zooms** (best for trackpads) or **Scroll zooms · ⌘ + scroll pans**
   (best for a mouse wheel), and **Invert the zoom direction**.
 - **Saving:** **Autosave every** so many minutes keeps your unsaved work safe. It starts at half a minute; 0 turns it

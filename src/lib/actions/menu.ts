@@ -1,7 +1,7 @@
 // The native menus: what each menu id does; units switching.
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { PANES, closePane, getLayout, placeOf, showPane, type PaneId } from "../dock";
-import { pickable, getState, redo, setState, toast, undo } from "../store";
+import { pickable, getState, redo, setState, toast, undo, type Tool } from "../store";
 import { closeTabAsking, newLaserTab } from "../tabs";
 import { t } from "../i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -36,6 +36,12 @@ export const zoomBus = new Set<(cmd: "in" | "out" | "fit" | "sel" | "parked") =>
 function inTextField() {
   const a = document.activeElement as HTMLElement | null;
   return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+}
+
+/** Run a command by its id: a menu or toolbar command, or "tool.<name>" to pick a drawing tool (keyboard shortcuts). */
+export function runCommand(id: string) {
+  if (id.startsWith("tool.")) return void setState({ tool: id.slice(5) as Tool });
+  handleMenu(id);
 }
 
 export function handleMenu(id: string) {

@@ -101,6 +101,12 @@ export interface AppState {
   barcodeOpen: boolean;
   /** the main menu's keys by command id, for the current shortcut style (App sets it after set_shortcut_style) */
   menuKeys: Record<string, string>;
+  /** every command's keyboard shortcuts (the style's, then the user's own; lib/shortcuts `effectiveKeys`) */
+  keyMap: Record<string, string[]>;
+  /** the menus' items (id, label, the style's key) from menu.rs, for Customize Shortcuts */
+  menuItems: [string, string, string][];
+  /** Preferences ▸ Customize Shortcuts… window */
+  shortcutsOpen: boolean;
   /** which help window is open */
   /** Connect didn't work: why, and for which laser (the dialog offers to simulate it) */
   connectFailed: { laser: string; why: string } | null;
@@ -338,6 +344,9 @@ let state: AppState = {
   boxMakerOpen: false,
   barcodeOpen: false,
   menuKeys: {},
+  keyMap: {},
+  menuItems: [],
+  shortcutsOpen: false,
   connectFailed: null,
   helpOpen: null,
   seriesCfg: { count: 1, waitForUser: true, delayS: 5 },

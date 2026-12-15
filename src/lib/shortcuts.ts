@@ -3,6 +3,7 @@
 // Preferences ▸ Editor ▸ Keyboard shortcuts: LightBurn swaps in LightBurn's keys (from its hotkey list, 1.x docs):
 // single keys align (L R T B C E), P centers, , and . rotate; ⌘/Ctrl + L R E T ` pick the drawing tools. The menu's own LightBurn keys are in menu.rs (LIGHTBURN_KEYS). The laser keys stay as they are.
 import type { Tool } from "./store";
+import { t } from "./i18n";
 
 export const TOOL_KEYS: Record<string, Tool> = {
   v: "select", n: "node", b: "pen", r: "rect", e: "ellipse", o: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure",
@@ -57,11 +58,10 @@ export const toolKeys = (lightburn: boolean): Record<string, Tool> =>
   lightburn ? Object.fromEntries(Object.entries(TOOL_KEYS).filter(([k]) => !LB_ACTION_KEYS[k])) : TOOL_KEYS;
 export const actionKeys = (lightburn: boolean) => (lightburn ? LB_ACTION_KEYS : ACTION_KEYS);
 
-/** A tool's key for its button's tooltip ("R", "⌘R"), or "" when it has none. */
-export function toolKeyLabel(tool: Tool, lightburn: boolean): string {
-  const cmd = lightburn && Object.entries(LB_TOOL_KEYS).find(([, t]) => t === tool)?.[0];
-  if (cmd) return prettyKey(`CmdOrCtrl+${cmd.toUpperCase()}`, isMac);
-  return Object.entries(toolKeys(lightburn)).find(([, t]) => t === tool)?.[0].toUpperCase() ?? "";
+/** A tool's key for its button's tooltip ("R", "⌘R"), from every command's keys (store `keyMap`), or "" when it has none. */
+export function toolKeyLabel(tool: Tool, keys: Record<string, string[]>): string {
+  const a = keys[`tool.${tool}`]?.[0];
+  return a ? prettyKey(a, isMac) : "";
 }
 
 const TOOL_NAMES: Record<string, string> = {
@@ -87,7 +87,7 @@ export function laserKey(e: KeyboardEvent): string | null {
   return LASER_KEYS.find((x) => x.key === k)?.id ?? null;
 }
 
-/** The keys the canvas and the app listen for themselves (the menus' come from Rust), for Help ▸ Keyboard Shortcuts. */
+/** The fixed keys (not commands', which Customize Shortcuts can change), for Help ▸ Keyboard Shortcuts. */
 export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: string; keys: string; what: string }[] => [
   // the OS's own menu items (menu.rs leaves them to it, so they aren't in its list)
   ...[["X", "Cut"], ["C", "Copy"], ["V", "Paste"]].map(([k, what]) => ({ group: "Edit", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what })),
@@ -103,19 +103,12 @@ export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: st
   // laser tabs (App.tsx listens for them)
   { group: "Window", keys: isMac ? "⌃⇥" : "Ctrl+Tab", what: "Next tab" },
   { group: "Window", keys: isMac ? "⌃⇧⇥" : "Ctrl+Shift+Tab", what: "Previous tab" },
-  ...LASER_KEYS.map((x) => ({ group: "Laser", keys: prettyKey(x.accel, isMac), what: x.what })),
-  ...(lightburn
-    ? Object.entries(LB_TOOL_KEYS).map(([k, t]) => ({ group: "Tools", keys: prettyKey(`CmdOrCtrl+${k.toUpperCase()}`, isMac), what: TOOL_NAMES[t] ?? t }))
-    : []),
-  ...Object.entries(toolKeys(lightburn)).map(([k, t]) => ({ group: "Tools", keys: k.toUpperCase(), what: TOOL_NAMES[t] ?? t })),
-  ...Object.entries(actionKeys(lightburn)).map(([k, a]) => ({ group: "Canvas", keys: k.toUpperCase(), what: a.what })),
+  // commands' keys (tools, laser, zooms, Center…) come from every command's keys (`keyMap`); these are the fixed ones
   ...(lightburn
     ? [
-        ...Object.entries(LB_SHIFT_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Shift+${k}`, isMac), what: a.what })),
         ...Object.entries(LB_ALT_ARROWS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Alt+${{ ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", PageUp: "PgUp", PageDown: "PgDn" }[k]}`, isMac), what: a.what })),
       ]
     : []),
-  ...Object.entries(ZOOM_KEYS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what: a.what })),
   // Preferences ▸ General ▸ Mouse wheel
   { group: "Canvas", keys: wheelZooms ? `Space + drag / ${isMac ? "⌘" : "Ctrl"} + scroll` : "Space + drag / scroll", what: "Pan" },
   { group: "Canvas", keys: wheelZooms ? "Scroll / pinch" : `${isMac ? "⌘" : "Ctrl"} + scroll / pinch`, what: "Zoom" },
@@ -134,7 +127,10 @@ export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: st
 /** "CmdOrCtrl+Shift+S" → "⌘⇧S" on a Mac, "Ctrl+Shift+S" elsewhere. */
 export function prettyKey(accel: string, mac: boolean): string {
   if (!mac) return accel.replace("CmdOrCtrl", "Ctrl").replace("Cmd", "Ctrl");
-  const map: Record<string, string> = { CmdOrCtrl: "⌘", Cmd: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Enter: "↩" };
+  const map: Record<string, string> = {
+    CmdOrCtrl: "⌘", Cmd: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Enter: "↩", Left: "←", Right: "→", Up: "↑", Down: "↓",
+    Escape: "Esc", Backspace: "⌫", Delete: "⌦", PageUp: "PgUp", PageDown: "PgDn", Tab: "⇥",
+  };
   // modifiers in the Mac menus' order (⌃⌥⇧⌘), then the key: "CmdOrCtrl+Shift+Z" → "⇧⌘Z"
   const order = "⌃⌥⇧⌘";
   const parts = accel.split("+").map((p) => map[p] ?? p);
@@ -202,4 +198,144 @@ export function keysMatch(keys: string, typed: Combo, mac: boolean): boolean {
     const want = new Set([...typed.mods].map((m) => (mac && m === "ctrl" && !c.mods.has("ctrl") && !typed.mods.has("cmd") ? "cmd" : m)));
     return want.size === c.mods.size && [...want].every((m) => c.mods.has(m));
   });
+}
+
+// ---- Customize Shortcuts (Preferences): every command's keys, the style's with the user's own over them
+
+/** Commands that have a key but no menu item of their own, with what they're called. */
+export const EXTRA_COMMANDS: Record<string, string> = {
+  "tool.select": t("Select & move"), "tool.node": t("Edit nodes"), "tool.pen": t("Pen (curves)"), "tool.rect": t("Rectangle"),
+  "tool.ellipse": t("Ellipse"), "tool.polygon": t("Polygon"), "tool.star": t("Star"), "tool.line": t("Line / polyline"), "tool.text": t("Text"),
+  "tool.pan": t("Pan"), "tool.measure": t("Measure"),
+  "arrange.rotateCCW": t("Rotate 90° counter-clockwise"), "arrange.rotate45CW": t("Rotate 45° clockwise"),
+  "arrange.rotate45CCW": t("Rotate 45° counter-clockwise"),
+  "view.zoomIn": t("Zoom in"), "view.zoomOut": t("Zoom out"), "view.zoomFit": t("Zoom to the work area"), "view.units": t("Switch mm / inches"),
+  "laser.connect": t("Connect"), "laser.disconnect": t("Disconnect"), "laser.home": t("Home"), "laser.frame": t("Frame the job"),
+  "laser.start": t("Start the job"), "laser.pause": t("Pause / resume"), "laser.stop": t("Stop"),
+};
+
+/** The headings commands are listed under, by the start of their id. */
+export const COMMAND_GROUPS: Record<string, string> = {
+  file: t("File"), edit: t("Edit"), arrange: t("Arrange"), tools: t("Tools"), tool: t("Drawing tools"), view: t("View"),
+  laser: t("Laser"), help: t("Help"), app: t("PiLight"),
+};
+
+/** Every command a key can be given: the menus' items (their labels, in the interface language) and the ones with no
+ *  menu item, in menu order. Cut, Copy and Paste are the system's. */
+export function commandList(menuItems: [string, string, string][]): { id: string; name: string; group: string }[] {
+  const order = Object.keys(COMMAND_GROUPS);
+  const list = [
+    ...menuItems.map(([id, name]) => ({ id, name })),
+    ...Object.entries(EXTRA_COMMANDS).filter(([id]) => !menuItems.some(([m]) => m === id)).map(([id, name]) => ({ id, name })),
+  ].map((c) => ({ ...c, group: COMMAND_GROUPS[c.id.split(".")[0]] ?? t("Other") }));
+  return list.sort((x, y) => order.indexOf(x.id.split(".")[0]) - order.indexOf(y.id.split(".")[0]));
+}
+
+/** "CmdOrCtrl+Shift+K" written one way whatever wrote it: ⌘ is CmdOrCtrl on a Mac and Ctrl elsewhere, modifiers in
+ *  one order (Ctrl, CmdOrCtrl, Alt, Shift), letters capital. */
+export function normAccel(a: string, mac = isMac): string {
+  const parts = a.split("+");
+  let key = parts.pop() || "+";
+  if (key === "" && a.endsWith("+")) key = "+";
+  const mods = new Set<string>();
+  for (const m of parts) {
+    const l = m.toLowerCase();
+    if (l === "cmdorctrl" || l === "commandorcontrol") mods.add("CmdOrCtrl");
+    else if (l === "cmd" || l === "command" || l === "super" || l === "meta") mods.add(mac ? "CmdOrCtrl" : "Super");
+    else if (l === "ctrl" || l === "control") mods.add(mac ? "Ctrl" : "CmdOrCtrl");
+    else if (l === "alt" || l === "option") mods.add("Alt");
+    else if (l === "shift") mods.add("Shift");
+  }
+  if (key.length === 1) key = key.toUpperCase();
+  const NAMES: Record<string, string> = { return: "Enter", esc: "Escape", arrowleft: "Left", arrowright: "Right", arrowup: "Up", arrowdown: "Down", pgup: "PageUp", pgdn: "PageDown" };
+  key = NAMES[key.toLowerCase()] ?? key;
+  return [...["Ctrl", "CmdOrCtrl", "Super", "Alt", "Shift"].filter((m) => mods.has(m)), key].join("+");
+}
+
+const CODE_KEYS: Record<string, string> = {
+  Minus: "-", Equal: "=", Comma: ",", Period: ".", Slash: "/", Backquote: "`", BracketLeft: "[", BracketRight: "]", Semicolon: ";",
+  Quote: "'", Backslash: "\\", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", Enter: "Enter",
+  NumpadEnter: "Enter", Space: "Space", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Escape: "Escape", Home: "Home",
+  End: "End", PageUp: "PageUp", PageDown: "PageDown", Insert: "Insert",
+};
+
+/** A key press as a shortcut ("CmdOrCtrl+Shift+K"), by the key's place on the keyboard (so ⌥ + a letter on a Mac is
+ *  still that letter); null for a modifier on its own or a key PiLight can't name. */
+export function accelFromEvent(e: Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">, mac = isMac): string | null {
+  const c = e.code;
+  const key = /^Key[A-Z]$/.test(c) ? c[3] : /^Digit\d$/.test(c) ? c[5] : /^Numpad\d$/.test(c) ? c[6] : /^F\d{1,2}$/.test(c) ? c : CODE_KEYS[c];
+  if (!key) return null;
+  if (!mac && e.metaKey) return null; // the Windows key is the system's
+  const mods = [mac && e.ctrlKey && "Ctrl", (mac ? e.metaKey : e.ctrlKey) && "CmdOrCtrl", e.altKey && "Alt", e.shiftKey && "Shift"].filter(Boolean);
+  return [...mods, key].join("+");
+}
+
+/** Does a key go on the menus (⌘ / Ctrl / Alt, or a function key)? Others (R, Shift + R) work on the design only,
+ *  so they never stop typing in a field. Same rule as menu.rs `menu_key`. */
+export function isMenuKey(a: string): boolean {
+  const parts = a.split("+");
+  const key = parts[parts.length - 1];
+  return parts.slice(0, -1).some((m) => ["Cmd", "Ctrl", "CmdOrCtrl", "Alt", "Option", "Super"].includes(m)) || /^F\d{1,2}$/.test(key);
+}
+
+/** Keys PiLight or the system keeps for itself: why, or null when the key is free to give a command. */
+export function reservedKey(a: string, mac = isMac): string | null {
+  const n = normAccel(a, mac);
+  const fixed: Record<string, string> = {
+    "CmdOrCtrl+C": "Copy", "CmdOrCtrl+X": "Cut", "CmdOrCtrl+V": "Paste",
+    ...(mac
+      ? { "CmdOrCtrl+H": "Hide PiLight", "CmdOrCtrl+Alt+H": "Hide Others", "CmdOrCtrl+M": "Minimize", "Ctrl+CmdOrCtrl+F": "Toggle Full Screen", "CmdOrCtrl+Tab": "Switch apps", "Ctrl+Tab": "Next tab", "Ctrl+Shift+Tab": "Previous tab" }
+      : { "CmdOrCtrl+Tab": "Next tab", "CmdOrCtrl+Shift+Tab": "Previous tab" }),
+  };
+  if (fixed[n]) return fixed[n];
+  const parts = n.split("+");
+  const key = parts[parts.length - 1];
+  const cmd = parts.includes("CmdOrCtrl") || parts.includes("Ctrl");
+  if (!cmd && ["Left", "Right", "Up", "Down", "PageUp", "PageDown"].includes(key)) return "Nudge / align";
+  if (!cmd && ["Delete", "Backspace"].includes(key)) return "Delete";
+  if (!cmd && ["Escape", "Enter", "Space", "Tab"].includes(key)) return { Escape: "Cancel / deselect", Enter: "Finish a line", Space: "Pan", Tab: "Move between fields" }[key]!;
+  return null;
+}
+
+/** The keys PiLight's interface listens for itself (not the menus'), command id → keys, in the current style. */
+export function builtInKeys(lightburn: boolean): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const add = (id: string, a: string) => (out[id] ??= []).push(normAccel(a));
+  for (const [k, t] of Object.entries(toolKeys(lightburn))) add(`tool.${t}`, k);
+  if (lightburn) for (const [k, t] of Object.entries(LB_TOOL_KEYS)) add(`tool.${t}`, `CmdOrCtrl+${k}`);
+  // arrange.rotateCW is the menu's Rotate 90°
+  for (const [k, a] of Object.entries(actionKeys(lightburn))) add(a.id === "arrange.rotateCW" ? "arrange.rotate90" : a.id, k);
+  if (lightburn) for (const [k, a] of Object.entries(LB_SHIFT_KEYS)) add(a.id, `Shift+${k === ">" ? "." : ","}`);
+  for (const [k, a] of Object.entries(ZOOM_KEYS)) add(a.id, `CmdOrCtrl+${k}`);
+  for (const x of LASER_KEYS) add(x.id, x.accel);
+  return out;
+}
+
+/** Every command's keys: the menus' (`menuItems` from menu.rs, the style's), the interface's own, then the user's
+ *  (`custom`: id → key, "" = none) in their place. */
+export function effectiveKeys(menuItems: [string, string, string][], lightburn: boolean, custom: Record<string, string>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [id, , a] of menuItems) out[id] = a ? [normAccel(a)] : [];
+  for (const [id, ks] of Object.entries(builtInKeys(lightburn))) out[id] = [...new Set([...(out[id] ?? []), ...ks])];
+  for (const [id, k] of Object.entries(custom)) out[id] = k ? [normAccel(k)] : [];
+  return out;
+}
+
+/** The command a key press runs that the interface must run itself (a menu item's ⌘ / Alt key is the menu's own):
+ *  `global` keys (⌘ / Ctrl / Alt) work anywhere, the others only on the design. */
+export function commandForKey(keys: Record<string, string[]>, menuIds: Set<string>, accel: string, global: boolean): string | null {
+  const n = normAccel(accel);
+  if (isMenuKey(n) !== global) return null;
+  for (const [id, ks] of Object.entries(keys)) {
+    if (!ks.includes(n)) continue;
+    if (global && menuIds.has(id)) return null; // the menu has it
+    return id;
+  }
+  return null;
+}
+
+/** Which commands already use a key (other than `except`). */
+export function keyUsers(keys: Record<string, string[]>, accel: string, except?: string): string[] {
+  const n = normAccel(accel);
+  return Object.entries(keys).filter(([id, ks]) => id !== except && ks.includes(n)).map(([id]) => id);
 }

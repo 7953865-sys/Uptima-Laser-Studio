@@ -12,6 +12,45 @@ use tauri::{AppHandle, Runtime};
 /// always matches the real menus.
 pub static SHORTCUTS: std::sync::Mutex<Vec<(String, String, String)>> = std::sync::Mutex::new(Vec::new());
 
+/// Every menu item that can take a shortcut, as (id, label, its key in the current style before the user's own
+/// keys, "" for none) — for Preferences ▸ Customize Shortcuts.
+pub static MENU_ITEMS: std::sync::Mutex<Vec<(String, String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// The user's own keys (Customize Shortcuts), command id → key ("" = no key), over the style's. Keys with no ⌘/Ctrl
+/// or Alt (single keys, Shift + key) aren't put on the menus: the design canvas reads them, so they never stop
+/// typing in a field. The UI sets it with `set_custom_keys`, which rebuilds the menu.
+pub static CUSTOM_KEYS: std::sync::Mutex<Option<std::collections::HashMap<String, String>>> = std::sync::Mutex::new(None);
+
+/// While Customize Shortcuts is open the menus have no keys, so the keys pressed reach its window.
+pub static KEYS_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Does a key belong on a menu (has ⌘ / Ctrl / Alt, or is a function key)? Single keys are the canvas's.
+pub fn menu_key(a: &str) -> bool {
+    let parts: Vec<&str> = a.split('+').collect();
+    let key = parts.last().copied().unwrap_or("");
+    parts[..parts.len().saturating_sub(1)].iter().any(|m| matches!(*m, "Cmd" | "Ctrl" | "CmdOrCtrl" | "Alt" | "Option" | "Super"))
+        || (key.len() >= 2 && key.starts_with('F') && key[1..].parse::<u8>().is_ok())
+}
+
+/// A menu item's key: the style's, unless the user gave it their own (or none).
+fn menu_accel(id: &str, text: &str, style: Option<&str>) -> Option<String> {
+    {
+        let mut all = MENU_ITEMS.lock().unwrap();
+        if !all.iter().any(|(i, _, _)| i == id) {
+            all.push((id.to_string(), text.trim_end_matches('…').to_string(), style.unwrap_or("").to_string()));
+        }
+    }
+    if KEYS_PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let custom = CUSTOM_KEYS.lock().unwrap().as_ref().and_then(|m| m.get(id).cloned());
+    match custom {
+        Some(k) if k.is_empty() || !menu_key(&k) => None,
+        Some(k) => Some(k),
+        None => style.map(|s| s.to_string()),
+    }
+}
+
 /// LightBurn shortcuts (Preferences ▸ Editor ▸ Keyboard shortcuts): some menu items take LightBurn's keys instead
 /// (`LIGHTBURN_KEYS`). The UI sets it with `set_shortcut_style`, which rebuilds the menu.
 pub static LIGHTBURN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -62,7 +101,12 @@ pub static OPEN_PANES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec
 fn panel_item<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str) -> tauri::Result<MenuItemKind<R>> {
     let pane = id.strip_prefix("view.panel.").unwrap_or(id);
     let checked = OPEN_PANES.lock().unwrap().iter().any(|p| p == pane);
-    Ok(MenuItemKind::Check(CheckMenuItemBuilder::with_id(id, text).checked(checked).build(app)?))
+    let mut b = CheckMenuItemBuilder::with_id(id, text).checked(checked);
+    if let Some(a) = menu_accel(id, text, None) {
+        record(id, text, &a);
+        b = b.accelerator(a);
+    }
+    Ok(MenuItemKind::Check(b.build(app)?))
 }
 
 /// Remember which panes are open and tick the matching menu items to match.
@@ -93,17 +137,23 @@ fn apply_panel_checks<R: Runtime>(items: &[MenuItemKind<R>], panes: &[String]) {
     }
 }
 
+fn record(id: &str, text: &str, a: &str) {
+    let mut list = SHORTCUTS.lock().unwrap();
+    if !list.iter().any(|(i, _, _)| i == id) {
+        list.push((id.to_string(), text.trim_end_matches('…').to_string(), a.to_string()));
+    }
+}
+
 /// A menu item; commands that have a toolbar icon show it in the menu too.
 fn item<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str, accel: Option<&str>) -> tauri::Result<MenuItemKind<R>> {
-    let accel = match LIGHTBURN_KEYS.iter().find(|(i, _)| *i == id) {
+    let style = match LIGHTBURN_KEYS.iter().find(|(i, _)| *i == id) {
         Some((_, a)) if lightburn() => *a,
         _ => accel,
     };
+    let accel = menu_accel(id, text, style);
+    let accel = accel.as_deref();
     if let Some(a) = accel {
-        let mut list = SHORTCUTS.lock().unwrap();
-        if !list.iter().any(|(i, _, _)| i == id) {
-            list.push((id.to_string(), text.trim_end_matches('…').to_string(), a.to_string()));
-        }
+        record(id, text, a);
     }
     if let Some((rgba, w, h)) = crate::icons::rgba(id, crate::icons::dark(), 36) {
         let mut b = IconMenuItemBuilder::with_id(id, text).icon(Image::new_owned(rgba, w, h));
@@ -123,6 +173,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let mac = cfg!(target_os = "macos");
     // the list is made again with the menu (the shortcut style may have changed)
     SHORTCUTS.lock().unwrap().clear();
+    MENU_ITEMS.lock().unwrap().clear();
     // About opens PiLight's own About box (the same one the toolbar logo opens)
 
     let mut file = SubmenuBuilder::new(app, tr("File"))

@@ -4,10 +4,10 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
-import { laserKey, toolKeyLabel } from "./lib/shortcuts";
+import { accelFromEvent, commandForKey, effectiveKeys, toolKeyLabel } from "./lib/shortcuts";
 import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
-  copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, importFile, pasteClipboard,
+  copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, runCommand, importFile, pasteClipboard,
 } from "./lib/actions";
 import { DesignCanvas } from "./ui/DesignCanvas";
 import { LaserTabs } from "./ui/LaserTabs";
@@ -29,6 +29,7 @@ import { t } from "./lib/i18n";
 import { GcodeView } from "./ui/GcodeView";
 import { BoxMaker } from "./ui/BoxMaker";
 import { BarcodeDialog } from "./ui/BarcodeTool";
+import { ShortcutsEditor } from "./ui/ShortcutsEditor";
 import { jobProgress, loadJobs, onJobEnd } from "./lib/jobLog";
 import { systemFonts } from "./ui/FontPicker";
 import { MachineDialog } from "./ui/MachineDialog";
@@ -253,10 +254,18 @@ export default function App() {
         nextTab(e.shiftKey ? -1 : 1);
         return;
       }
-      const id = laserKey(e);
+      // a ⌘ / Ctrl / Alt shortcut the menus don't have (the laser's, the zooms, the user's own for toolbar-only
+      // commands): anywhere but behind the Customize Shortcuts window, which is listening for keys
+      if (getState().shortcutsOpen) return;
+      // ⌥ + a key types a character in a field on a Mac
+      if (!e.metaKey && !e.ctrlKey && inField()) return;
+      const a = accelFromEvent(e);
+      if (!a) return;
+      const st = getState();
+      const id = commandForKey(st.keyMap, new Set(st.menuItems.map(([i]) => i)), a, true);
       if (!id) return;
       e.preventDefault();
-      handleMenu(id);
+      runCommand(id);
     };
     window.addEventListener("keydown", laserKeys);
     const copy = (e: ClipboardEvent) => { if (!inField() && !textSelected()) { copySelection(); e.preventDefault(); } };
@@ -289,16 +298,23 @@ export default function App() {
     };
   }, []);
 
-  // PiLight's or LightBurn's keyboard shortcuts: the menu's keys follow (the canvas reads the preference itself)
-  const lightburnKeys = usePrefs().lightburnKeys;
+  // PiLight's or LightBurn's keyboard shortcuts, and the user's own (Customize Shortcuts): the menus are built with
+  // them, then every command's keys (`keyMap`) are worked out for the tooltips, the canvas and the editor
+  const { lightburnKeys, customKeys } = usePrefs();
+  const keyMap = useStore((s) => s.keyMap);
   useEffect(() => {
-    // the tooltips read the menu's keys once it's built in this style
-    if (inTauri)
-      api.setShortcutStyle(lightburnKeys)
-        .then(() => invoke<[string, string, string][]>("menu_shortcuts"))
-        .then((l) => setState({ menuKeys: Object.fromEntries(l.map(([id, , a]) => [id, a])) }))
-        .catch(() => {});
-  }, [lightburnKeys]);
+    const done = (items: [string, string, string][]) =>
+      setState({ menuItems: items, keyMap: effectiveKeys(items, lightburnKeys, customKeys) });
+    if (!inTauri) return void done([]);
+    api.setShortcutStyle(lightburnKeys)
+      .then(() => invoke("set_custom_keys", { keys: customKeys }))
+      .then(() => Promise.all([invoke<[string, string, string][]>("menu_shortcuts"), invoke<[string, string, string][]>("menu_items")]))
+      .then(([l, items]) => {
+        setState({ menuKeys: Object.fromEntries(l.map(([id, , a]) => [id, a])) });
+        done(items);
+      })
+      .catch(() => {});
+  }, [lightburnKeys, customKeys]);
 
   // autosave unsaved work, as often as Preferences says (0 = off)
   const autosaveMin = usePrefs().autosaveMinutes;
@@ -359,7 +375,7 @@ export default function App() {
             <ShapesButton />
             <ToolGroupButton ids={["line", "pen"]} />
             {TOOLS.filter((t) => !GROUPED.includes(t.id)).map((t) => (
-              <button key={t.id} className={tool === t.id ? "on" : ""} title={tipKey(t.label, toolKeyLabel(t.id, lightburnKeys))} onClick={() => setState({ tool: t.id })}>
+              <button key={t.id} className={tool === t.id ? "on" : ""} title={tipKey(t.label, toolKeyLabel(t.id, keyMap))} onClick={() => setState({ tool: t.id })}>
                 {t.icon}
               </button>
             ))}
@@ -383,6 +399,7 @@ export default function App() {
       <FloatingPanes />
       <BoxMaker />
       <BarcodeDialog />
+      <ShortcutsEditor />
       <MachineDialog />
       <SetupChecklist />
       <MaterialTestDialog />
@@ -440,7 +457,7 @@ const svgIcon = (d: string, size = 20) => (
  */
 function ShapesButton() {
   const tool = useStore((s) => s.tool);
-  const lightburnTips = usePrefs().lightburnKeys;
+  const lightburnTips = useStore((s) => s.keyMap);
   const lib = useStore((s) => s.libShape);
   const [last, setLast] = useState<ShapeTool | "shape">("rect");
   const [open, setOpen] = useState(false);
@@ -509,7 +526,7 @@ function ShapesButton() {
 const GROUPED: Tool[] = ["select", "pan", "pen", "line"];
 function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const tool = useStore((s) => s.tool);
-  const lightburnKeys = usePrefs().lightburnKeys;
+  const toolKeys = useStore((s) => s.keyMap);
   const { open, setOpen, ref } = useFlyout();
   const [last, setLast] = useState<Tool>(ids[0]);
   // the button follows the tool of its group picked last (also by keyboard)
@@ -519,7 +536,7 @@ function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const items = ids.map((id) => TOOLS.find((x) => x.id === id)!);
   const cur = items.find((x) => x.id === last) ?? items[0];
   const active = ids.includes(tool);
-  const tip = (x: (typeof items)[number]) => tipKey(x.label, toolKeyLabel(x.id, lightburnKeys));
+  const tip = (x: (typeof items)[number]) => tipKey(x.label, toolKeyLabel(x.id, toolKeys));
   return (
     <div className="shapes-btn" ref={ref}>
       <button

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
-import { LB_ALT_ARROWS, LB_SHIFT_KEYS, LB_TOOL_KEYS, ZOOM_KEYS, actionKeys, toolKeys } from "../lib/shortcuts";
+import { LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, loadAnchor, resizeBy } from "../lib/anchor";
@@ -29,7 +29,7 @@ import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, pi
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
-import { addText, handleMenu, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
+import { addText, handleMenu, runCommand, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
 import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
@@ -1156,27 +1156,17 @@ export function DesignCanvas() {
       if (document.querySelector(".modal-back")) return;
       if (e.key === " ") { spaceDown.current = true; e.preventDefault(); return; }
       const lb = getPrefs().lightburnKeys;
-      if (e.metaKey || e.ctrlKey) {
-        // ⌘ / Ctrl + = − 0 zoom; LightBurn: ⌘ / Ctrl + L R E T ` pick a tool
-        const cmd = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-        if (!cmd || e.altKey || e.shiftKey) return;
-        const k = e.key.toLowerCase();
-        if (ZOOM_KEYS[k]) { e.preventDefault(); handleMenu(ZOOM_KEYS[k].id); }
-        else if (lb && LB_TOOL_KEYS[k]) { e.preventDefault(); setState({ tool: LB_TOOL_KEYS[k] }); }
-        return;
-      }
-      // LightBurn: > / < (Shift + . / , on most keyboards) rotate 45°; Alt + arrow aligns the selected shapes (nodes
-      // still nudge). > and < count however the layout types them, and Shift + . / , counts as them too.
-      const shifted = e.shiftKey ? ({ ".": ">", ",": "<" } as Record<string, string>)[e.key] ?? e.key : e.key;
-      const lbKey = !lb ? undefined
-        : !e.altKey && LB_SHIFT_KEYS[shifted] ? LB_SHIFT_KEYS[shifted]
-        : e.altKey && !e.shiftKey && getState().tool !== "node" && getState().selection.length ? LB_ALT_ARROWS[e.key]
-        : undefined;
-      if (lbKey) { e.preventDefault(); handleMenu(lbKey.id); return; }
-      const action = !e.altKey && !e.shiftKey ? actionKeys(lb)[e.key.toLowerCase()] : undefined;
-      if (action) { e.preventDefault(); handleMenu(action.id); return; }
-      const toolKey = toolKeys(lb)[e.key.toLowerCase()];
-      if (toolKey) { setState({ tool: toolKey }); return; }
+      // ⌘ / Ctrl keys are the menus' or the app's (App.tsx, lib/shortcuts commandForKey)
+      if (e.metaKey || e.ctrlKey) return;
+      // LightBurn: Alt + arrow aligns the selected shapes (nodes still nudge); fixed, not in Customize Shortcuts
+      const lbAlt = lb && e.altKey && !e.shiftKey && getState().tool !== "node" && getState().selection.length ? LB_ALT_ARROWS[e.key] : undefined;
+      if (lbAlt) { e.preventDefault(); handleMenu(lbAlt.id); return; }
+      // single keys and Shift + key: the drawing tools, Center on Work Area, and whatever the user gave one
+      // (Preferences ▸ Customize Shortcuts)
+      const accel = accelFromEvent(e);
+      const st0 = getState();
+      const cmdId = accel ? commandForKey(st0.keyMap, new Set(st0.menuItems.map(([i]) => i)), accel, false) : null;
+      if (cmdId) { e.preventDefault(); runCommand(cmdId); return; }
       const nodeMode = getState().tool === "node";
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();

@@ -298,6 +298,43 @@ fn set_shortcut_style(app: tauri::AppHandle, lightburn: bool) {
     }
 }
 
+/// The user's own keyboard shortcuts (Preferences ▸ Customize Shortcuts), command id → key ("" = none): rebuilds
+/// the menus.
+#[tauri::command]
+fn set_custom_keys(app: tauri::AppHandle, keys: std::collections::HashMap<String, String>) {
+    {
+        let mut k = menu::CUSTOM_KEYS.lock().unwrap();
+        if k.as_ref() == Some(&keys) {
+            return;
+        }
+        *k = Some(keys);
+    }
+    if let Ok(m) = menu::build(&app) {
+        let _ = app.set_menu(m);
+        let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+        let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
+    }
+}
+
+/// Customize Shortcuts open (`paused`): the menus lose their keys, so the keys pressed reach its window; rebuilds them.
+#[tauri::command]
+fn pause_menu_keys(app: tauri::AppHandle, paused: bool) {
+    if menu::KEYS_PAUSED.swap(paused, std::sync::atomic::Ordering::Relaxed) == paused {
+        return;
+    }
+    if let Ok(m) = menu::build(&app) {
+        let _ = app.set_menu(m);
+        let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+        let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
+    }
+}
+
+/// Every menu item that can take a shortcut: (id, label, its key in the current style, "" for none).
+#[tauri::command]
+fn menu_items() -> Vec<(String, String, String)> {
+    menu::MENU_ITEMS.lock().unwrap().clone()
+}
+
 /// The interface language's text (English → translation) for the native menus and the View ▸ Language
 /// choices (id, label, ticked; id "-" is a separator); rebuilds the menus.
 #[tauri::command]
@@ -1511,6 +1548,9 @@ fn main() {
             barcode_paths,
             clean_paths,
             menu_shortcuts,
+            menu_items,
+            pause_menu_keys,
+            set_custom_keys,
             set_shortcut_style,
             set_language,
             restart_app,

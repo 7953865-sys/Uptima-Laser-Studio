@@ -29,6 +29,30 @@ If you're used to LightBurn's keys, PiLight can use them instead.
 The LightBurn style uses LightBurn's keys for the commands PiLight has. The laser keys stay the same in both styles.
 The tables below are for the **PiLight** style; [LightBurn style](#lightburn-style) lists what changes.
 
+## Your own shortcuts
+
+You can give any command a key of your own: every menu command, every toolbar button and every drawing tool.
+
+1. Open **Customize Shortcuts**: in Preferences, on the **General** tab, click **Customize Shortcuts…**, or click
+   **Customize…** at the top of **Help ▸ Keyboard Shortcuts**.
+2. Find the command. The list is grouped by menu, and the search box finds a command by name or by its key.
+3. Click the command's key (or **None**), then press the new key. **Esc** cancels.
+4. Click **OK** to keep your changes, or **Cancel** to forget them.
+
+- **✕** takes a command's key away. **↺** puts back the standard key. **Reset All** puts back every standard key.
+- If another command already has the key, PiLight says which one. **Use it here instead** moves the key to this
+  command.
+- Some keys can't be changed: Copy, Cut and Paste, the arrow keys (nudging), Delete, Esc, Enter, Space, Tab and the
+  system's own keys (such as **⌘H** and **⌘M** on a Mac).
+- Keys with ⌘ / Ctrl or ⌥ / Alt work everywhere and show in the menus. A single key, or Shift and a key, works only on
+  the design, so it never gets in the way when you type in a box.
+- Your keys sit on top of the style you chose. Switching between **PiLight** and **LightBurn** keeps them.
+- **Export…** saves your keys to a file, and **Import…** loads them, for example on another computer. Press **OK**
+  after importing to keep them.
+
+The lists on this page show the standard keys. **Help ▸ Keyboard Shortcuts** shows the keys you're using, your own
+included.
+
 ## App and window
 
 | Command | Mac | Windows / Linux |
