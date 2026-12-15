@@ -48,6 +48,32 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.23.0
+
+- **Your own keyboard shortcuts:** Tools ▸ Keyboard Shortcuts… gives any menu command, toolbar button or drawing tool a
+  key of your own. Click a command's key and press the new one; if another command has it, PiLight says which and can
+  move it. Keys with ⌘ / Ctrl or ⌥ / Alt work everywhere; a single key works on the design only, so it never gets in
+  the way of typing. Export… and Import… take your keys to another computer. The old Help ▸ Keyboard Shortcuts list is
+  gone: the new window shows every key and has a search box.
+- **Resizing has changed:** dragging a handle now stretches freely, and **Shift keeps the proportions**, the same as
+  when drawing a shape. Corners used to keep them without Shift.
+- **Box selection that touches:** Preferences ▸ Workspace ▸ Box selection can pick what the box touches, not only what
+  is fully inside it, or decide by the direction you drag (left to right: inside; right to left: touching).
+- **Selected objects glow** along their outlines, so you can tell which shapes are part of the selection.
+- **Tangent Circles:** with three circles selected, Tools ▸ Tangent Circles shows every circle that touches all three;
+  click one to add it.
+- **Vertical text:** text can run top to bottom, one column per line. Chinese, Japanese and Korean columns run right to
+  left.
+- **Nesting** keeps the part margin from the work area's edges too, and can nest into a measured piece of material
+  instead of the whole work area.
+- **Icon sets:** Preferences ▸ General ▸ Icons can use a folder of your own SVG icons, replace single icons, and make
+  PiLight's own icons thin, regular or bold.
+- **Aliencell lasers:** if the laser's answer gets lost after a job is sent, PiLight now warns you not to press the
+  laser's button, since the job may still be on it.
+- **xTool P2, P2S and P3, if you're updating from 0.19.0 or earlier, check before your first job:** Offset X / Y and
+  Scale X / Y in Laser Settings now apply to jobs and frames; they were ignored before. If you calibrated with an
+  earlier version, set all four to 0, then run Calibrate Laser… ▸ Position and scale once.
+
 ### 0.22.0
 
 - **Rotary, check your saved designs:** the workspace is turned 90°. Once round the object now runs down, with the
