@@ -72,6 +72,9 @@
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
     list-style: none; margin: 0; padding: 0; }
@@ -101,6 +104,7 @@
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html" class="on">Layers and settings</a><ol class="toc"><li><a href="#what-a-layer-is">What a layer is</a></li><li><a href="#the-layer-list">The layer list</a></li><li><a href="#modes">Modes</a></li><li><a href="#settings-every-mode-has">Settings every mode has</a></li><li><a href="#line-settings">Line settings</a></li><li><a href="#fill-settings">Fill settings</a></li><li><a href="#image-settings">Image settings</a></li><li><a href="#galvo-and-fiber-laser-settings">Galvo and fiber laser settings</a></li><li><a href="#material-library">Material Library</a></li><li><a href="#material-test">Material Test</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
+<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
 <h1>Layers and settings</h1>
 <p>Every object in your design sits on a layer, and the layer holds the laser settings that object burns with: how fast the head moves, how much power it uses, how many times it goes over, and how it fills an area. This page covers the <strong>Layers</strong> pane, every setting a layer can have, the <strong>Material Library</strong> where you keep settings that worked, and the <strong>Material Test</strong> that helps you find them.</p>
 <div class="callout warning"><p><strong>Warning:</strong> Wear eye protection made for your laser's wavelength, never leave a running laser alone, keep a fire extinguisher near, and vent the fumes outside. Never burn PVC or vinyl: they give off chlorine gas that harms you and corrodes the machine.</p></div>
@@ -265,7 +269,7 @@
 <p>Give a test a <strong>Name</strong> and click <strong>Save as Preset</strong> to keep its settings for this laser. Pick it again from <strong>Preset</strong> next time. Change a preset and click <strong>Update Preset</strong>, or click <strong>Delete Preset</strong> (and <strong>Really Delete?</strong>) to remove it.</p>
 <h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section"></a></h2>
 <ul><li><a href="04-designing.html">Designing</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li></ul>
-<div class="pager"><a href="04-designing.html">‹ Designing</a><a href="06-running-jobs.html">Running a job ›</a></div>
+<div class="pager"><a href="04-designing.html">‹ Designing</a><a href="index.html">All help pages</a><a href="06-running-jobs.html">Running a job ›</a></div>
   </div></main>
 </div>
 <footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>

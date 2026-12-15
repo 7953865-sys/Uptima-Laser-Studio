@@ -72,6 +72,9 @@
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
     list-style: none; margin: 0; padding: 0; }
@@ -101,6 +104,7 @@
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html" class="on">Using an AI assistant</a><ol class="toc"><li><a href="#what-the-connection-is">What the connection is</a></li><li><a href="#switch-it-on">Switch it on</a></li><li><a href="#connect-your-assistant">Connect your assistant</a></li><li><a href="#what-the-assistant-can-do">What the assistant can do</a></li><li><a href="#moving-the-laser">Moving the laser</a></li><li><a href="#what-it-can-never-do">What it can never do</a></li><li><a href="#privacy-and-safety">Privacy and safety</a></li><li><a href="#if-the-assistant-cant-reach-pilight">If the assistant can&#x27;t reach PiLight</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
+<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
 <h1>Using an AI assistant</h1>
 <p>PiLight can work together with an AI assistant, such as Claude Desktop or Claude Code. You describe what you want in the assistant's chat, and the assistant draws it on the open design, sets up the layers and prepares the job. You watch every change appear on the canvas, and you can undo anything you don't like.</p>
 <p>The assistant can never start the laser. Only you can, with <strong>Start</strong>.</p>
@@ -146,7 +150,7 @@
 <p>For other problems, see <a href="13-troubleshooting.html">Troubleshooting and getting help</a>.</p>
 <h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section"></a></h2>
 <ul><li><a href="02-interface.html">The PiLight window</a></li><li><a href="06-running-jobs.html">Running a job</a></li></ul>
-<div class="pager"><a href="10-calibration.html">‹ Calibrating your laser</a><a href="12-shortcuts.html">Keyboard and mouse ›</a></div>
+<div class="pager"><a href="10-calibration.html">‹ Calibrating your laser</a><a href="index.html">All help pages</a><a href="12-shortcuts.html">Keyboard and mouse ›</a></div>
   </div></main>
 </div>
 <footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>

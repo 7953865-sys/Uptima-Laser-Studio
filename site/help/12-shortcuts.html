@@ -72,6 +72,9 @@
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
     list-style: none; margin: 0; padding: 0; }
@@ -101,6 +104,7 @@
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html" class="on">Keyboard and mouse</a><ol class="toc"><li><a href="#shortcut-style">Shortcut style</a></li><li><a href="#your-own-shortcuts">Your own shortcuts</a></li><li><a href="#app-and-window">App and window</a></li><li><a href="#file">File</a></li><li><a href="#edit">Edit</a></li><li><a href="#arrange">Arrange</a></li><li><a href="#tools-menu">Tools menu</a></li><li><a href="#view">View</a></li><li><a href="#laser">Laser</a></li><li><a href="#drawing-tools">Drawing tools</a></li><li><a href="#canvas">Canvas</a></li><li><a href="#while-drawing-and-dragging">While drawing and dragging</a></li><li><a href="#console">Console</a></li><li><a href="#lightburn-style">LightBurn style</a></li><li><a href="#mouse-and-trackpad">Mouse and trackpad</a></li><li><a href="#nudging-with-the-arrow-keys">Nudging with the arrow keys</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
+<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
 <h1>Keyboard and mouse</h1>
 <p>Most of PiLight's commands have a keyboard shortcut, and the canvas has single-letter keys for the drawing tools. This page lists them. Inside PiLight, <strong>Tools ▸ Keyboard Shortcuts…</strong> shows every command's key for the shortcut style you've chosen, and lets you change them.</p>
 <p>Keys are shown as the Mac key first, then the Windows / Linux key. On a Mac, ⌘ is Command, ⌥ is Option, ⇧ is Shift and ⌃ is Control.</p>
@@ -168,7 +172,7 @@
 <p>Each nudge is one step of <strong>Undo</strong>. In the LightBurn style, Alt + arrow keys align objects instead (see <a href="#lightburn-style">LightBurn style</a>).</p>
 <h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section"></a></h2>
 <ul><li><a href="02-interface.html">The PiLight window</a></li><li><a href="04-designing.html">Designing</a></li></ul>
-<div class="pager"><a href="11-ai-assistant.html">‹ Using an AI assistant</a><a href="13-troubleshooting.html">Troubleshooting and getting help ›</a></div>
+<div class="pager"><a href="11-ai-assistant.html">‹ Using an AI assistant</a><a href="index.html">All help pages</a><a href="13-troubleshooting.html">Troubleshooting and getting help ›</a></div>
   </div></main>
 </div>
 <footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>

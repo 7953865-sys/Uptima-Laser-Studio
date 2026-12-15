@@ -72,6 +72,9 @@
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
     list-style: none; margin: 0; padding: 0; }
@@ -101,6 +104,7 @@
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html" class="on">Designing</a><ol class="toc"><li><a href="#the-design-area">The design area</a></li><li><a href="#the-tool-rail">The tool rail</a></li><li><a href="#the-toolbars">The toolbars</a></li><li><a href="#the-position-and-size-toolbar">The Position and Size toolbar</a></li><li><a href="#text-and-fonts">Text and fonts</a></li><li><a href="#editing-nodes">Editing nodes</a></li><li><a href="#shape-tools">Shape tools</a></li><li><a href="#align-and-distribute">Align and distribute</a></li><li><a href="#flip-and-rotate">Flip and rotate</a></li><li><a href="#groups">Groups</a></li><li><a href="#arrays-and-nesting">Arrays and nesting</a></li><li><a href="#importing-artwork">Importing artwork</a></li><li><a href="#pictures">Pictures</a></li><li><a href="#art-library">Art Library</a></li><li><a href="#apps">Apps</a></li><li><a href="#pages">Pages</a></li><li><a href="#moving-objects-to-another-layer">Moving objects to another layer</a></li><li><a href="#the-right-click-menu">The right-click menu</a></li><li><a href="#copying-and-undoing">Copying and undoing</a></li><li><a href="#keyboard-shortcuts-for-drawing">Keyboard shortcuts for drawing</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
+<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
 <h1>Designing</h1>
 <p>The design area is where you draw, import and arrange what the laser will burn. This page goes through every drawing tool, the toolbars along the top, and the commands for shaping, lining up and copying your work.</p>
 <p>Lengths are in mm. You can switch to inches (and speeds per minute) in <strong>Preferences… ▸ General ▸ Units</strong>; every field on this page follows that choice.</p>
@@ -285,7 +289,7 @@
 <p>If you're used to LightBurn's keys, choose <strong>LightBurn</strong> in <strong>Preferences… ▸ General ▸ Keyboard shortcuts</strong>. Single keys then align (<strong>L</strong>, <strong>R</strong>, <strong>T</strong>, <strong>B</strong>, <strong>C</strong>, <strong>E</strong>), <strong>P</strong> centers, <strong>,</strong> and <strong>.</strong> rotate, and <strong>⌘</strong> (Ctrl) with <strong>L</strong>, <strong>R</strong>, <strong>E</strong>, <strong>T</strong> picks the drawing tools; some menu keys change too. <strong>Tools ▸ Keyboard Shortcuts…</strong> shows the keys for the style you've picked.</p>
 <h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section"></a></h2>
 <ul><li><a href="05-layers.html">Layers and settings</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="06-running-jobs.html">Running a job</a></li></ul>
-<div class="pager"><a href="03-lasers.html">‹ Lasers and connecting</a><a href="05-layers.html">Layers and settings ›</a></div>
+<div class="pager"><a href="03-lasers.html">‹ Lasers and connecting</a><a href="index.html">All help pages</a><a href="05-layers.html">Layers and settings ›</a></div>
   </div></main>
 </div>
 <footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>

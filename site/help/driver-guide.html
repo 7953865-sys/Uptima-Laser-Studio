@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add your laser to PiLight: build a driver, step by step · PiLight Help</title>
+<link rel="canonical" href="https://pilight.app/help/driver-guide.html">
+<link rel="icon" href="../img/favicon.png">
+<!-- made by scripts/make-help.py from docs/help/: edit the Markdown there, not this file -->
+<style>
+  :root {
+    --bg: hsl(212 28% 97%); --panel: #fff; --ink: hsl(212 30% 16%); --weak: hsl(212 14% 40%);
+    --line: hsl(212 22% 86%); --accent: hsl(208 68% 42%); --accent-ink: #fff; --soft: hsl(208 60% 94%);
+    --tip: hsl(145 45% 93%); --tip-line: hsl(145 45% 40%); --warn: hsl(30 90% 93%); --warn-line: hsl(25 80% 45%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: hsl(212 24% 11%); --panel: hsl(212 22% 15%); --ink: hsl(212 20% 92%); --weak: hsl(212 12% 70%);
+      --line: hsl(212 18% 26%); --accent: hsl(208 72% 66%); --accent-ink: hsl(212 40% 10%); --soft: hsl(208 30% 20%);
+      --tip: hsl(145 25% 17%); --tip-line: hsl(145 40% 55%); --warn: hsl(28 35% 18%); --warn-line: hsl(28 80% 60%);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    background: var(--bg); color: var(--ink); }
+  a { color: var(--accent); }
+  .top { background: linear-gradient(#0a1a36, #1c4a92); color: #fff; }
+  .top .in { max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+  .top a.home { color: #fff; text-decoration: none; font-weight: 700; font-size: 20px; display: flex; gap: 10px;
+    align-items: center; }
+  .top a.home img { width: 32px; height: 32px; }
+  .top a.home span { font-weight: 400; opacity: 0.8; }
+  .top input { margin-left: auto; width: min(320px, 45vw); padding: 8px 12px; border-radius: 8px; border: 0;
+    font: inherit; font-size: 15px; }
+  .layout { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 250px 1fr;
+    gap: 40px; align-items: start; }
+  nav.pages { position: sticky; top: 16px; font-size: 15px; }
+  nav.pages ol { list-style: none; margin: 0; padding: 0; }
+  nav.pages li a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+  nav.pages li a:hover { background: var(--soft); }
+  nav.pages li a.on { background: var(--soft); color: var(--accent); font-weight: 600; }
+  nav.pages .toc { margin: 4px 0 8px 10px; padding-left: 10px; border-left: 2px solid var(--line); }
+  nav.pages .toc a { padding: 3px 8px; color: var(--weak); font-size: 14px; }
+  main { min-width: 0; max-width: 760px; }
+  main h1 { font-size: 34px; margin: 4px 0 20px; line-height: 1.2; }
+  main h2 { font-size: 25px; margin: 40px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  main h3 { font-size: 19px; margin: 28px 0 8px; }
+  main h4 { font-size: 17px; margin: 20px 0 6px; }
+  h2 .anchor, h3 .anchor, h4 .anchor { margin-left: 8px; color: var(--line); text-decoration: none; opacity: 0; }
+  h2:hover .anchor, h3:hover .anchor, h4:hover .anchor { opacity: 1; }
+  .anchor::after { content: "#"; }
+  main li { margin: 4px 0; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
+    padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .callout { border-left: 4px solid var(--accent); background: var(--soft); border-radius: 8px; padding: 2px 16px;
+    margin: 16px 0; }
+  .callout.tip { border-color: var(--tip-line); background: var(--tip); }
+  .callout.warning { border-color: var(--warn-line); background: var(--warn); }
+  .table { overflow-x: auto; margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 15.5px; background: var(--panel); }
+  th, td { text-align: left; padding: 8px 12px; border: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); }
+  img { max-width: 100%; }
+  /* one of the app's buttons, small enough to sit in a line of text */
+  .ic { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 1px 0;
+    vertical-align: middle; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .ic-keep { white-space: nowrap; }
+  .ic svg { width: 18px; height: 18px; }
+  .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
+    border-top: 1px solid var(--line); }
+  .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
+  /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
+    list-style: none; margin: 0; padding: 0; }
+  .cards li { margin: 0; }
+  .cards a { display: block; height: 100%; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; text-decoration: none; color: var(--ink); }
+  .cards a:hover { border-color: var(--accent); }
+  main .cards h2 { font-size: 17px; margin: 0 0 4px; padding: 0; border: 0; color: var(--accent); }
+  .cards p { margin: 0; color: var(--weak); font-size: 15px; }
+  #results { display: none; }
+  #results.on { display: block; }
+  #results a { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+  #results small { display: block; color: var(--weak); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 24px; color: var(--weak); font-size: 14px; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.pages { position: static; }
+    nav.pages .toc { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <a class="home" href="index.html"><img src="../img/favicon.png" alt="">PiLight <span>Help</span></a>
+  <input id="q" type="search" placeholder="Search the help" aria-label="Search the help">
+</div></div>
+<div class="layout">
+  <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
+  <main><div id="results"></div><div id="body">
+<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
+<h1>Add your laser to PiLight: build a driver, step by step</h1>
+<p>This is for laser manufacturers (and anyone who knows a laser's protocol). At the end, your laser is in PiLight's Add a laser list, PiLight finds it on the network, and frames, jobs, Pause and Stop work the way your laser wants them.</p>
+<div class="callout note"><p><strong>PiLight's source code isn't public yet.</strong> If you'd like to add your laser now, write to us with <strong>Help ▸ Send Feedback…</strong> in PiLight, and we'll get you the code and the finished example.</p></div>
+<p>We build a whole driver for a made-up laser, the <strong>Acme Beam 300</strong>, then you swap in your own. The finished example is in driver-tutorial/: four new files and a patch with the small edits. It has its own pretend laser, so you can run everything here before you connect a real one.</p>
+<p>You need to read and write some Rust and a little TypeScript. You don't need to know PiLight.</p>
+<p><strong>Contents:</strong> <a href="#do-you-need-a-driver">Do you need a driver?</a> · <a href="#how-it-fits-together">How it fits together</a> · <a href="#before-you-start">Before you start</a> · <a href="#write-down-your-protocol">Write down your protocol</a> · Steps <a href="#step-1-the-job-file">1</a> <a href="#step-2-the-plug-in">2</a> <a href="#step-3-talk-to-the-laser">3</a> <a href="#step-4-the-session">4</a> <a href="#step-5-test-link-and-find-my-laser">5</a> <a href="#step-6-tell-the-app-about-the-driver">6</a> <a href="#step-7-the-device-file">7</a> <a href="#step-8-the-add-laser-window">8</a> <a href="#step-9-the-checks">9</a> <a href="#step-10-try-it-with-the-pretend-laser">10</a> <a href="#step-11-the-real-laser">11</a> <a href="#step-12-send-it-in">12</a> · <a href="#safety-rules">Safety rules</a> · <a href="#more-your-laser-can-do">More your laser can do</a> · <a href="#if-something-doesnt-work">If something doesn't work</a></p>
+<h2 id="do-you-need-a-driver">Do you need a driver?<a class="anchor" href="#do-you-need-a-driver" aria-label="Link to this section"></a></h2>
+<div class="table"><table><thead><tr><th>Your laser</th><th>What to make</th></tr></thead><tbody><tr><td>Takes standard GRBL G-code line by line, over USB or a network port</td><td><strong>A laser device file only.</strong> No code. See PIDEV.md, and the GRBL example in its §13.1</td></tr><tr><td>Runs on a controller PiLight already drives (a JCZ / EZCAD or BSL galvo card, a Ruida)</td><td><strong>A laser device file</strong> that names that driver</td></tr><tr><td>Has its own protocol: its own job file, its own commands, a start button that must be pressed</td><td><strong>A driver</strong> (this tutorial) <strong>and a device file</strong></td></tr></tbody></table></div>
+<p>Many lasers are a mix: plain GRBL over USB, and their own protocol on Wi-Fi. The Acme is one of those, and so is the driver this tutorial is modeled on, Aliencell's.</p>
+<h2 id="how-it-fits-together">How it fits together<a class="anchor" href="#how-it-fits-together" aria-label="Link to this section"></a></h2>
+<p>PiLight does the design, the planning and the window. Your driver does three things: turns a planned job into what your laser takes, talks to the laser, and tells PiLight what the laser is doing.</p>
+<pre><code>  design ──► PiLight plans the job ──► your plug-in writes the job file ──► your session sends it ──► laser
+             (moves, power, speed)      (step 1 and 2)                       (steps 3 and 4)            │
+  Job panel, Console, progress bar  ◄──────────── events ◄──────────── your session asks how it&#x27;s going ┘</code></pre>
+<div class="table"><table><thead><tr><th>Part</th><th>What it is</th><th>In the example</th></tr></thead><tbody><tr><td>Job file</td><td>Turns moves into your laser's format. No network, so it's easy to test</td><td><code>crates/core/src/acme.rs</code></td></tr><tr><td>Plug-in</td><td>Tells PiLight how to make this laser's jobs and which network port to look for</td><td><code>crates/core/src/plugin.rs</code></td></tr><tr><td>Client</td><td>Your laser's commands: connect, status, upload, stop. And the pretend laser</td><td><code>src-tauri/src/acme.rs</code></td></tr><tr><td>Session</td><td>What PiLight does with them: Frame, Start, Pause, Stop, progress, losing the laser</td><td><code>src-tauri/src/session/acme.rs</code></td></tr><tr><td>Descriptor</td><td>What the app may show for this laser: connections, layer settings, abilities</td><td><code>src/lib/pidev/drivers.ts</code></td></tr><tr><td>Device file</td><td>One model: its name, work area and powers. Data only, no code</td><td><code>devices/com.acme.beam-300/device.json</code></td></tr></tbody></table></div>
+<p>One driver serves all your models that speak the same protocol. Each model gets its own device file.</p>
+<p>Drivers are built into PiLight and reviewed like the rest of its code. A device file can never contain code.</p>
+<h2 id="before-you-start">Before you start<a class="anchor" href="#before-you-start" aria-label="Link to this section"></a></h2>
+<p>You need <a href="https://rustup.rs">Rust</a>, <a href="https://nodejs.org">Node.js</a> and, for your system, <a href="https://tauri.app/start/prerequisites/">Tauri's prerequisites</a>. Then, in your copy of PiLight's source:</p>
+<pre><code>npm install</code></pre>
+<pre><code>npm run app</code></pre>
+<p>The first start takes several minutes. When PiLight opens, you're ready. Quit it again.</p>
+<p><strong>Want to see the finished thing first?</strong> Put the example in, on its own branch, then go to <a href="#step-10-try-it-with-the-pretend-laser">step 10</a>:</p>
+<pre><code>git switch -c acme-example
+cp -R docs/driver-tutorial/files/. .
+git apply --3way docs/driver-tutorial/edits.patch</code></pre>
+<p>(On Windows, run these in Git Bash.)</p>
+<p><strong>To build your own</strong>, you can start from the same branch and rename things as you go. Pick a short id for your driver, in lower case, such as <code>acme</code>. Use it everywhere: it's the plug-in's id, the family, the connection kind and the descriptor's id.</p>
+<h2 id="write-down-your-protocol">Write down your protocol<a class="anchor" href="#write-down-your-protocol" aria-label="Link to this section"></a></h2>
+<p>Answer these before you write code. Every one becomes a line in the driver, and most trouble later comes from one that was guessed.</p>
+<div class="table"><table><thead><tr><th>Question</th><th>The Acme's answer</th></tr></thead><tbody><tr><td>How do you connect?</td><td>TCP, port 7755. One line of JSON per request, one per answer</td></tr><tr><td>How do you recognize the laser without changing anything on it?</td><td><code>{&quot;cmd&quot;:&quot;info&quot;}</code> gives model, firmware and watts</td></tr><tr><td>Where is 0, 0, and which way do X and Y go?</td><td>Rear left corner; Y grows toward the front; mm</td></tr><tr><td>What does a job look like?</td><td>A text file: <code>M</code> moves with the beam off, <code>L</code> burns</td></tr><tr><td>How are power and speed written?</td><td>Tenths of a percent (500 is 50 %), mm/min</td></tr><tr><td>What starts the beam?</td><td>Only the laser's button, after <code>arm</code></td></tr><tr><td>How do you frame with the beam off?</td><td><code>frame</code> with a box; the red dot traces it</td></tr><tr><td>How do you pause, carry on and stop?</td><td><code>pause</code>, <code>resume</code>, <code>stop</code></td></tr><tr><td>Is Stop taken in every state, also while a job waits for the button?</td><td>Yes</td></tr><tr><td>Which states can it report?</td><td>idle, framing, ready, running, paused, alarm</td></tr><tr><td>How do you know a job has finished, and not been stopped?</td><td>It goes from running to idle by itself</td></tr><tr><td>What happens to a running job when the connection drops?</td><td>It carries on: the laser holds all of it</td></tr><tr><td>How many connections does it take at once?</td><td>Several</td></tr></tbody></table></div>
+<p>If there's a command you aren't sure about, leave that feature out. PiLight never sends a laser something nobody has checked.</p>
+<h2 id="step-1-the-job-file">Step 1: the job file<a class="anchor" href="#step-1-the-job-file" aria-label="Link to this section"></a></h2>
+<p><strong>New file:</strong> <code>crates/core/src/acme.rs</code> · <strong>Edit:</strong> <code>crates/core/src/lib.rs</code></p>
+<p>PiLight hands you a finished plan. A <code>Job</code> is a list of sections (one per layer pass, in burning order), and each section is a list of moves:</p>
+<div class="table"><table><thead><tr><th>Field of a move</th><th>Meaning</th></tr></thead><tbody><tr><td><code>x</code>, <code>y</code></td><td>Where it goes, in design mm: 0, 0 is the rear left of the bed, Y grows toward the front</td></tr><tr><td><code>rapid</code></td><td><code>true</code>: travel, beam off</td></tr><tr><td><code>power</code></td><td>0 to 1. It can be 0 on a burning move too (the run-up before an engraved row)</td></tr><tr><td><code>feed</code></td><td>mm per minute</td></tr></tbody></table></div>
+<p>Passes, fills, pictures, kerf and tabs are already worked out. You only write the moves down:</p>
+<pre><code>    for v in moves() {
+        let (x, y) = m.to_machine(v.x, v.y);
+        if v.rapid {
+            out += &amp;format!(&quot;M {} {}\n&quot;, num(x), num(y));
+        } else {
+            // power is 0 to 1 in the plan. It can be 0 on a line too: that&#x27;s the run-up before an engraved row
+            let power = (v.power.clamp(0.0, 1.0) * 1000.0).round() as i64;
+            out += &amp;format!(&quot;L {} {} {power} {}\n&quot;, num(x), num(y), num(v.feed));
+        }
+    }</code></pre>
+<ul><li><strong>Always go through <code>m.to_machine(x, y)</code>.</strong> It turns design mm into your laser's, using the corner your device file names as the origin, and the user's offset and scale corrections.</li><li><strong>Refuse what mustn't burn.</strong> Return <code>Err(&quot;…&quot;)</code> for a job that leaves the bed or has nothing to burn. The text is shown to the user, so write it as a sentence that says what to do.</li><li><code>num</code> writes a number without needless zeros.</li></ul>
+<p>Keep this file free of networking. Then its tests take no time and need no laser. The important one compares a small job with the exact bytes your laser expects:</p>
+<pre><code>        assert_eq!(text, &quot;ACME 1\nBOX 20 30 60 70\nM 20 30\nL 60 30 500 3000\nL 60 70 500 3000\nEND\n&quot;);</code></pre>
+<p>For your own format, take those bytes from a job file your own software made, and draw the same shape here.</p>
+<p>Add the file to <code>crates/core/src/lib.rs</code>:</p>
+<pre><code>pub mod acme;</code></pre>
+<p><strong>Check:</strong></p>
+<pre><code>cargo test -p pilight-core acme</code></pre>
+<h2 id="step-2-the-plug-in">Step 2: the plug-in<a class="anchor" href="#step-2-the-plug-in" aria-label="Link to this section"></a></h2>
+<p><strong>Edit:</strong> <code>crates/core/src/plugin.rs</code></p>
+<p>The plug-in tells PiLight how this laser's jobs are made:</p>
+<pre><code>impl LaserPlugin for Acme {
+    fn id(&amp;self) -&gt; &amp;&#x27;static str {
+        &quot;acme&quot;
+    }
+    fn name(&amp;self) -&gt; &amp;&#x27;static str {
+        &quot;Acme&quot;
+    }
+    fn controller(&amp;self) -&gt; Controller {
+        Controller::Grbl
+    }
+    fn file_ext(&amp;self) -&gt; &amp;&#x27;static str {
+        &quot;gcode&quot;
+    }
+    /// What the G-code pane shows, Save Machine Code saves, and USB sends.
+    fn emit(&amp;self, job: &amp;Job, m: &amp;Machine) -&gt; Result&lt;Payload, String&gt; {
+        Ok(Payload::Text(crate::gcode::emit_grbl(job, m)))
+    }
+    /// What the Wi-Fi session sends.
+    fn job_file(&amp;self, job: &amp;Job, m: &amp;Machine, _ctx: &amp;JobCtx) -&gt; Result&lt;JobFile, String&gt; {
+        if let Some(why) = self.no_rotary(m) {
+            return Err(why);
+        }
+        Ok(JobFile::Upload(crate::acme::build_job(job, m)?))
+    }
+    fn no_rotary(&amp;self, m: &amp;Machine) -&gt; Option&lt;String&gt; {
+        rotary_refused(m)
+    }
+    fn network(&amp;self) -&gt; Option&lt;NetFind&gt; {
+        Some(NetFind { port: ACME_PORT, conn_kind: &quot;acme&quot; })
+    }
+}</code></pre>
+<ul><li><strong><code>emit</code></strong> is the G-code path: USB here, and the preview. Your laser has no G-code at all? Keep <code>emit_grbl</code> anyway. It's what lets a job be shown and simulated.</li><li><strong><code>job_file</code></strong> is what your session sends.</li><li><strong><code>no_rotary</code></strong>: keep this until your job file can turn a rotary. Without it a rotary job would burn flat.</li><li><strong><code>network</code></strong> is the port Find My Laser knocks on.</li><li>The trait has more you can override, each with a comment: the shortest run-up your laser allows, its travel speed, a fixed start-up time for the estimate, and whether it repeats passes itself.</li></ul>
+<p>Then register it, in the same file. Three places:</p>
+<pre><code>static ACME: Acme = Acme;</code></pre>
+<pre><code>pub fn plugins() -&gt; [&amp;&#x27;static dyn LaserPlugin; 9] {
+    [&amp;XTOOL_V2, &amp;XTOOL_D, &amp;ALIENCELL, &amp;ACME, &amp;GRBL, &amp;XTOOL_S1, &amp;JCZ, &amp;BSL, &amp;RUIDA]
+}</code></pre>
+<pre><code>        Controller::Grbl if m.family == &quot;acme&quot; =&gt; &amp;ACME,</code></pre>
+<p>Raise the number in <code>plugins()</code> by one. If your laser also answers as GRBL on the network, put yours <strong>before</strong> <code>&amp;GRBL</code>: the first one to recognize a laser gets it. The third line goes in <code>plugin_for</code>, above the plain <code>Controller::Grbl</code> line.</p>
+<p><strong>Check:</strong> <code>cargo test -p pilight-core</code> passes.</p>
+<h2 id="step-3-talk-to-the-laser">Step 3: talk to the laser<a class="anchor" href="#step-3-talk-to-the-laser" aria-label="Link to this section"></a></h2>
+<p><strong>New file:</strong> <code>src-tauri/src/acme.rs</code> · <strong>Edit:</strong> <code>src-tauri/src/main.rs</code> (<code>mod acme;</code>)</p>
+<p>One small type with a method for each command, and nothing about PiLight's window in it:</p>
+<pre><code>    /// Get the uploaded job ready. It burns only when someone presses the laser&#x27;s button.
+    pub fn arm(&amp;mut self) -&gt; Result&lt;(), String&gt; {
+        self.ask(json!({ &quot;cmd&quot;: &quot;arm&quot; })).map(|_| ())
+    }</code></pre>
+<p>Two things here are easy to get wrong:</p>
+<ul><li><strong>Put a short time limit on everything.</strong> The session handles one thing at a time, so while it waits for the laser it can't hear Stop. The example uses 2 seconds. If your laser needs longer for something (a big upload, a photo), send it in pieces and listen for Stop in between.</li><li><strong>Don't trust a connection after a lost answer.</strong> Say <code>status</code> times out, and then you send <code>stop</code>. The next line you read may be the late answer to <code>status</code>, and you'd believe Stop worked. The example marks the connection <code>broken</code> until each answer is in, and opens a new one if an answer never came.</li></ul>
+<h3 id="the-pretend-laser">The pretend laser<a class="anchor" href="#the-pretend-laser" aria-label="Link to this section"></a></h3>
+<p>The same file has a pretend Acme in <code>mod fake</code>. It keeps a state, refuses what the real one would refuse ("can't upload while running"), and has a <code>press()</code> for the button. It's built only for tests and never ends up in the app.</p>
+<p>Write one for your laser. It's about a hundred lines, and it lets you try losing the connection, a refused job or a Stop at a bad moment, over and over, with nothing burning. Make it behave as your laser really does, also where that's awkward. It only tests what you tell it, so it doesn't replace step 11.</p>
+<p><strong>Check:</strong> <code>cargo test -p pilight --no-run</code> builds. Warnings about code that's never used go away in the next step.</p>
+<h2 id="step-4-the-session">Step 4: the session<a class="anchor" href="#step-4-the-session" aria-label="Link to this section"></a></h2>
+<p><strong>New file:</strong> <code>src-tauri/src/session/acme.rs</code> · <strong>Edits:</strong> <code>src-tauri/src/session/mod.rs</code>, <code>src-tauri/src/connect.rs</code></p>
+<p>This is the heart of the driver. It has two parts.</p>
+<p><strong>Connect</strong> opens the laser. <code>opens</code> says which connection kinds are yours. USB here is plain GRBL, and PiLight already has that (<code>stream</code>):</p>
+<pre><code>    fn open(&amp;self, cx: &amp;Cx, kind: &amp;str, address: &amp;str, machine: Machine) -&gt; Result&lt;(), String&gt; {
+        if kind == &quot;serial&quot; {
+            return stream(cx, kind, address, machine, Flow::grbl());
+        }</code></pre>
+<p>For Wi-Fi, connect and ask who's there <strong>before</strong> <code>cx.start</code>. A wrong address then gives an error straight away.</p>
+<p><strong>The session</strong> answers what the user does. PiLight calls these, one at a time:</p>
+<div class="table"><table><thead><tr><th>Method</th><th>When</th><th>The Acme's</th></tr></thead><tbody><tr><td><code>planned_frame</code></td><td>Frame</td><td>Check it's on the bed, then send the box</td></tr><tr><td><code>planned_job</code></td><td>Start</td><td>Check the laser is idle, write the file, upload, arm</td></tr><tr><td><code>realtime</code></td><td>Pause sends <code>b&#x27;!&#x27;</code>, Resume sends <code>b&#x27;~&#x27;</code></td><td><code>pause</code>, <code>resume</code></td></tr><tr><td><code>stop</code></td><td>Stop</td><td><code>stop</code>, whatever the laser is doing</td></tr><tr><td><code>line</code></td><td>A typed command in the Console</td><td>"doesn't take typed commands"</td></tr><tr><td><code>poll</code></td><td>All the time, in between</td><td>Ask for the status five times a second</td></tr><tr><td><code>close</code></td><td>The connection ends, however it ends</td><td>Take back a job nobody started</td></tr></tbody></table></div>
+<p>And this is what your session says back:</p>
+<div class="table"><table><thead><tr><th>Say it with</th><th>What the user sees</th></tr></thead><tbody><tr><td><code>h.console(&quot;info&quot;, …)</code> or <code>&quot;error&quot;</code></td><td>A line in the Console. If it starts with <code>Ready ✓</code>, it's also shown over the window</td></tr><tr><td><code>h.alert(…)</code></td><td>A message over the whole app. For things they must act on <strong>at the laser, now</strong></td></tr><tr><td><code>laser-status</code> (<code>Status</code>)</td><td>The state next to the laser's name, and where the head is</td></tr><tr><td><code>laser-progress</code> (<code>Progress</code>)</td><td>The progress bar</td></tr><tr><td><code>upload_event</code></td><td>"sending", then "done" or "failed"</td></tr></tbody></table></div>
+<p>The states PiLight knows are <code>Idle</code>, <code>Run</code>, <code>Hold</code> and <code>Alarm</code>. Turn each of yours into one of these.</p>
+<p>Four rules that the app relies on:</p>
+<ol><li><strong>Every job ends with a <code>laser-progress</code> that says <code>running: false</code>.</strong> Finished, stopped, alarm: always. PiLight waits for it before the next job may start. In the example, <code>end_job</code> is the only way out.</li><li><strong><code>poll</code> must come back quickly.</strong> It's called in a loop, and Stop is heard between two calls. Sleep 10 ms when there's nothing to do.</li><li><strong>Change your own state as soon as you've sent something</strong>, rather than at the next status report. Otherwise a second Start slips in between.</li><li><strong>Return <code>Next::Quit</code> from <code>poll</code> when the laser is gone</strong>, after saying why.</li></ol>
+<p>The part to read twice is what happens when things go wrong halfway. If <code>arm</code> fails, the laser may still have heard it, with only the answer lost. The user sees "Could not send the job", and the laser is waiting for its button:</p>
+<pre><code>        if let Err(e) = self.client.arm() {
+            // it may have heard that, with only its answer lost: never leave a job the button would start
+            return Err(match self.client.stop() {</code></pre>
+<p>Register it: <code>mod acme;</code> and <code>pub use acme::ACME_CONNECT;</code> in <code>session/mod.rs</code>, and in <code>connect.rs</code> add <code>&amp;session::ACME_CONNECT</code> to <code>connectors()</code> (raise its number by one) and a line to <code>refused</code>:</p>
+<pre><code>        &quot;acme&quot; =&gt; &quot;This connection is for Acme lasers on Wi-Fi.&quot;.into(),</code></pre>
+<p>The example's tests run the real session against the pretend laser. Write these five for yours at least:</p>
+<div class="table"><table><thead><tr><th>Test</th><th>Why</th></tr></thead><tbody><tr><td><code>a_job_waits_for_the_button_then_runs_to_the_end</code></td><td>Nothing burns before the button, and the job is reported as over</td></tr><tr><td><code>stop_ends_a_running_job</code></td><td>Stop gets through, and a stopped job isn't called complete</td></tr><tr><td><code>a_job_whose_answer_got_lost_is_taken_back</code></td><td>The button can't start a job PiLight called failed</td></tr><tr><td><code>losing_the_laser_during_a_job_is_an_alert</code></td><td>The user goes and looks at the laser</td></tr><tr><td><code>disconnecting_takes_back_a_job_nobody_started</code></td><td>Nothing is left armed</td></tr></tbody></table></div>
+<p><strong>Check:</strong></p>
+<pre><code>cargo test -p pilight session::acme</code></pre>
+<h2 id="step-5-test-link-and-find-my-laser">Step 5: Test link and Find My Laser<a class="anchor" href="#step-5-test-link-and-find-my-laser" aria-label="Link to this section"></a></h2>
+<p><strong>Edit:</strong> <code>src-tauri/src/linktest.rs</code></p>
+<p>Four small additions, each next to Aliencell's:</p>
+<ul><li><strong><code>test</code></strong>: the Test link button. Connect, ask for the laser's info, answer with a sentence.</li><li><strong><code>check</code></strong>: Find My Laser. Is the thing on this port really yours? Return its name, or <code>None</code>.</li><li><strong><code>investigate</code></strong>: the words used when a user tries the wrong connection type on your laser.</li><li>The list of ports in this file's test.</li></ul>
+<p>These run on every device in the user's network that has the port open. <strong>Only send what changes nothing</strong>, such as a status or info request.</p>
+<p><strong>Check:</strong> <code>cargo test -p pilight linktest</code></p>
+<h2 id="step-6-tell-the-app-about-the-driver">Step 6: tell the app about the driver<a class="anchor" href="#step-6-tell-the-app-about-the-driver" aria-label="Link to this section"></a></h2>
+<p><strong>Edit:</strong> <code>src/lib/pidev/drivers.ts</code>, and five one-line edits</p>
+<p>The descriptor says what the window may show for this laser:</p>
+<pre><code>    id: &quot;acme&quot;, version: 1, name: &quot;Acme&quot;, controller: &quot;grbl&quot;, label: &quot;Acme&quot;, makerApp: &quot;Acme Studio&quot;,
+    motion: [&quot;gantry&quot;], kinds: [&quot;diode&quot;], links: [&quot;usb&quot;, &quot;wifi&quot;],
+    profiles: { beam: { base: &quot;diode-10w&quot;, family: &quot;acme&quot; } },
+    caps: { gcodeJobs: true, buttonStart: true },
+    connect: { kinds: [[&quot;acme&quot;, &quot;Wi-Fi&quot;], [&quot;serial&quot;, &quot;USB&quot;]], links: { usb: &quot;serial&quot;, wifi: &quot;acme&quot; } },</code></pre>
+<ul><li><strong><code>profiles</code></strong>: a starting point for a family of models. <code>family</code> is what <code>plugin_for</code> looked at in step 2.</li><li><strong><code>caps</code></strong>: what the laser can do. <code>DriverCaps</code>, at the top of the file, lists them all. Leave out whatever you haven't made work: PiLight then doesn't show it.</li><li><strong><code>connect</code></strong>: the connections, and which one belongs to USB, Wi-Fi and Ethernet.</li><li><strong><code>layerFields</code></strong>: the layer settings the user gets. <strong>List only those your job file uses.</strong> A setting that does nothing costs people material.</li><li><strong><code>settings</code></strong>: what a device file may set, with its limits.</li></ul>
+<p>Add the family to <code>driverOf</code>, in the same file:</p>
+<pre><code>    case &quot;grbl&quot;: return driverById(m.family === &quot;aliencell&quot; || m.family === &quot;acme&quot; ? m.family : &quot;grbl&quot;);</code></pre>
+<p>Then say what the connection does, in <code>src/lib/caps.ts</code>:</p>
+<pre><code>  acme: { upload: true, plannedJob: true },</code></pre>
+<p><code>plannedJob</code> is what sends Start and Frame to your <code>planned_job</code> and <code>planned_frame</code>. Without it your session gets G-code lines instead. If your laser can't be paused or stopped from outside, say so here (<code>noPause</code>, <code>controlsOnLaser</code>), and PiLight doesn't offer it.</p>
+<p>Last, add <code>&quot;acme&quot;</code> where connection kinds are listed: <code>connKind</code> in <code>src/lib/types.ts</code>, <code>ConnKind</code> in <code>src/lib/store.ts</code>, <code>NetLaser</code> in <code>src/lib/api.ts</code>, <code>linkOf</code> in <code>src/lib/connKinds.ts</code> and <code>onNet</code> in <code>src/lib/machineSettings.ts</code>.</p>
+<p><strong>Check:</strong> <code>npx tsc --noEmit</code></p>
+<h2 id="step-7-the-device-file">Step 7: the device file<a class="anchor" href="#step-7-the-device-file" aria-label="Link to this section"></a></h2>
+<p><strong>New file:</strong> <code>devices/com.acme.beam-300/device.json</code></p>
+<p>One folder for each model. This is all a model needs:</p>
+<pre><code>{
+  &quot;pidev&quot;: 1,
+  &quot;id&quot;: &quot;com.acme.beam-300&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;manufacturer&quot;: &quot;Acme&quot;,
+  &quot;model&quot;: &quot;Beam 300&quot;,
+  &quot;author&quot;: &quot;Acme&quot;,
+  &quot;about&quot;: &quot;Diode laser. On Wi-Fi PiLight uses Acme&#x27;s own connection: jobs go to the laser and start with its button. On USB it takes GRBL G-code.&quot;,
+  &quot;laser&quot;: {
+    &quot;kind&quot;: &quot;diode&quot;,
+    &quot;motion&quot;: &quot;gantry&quot;,
+    &quot;watts&quot;: [10, 20],
+    &quot;workArea&quot;: { &quot;x&quot;: 300, &quot;y&quot;: 200, &quot;origin&quot;: &quot;rearLeft&quot; }
+  },
+  &quot;driver&quot;: { &quot;id&quot;: &quot;acme&quot;, &quot;settings&quot;: { &quot;profile&quot;: &quot;beam&quot; } },
+  &quot;connect&quot;: { &quot;start&quot;: &quot;wifi&quot;, &quot;wifi&quot;: {}, &quot;usb&quot;: {} }
+}</code></pre>
+<ul><li><strong><code>origin</code></strong> is the corner where your laser's 0, 0 is: <code>rearLeft</code>, <code>frontLeft</code>, <code>rearRight</code> or <code>center</code>. If a job comes out mirrored or upside down, this is the line to look at.</li><li><strong><code>watts</code></strong>: every power you sell it with. The first is the one picked by default.</li><li><strong><code>id</code></strong> never changes once it's out.</li><li>There's no <code>&quot;verified&quot;: true</code> yet. That comes in step 11.</li></ul>
+<p>It can also hold tested material settings, pictures and your own pages in Laser Settings. PIDEV.md has all of it.</p>
+<p>If two models behave differently, give them different profiles or options in the driver, and choose those here. Driver code never asks for a model by name.</p>
+<p><strong>Check:</strong> your laser is in <strong>Add a laser ▸ By manufacturer and model</strong> when you run the app.</p>
+<h2 id="step-8-the-add-laser-window">Step 8: the Add Laser window<a class="anchor" href="#step-8-the-add-laser-window" aria-label="Link to this section"></a></h2>
+<p><strong>Edit:</strong> <code>src/ui/AddLaserWizard.tsx</code></p>
+<p>When Find My Laser finds your laser, it should arrive already set up. <code>useNet</code> turns what <code>check</code> said in step 5 ("Acme Beam 300 · 10 W") into the right model and power:</p>
+<pre><code>      const w = Number(/(\d+) W/.exec(n.model)?.[1]);
+      const pick = LASER_CATALOG.find((c) =&gt; c.maker === &quot;Acme&quot;)?.models.find((x) =&gt; n.model.includes(x.model));</code></pre>
+<p>If it finds a model it doesn't know, the window lets the user choose. Two more lines in this file name what was found in the list: look for <code>n.connKind === &quot;aliencell&quot;</code>.</p>
+<p>If you add words to the window, put them in <code>t(&quot;…&quot;)</code> so they can be translated (TRANSLATING.md).</p>
+<h2 id="step-9-the-checks">Step 9: the checks<a class="anchor" href="#step-9-the-checks" aria-label="Link to this section"></a></h2>
+<p><code>scripts/test-devices.ts</code> goes through every laser PiLight has. Add a few lines for yours, so that nobody breaks it later without noticing:</p>
+<pre><code>  ok(ac.length &gt; 0 &amp;&amp; ac.every((m) =&gt; driverOf(m)?.id === &quot;acme&quot;), &quot;every Acme is on the Acme driver&quot;);</code></pre>
+<p>Three older checks in that file compare each laser with how PiLight used to treat it, from before your driver existed. Skip your family there, where Aliencell's is skipped.</p>
+<p>Then run all of them:</p>
+<pre><code>npx tsc --noEmit</code></pre>
+<pre><code>npm run test-devices</code></pre>
+<pre><code>npm run i18n -- --check</code></pre>
+<pre><code>cargo test --workspace --no-fail-fast</code></pre>
+<h2 id="step-10-try-it-with-the-pretend-laser">Step 10: try it with the pretend laser<a class="anchor" href="#step-10-try-it-with-the-pretend-laser" aria-label="Link to this section"></a></h2>
+<p>In one terminal, start the pretend laser. It "presses" its own button three seconds after a job is ready:</p>
+<pre><code>cargo test -p pilight fake_acme_laser -- --ignored --nocapture</code></pre>
+<p>In another, start PiLight:</p>
+<pre><code>npm run app</code></pre>
+<ol><li><strong>Add a laser ▸ By manufacturer and model ▸ Acme ▸ Beam 300</strong>, then <strong>Next</strong>.</li><li>Connection <strong>Wi-Fi</strong>, IP address <code>127.0.0.1</code>. Press <strong>Test link</strong>: "Acme Beam 300 (10 W) answered at 127.0.0.1." (Find My Laser looks at other devices only, so it doesn't find a laser on your own computer.)</li><li>Finish, then <strong>Connect</strong> in the Laser panel. The Console says what it connected to, and the state is <strong>Idle</strong>.</li><li>Draw a rectangle. In the Job panel, press <strong>Frame</strong>. The terminal says <code>framing</code>, then <code>idle</code>.</li><li>Press <strong>Start</strong>. PiLight says "Ready ✓ Press the button on the laser to start." Three seconds later the job runs and the progress bar moves.</li><li>Press <strong>Start</strong> again when it's done. While it runs, press <strong>Pause</strong>, <strong>Resume</strong>, then <strong>Stop</strong>. The terminal shows <code>paused</code>, <code>running</code>, <code>idle</code>, and the Job panel says Stopped.</li><li>Start once more, and end the pretend laser with Ctrl-C while the job runs. PiLight says that it lost the laser and that the job may still be running. End it before its button is "pressed" instead, and PiLight says not to press it.</li></ol>
+<h2 id="step-11-the-real-laser">Step 11: the real laser<a class="anchor" href="#step-11-the-real-laser" aria-label="Link to this section"></a></h2>
+<p>Work down this list, with scrap on the bed, safety glasses on and a hand near the laser's own off switch. Don't go on when a line fails.</p>
+<ol><li><strong>Connect and disconnect.</strong> Nothing moves, nothing lights up.</li><li><strong>Frame</strong> a small square near the middle. No beam. It's where the design shows it, and the right way round (use a shape that isn't symmetrical, such as an F).</li><li><strong>Stop during a frame.</strong></li><li><strong>Start, and don't press the button.</strong> Nothing burns. Press Stop in PiLight, then the laser's button: still nothing.</li><li><strong>Start again, then Disconnect.</strong> Press the button: nothing.</li><li><strong>A 20 mm square at low power.</strong> Measure it.</li><li><strong>Stop during a job.</strong> The beam goes off at once.</li><li><strong>Pause and Resume.</strong> The beam is off while paused, and the line carries on where it left off.</li><li><strong>Turn off the Wi-Fi during a job.</strong> What the laser does matches what PiLight says.</li><li><strong>An engraved picture, a fill and a cut</strong> in one job: right order, right powers.</li><li><strong>The far corners.</strong> A frame along the edge of the work area stays inside the laser's limits. A design past the edge is refused.</li><li><strong>The laser's own errors</strong> (lid open, button held, no material): PiLight says something useful.</li><li><strong>Find My Laser</strong> finds it and picks the right model and power.</li></ol>
+<p>When a model has passed, put <code>&quot;verified&quot;: true</code> in its device file. Until then PiLight marks it <em>unverified</em>, which is fine: it tells people to start carefully. Verify each model on its own.</p>
+<h2 id="step-12-send-it-in">Step 12: send it in<a class="anchor" href="#step-12-send-it-in" aria-label="Link to this section"></a></h2>
+<p>Send your branch as a pull request, or write to us with <strong>Help ▸ Send Feedback…</strong> in PiLight. Please include:</p>
+<ul><li>Your answers to <a href="#write-down-your-protocol">Write down your protocol</a>, and a link to the protocol's document if it's public.</li><li>Which models you tried, with which firmware, and how far down the list in step 11 each one got.</li><li>What you left out on purpose.</li><li>Whom to ask when a user has trouble with one of your lasers.</li></ul>
+<p>PiLight's code is licensed MIT or Apache-2.0, and yours would be too. Only send code and commands you're allowed to publish, and leave out keys, tokens and serial numbers.</p>
+<h2 id="safety-rules">Safety rules<a class="anchor" href="#safety-rules" aria-label="Link to this section"></a></h2>
+<p>A driver that breaks one of these won't be accepted.</p>
+<ol><li><strong>Only the user starts the beam.</strong> The driver acts on Frame and Start and never begins anything by itself. Nothing burns on connecting, on finding or on testing the link.</li><li><strong>Frame has the beam off</strong>, or shows the red dot.</li><li><strong>Stop always works</strong>, in every state. A Stop that didn't get through is an <code>alert</code>, never just a line in the Console.</li><li><strong>Resume only resumes.</strong> It must never start a job that waits for the button.</li><li><strong>Never leave an armed job behind.</strong> Take it back on Stop, on disconnecting and when sending fails. If you can't, alert.</li><li><strong>Losing the laser during a job is an alert.</strong></li><li><strong>Refuse rather than guess.</strong> Off the bed, nothing to burn, a rotary your file can't turn: say why and send nothing.</li><li><strong>Nothing waits longer than about 2 seconds</strong> without listening for Stop.</li><li><strong>Send only commands you know.</strong> No trying things out on a user's laser.</li><li><strong>Say it plainly.</strong> Every message says what happened and what to do, in words someone without your manual understands.</li></ol>
+<h2 id="more-your-laser-can-do">More your laser can do<a class="anchor" href="#more-your-laser-can-do" aria-label="Link to this section"></a></h2>
+<p>Get the basics through step 11 first. Then add one thing at a time:</p>
+<div class="table"><table><thead><tr><th>Feature</th><th>Where to look</th></tr></thead><tbody><tr><td>A bed camera</td><td><code>photo</code> in the session and <code>cameras: true</code> in the descriptor. Aliencell's <code>take_photo</code> (<code>src-tauri/src/session/aliencell.rs</code>) fetches the laser's pictures and lays them over the bed</td></tr><tr><td>Material height and autofocus</td><td><code>measure</code> in the session; <code>ownFocus</code>, <code>measure</code> and <code>autoFocus</code> in the descriptor; <code>src-tauri/src/session/xtool_v2/</code></td></tr><tr><td>A rotary</td><td>Leave out <code>no_rotary</code> once your job file turns it</td></tr><tr><td>Air assist, Z moves</td><td>Each <code>Section</code> carries its <code>layer</code> with all the settings. Write them in the job file, then add the field to <code>layerFields</code></td></tr><tr><td>Streaming G-code over your own connection</td><td><code>connect::stream</code> and a <code>Link</code> (<code>src-tauri/src/link.rs</code>)</td></tr><tr><td>A galvo laser</td><td><code>src-tauri/src/jcz_session.rs</code>, and <code>galvoCard</code> in the descriptor</td></tr><tr><td>UDP instead of TCP</td><td>Ruida's driver: <code>src-tauri/src/session/ruida.rs</code></td></tr><tr><td>Your own pages in Laser Settings</td><td>The device file (PIDEV.md)</td></tr></tbody></table></div>
+<p>PLUGINS.md explains the design behind all of this.</p>
+<h2 id="if-something-doesnt-work">If something doesn't work<a class="anchor" href="#if-something-doesnt-work" aria-label="Link to this section"></a></h2>
+<div class="table"><table><thead><tr><th>What you see</th><th>Look at</th></tr></thead><tbody><tr><td>Your laser isn't in the list</td><td>The device file: <code>npm run test-devices</code> says what's wrong with it</td></tr><tr><td>"This connection is for Acme lasers on Wi-Fi." on your own laser</td><td>The family. The profile's <code>family</code>, <code>driverOf</code> and <code>plugin_for</code> must all have the same word</td></tr><tr><td>Start sends G-code to your session</td><td><code>plannedJob: true</code> is missing from your line in <code>src/lib/caps.ts</code></td></tr><tr><td>The job is mirrored or upside down</td><td><code>origin</code> in the device file, or a move that didn't go through <code>to_machine</code></td></tr><tr><td>After a job, Start stays gray</td><td>No <code>laser-progress</code> with <code>running: false</code> at the end</td></tr><tr><td>Stop comes late</td><td>Something in the session waits too long</td></tr><tr><td>"expected an array with a size of 8, found one with a size of 9"</td><td>The number in <code>plugins()</code> or <code>connectors()</code></td></tr><tr><td>Find My Laser misses it</td><td><code>network()</code> in the plug-in and <code>check</code> in <code>linktest.rs</code>. Both computers on the same network?</td></tr><tr><td>Find My Laser calls it a GRBL laser</td><td>Put your plug-in before <code>&amp;GRBL</code> in <code>plugins()</code></td></tr></tbody></table></div>
+
+  </div></main>
+</div>
+<footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>
+<script>
+// search across every page of the guide (help-index.json, made with the pages)
+(() => {
+  const box = document.getElementById("q"), results = document.getElementById("results"), body = document.getElementById("body");
+  let index = null;
+  const show = async () => {
+    const q = box.value.trim().toLowerCase();
+    if (!q) { results.classList.remove("on"); body.style.display = ""; return; }
+    if (!index) index = await fetch("help-index.json").then((r) => r.json()).catch(() => []);
+    const words = q.split(/\s+/);
+    const hits = [];
+    for (const p of index) for (const s of p.sections) {
+      const hay = (p.title + " " + s.heading + " " + s.text).toLowerCase();
+      if (!words.every((w) => hay.includes(w))) continue;
+      const score = words.reduce((n, w) => n + (s.heading.toLowerCase().includes(w) ? 3 : 0) + (p.title.toLowerCase().includes(w) ? 2 : 0), 0);
+      const at = s.text.toLowerCase().indexOf(words[0]);
+      const snip = at < 0 ? s.text.slice(0, 140) : (at > 60 ? "…" : "") + s.text.slice(Math.max(0, at - 60), at + 100) + "…";
+      hits.push({ score, href: p.file + (s.anchor ? "#" + s.anchor : ""), title: s.heading ? p.title + " ▸ " + s.heading : p.title, snip });
+    }
+    hits.sort((a, b) => b.score - a.score);
+    results.innerHTML = "<h1>Search</h1>" + (hits.length ? "" : "<p>Nothing found. Try fewer or other words.</p>");
+    for (const h of hits.slice(0, 40)) {
+      const a = document.createElement("a");
+      a.href = h.href;
+      a.textContent = h.title;
+      const s = document.createElement("small");
+      s.textContent = h.snip;
+      a.appendChild(s);
+      results.appendChild(a);
+    }
+    results.classList.add("on");
+    body.style.display = "none";
+  };
+  box.addEventListener("input", show);
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) { box.value = q; show(); }
+})();
+</script>
+</body>
+</html>

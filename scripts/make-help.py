@@ -304,6 +304,9 @@ STYLE = """
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
     list-style: none; margin: 0; padding: 0; }
@@ -377,7 +380,9 @@ def page(title: str, file: str, body: str, pages, toc, current: str, prev=None, 
     if prev or nxt:
         left = f'<a href="{prev["file"]}">‹ {html.escape(prev["title"])}</a>' if prev else "<span></span>"
         right = f'<a href="{nxt["file"]}">{html.escape(nxt["title"])} ›</a>' if nxt else "<span></span>"
-        pager = f'<div class="pager">{left}{right}</div>'
+        mid = '<a href="index.html">All help pages</a>' if current != "index.html" else ""
+        pager = f'<div class="pager">{left}{mid}{right}</div>'
+    crumbs = '<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>\n' if current != "index.html" else ""
     head_title = f"{html.escape(title)} · PiLight Help" if current != "index.html" else "PiLight Help"
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -398,7 +403,7 @@ def page(title: str, file: str, body: str, pages, toc, current: str, prev=None, 
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol>{"".join(items)}</ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
-{body}
+{crumbs}{body}
 {pager}
   </div></main>
 </div>
@@ -407,6 +412,24 @@ def page(title: str, file: str, body: str, pages, toc, current: str, prev=None, 
 </body>
 </html>
 """
+
+
+GUIDE = "driver-guide.html"
+# while PiLight's code is private: the docs the guide links to aren't on the site, so those links become plain text,
+# and a note says how to get started
+GUIDE_NOTE = ("> **PiLight's source code isn't public yet.** If you'd like to add your laser now, write to us with "
+              "**Help ▸ Send Feedback…** in PiLight, and we'll get you the code and the finished example.")
+
+
+def make_driver_guide(pages):
+    md = (ROOT / "docs" / "DRIVER-TUTORIAL.md").read_text()
+    md = re.sub(r"\[([^\]]+)\]\((?!https?:|#)[^)\s]+\)", r"\1", md)  # links to files that aren't published
+    head, _, rest = md.partition("\n\n")
+    first, _, rest = rest.partition("\n\n")
+    md = f"{head}\n\n{first}\n\n{GUIDE_NOTE}\n\n{rest}"
+    title, body, toc, _ = convert(md)
+    body = f"<h1>{html.escape(title)}</h1>\n" + body
+    (OUT / GUIDE).write_text(page(title, GUIDE, body, pages, toc, GUIDE))
 
 
 def main():
@@ -432,11 +455,12 @@ def main():
     front = ("<h1>PiLight Help</h1>\n<p>Everything about setting up your laser, designing, layers and running jobs. "
              "Pick a page, or search above.</p>\n" f'<ul class="cards">{"".join(cards)}</ul>')
     (OUT / "index.html").write_text(page("PiLight Help", "index.html", front, pages, [], "index.html", None, pages[0] if pages else None))
+    make_driver_guide(pages)
     index = [{"file": p["file"], "title": p["title"], "sections": p["search"]} for p in pages]
     (OUT / "help-index.json").write_text(json.dumps(index, ensure_ascii=False))
     # the site's sitemap (its two pages and every help page) and the device-file schema at the address its $id
     # gives, kept in step with the app's copy
-    urls = [f"{SITE_URL}/", f"{SITE_URL}/mission.html", f"{SITE_URL}/help/"] + [f"{SITE_URL}/help/{p['file']}" for p in pages]
+    urls = [f"{SITE_URL}/", f"{SITE_URL}/mission.html", f"{SITE_URL}/help/"] + [f"{SITE_URL}/help/{p['file']}" for p in pages] + [f"{SITE_URL}/help/{GUIDE}"]
     (ROOT / "site" / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                                + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
     schema = ROOT / "site" / "schema" / "pidev-1.json"

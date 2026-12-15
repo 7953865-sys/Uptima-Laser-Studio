@@ -72,6 +72,9 @@
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
     list-style: none; margin: 0; padding: 0; }
@@ -101,6 +104,7 @@
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html" class="on">Running a job</a><ol class="toc"><li><a href="#the-laser-pane">The Laser pane</a></li><li><a href="#the-job-pane">The Job pane</a></li><li><a href="#the-lasers-own-buttons">The laser&#x27;s own buttons</a></li><li><a href="#the-move-pane">The Move pane</a></li><li><a href="#what-happens-when-you-press-start">What happens when you press Start</a></li><li><a href="#previewing-the-job">Previewing the job</a></li><li><a href="#saving-the-job-as-a-file">Saving the job as a file</a></li><li><a href="#running-the-same-job-again">Running the same job again</a></li><li><a href="#burning-only-some-of-the-design">Burning only some of the design</a></li><li><a href="#if-a-job-stops-halfway">If a job stops halfway</a></li><li><a href="#the-history-pane">The History pane</a></li><li><a href="#the-console">The Console</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
+<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
 <h1>Running a job</h1>
 <p>This page covers everything between a finished design and a finished piece: picking and connecting your laser, placing the job, checking it, starting it, and what to do when something goes wrong.</p>
 <div class="callout warning"><p><strong>Warning:</strong> Wear eye protection made for your laser's wavelength, keep a fire extinguisher close, run your ventilation, and never leave a running laser alone. Never burn PVC or vinyl: they give off a gas that harms you and the laser.</p></div>
@@ -190,7 +194,7 @@
 <div class="callout warning"><p><strong>Warning:</strong> Commands go straight to the laser. A command that turns the laser on (such as <code>M3</code> with a power) fires the beam, so only send commands you understand.</p></div>
 <h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section"></a></h2>
 <ul><li><a href="05-layers.html">Layers and settings</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ul>
-<div class="pager"><a href="05-layers.html">‹ Layers and settings</a><a href="07-camera.html">Using a camera ›</a></div>
+<div class="pager"><a href="05-layers.html">‹ Layers and settings</a><a href="index.html">All help pages</a><a href="07-camera.html">Using a camera ›</a></div>
   </div></main>
 </div>
 <footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>

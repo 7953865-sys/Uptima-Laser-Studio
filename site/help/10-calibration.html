@@ -72,6 +72,9 @@
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs a { text-decoration: none; color: var(--weak); }
+  .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px;
     list-style: none; margin: 0; padding: 0; }
@@ -101,6 +104,7 @@
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="10-calibration.html" class="on">Calibrating your laser</a><ol class="toc"><li><a href="#opening-calibrate-laser">Opening Calibrate Laser…</a></li><li><a href="#which-tabs-youll-see">Which tabs you&#x27;ll see</a></li><li><a href="#position-and-scale">Position and scale</a></li><li><a href="#scale-with-a-ruler">Scale (with a ruler)</a></li><li><a href="#galvo-lens">Galvo lens</a></li><li><a href="#red-dot">Red dot</a></li><li><a href="#laser-timing">Laser timing</a></li><li><a href="#rotary">Rotary</a></li><li><a href="#camera">Camera</a></li><li><a href="#if-a-reading-fails">If a reading fails</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
+<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
 <h1>Calibrating your laser</h1>
 <p>Calibrating means burning a small test, measuring it, and letting PiLight correct the difference, so designs burn at the right size and in the right place. Everything you can calibrate is in one dialog, <strong>Calibrate Laser…</strong>. Sizes on this page are in mm; you can switch to inches in <strong>Preferences</strong>.</p>
 <div class="callout warning"><p><strong>Warning:</strong> Every test here burns. Wear eye protection made for your laser, use scrap that's safe to burn (never PVC or vinyl), run your fume extraction, and stay with the laser until each burn is done.</p></div>
@@ -165,7 +169,7 @@
 <p>If a calibration made things worse, you can undo it: switch off or <strong>Remove</strong> the field calibration in <strong>Laser Settings ▸ Advanced</strong>, press <strong>Reset</strong> on the Red dot tab, or type the old values back into Laser Settings.</p>
 <h2 id="see-also">See also<a class="anchor" href="#see-also" aria-label="Link to this section"></a></h2>
 <ul><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="09-galvo-lasers.html">Galvo and fiber lasers</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="07-camera.html">Using a camera</a></li></ul>
-<div class="pager"><a href="09-galvo-lasers.html">‹ Galvo and fiber lasers</a><a href="11-ai-assistant.html">Using an AI assistant ›</a></div>
+<div class="pager"><a href="09-galvo-lasers.html">‹ Galvo and fiber lasers</a><a href="index.html">All help pages</a><a href="11-ai-assistant.html">Using an AI assistant ›</a></div>
   </div></main>
 </div>
 <footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>
