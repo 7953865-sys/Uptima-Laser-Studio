@@ -4,6 +4,7 @@
 // are on the "Aa" badge by the selected text (TextBadge.tsx; they apply to the whole text).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { patchText, syncTextSize } from "../lib/actions";
+import { columnsRightToLeft } from "../lib/actions/text";
 import { itemBox, unionBox, uprightText } from "../lib/geom";
 import { commit, getState, setState, useStore } from "../lib/store";
 import type { VectorItem } from "../lib/types";
@@ -71,13 +72,14 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
   const boxTop = (isFinite(b.minY) ? b.minY : 0) * view.scale + view.oy - fontPx * 0.25 - 3 - extra;
   const boxW = isFinite(b.maxX) ? (b.maxX - b.minX) * view.scale : 0;
   const align = spec.onPath ? "left" : spec.align ?? "left";
-  // vertical text types in a box of upright letters in columns, left to right, as it is drawn
+  // vertical text types in a box of upright letters in columns, left to right (right to left for Chinese,
+  // Japanese or Korean), as it is drawn
   const vert = !spec.onPath && spec.orientation === "vertical";
   const boxH = isFinite(b.maxY) ? (b.maxY - b.minY) * view.scale : 0;
   const tallest = Math.max(fontPx, ...lines.map((l) => Array.from(l).length * (fontPx + spacing)));
   const vertical: React.CSSProperties = vert
     ? {
-        writingMode: "vertical-lr",
+        writingMode: columnsRightToLeft(text) ? "vertical-rl" : "vertical-lr",
         textOrientation: "upright",
         top: (isFinite(b.minY) ? b.minY : 0) * view.scale + view.oy - 4,
         left: boxLeft - (lh - 1) * fontPx * 0.5,

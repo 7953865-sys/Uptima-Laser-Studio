@@ -104,9 +104,13 @@ export async function textToPaths(spec: TextSpec, x: number, y: number) {
 
 /**
  * Vertical text: each character upright, one under the other (a step of the text size plus the letter
- * spacing), each line a column, columns left to right (a pitch of the size × line spacing). Alignment
+ * spacing), each line a column, columns left to right (a pitch of the size × line spacing), or right to left
+ * when the text has Chinese, Japanese or Korean letters. Alignment
  * puts shorter columns at the top, middle or bottom.
  */
+/** Chinese, Japanese or Korean letters: vertical text in those scripts runs its columns right to left. */
+export const columnsRightToLeft = (content: string) => /[\u1100-\u11ff\u3040-\u30ff\u3100-\u312f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(content);
+
 async function verticalPaths(spec: TextSpec, x: number, y: number) {
   const pxPerMm = Math.max(8, Math.min(40, 1200 / spec.size));
   const fontPx = spec.size * pxPerMm;
@@ -128,8 +132,10 @@ async function verticalPaths(spec: TextSpec, x: number, y: number) {
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const align = spec.align ?? "left";
-  cols.forEach((col, i) => {
-    const shift = align === "center" ? (tall - lens[i]) / 2 : align === "right" ? tall - lens[i] : 0;
+  const rtl = columnsRightToLeft(spec.content);
+  cols.forEach((col, k) => {
+    const i = rtl ? cols.length - 1 - k : k;
+    const shift = align === "center" ? (tall - lens[k]) / 2 : align === "right" ? tall - lens[k] : 0;
     col.forEach((ch, j) => { if (ch.trim()) ctx.fillText(ch, pad + i * pitch + fontPx / 2, pad + shift + j * step); });
   });
   const raw = await api.tracePng(c.toDataURL("image/png"), x - pad / pxPerMm, y - pad / pxPerMm, c.width / pxPerMm, c.height / pxPerMm, 0.5);
@@ -226,10 +232,11 @@ export function keepAnchor(paths: Path[], before: BBox, spec: TextSpec): Path[] 
   const nb = unionBox([{ kind: "vector", id: "", layerId: "", name: "", paths } as VectorItem]);
   if (!nb) return paths;
   const align = spec.align ?? "left";
-  // vertical text: the left edge holds, and the top, middle or bottom to match its alignment
+  // vertical text: the left edge holds (the right one if its columns run right to left), and the top, middle or bottom to match its alignment
   const along = (lo: number, hi: number, nlo: number, nhi: number) => (align === "center" ? (lo + hi) / 2 - (nlo + nhi) / 2 : align === "right" ? hi - nhi : lo - nlo);
   const vert = spec.orientation === "vertical";
-  const dx = vert ? before.minX - nb.minX : along(before.minX, before.maxX, nb.minX, nb.maxX);
+  // (columns right to left hold the right edge)
+  const dx = vert ? (columnsRightToLeft(spec.content) ? before.maxX - nb.maxX : before.minX - nb.minX) : along(before.minX, before.maxX, nb.minX, nb.maxX);
   const dy = vert ? along(before.minY, before.maxY, nb.minY, nb.maxY) : before.minY - nb.minY;
   return paths.map((p) => ({ ...p, pts: p.pts.map((q) => ({ x: q.x + dx, y: q.y + dy })), ...(p.nodes ? { nodes: p.nodes.map((n) => mapNode(n, (q) => ({ x: q.x + dx, y: q.y + dy }))) } : {}) }));
 }

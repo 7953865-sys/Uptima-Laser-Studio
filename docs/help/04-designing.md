@@ -202,7 +202,7 @@ the whole text:
 - **Font**: pick from the fonts on your computer, with a search box. If a project uses a font that isn't installed,
   the font box says so and a fallback font is used.
 - **Orientation**: **Horizontal** (the usual) or **Vertical**: the letters stand upright one under the other, and each
-  line becomes a column, left to right. In vertical text the alignment buttons put shorter columns at the top, middle
+  line becomes a column, left to right (right to left when the text has Chinese, Japanese or Korean letters). In vertical text the alignment buttons put shorter columns at the top, middle
   or bottom, letter spacing adds space down a column, and line spacing becomes column spacing.
 - **Size**: the height of the text, in mm.
 - **Style**: **B** (bold), **I** (italic), and whether lines are aligned left, centered or right.
