@@ -312,6 +312,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item(app, "help.connection", &tr("Test My Laser…"), None)?)
         .item(&item(app, "help.setup", &tr("Set Up My Laser…"), None)?)
+        .separator()
         .item(&item(app, "help.report", &tr("Report a Problem…"), None)?)
         .item(&item(app, "help.suggest", &tr("Suggest a Feature…"), None)?)
         .item(&item(app, "help.feedback", &tr("Send Feedback…"), None)?);
