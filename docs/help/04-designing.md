@@ -29,6 +29,8 @@ You can also drop files from your computer straight onto the window to import th
 With the {{tools.select}} **Select & move** tool (**V**):
 
 - Click an object to select it. Shift-click adds it to the selection, or takes it out.
+- Selected objects glow in the accent color along their outlines, with a dashed box and handles round them all, so
+  you can tell a selected shape from an unselected one inside or on top of it.
 - Drag a box round objects to select the ones that sit completely inside it. Shift-drag adds them to what's selected.
   To select everything the box touches instead, change **Box selection** in **Preferences ▸ Workspace**: **Touching**
   always, or **By direction** to choose as you drag (right to left touches). A touching box is drawn dashed.

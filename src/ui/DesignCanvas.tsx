@@ -441,6 +441,32 @@ export function DesignCanvas() {
     }
     ctx.globalAlpha = 1;
 
+    // each selected object gets a soft accent glow along its outline (its own outline redrawn on top), so it's clear
+    // which of several overlapping objects are selected: a small shape inside a selected big one isn't (the user,
+    // 2026-12-15). Node editing shows its own handles instead.
+    if (sel.length && tool !== "node") {
+      const chosen = new Set(sel);
+      const accent = col("--accent");
+      ctx.save();
+      ctx.lineJoin = "round";
+      for (const it of ordered) {
+        const l = layers.get(it.layerId);
+        if (!chosen.has(it.id) || l?.hidden) continue;
+        if (it.kind === "image") {
+          ctx.beginPath();
+          imageCorners(it).map(toPx).forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
+          ctx.closePath();
+        } else trace(it);
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.4;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.globalAlpha = l && !l.enabled ? 0.3 : 1;
+        if (it.kind === "vector") outline(l);
+      }
+      ctx.restore();
+    }
+
     // Weld / Subtract / Intersect / Exclude result, while the pointer is on its button; Offset's while its form is open
     if (bp) {
       ctx.save();
