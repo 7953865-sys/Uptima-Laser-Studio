@@ -1,7 +1,7 @@
 //! xTool "V2" network protocol (F1/P2/M1/X1/F2 firmware), clean-room from a
 //! capture of the user's own X1 (2026-11-30). See `captures/X1-PROTOCOL-NOTES.md`.
 //!
-//! Transport: TLS WebSocket on port 28900, `GET /websocket?id=<ms>&function=instruction`
+//! Transport: TLS WebSocket on port 28900, `GET /websocket?id=<uuid>&function=instruction`
 //! (a second `function=file_stream` socket carries file bytes). Each WebSocket
 //! binary message is a 10-byte header + body:
 //!
@@ -159,6 +159,18 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
+/// A connection id in the form xTool Studio always sends (a random UUID, version 4). The P2S's own log names its clients by
+/// it, and the P2S never used PiLight's file socket while the id was a number (2026-12-15; the X1, F2 Ultra and P3 took
+/// either).
+fn connection_id() -> String {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let mut h = md5_hex(format!("{nanos}:{}:{:p}", std::process::id(), &nanos).as_bytes()).into_bytes();
+    h[12] = b'4';
+    h[16] = b"89ab"[(h[16] as usize) % 4];
+    let h = String::from_utf8(h).unwrap_or_default();
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
 /// A TLS WebSocket connection to the machine, carrying xTool frames.
 pub struct WsConn {
     tls: Tls,
@@ -170,7 +182,7 @@ pub struct WsConn {
 impl WsConn {
     /// `id` ties sockets together: the file_stream socket must use the same id
     /// as the instruction socket, or the machine won't send it file requests.
-    fn connect(host: &str, function: &str, id: u64) -> Result<Self, String> {
+    fn connect(host: &str, function: &str, id: &str) -> Result<Self, String> {
         crate::trace::emit("·", &format!("opening the {function} socket to {host}:{PORT}"));
         let r = Self::connect_inner(host, function, id);
         if let Err(e) = &r {
@@ -179,7 +191,7 @@ impl WsConn {
         r
     }
 
-    fn connect_inner(host: &str, function: &str, id: u64) -> Result<Self, String> {
+    fn connect_inner(host: &str, function: &str, id: &str) -> Result<Self, String> {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -200,7 +212,7 @@ impl WsConn {
         Ok(ws)
     }
 
-    fn handshake(&mut self, host: &str, function: &str, id: u64) -> Result<(), String> {
+    fn handshake(&mut self, host: &str, function: &str, id: &str) -> Result<(), String> {
         // A fixed 16-byte key is accepted (the server does not validate Accept here).
         let key = "AAAAAAAAAAAAAAAAAAAAAA==";
         let req = format!(
@@ -399,7 +411,9 @@ mod p2s_tests {
 pub struct XtoolV2 {
     host: String,
     /// session id shared by the instruction and file_stream sockets
-    conn_id: u64,
+    conn_id: String,
+    /// file transfers are numbered 1, 2, 3… on each connection, as xTool Studio does
+    channel: u8,
     ws: WsConn,
     session_token: String,
     paired: bool,
@@ -412,9 +426,9 @@ pub struct XtoolV2 {
 impl XtoolV2 {
     /// Open the instruction socket (not yet paired).
     pub fn connect(host: &str) -> Result<Self, String> {
-        let conn_id = now_ms();
-        let ws = WsConn::connect(host, "instruction", conn_id)?;
-        Ok(Self { host: host.to_string(), conn_id, ws, session_token: String::new(), paired: false, tid: 1, held: VecDeque::new() })
+        let conn_id = connection_id();
+        let ws = WsConn::connect(host, "instruction", &conn_id)?;
+        Ok(Self { host: host.to_string(), conn_id, channel: 0, ws, session_token: String::new(), paired: false, tid: 1, held: VecDeque::new() })
     }
 
     fn next_tid(&mut self) -> u32 {
@@ -496,7 +510,7 @@ impl XtoolV2 {
     /// from the start; a P2S took an upload request from a file socket that had said nothing yet, and then never asked
     /// for the file (2026-12-14). A laser that doesn't answer the keep-alive is used as before.
     fn open_file_socket(&mut self) -> Result<WsConn, String> {
-        let mut fs = WsConn::connect(&self.host, "file_stream", self.conn_id)?;
+        let mut fs = WsConn::connect(&self.host, "file_stream", &self.conn_id)?;
         fs.send(T_BEAT, &[BEAT])?;
         let until = Instant::now() + Duration::from_secs(2);
         while Instant::now() < until {
@@ -505,6 +519,11 @@ impl XtoolV2 {
             }
         }
         Ok(fs)
+    }
+
+    fn next_channel(&mut self) -> u8 {
+        self.channel = self.channel % 250 + 1;
+        self.channel
     }
 
     /// Keep both sockets alive during a transfer: the laser hangs up on one that says nothing for a while (its own log
@@ -520,7 +539,7 @@ impl XtoolV2 {
     /// Upload a file the machine pulls over the file_stream socket, then wait for the
     /// machine's own `filetransfer/finish` (see `send_job`).
     fn upload_file(&mut self, data: &[u8], filename: &str) -> Result<(), String> {
-        let channel = (now_ms() % 200 + 20) as u8;
+        let channel = self.next_channel();
         let result = (|| {
             // the data socket must be open before the upload request: the machine
             // asks for the bytes on it straight away
@@ -1067,7 +1086,7 @@ impl XtoolV2 {
         if !self.is_paired() {
             return Err("not paired".into());
         }
-        let channel = (now_ms() % 200 + 20) as u8;
+        let channel = self.next_channel();
         let mut fs = self.open_file_socket()?;
         let v = self.request_ok(
             "PUT",
@@ -1496,6 +1515,15 @@ mod tests {
         assert_eq!(ty, T_JSON);
         assert_eq!(got, &body[..]);
         assert_eq!(used, f.len());
+    }
+
+    #[test]
+    fn connection_ids_look_like_studios() {
+        let (a, b) = (connection_id(), connection_id());
+        let parts: Vec<_> = a.split('-').map(str::len).collect();
+        assert_eq!(parts, [8, 4, 4, 4, 12]);
+        assert!(a.as_bytes()[14] == b'4' && b"89ab".contains(&a.as_bytes()[19]) && a.bytes().all(|c| c == b'-' || c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
     }
 
     #[test]
