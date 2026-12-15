@@ -125,16 +125,9 @@ export function PreferencesDialog() {
                       options={[["pilight", "PiLight", "V N B R E… pick the tools"], ["lightburn", "LightBurn", "L R T B C E align; ⌘ / Ctrl + L R E T draw"]]}
                     />
                     <div className="muted-text">
-                      LightBurn's keys for the commands PiLight has; the laser keys stay the same.
+                      LightBurn's keys for the commands PiLight has; the laser keys stay the same. Your own keys:
+                      Tools ▸ Keyboard Shortcuts….
                     </div>
-                    {/* saves like OK, so the editor starts from the style just picked */}
-                    <button className="btn" onClick={() => { apply(p, units, true); setState({ shortcutsOpen: true }); }}>
-                      {t("Customize Shortcuts…")}
-                    </button>
-                    {/* saves like OK, so the list shows the style just picked */}
-                    <button className="link-btn" onClick={() => { apply(p, units, true); setState({ helpOpen: "shortcuts" }); }}>
-                      Save and show the keys (Help ▸ Keyboard Shortcuts)…
-                    </button>
                   </section>
                   <section>
                     <h3>Mouse wheel</h3>

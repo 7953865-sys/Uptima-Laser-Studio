@@ -648,7 +648,8 @@ Copies of grouped objects get groups of their own, so they never join the origin
 
 ## Keyboard shortcuts for drawing
 
-**Help ▸ Keyboard Shortcuts** (**⌘/**, Ctrl+/) lists every key, with a search box.
+**Tools ▸ Keyboard Shortcuts…** lists every command's key, with a search box, and lets you give any command a key of
+your own.
 
 | Key | What it does |
 |---|---|
@@ -684,7 +685,7 @@ Copies of grouped objects get groups of their own, so they never join the origin
 
 If you're used to LightBurn's keys, choose **LightBurn** in **Preferences… ▸ General ▸ Keyboard shortcuts**. Single
 keys then align (**L**, **R**, **T**, **B**, **C**, **E**), **P** centers, **,** and **.** rotate, and **⌘** (Ctrl)
-with **L**, **R**, **E**, **T** picks the drawing tools; some menu keys change too. **Help ▸ Keyboard Shortcuts** shows
+with **L**, **R**, **E**, **T** picks the drawing tools; some menu keys change too. **Tools ▸ Keyboard Shortcuts…** shows
 the keys for the style you've picked.
 
 ## See also

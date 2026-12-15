@@ -278,6 +278,7 @@ function check(ok: unknown, what: string) {
     const laser = base["laser.start"][0];
     check(sc.commandForKey(base, menuIds, laser, true) === "laser.start", "a laser key works anywhere");
     check(sc.keyUsers(base, "r", "tool.select").includes("tool.rect"), "a clash names the command that has the key");
+    check(!sc.commandList([["app.about", "About PiLight", ""]]).some((c) => c.id === "app.about"), "About PiLight isn't offered a key");
     const names = sc.commandList(items);
     check(names.some((c) => c.id === "laser.frame") && names.some((c) => c.id === "tool.text") && names[0].id === "arrange.group", "every command is listed, menus first");
   }

@@ -119,6 +119,7 @@ export function ShortcutsEditor() {
           <button className="icon-btn" onClick={close}>✕</button>
         </header>
         <div className="shortcuts-body">
+          <div className="sc-cols">
           {groups.map((g) => (
             <section key={g}>
               <h3>{g}</h3>
@@ -145,6 +146,7 @@ export function ShortcutsEditor() {
               })}
             </section>
           ))}
+          </div>
           {!rows.length && <div className="muted-text">{t("No command matches “{q}”.", { q })}</div>}
         </div>
         <div className="muted-text sc-hint">

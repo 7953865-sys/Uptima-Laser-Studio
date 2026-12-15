@@ -265,6 +265,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.library", &tr("Material Library…"), Some("CmdOrCtrl+Shift+L"))?)
         .item(&item(app, "tools.calibrate", &tr("Calibrate Laser…"), None)?)
         .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
+        .separator()
+        // the keys' editor (Customize Shortcuts); Help ▸ Keyboard Shortcuts lists them
+        .item(&item(app, "tools.shortcuts", &tr("Keyboard Shortcuts…"), None)?)
         .build()?;
 
     // One toggle per dock pane (show if hidden, close if shown).
@@ -304,7 +307,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
     let mut help = SubmenuBuilder::new(app, tr("Help"))
         .item(&item(app, "help.start", &tr("Getting Started"), None)?)
-        .item(&item(app, "help.shortcuts", &tr("Keyboard Shortcuts"), Some("CmdOrCtrl+/"))?)
         .item(&item(app, "help.virtualLaser", &tr("Testing with the Virtual Laser"), None)?)
         .item(&item(app, "help.assistant", &tr("Using an AI Assistant"), None)?)
         .separator()

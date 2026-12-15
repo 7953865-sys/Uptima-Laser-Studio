@@ -44,7 +44,7 @@ import { EditItemDialog } from "./ui/EditItemDialog";
 import { LaserTestWizard } from "./ui/LaserTestWizard";
 import { ConnectFailed } from "./ui/ConnectFailed";
 import { PairingPrompt } from "./ui/PairingPrompt";
-import { GettingStarted, ShortcutsDialog, shouldWelcome } from "./ui/HelpDialogs";
+import { GettingStarted, shouldWelcome } from "./ui/HelpDialogs";
 import { AssistantHelp } from "./ui/AssistantHelp";
 import { FeedbackDialog } from "./ui/FeedbackDialog";
 import { MaterialLibrary } from "./ui/MaterialLibrary";
@@ -408,7 +408,6 @@ export default function App() {
       <ImageAdjustDialog />
       <EditItemDialog />
       <LaserTestWizard />
-      <ShortcutsDialog />
       <PreferencesDialog />
       <AboutDialog />
       <IconsDialog />

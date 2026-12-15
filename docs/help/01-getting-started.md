@@ -183,7 +183,6 @@ Here is the whole journey once, with a simple square. Each step is explained in 
 
 The **Help** menu has more:
 
-- **Keyboard Shortcuts** (**⌘/** / Ctrl+/) lists every key, with a search box and a **Print…** button.
 - **Test My Laser…** walks you through connecting, framing and a tiny test burn, and sends a report if something
   doesn't work.
 - **Set Up My Laser…** is a checklist of the things to do once with a new laser.

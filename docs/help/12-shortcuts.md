@@ -1,21 +1,11 @@
 # Keyboard and mouse
 
 Most of PiLight's commands have a keyboard shortcut, and the canvas has single-letter keys for the drawing tools. This
-page lists them. Inside PiLight, **Help ▸ Keyboard Shortcuts** (**⌘/** (Ctrl+/)) always shows the list for the
-shortcut style you've chosen.
+page lists them. Inside PiLight, **Tools ▸ Keyboard Shortcuts…** shows every command's key for the shortcut style
+you've chosen, and lets you change them.
 
 Keys are shown as the Mac key first, then the Windows / Linux key. On a Mac, ⌘ is Command, ⌥ is Option, ⇧ is Shift
 and ⌃ is Control.
-
-## The shortcut list in PiLight
-
-**Help ▸ Keyboard Shortcuts** shows every key, grouped by menu and by what it does.
-
-- Type in the search box to find a command by name ("weld", "zoom"), or type a key to see what it does, such as
-  `cmd+u`, `ctrl shift s` or `alt left`.
-- **Print…** prints the whole list, or saves it as a PDF from the print dialog, to keep beside your laser.
-
-<!-- screenshot: Help ▸ Keyboard Shortcuts with the search box and a few groups -->
 
 ## Shortcut style
 
@@ -24,7 +14,7 @@ If you're used to LightBurn's keys, PiLight can use them instead.
 1. Open Preferences: **PiLight ▸ Preferences…** (**⌘,**) on a Mac, or **File ▸ Preferences…** (Ctrl+,) on Windows and
    Linux.
 2. On the **General** tab, under **Keyboard shortcuts**, pick **PiLight** or **LightBurn**.
-3. Click **OK**, or click **Save and show the keys (Help ▸ Keyboard Shortcuts)…** to save and see the new list.
+3. Click **OK**.
 
 The LightBurn style uses LightBurn's keys for the commands PiLight has. The laser keys stay the same in both styles.
 The tables below are for the **PiLight** style; [LightBurn style](#lightburn-style) lists what changes.
@@ -33,9 +23,9 @@ The tables below are for the **PiLight** style; [LightBurn style](#lightburn-sty
 
 You can give any command a key of your own: every menu command, every toolbar button and every drawing tool.
 
-1. Open **Customize Shortcuts**: in Preferences, on the **General** tab, click **Customize Shortcuts…**, or click
-   **Customize…** at the top of **Help ▸ Keyboard Shortcuts**.
-2. Find the command. The list is grouped by menu, and the search box finds a command by name or by its key.
+1. Open **Tools ▸ Keyboard Shortcuts…**.
+2. Find the command. The list is grouped by menu, and the search box finds a command by name ("weld", "zoom") or by
+   its key, such as `cmd+u`, `ctrl shift s` or `alt left`.
 3. Click the command's key (or **None**), then press the new key. **Esc** cancels.
 4. Click **OK** to keep your changes, or **Cancel** to forget them.
 
@@ -50,8 +40,10 @@ You can give any command a key of your own: every menu command, every toolbar bu
 - **Export…** saves your keys to a file, and **Import…** loads them, for example on another computer. Press **OK**
   after importing to keep them.
 
-The lists on this page show the standard keys. **Help ▸ Keyboard Shortcuts** shows the keys you're using, your own
+The lists on this page show the standard keys. **Tools ▸ Keyboard Shortcuts…** shows the keys you're using, your own
 included.
+
+<!-- screenshot: Tools ▸ Keyboard Shortcuts… with the search box and the three columns -->
 
 ## App and window
 
@@ -67,7 +59,6 @@ included.
 | Toggle Full Screen | ⌃⌘F | |
 | Next tab | ⌃⇥ (Control+Tab) | Ctrl+Tab |
 | Previous tab | ⌃⇧⇥ (Control+Shift+Tab) | Ctrl+Shift+Tab |
-| Keyboard Shortcuts | ⌘/ | Ctrl+/ |
 
 On Windows and Linux, **Preferences…** and **Laser Settings…** are in the **File** menu; on a Mac they're in the
 **PiLight** menu.

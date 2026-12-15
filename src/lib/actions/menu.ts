@@ -98,6 +98,7 @@ export function handleMenu(id: string) {
       getState().doc.items.some((i) => i.kind === "vector" && getState().selection.includes(i.id))
         ? setState({ offsetOpen: true })
         : toast("Select the shapes to offset first."),
+    "tools.shortcuts": () => setState({ shortcutsOpen: true }),
     "tools.tangent": startTangentCircles,
     "tools.array": () => (getState().selection.length ? setState({ view: "design", arrayAsk: getState().arrayAsk + 1 }) : toast("Select the objects to copy first.")),
     "arrange.group": groupSelection,
@@ -148,7 +149,6 @@ export function handleMenu(id: string) {
       const m = getState().machine;
       if (m) setState({ machineDraft: m });
     },
-    "help.shortcuts": () => setState({ helpOpen: "shortcuts" }),
     "help.start": () => setState({ helpOpen: "start" }),
     "help.assistant": () => setState({ helpOpen: "assistant" }),
     "help.report": () => reportIssue("bug"),

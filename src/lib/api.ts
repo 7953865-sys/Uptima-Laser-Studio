@@ -154,8 +154,6 @@ export const api = {
   setSimSpeed: (speed: number, session?: number) => invoke<void>("set_sim_speed", { speed, session: session || null }),
   setOpenPanels: (panes: string[]) => invoke<void>("set_open_panels", { panes }),
   setShortcutStyle: (lightburn: boolean) => invoke<void>("set_shortcut_style", { lightburn }),
-  /** the OS's print dialog for this window (Help ▸ Keyboard Shortcuts' Print) */
-  printWindow: () => invoke<void>("print_window"),
 };
 
 /** A laser event: the connection it's from (0 = none: the Add Laser wizard, the laser test) and what it says. */

@@ -110,7 +110,7 @@ export interface AppState {
   /** which help window is open */
   /** Connect didn't work: why, and for which laser (the dialog offers to simulate it) */
   connectFailed: { laser: string; why: string } | null;
-  helpOpen: "shortcuts" | "start" | "assistant" | "feedback" | null;
+  helpOpen: "start" | "assistant" | "feedback" | null;
   /** Preferences dialog */
   prefsOpen: boolean;
   /** About box */

@@ -87,42 +87,6 @@ export function laserKey(e: KeyboardEvent): string | null {
   return LASER_KEYS.find((x) => x.key === k)?.id ?? null;
 }
 
-/** The fixed keys (not commands', which Customize Shortcuts can change), for Help ▸ Keyboard Shortcuts. */
-export const canvasKeys = (lightburn: boolean, wheelZooms: boolean): { group: string; keys: string; what: string }[] => [
-  // the OS's own menu items (menu.rs leaves them to it, so they aren't in its list)
-  ...[["X", "Cut"], ["C", "Copy"], ["V", "Paste"]].map(([k, what]) => ({ group: "Edit", keys: prettyKey(`CmdOrCtrl+${k}`, isMac), what })),
-  // the Mac's own (macOS handles them; Windows / Linux have no such menu items)
-  ...(isMac
-    ? [
-        { group: "App", keys: "⌘H", what: "Hide PiLight" },
-        { group: "App", keys: "⌥⌘H", what: "Hide Others" },
-        { group: "View", keys: "⌃⌘F", what: "Toggle Full Screen" },
-        { group: "Window", keys: "⌘M", what: "Minimize" },
-      ]
-    : []),
-  // laser tabs (App.tsx listens for them)
-  { group: "Window", keys: isMac ? "⌃⇥" : "Ctrl+Tab", what: "Next tab" },
-  { group: "Window", keys: isMac ? "⌃⇧⇥" : "Ctrl+Shift+Tab", what: "Previous tab" },
-  // commands' keys (tools, laser, zooms, Center…) come from every command's keys (`keyMap`); these are the fixed ones
-  ...(lightburn
-    ? [
-        ...Object.entries(LB_ALT_ARROWS).map(([k, a]) => ({ group: "Canvas", keys: prettyKey(`Alt+${{ ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", PageUp: "PgUp", PageDown: "PgDn" }[k]}`, isMac), what: a.what })),
-      ]
-    : []),
-  // Preferences ▸ General ▸ Mouse wheel
-  { group: "Canvas", keys: wheelZooms ? `Space + drag / ${isMac ? "⌘" : "Ctrl"} + scroll` : "Space + drag / scroll", what: "Pan" },
-  { group: "Canvas", keys: wheelZooms ? "Scroll / pinch" : `${isMac ? "⌘" : "Ctrl"} + scroll / pinch`, what: "Zoom" },
-  { group: "Canvas", keys: "Delete / Backspace", what: "Delete the selection (or selected nodes)" },
-  { group: "Canvas", keys: "Arrow keys", what: lightburn ? "Nudge 1 mm, or 0.1 in with inches (Shift ×10; Alt aligns, but still ×0.1 for nodes)" : "Nudge 1 mm, or 0.1 in with inches (Shift ×10, Alt ×0.1)" },
-  { group: "Canvas", keys: "Esc", what: "Finish the line or curve being drawn / cancel / deselect / clear the measurement" },
-  { group: "Canvas", keys: "Enter", what: "Finish a line or pen path" },
-  { group: "Canvas", keys: "Double-click a shape", what: "Edit its nodes" },
-  { group: "Drawing", keys: "Shift (drawing)", what: "Square / circle / straight lines" },
-  { group: "Drawing", keys: "Shift (rotating)", what: "Rotate in 15° steps" },
-  { group: "Drawing", keys: "Alt (dragging)", what: "Don't snap" },
-  { group: "Drawing", keys: "Shift-click", what: "Add to / remove from the selection" },
-  { group: "Console", keys: "↑ / ↓", what: "Previous commands" },
-];
 
 /** "CmdOrCtrl+Shift+S" → "⌘⇧S" on a Mac, "Ctrl+Shift+S" elsewhere. */
 export function prettyKey(accel: string, mac: boolean): string {
@@ -138,7 +102,7 @@ export function prettyKey(accel: string, mac: boolean): string {
   return [...mods, parts[parts.length - 1]].join("");
 }
 
-// ---- searching Help ▸ Keyboard Shortcuts by a typed key ("cmd+u", "ctrl shift s", "alt left", "⌘U", "pgup")
+// ---- searching Tools ▸ Keyboard Shortcuts by a typed key ("cmd+u", "ctrl shift s", "alt left", "⌘U", "pgup")
 
 /** a key's other names, all to one: ↩ / return → enter, ← → left, page up → pgup, … */
 const KEY_NAMES: Record<string, string> = {
@@ -222,10 +186,13 @@ export const COMMAND_GROUPS: Record<string, string> = {
 
 /** Every command a key can be given: the menus' items (their labels, in the interface language) and the ones with no
  *  menu item, in menu order. Cut, Copy and Paste are the system's. */
+/** Menu items that never need a key (the user, 2026-12-15: About PiLight), left out of Customize Shortcuts. */
+const NO_KEY = new Set(["app.about"]);
+
 export function commandList(menuItems: [string, string, string][]): { id: string; name: string; group: string }[] {
   const order = Object.keys(COMMAND_GROUPS);
   const list = [
-    ...menuItems.map(([id, name]) => ({ id, name })),
+    ...menuItems.filter(([id]) => !NO_KEY.has(id)).map(([id, name]) => ({ id, name })),
     ...Object.entries(EXTRA_COMMANDS).filter(([id]) => !menuItems.some(([m]) => m === id)).map(([id, name]) => ({ id, name })),
   ].map((c) => ({ ...c, group: COMMAND_GROUPS[c.id.split(".")[0]] ?? t("Other") }));
   return list.sort((x, y) => order.indexOf(x.id.split(".")[0]) - order.indexOf(y.id.split(".")[0]));
