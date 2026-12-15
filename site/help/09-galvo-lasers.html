@@ -72,7 +72,7 @@
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
-  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; color: var(--weak); }
   .crumbs a { text-decoration: none; color: var(--weak); }
   .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
@@ -104,7 +104,7 @@
 <div class="layout">
   <nav class="pages" aria-label="Guide"><ol><li><a href="01-getting-started.html">Getting started</a></li><li><a href="02-interface.html">The PiLight window</a></li><li><a href="03-lasers.html">Lasers and connecting</a></li><li><a href="04-designing.html">Designing</a></li><li><a href="05-layers.html">Layers and settings</a></li><li><a href="06-running-jobs.html">Running a job</a></li><li><a href="07-camera.html">Using a camera</a></li><li><a href="08-rotary.html">Engraving round things (rotary)</a></li><li><a href="09-galvo-lasers.html" class="on">Galvo and fiber lasers</a><ol class="toc"><li><a href="#how-a-galvo-laser-is-different">How a galvo laser is different</a></li><li><a href="#connecting-a-galvo-laser">Connecting a galvo laser</a></li><li><a href="#layer-settings-on-a-galvo">Layer settings on a galvo</a></li><li><a href="#framing-with-the-red-dot">Framing with the red dot</a></li><li><a href="#lens-field-and-lens-corrections">Lens field and lens corrections</a></li><li><a href="#laser-timing">Laser timing</a></li><li><a href="#focus-and-motorized-z">Focus and motorized Z</a></li><li><a href="#3d-slices-relief-engraving">3D slices (relief engraving)</a></li><li><a href="#rotary-on-a-galvo">Rotary on a galvo</a></li><li><a href="#advanced-settings">Advanced settings</a></li><li><a href="#see-also">See also</a></li></ol></li><li><a href="10-calibration.html">Calibrating your laser</a></li><li><a href="11-ai-assistant.html">Using an AI assistant</a></li><li><a href="12-shortcuts.html">Keyboard and mouse</a></li><li><a href="13-troubleshooting.html">Troubleshooting and getting help</a></li></ol><p><a href="../index.html">‹ PiLight home</a></p></nav>
   <main><div id="results"></div><div id="body">
-<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>
+<p class="crumbs"><a href="../index.html">PiLight</a> › <a href="index.html">Help</a></p>
 <h1>Galvo and fiber lasers</h1>
 <p>A galvo laser has no head moving on rails. Instead, two small mirrors (galvanometers, "galvos") swing the beam around through a lens, very fast. Fiber, MOPA and UV marking lasers are almost all galvos, and some CO2 lasers are too. This page covers what's different about them in PiLight. Speeds are in mm/s and sizes in mm; you can switch to inches and per-minute speeds in <strong>Preferences</strong>.</p>
 <div class="callout warning"><p><strong>Warning:</strong> Fiber, MOPA and UV beams are invisible or hard to see, and a reflection can damage your eyes before you notice. Wear safety glasses rated for your laser's wavelength, keep the enclosure or shield in place, and never leave the laser running. Never burn PVC or vinyl, and run your fume extraction.</p></div>

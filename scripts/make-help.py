@@ -304,7 +304,7 @@ STYLE = """
   .pager { display: flex; justify-content: space-between; gap: 16px; margin: 48px 0 24px; padding-top: 20px;
     border-top: 1px solid var(--line); }
   .pager a { text-decoration: none; }
-  .crumbs { margin: 0 0 6px; font-size: 14px; }
+  .crumbs { margin: 0 0 6px; font-size: 14px; color: var(--weak); }
   .crumbs a { text-decoration: none; color: var(--weak); }
   .crumbs a:hover { color: var(--accent); }
   /* a list of headings and paragraphs, so the cards still read as separate entries without the styles (Safari Reader) */
@@ -382,7 +382,9 @@ def page(title: str, file: str, body: str, pages, toc, current: str, prev=None, 
         right = f'<a href="{nxt["file"]}">{html.escape(nxt["title"])} ›</a>' if nxt else "<span></span>"
         mid = '<a href="index.html">All help pages</a>' if current != "index.html" else ""
         pager = f'<div class="pager">{left}{mid}{right}</div>'
-    crumbs = '<p class="crumbs"><a href="index.html">‹ PiLight Help</a></p>\n' if current != "index.html" else ""
+    # the way home and back to the contents, inside the page so Safari Reader keeps it
+    crumbs = ('<p class="crumbs"><a href="../index.html">PiLight</a> › <a href="index.html">Help</a></p>\n'
+              if current != "index.html" else '<p class="crumbs"><a href="../index.html">‹ PiLight home</a></p>\n')
     head_title = f"{html.escape(title)} · PiLight Help" if current != "index.html" else "PiLight Help"
     return f"""<!DOCTYPE html>
 <html lang="en">
