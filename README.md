@@ -48,6 +48,20 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.24.0
+
+- **Material Test shows the result first:** the Material Test window now has a picture of the test, each square
+  shaded by how much its settings put into the material, darker for slower, stronger or more passes. It's a guide;
+  your material decides the real result. Under it are the number of squares, the estimated time and the test's size.
+- **Burn a test straight from the window:** Frame and Start are in the Material Test window, and nothing is added to
+  your design, so there are no test layers to remove afterwards. To move or change the test first, Add to Project
+  still adds it to the design, one layer per square.
+- **Place a test where you want it:** Middle of the work area, or At position with X and Y for the test's lower-left
+  corner, counted from the lower-left corner of the work area like the rulers. PiLight warns if it would run off the
+  edge.
+- **Tidier test values:** speeds, powers and frequencies are whole numbers; the line interval shows three places
+  (0.050, 0.100).
+
 ### 0.23.0
 
 - **Your own keyboard shortcuts:** Tools ▸ Keyboard Shortcuts… gives any menu command, toolbar button or drawing tool a
