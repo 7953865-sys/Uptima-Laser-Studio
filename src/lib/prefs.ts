@@ -19,6 +19,9 @@ export interface Prefs {
   autosaveMinutes: number;
   /** go back to the Select tool after drawing a shape, line or curve */
   selectAfterDraw: boolean;
+  /** what a selection box picks: what's wholly inside it, everything it touches, or by drag direction
+   *  (left to right inside, right to left touching) */
+  boxSelect: "inside" | "touch" | "direction";
   /** scroll wheel zooms (⌘ / Ctrl + scroll pans); off = scroll pans, ⌘ zooms */
   wheelZooms: boolean;
   invertWheelZoom: boolean;
@@ -70,6 +73,7 @@ export const DEFAULT_PREFS: Prefs = {
   speedTime: "auto",
   autosaveMinutes: 0.5,
   selectAfterDraw: false,
+  boxSelect: "inside",
   wheelZooms: false,
   invertWheelZoom: false,
   lightburnKeys: false,

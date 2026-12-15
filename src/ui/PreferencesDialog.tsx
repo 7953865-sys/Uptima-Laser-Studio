@@ -174,6 +174,19 @@ export function PreferencesDialog() {
                     <Toggle label="Switch to the Select tool after drawing a shape" value={p.selectAfterDraw} onChange={(selectAfterDraw) => up({ selectAfterDraw })} hint="Off: the drawing tool stays on so you can draw several in a row" />
                   </section>
                   <section>
+                    <h3>Box selection</h3>
+                    <Segmented<"inside" | "touch" | "direction">
+                      value={p.boxSelect}
+                      onChange={(boxSelect) => up({ boxSelect })}
+                      options={[
+                        ["inside", "Fully inside", "Dragging a box selects only what's wholly inside it"],
+                        ["touch", "Touching", "Dragging a box selects everything it touches"],
+                        ["direction", "By direction", "Drag left to right for what's wholly inside, right to left for everything it touches"],
+                      ]}
+                    />
+                    <div className="muted-text">A box that selects what it touches is drawn dashed.</div>
+                  </section>
+                  <section>
                     <h3>New text</h3>
                     <div className="field">
                       <span className="field-label">Default font</span>

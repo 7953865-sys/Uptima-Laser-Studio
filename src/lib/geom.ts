@@ -251,6 +251,46 @@ export function hitItem(it: Item, p: Pt, tol: number): boolean {
   return inside;
 }
 
+/** Does segment a–b cross or lie in the box (Liang–Barsky clipping)? */
+function segInBox(a: Pt, b: Pt, r: { minX: number; minY: number; maxX: number; maxY: number }): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [pp, q] of [[-dx, a.x - r.minX], [dx, r.maxX - a.x], [-dy, a.y - r.minY], [dy, r.maxY - a.y]]) {
+    if (pp === 0) { if (q < 0) return false; continue; }
+    const t = q / pp;
+    if (pp < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+    else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+
+/**
+ * Does a selection box touch the object? Its lines crossing or inside the box count; so does the box lying inside
+ * a picture, or inside a closed shape when `interior` is set (shapes drawn filled), as for a click.
+ */
+export function touchesBox(it: Item, r: { minX: number; minY: number; maxX: number; maxY: number }, interior = false): boolean {
+  const b = itemBox(it);
+  if (b.maxX < r.minX || b.minX > r.maxX || b.maxY < r.minY || b.minY > r.maxY) return false;
+  const mid = { x: (r.minX + r.maxX) / 2, y: (r.minY + r.maxY) / 2 };
+  if (it.kind === "image") {
+    if (!it.rotation) return true;
+    // the picture's rotated corners and edges against the box, or the box inside the picture
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2, a = ((it.rotation ?? 0) * Math.PI) / 180;
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
+      const lx = (u * it.w) / 2, ly = (v * it.h) / 2;
+      return { x: cx + lx * Math.cos(a) - ly * Math.sin(a), y: cy + lx * Math.sin(a) + ly * Math.cos(a) };
+    });
+    return c.some((q, i) => segInBox(q, c[(i + 1) % 4], r)) || hitItem(it, mid, 0);
+  }
+  for (const path of it.paths) {
+    const n = path.pts.length;
+    if (n === 1 && segInBox(path.pts[0], path.pts[0], r)) return true;
+    for (let i = 0; i < n - 1; i++) if (segInBox(path.pts[i], path.pts[i + 1], r)) return true;
+    if (path.closed && n > 2 && segInBox(path.pts[n - 1], path.pts[0], r)) return true;
+  }
+  return interior && hitItem(it, mid, 0);
+}
+
 // ---- primitive shapes (mm) ----
 
 const segsFor = (r: number) => Math.max(24, Math.min(720, Math.ceil((2 * Math.PI * r) / 0.4)));

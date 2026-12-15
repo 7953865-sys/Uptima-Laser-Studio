@@ -316,6 +316,10 @@ It happens straight away, without waiting for **OK**.
   snapping for that move.
 - **Drawing:** **Switch to the Select tool after drawing a shape**. With it off, the drawing tool stays on so you can
   draw several shapes in a row.
+- **Box selection:** what dragging a box round objects selects. **Fully inside** (the start) picks only what sits
+  completely inside the box; **Touching** picks everything the box touches, even just an edge; **By direction** picks
+  what's fully inside when you drag left to right, and what it touches when you drag right to left. A box that selects
+  what it touches is drawn dashed.
 - **New text:** the **Default font**, **Default height** and **Bold** for text you add.
 - **Imported images:**
   - **Resolution** in dpi sets a picture's starting size: at 254 dpi, each pixel is 0.1 mm.

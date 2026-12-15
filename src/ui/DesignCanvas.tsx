@@ -6,6 +6,9 @@ import { rotaryArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, loadAnchor, resizeBy } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
 
+/** Does a selection box from `a` to `b` pick what it touches (else what's wholly inside)? Preferences ▸ Workspace. */
+const boxTouches = (a: Pt, b: Pt) => { const m = getPrefs().boxSelect; return m === "touch" || (m === "direction" && b.x < a.x); };
+
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { useThemeSeq } from "../lib/themes";
 import { showCanvasMenu, showNodeMenu } from "./contextMenu";
@@ -23,7 +26,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
 import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
-import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
+import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { addText, handleMenu, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
@@ -595,9 +598,13 @@ export function DesignCanvas() {
     if (d?.kind === "marquee") {
       const a = toPx(d.start), z = toPx(d.cur);
       // a faint fill: globalAlpha, as the themes' colors can be hsl(), where a hex alpha can't be appended
+      // a box that selects what it touches is drawn dashed, like most drawing apps
+      const touch = boxTouches(d.start, d.cur);
       ctx.strokeStyle = ctx.fillStyle = col("--accent");
-      ctx.globalAlpha = 0.13; ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y); ctx.globalAlpha = 1;
+      ctx.globalAlpha = touch ? 0.07 : 0.13; ctx.fillRect(a.x, a.y, z.x - a.x, z.y - a.y); ctx.globalAlpha = 1;
+      if (touch) ctx.setLineDash([5, 3]);
       ctx.strokeRect(a.x + 0.5, a.y + 0.5, z.x - a.x, z.y - a.y);
+      ctx.setLineDash([]);
     }
     if (d?.kind === "create") {
       const spec = specFor(tool, d.start, d.cur, sides, d.square);
@@ -1041,7 +1048,15 @@ export function DesignCanvas() {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
       const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
       if (x1 - x0 > 0.5 || y1 - y0 > 0.5) {
-        const inside = drawn.items.filter((it) => { if (!pickable(it, doc)) return false; const b = itemBox(it); return b.minX >= x0 && b.maxX <= x1 && b.minY >= y0 && b.maxY <= y1; }).map((i) => i.id);
+        // Preferences ▸ Workspace ▸ Box selection: what's wholly inside the box, or everything it touches
+        const touch = boxTouches(d.start, d.cur);
+        const modes = new Map(doc.layers.map((l) => [l.id, l.mode]));
+        const box = { minX: x0, minY: y0, maxX: x1, maxY: y1 };
+        const inside = drawn.items.filter((it) => {
+          if (!pickable(it, doc)) return false;
+          if (touch) { const m = modes.get(it.layerId); return touchesBox(it, box, m === "fill" || m === "image"); }
+          const b = itemBox(it); return b.minX >= x0 && b.maxX <= x1 && b.minY >= y0 && b.maxY <= y1;
+        }).map((i) => i.id);
         const grouped = withGroups(inside);
         setState({ selection: d.add ? [...new Set([...sel, ...grouped])] : grouped });
       }

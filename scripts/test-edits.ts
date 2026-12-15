@@ -241,6 +241,21 @@ function check(ok: unknown, what: string) {
     check(circleOf(box) === null, "a square isn't a circle");
   }
 
+  // box selection that touches: real outlines, not just the object's box
+  {
+    const { touchesBox, shapePaths } = await import("../src/lib/geom");
+    const ring = { kind: "vector", id: "r", layerId: "", name: "", paths: shapePaths({ type: "ellipse", x: 0, y: 0, w: 40, h: 40, radius: 0, sides: 0, inner: 0 }) } as any;
+    check(touchesBox(ring, { minX: 35, minY: 15, maxX: 50, maxY: 25 }), "a box across a circle's edge touches it");
+    check(!touchesBox(ring, { minX: 0, minY: 0, maxX: 4, maxY: 4 }), "a box in the empty corner of a circle's bounds doesn't touch it");
+    check(!touchesBox(ring, { minX: 15, minY: 15, maxX: 25, maxY: 25 }), "a box inside a line circle doesn't touch it");
+    check(touchesBox(ring, { minX: 15, minY: 15, maxX: 25, maxY: 25 }, true), "a box inside a filled circle touches it");
+    check(touchesBox(ring, { minX: -10, minY: -10, maxX: 50, maxY: 50 }), "a box round the whole circle touches it");
+    check(!touchesBox(ring, { minX: 60, minY: 0, maxX: 70, maxY: 10 }), "a box off to the side doesn't");
+    const pic = { kind: "image", id: "i", layerId: "", name: "", x: 0, y: 0, w: 20, h: 10, rotation: 45 } as any;
+    check(touchesBox(pic, { minX: 9, minY: 4, maxX: 11, maxY: 6 }), "a box in the middle of a rotated picture touches it");
+    check(!touchesBox(pic, { minX: -0.6, minY: -5.6, maxX: 0.4, maxY: -4.6 }), "a box in a rotated picture's empty corner doesn't");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();
