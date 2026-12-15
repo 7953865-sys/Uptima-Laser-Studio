@@ -42,8 +42,14 @@
   .tag { font-size: 20px; color: var(--weak); margin: 0 auto; max-width: 640px; }
   .dl-title { margin: 22px 0 0; font-weight: 600; font-size: 15px; color: var(--weak); text-transform: uppercase;
     letter-spacing: 0.6px; }
-  .downloads { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 14px 0 8px; }
-  .btn { display: inline-flex; flex-direction: column; align-items: center; min-width: 190px; padding: 12px 20px;
+  /* two by two (Mac and Windows, then the two Linux files), so no button is left alone on a row; one row of four on a
+     wide window, one column on phones */
+  .downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 320px)); gap: 12px; justify-content: center;
+    margin: 14px 0 8px; }
+  @media (max-width: 560px) { .downloads { grid-template-columns: minmax(0, 360px); } }
+  /* a wide window: one row of four, a little wider than the text column */
+  @media (min-width: 1220px) { .downloads { grid-template-columns: repeat(4, 280px); } }
+  .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 20px;
     border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
     text-decoration: none; font-weight: 600; }
   .btn small { font-weight: 400; color: var(--weak); font-size: 13px; }
