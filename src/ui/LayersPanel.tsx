@@ -795,7 +795,9 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
   const layer = useStore((s) => findLayer(s.doc.layers, layerId))!;
   const machine = useStore((s) => s.machine);
   const [material, setMaterial] = useState("");
-  const [thickness, setThickness] = useState(layer.mode === "line" ? 3 : 0);
+  // starts by the layer's mode, and follows it while the form is open until one is typed
+  const [typed, setThickness] = useState<number | null>(null);
+  const thickness = typed ?? (layer.mode === "line" ? 3 : 0);
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const materials = [...new Set(entries.map((e) => e.material))].sort();
