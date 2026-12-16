@@ -1,7 +1,17 @@
 # PiLight
 
-Laser design and control for diode, CO2, fiber, MOPA and UV lasers: a cleaner, faster alternative to tools like
-LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and <ins>**Linux**</ins>.
+Laser design and control for diode, CO2, fiber, MOPA and UV lasers, on Mac, Windows and Linux. Free and open source.
+
+**[Download PiLight](https://pilight.app)** · [Help and user guide](https://pilight.app/help/) ·
+[Report a problem](../../issues/new?template=bug.yml) · [Suggest a feature](../../issues/new?template=feature.yml) ·
+[Our mission](https://pilight.app/mission.html)
+
+The quickest way to report a problem is **Help ▸ Report a Problem…** inside PiLight: it fills in your PiLight version,
+computer and laser for you. Please don't post anything private (passwords, Wi-Fi details, serial numbers): everything
+here is public.
+
+Laser device files are in [PiLight-devices](https://github.com/stevemakeseverything/PiLight-devices). The app is a Rust
+core in a native desktop app (Tauri 2).
 
 ## Highlights
 
@@ -30,13 +40,12 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
   design and prepare the job, but only you can start the laser.
 - **Yours to arrange.** Themes with a built-in color editor, toolbars and panels you can drag where you like, and
   in-app updates.
-- **Linux too.** PiLight runs on macOS, Windows and <ins>**Linux**</ins>. LightBurn has discontinued development
-  of its Linux version: it stays at 1.7.08, about two years old, while Windows and Mac are on 2.2.02.
+- **Linux too.** PiLight runs on macOS, Windows and Linux.
 - **Free and open source.**
 
 ## How can I help?
 
-- **Try it.** Download PiLight from the [Releases](../../releases) page and use it on your own projects (quit
+- **Try it.** Download PiLight from [pilight.app](https://pilight.app) and use it on your own projects (quit
   LightBurn first, so the two don't fight over the laser). If something goes wrong, use **Help ▸ Report a Problem…**; for anything else, **Help ▸ Send Feedback…**.
 - **Try it on Linux.** We're looking for volunteers to run the Linux version and tell us how it goes: installing,
   connecting a laser, and anything that feels rough. [Releases](https://github.com/stevemakeseverything/PiLight-site/releases)
@@ -44,7 +53,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 - **Confirm your laser.** If your laser is marked **unverified**, try a few jobs with it. If it works, open
   **Laser Settings** and click **Test OK…** in the *Unverified laser* note at the top. You can add comments too.
 - **Make lasers?** [Add yours to PiLight](docs/DRIVER-TUTORIAL.md), step by step.
-- **We're a Community** This is a community project, so it you're a developer, or tester and want to help, reach out.  This can't be successful as a one-person show.
+- **We're a Community** This is a community project, so if you're a developer, or tester and want to help, reach out.  This can't be successful as a one-person show.
 
 ## What's new
 
@@ -628,8 +637,6 @@ public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xT
 **App**
 
 - Keyboard profiles (e.g. LightBurn's keys).
-- Barcodes in LightBurn projects (skipped on import for now).
-- A public update host, if PiLight is shared beyond private releases.
 - Deploy the report relay's latest changes (laser shares with materials, fetched maker jobs).
 - Several recent screens have been built and type-checked but not yet looked at on screen: inches throughout, the
   Material Test presets, maker pages in Laser Settings, the galvo calibration dialog.
@@ -690,3 +697,10 @@ controller at 127.0.0.1 and prints what it's sent (Return is its panel's Start b
 ```bash
 cargo test --workspace
 ```
+
+## License
+
+PiLight is open source. You can use it under the [MIT License](LICENSE-MIT) or the
+[Apache License 2.0](LICENSE-APACHE), whichever you prefer.
+
+Unless you say otherwise, anything you contribute to PiLight is licensed the same way.

@@ -7,6 +7,7 @@ small Markdown reader for what the guide uses (headings, paragraphs, lists, bold
 quotes with Tip / Note / Warning, tables, code blocks, rules; HTML comments are dropped), plus {{file.new}} for one of
 the app's button icons (see docs/help/README.md).
 """
+import posixpath
 import html
 import json
 import re
@@ -417,15 +418,24 @@ def page(title: str, file: str, body: str, pages, toc, current: str, prev=None, 
 
 
 GUIDE = "driver-guide.html"
-# while PiLight's code is private: the docs the guide links to aren't on the site, so those links become plain text,
-# and a note says how to get started
-GUIDE_NOTE = ("> **PiLight's source code isn't public yet.** If you'd like to add your laser now, write to us with "
-              "**Help ▸ Send Feedback…** in PiLight, and we'll get you the code and the finished example.")
+# files the guide links to aren't on the site: those links go to PiLight's repo
+REPO = "https://github.com/stevemakeseverything/PiLight"
+GUIDE_NOTE = (f"> **PiLight's code and the finished example are on [GitHub]({REPO}).** Questions? Use **Help ▸ Send "
+              "Feedback…** in PiLight.")
+
+
+def repo_link(m):
+    path, _, anchor = m[2].partition("#")
+    full = posixpath.normpath(posixpath.join("docs", path))
+    kind = "tree" if (ROOT / full).is_dir() else "blob"
+    if not (ROOT / full).exists():
+        raise SystemExit(f"The driver guide links to {full}, which doesn't exist")
+    return f"[{m[1]}]({REPO}/{kind}/main/{full}{'#' + anchor if anchor else ''})"
 
 
 def make_driver_guide(pages):
     md = (ROOT / "docs" / "DRIVER-TUTORIAL.md").read_text()
-    md = re.sub(r"\[([^\]]+)\]\((?!https?:|#)[^)\s]+\)", r"\1", md)  # links to files that aren't published
+    md = re.sub(r"\[([^\]]+)\]\((?!https?:|#)([^)\s]+)\)", repo_link, md)
     head, _, rest = md.partition("\n\n")
     first, _, rest = rest.partition("\n\n")
     md = f"{head}\n\n{first}\n\n{GUIDE_NOTE}\n\n{rest}"

@@ -3,11 +3,6 @@ dist
 target
 src-tauri/gen
 .DS_Store
-# raw laser recordings: they contain the X1's live session and pairing tokens
-captures/*.jsonl
-captures/*-report.txt
-captures/*.log
-
 # third-party and built files kept out of the repo
 *.lbvendor
 dist-mac/
@@ -19,9 +14,13 @@ dist-linux/
 .dev.vars
 *.pem
 
-# USB recordings of lasers (Wireshark / USBPcap): keep out of git like the other raw recordings
-captures/*.pcap
-captures/*.pcapng
+# recordings of lasers (Wireshark / USBPcap, xtool-capture): they can hold pairing tokens
+*.pcap
+*.pcapng
 
 # Bambu Lab R1 driver, recordings and notes: kept out of git on purpose (the user, 2026-12-03)
 /private/
+
+# the maintainer's own notes and laser recordings: kept outside the repo
+/CLAUDE.md
+/captures/
