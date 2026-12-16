@@ -48,6 +48,27 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.25.0
+
+- **Report a Problem goes to PiLight's own page:** problems and ideas are now collected at
+  [github.com/stevemakeseverything/PiLight](https://github.com/stevemakeseverything/PiLight/issues), and
+  **Help ▸ Report a Problem…** opens it with your version, computer and laser filled in.
+- **Updates without an account:** Check for Updates now works for everyone, with no GitHub account or token. Version
+  0.24.0 and older can't find this update by themselves, so download it once from
+  [pilight.app](https://pilight.app); later updates show up inside PiLight.
+- **Cut layers with a kerf offset:** Cut is back in the layer's Mode list. Its **Kerf offset** moves the cut by the
+  distance you enter, so parts come out the size you drew: a positive number moves it outward, a negative one inward, and
+  holes on the same layer go the other way. Enter half the kerf you measured. It's new, so try it on scrap first.
+- **Kerf comes in with LightBurn projects:** a line layer with a kerf offset opens as a Cut layer with the same number.
+  Check the layer before you burn a project that used it.
+- **Box Maker:** boxes are drawn at their real size, and the kerf is set on the Cut layer, where you can change it later.
+- **More barcodes:** Micro QR, Data Matrix, UPC-A, EAN-8, Code 39, Code 93, Codabar and Interleaved 2 of 5. Barcodes in
+  LightBurn projects open as barcodes you can edit.
+- **Material Library:** cuts are listed apart from lines, and the Save to library form fits narrow panels and scrolls
+  into view.
+- **Easier to read:** the open laser tab and the ruler numbers stay readable on themes with dark surroundings.
+- **New starting look:** a first start uses the Drafting Paper theme and a wider side panel. Your own settings are kept.
+
 ### 0.24.0
 
 - **Material Test shows the result first:** the Material Test window now has a picture of the test, each square
