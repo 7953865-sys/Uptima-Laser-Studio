@@ -59,6 +59,10 @@ export function targetsFound(usb: { port: string; desc: string; baud: number; fi
 export const appFor = (kind: Target["kind"], now: string): string =>
   kind === "xtool" ? "xTool Studio" : now === "xTool Studio" ? "LightBurn" : now;
 
+/** The least a step records when its work was done. An xTool connection says about 150 bytes every few seconds with
+ *  nothing going on; a frame or a job is 17 KB and up (the user's P3, 2026-12-16). */
+export const leastBytes = (kind: Target["kind"]): number => (kind === "xtool" ? 2000 : 1);
+
 export const wayFor = (t: Target, listen: boolean): Way =>
   t.kind === "xtool" ? "redirect" : t.kind === "network" || (listen && t.kind !== "serial") ? "listen" : "bridge";
 

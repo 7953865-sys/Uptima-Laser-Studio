@@ -1,5 +1,5 @@
 // npm run test-laser-test: which lasers the laser test can record, and how (src/lib/laserTest.ts).
-import { appFor, cantRecord, startArgs, targetOf, targetsFound, wayFor, type Target } from "../src/lib/laserTest";
+import { appFor, leastBytes, cantRecord, startArgs, targetOf, targetsFound, wayFor, type Target } from "../src/lib/laserTest";
 import type { Machine } from "../src/lib/types";
 
 let n = 0, bad = 0;
@@ -42,6 +42,8 @@ is("found xTool on USB", f[2].address, "usb");
 
 is("app suggested", [appFor("serial", "xTool Studio"), appFor("xtool", "LightBurn"), appFor("serial", "Another app"), appFor("ruida", "LightBurn")],
   ["LightBurn", "xTool Studio", "Another app", "LightBurn"]);
+
+is("least recorded", [leastBytes("xtool"), leastBytes("serial")], [2000, 1]);
 
 if (bad) process.exit(1);
 console.log(`All ${n} laser test checks passed.`);

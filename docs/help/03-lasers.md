@@ -344,7 +344,7 @@ If a step has no data, PiLight says so and tells you what to check. Galvo lasers
 
 ### Sending the result
 
-**Send** opens a public page on GitHub with your laser's name, your answers and your notes. The connection log or the
+**Send…** asks first, then opens a public page on GitHub with your laser's name, your answers and your notes. The connection log or the
 recording, and your email (optional), go only to PiLight's developer. The passwords, serial numbers and Wi-Fi details
 PiLight recognizes are blanked out first. To look at it yourself or send it another way, press **Save as a file…**.
 

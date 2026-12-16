@@ -14,7 +14,7 @@ import { addPage, getState, makeLayer, newId, removePage, setState, switchPage, 
 import type { Doc, Machine, VectorItem } from "../lib/types";
 import { makerAppFor } from "../lib/laserCatalog";
 import { capsFor } from "../lib/caps";
-import { STEPS, appFor, cantRecord, startArgs, targetOf, targetsFound, wayFor, type Os, type Target } from "../lib/laserTest";
+import { STEPS, appFor, cantRecord, leastBytes, startArgs, targetOf, targetsFound, wayFor, type Os, type Target } from "../lib/laserTest";
 import { Num } from "./fields";
 
 const OS: Os = typeof navigator === "undefined" || /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "windows" : "linux";
@@ -50,7 +50,7 @@ interface State {
   app: string; other: string; model: string;
   at: number; results: (Result | undefined)[]; seen: string[]; from: number; rec: Rec | null;
   quiet: boolean; failing: boolean; stopping: boolean; leaving: boolean; comment: string; power: number;
-  text: string; job: string; note: string; contact: string; saved: boolean; issue: string;
+  text: string; job: string; note: string; contact: string; saved: boolean; issue: string; posting: boolean;
 }
 
 function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight" }) {
@@ -62,7 +62,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     other: machine && !APPS.includes(makerAppFor(machine)) ? makerAppFor(machine) : "", model: machine?.name ?? "",
     at: 0, results: [], seen: [], from: 0, rec: null,
     quiet: false, failing: false, stopping: false, leaving: false, comment: "", power: 10,
-    text: "", job: "", note: "", contact: "", saved: false, issue: "",
+    text: "", job: "", note: "", contact: "", saved: false, issue: "", posting: false,
   }));
   // async work reads the newest state, not the one it started with
   const now = useRef(s);
@@ -134,7 +134,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     if (mine || s.page !== "steps") return;
     const t = setInterval(() => {
       if (now.current.busy) return;
-      api.recorderStatus().then((rec) => set({ rec, quiet: now.current.quiet && rec.bytes <= now.current.from })).catch(() => {});
+      api.recorderStatus().then((rec) => set({ rec, quiet: now.current.quiet && rec.bytes - now.current.from < leastBytes(now.current.typed ? now.current.kind : now.current.target?.kind ?? "network") })).catch(() => {});
     }, 700);
     return () => clearInterval(t);
   }, [mine, s.page]);
@@ -213,7 +213,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     } else {
       const rec = await api.recorderStatus();
       bytes = Math.max(0, rec.bytes - from) + (had?.bytes ?? 0); // a step gone back to keeps what it had
-      if (a === "worked" && !bytes && !anyway) return set({ rec, quiet: true });
+      if (a === "worked" && bytes < leastBytes(target!.kind) && !anyway) return set({ rec, quiet: true });
     }
     const next = [...results];
     next[at] = { answer: a, comment: comment.trim(), bytes, seen: [...(had?.seen ?? []), ...seen] };
@@ -289,7 +289,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     set({ saved: true });
     api.revealFile(path).catch(() => {});
   });
-  const sendReport = () => run("Sending…", async () => set({ issue: await api.sendTestReport(report()) }));
+  const sendReport = () => run("Sending…", async () => { set({ posting: false }); set({ issue: await api.sendTestReport(report()) }); });
 
   // ------------------------------------------------------------------ words
   const listen = s.rec?.listen;
@@ -372,7 +372,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     const again = x ? <>Move to a fresh spot and send the square again.</> : <>Move to a fresh spot and press <b>Start</b> again.</>;
     switch (st.id) {
       case "connect":
-        return way !== "bridge" ? <ol className="lt-list"><li>Open {app}.</li><li>Connect to your laser and wait until it's ready.</li></ol>
+        return way !== "bridge" ? <><p>PiLight only listens here: {app} connects to the laser.</p><ol className="lt-list"><li>Open {app}.</li><li>In {app}, connect to your laser as you always do. Wait until it's ready.</li></ol></>
           : target?.kind === "serial" ? (
             <><p>Your laser stays on its USB cable. {app} reaches it through PiLight, so add it as a <b>new</b> network laser. Don't change or delete your usual one.</p>
             <ol className="lt-list"><li>Open {app}.</li>
@@ -492,7 +492,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
           <div className="lt-box" role="alert"><p><b>{mine ? "Stop the test?" : "Stop recording?"}</b></p>
             <p>{mine ? "PiLight stops the laser if it's running." : <><b>Wait until the laser is still.</b>{way === "bridge" && ` Stopping also ends the connection between ${app} and the laser.`}</>}{s.leaving ? " What you have so far is thrown away." : " You can save or send what you have so far."}</p></div>
         ) : s.failing ? <label className="field"><span className="field-label">What happened?</span><textarea rows={3} autoFocus value={s.comment} onChange={(e) => set({ comment: e.target.value })} /></label>
-          : s.quiet && <p className="err" role="alert">Nothing was recorded in this step. {quietHint}</p>}
+          : s.quiet && <p className="err" role="alert">{s.rec?.bytes ? `${app} is connected, but hasn't done this step yet. Press Done after the laser has finished it.` : <>Nothing was recorded in this step. {quietHint}</>}</p>}
       </>,
       s.stopping ? <><button className="btn" disabled={!!s.busy} onClick={() => set({ stopping: false, leaving: false })}>Keep going</button>{gap}<button className="btn primary" disabled={!!s.busy} onClick={endEarly}>{s.leaving ? "Close" : mine ? "Stop the test" : "Stop recording"}</button></>
         : s.failing ? <><button className="btn" onClick={() => set({ failing: false })}>Back</button>{gap}<button className="btn primary" disabled={!!s.busy} onClick={() => answer("failed")}>Next step</button></>
@@ -506,7 +506,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     send: () => {
       const any = mine || !!s.job || s.results.some((r) => r && r.bytes > 0);
       const failed = s.results.some((r) => r?.answer === "failed");
-      const again = () => { void letGo(); set({ page: "who", results: [], rec: null, issue: "", saved: false, leaving: false, text: "", job: "", note: "", error: "" }); };
+      const again = () => { void letGo(); set({ page: "who", results: [], rec: null, issue: "", saved: false, leaving: false, text: "", job: "", note: "", error: "", posting: false }); };
       if (s.issue) return [
         <>
           <p className="wiz-lead">Sent. Thank you!</p>
@@ -528,13 +528,15 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
               <label className="field"><span className="field-label">Anything else we should know? (optional, public)</span><textarea rows={3} value={s.note} onChange={(e) => set({ note: e.target.value })} /></label>
               <label className="field"><span className="field-label">Your email (optional, private)</span><input className="wide" type="email" value={s.contact} onChange={(e) => set({ contact: e.target.value })} /></label>
               <p className="muted-text">Sending opens a public page on GitHub with your laser's name, your answers and your notes. The {mine ? "connection log" : "recording"} and your email go only to PiLight's developer. Passwords, serial numbers and Wi-Fi details PiLight recognizes are blanked out first.</p>
+              {s.posting && <div className="lt-box" role="alert"><p><b>Post this on PiLight's public page?</b></p><p>Anyone can read your laser's name, your answers and your notes there.</p></div>}
               {s.text && <details><summary>See what was recorded</summary><pre className="lt-text">{s.text.slice(0, 60000)}</pre></details>}
             </>
           )}
         </>,
+        s.posting ? <><button className="btn" onClick={() => set({ posting: false })}>Back</button>{gap}<button className="btn" onClick={() => { set({ posting: false }); void saveReport(); }}>Save as a file instead…</button><button className="btn primary" disabled={!!s.busy} onClick={sendReport}>Post it</button></> :
         <><button className="btn" disabled={!!s.busy} onClick={again}>Start over</button>{gap}
           {any && <button className={`btn${canSend ? "" : " primary"}`} disabled={!!s.busy} onClick={saveReport}>{s.saved ? "Saved" : "Save as a file…"}</button>}
-          {any && canSend && <button className="btn primary" disabled={!!s.busy} onClick={sendReport}>{s.busy || "Send"}</button>}</>];
+          {any && canSend && <button className="btn primary" disabled={!!s.busy} onClick={() => set({ posting: true, error: "" })}>{s.busy || "Send…"}</button>}</>];
     },
   };
   const [body, foot] = pages[s.page]();
