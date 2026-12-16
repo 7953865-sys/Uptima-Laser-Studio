@@ -12,7 +12,11 @@ pub mod usbscan;
 /// The operating system and its version, for bug reports ("macOS 26.2", "Windows 11 (10.0.26100)", "Ubuntu 24.04 LTS").
 pub fn os_version() -> String {
     let out = |cmd: &str, args: &[&str]| {
-        std::process::Command::new(cmd).args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+        let mut c = std::process::Command::new(cmd);
+        // no console window flashing up from an app that has none
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+        c.args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
     };
     if cfg!(target_os = "macos") {
         format!("macOS {}", out("sw_vers", &["-productVersion"]))

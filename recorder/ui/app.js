@@ -2,6 +2,8 @@
 const call = (name, args) => window.__TAURI__.core.invoke(name, args);
 const $ = (id) => document.getElementById(id);
 
+// On Windows only the bridge works so far: USB and network GRBL lasers, and Ruidas
+const WINDOWS = /Windows/.test(navigator.userAgent);
 const APPS = ["LightBurn", "xTool Studio", "PiLight", "Another app"];
 const STEPS = [
   { id: "connect", title: "Connect the laser", mark: "Connect" },
@@ -25,10 +27,19 @@ const appName = () => (s.app === "Another app" ? s.other.trim() || "your laser a
 const laser = () => (s.manual ? { kind: s.kind, name: "", address: s.address.trim(), baud: 0 } : s.pick);
 const host = () => laser().address.split(":")[0];
 const port = () => laser().address.split(":")[1] ?? "23";
+/** Why this laser can't be recorded on this computer: [heading, text], or null when it can. */
+const cant = (k) =>
+  k === "usb"
+    ? WINDOWS
+      ? ["This laser can't be recorded yet", "PiLight Recorder can't see what goes over USB to a galvo laser like this one yet. That's planned for Windows."]
+      : ["This laser needs a Windows PC to record", "A Mac doesn't let any app see what goes over USB to a galvo laser like this one. A Windows version that can is planned."]
+    : WINDOWS && (k === "xtool" || k === "network")
+      ? ["This laser needs a Mac to record", `On Windows, PiLight Recorder can't record ${k === "xtool" ? "xTool lasers" : "this kind of laser"} yet. If you can use a Mac, run the Mac version there.`]
+      : null;
 /** The first page is filled in. */
 const ready = () => {
   const l = laser();
-  return !!l && l.kind !== "usb" && !!s.model.trim() && (!s.manual || /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(s.address.trim()));
+  return !!l && !cant(l.kind) && !!s.model.trim() && (!s.manual || /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(s.address.trim()));
 };
 /** How this laser is recorded: "bridge" (the app talks to the recorder), or "listen" / "redirect" (the app isn't changed). */
 const way = () => {
@@ -72,9 +83,9 @@ const PAGES = {
     const typed = s.manual ? `<div class="two"><div><label for="kind">What runs it?</label><select id="kind" data-set="kind">
         ${[["grbl", "GRBL (most diode lasers)"], ["ruida", "Ruida (most CO2 lasers)"], ["xtool", "xTool"], ["network", "Something else, or not sure"]].map(([v, t]) => `<option value="${v}" ${s.kind === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         <div><label for="address">Its IP address</label><input id="address" data-set="address" value="${esc(s.address)}" placeholder="192.168.1.50" autocomplete="off" spellcheck="false"></div></div>` : "";
-    const usb = l?.kind === "usb";
-    const about = usb
-      ? `<div class="box"><h3 style="margin-top:0">This laser needs a Windows PC to record</h3><p>A Mac doesn't let any app see what goes over USB to a galvo laser like this one. A Windows version of this recorder is planned.</p></div>`
+    const no = l && cant(l.kind);
+    const about = no
+      ? `<div class="box"><h3 style="margin-top:0">${no[0]}</h3><p>${no[1]}</p></div>`
       : l ? `<div class="two"><div><label for="model">Make and model</label><input id="model" data-set="model" value="${esc(s.model)}" placeholder="Ortur Laser Master 3"></div>
           <div><label for="app">App that works with it</label><select id="app" data-set="app">${APPS.map((a) => `<option ${a === s.app ? "selected" : ""}>${a}</option>`).join("")}</select></div></div>
           ${s.app === "Another app" ? `<label for="other">Its name</label><input id="other" data-set="other" value="${esc(s.other)}">` : ""}` : "";
@@ -94,7 +105,7 @@ const PAGES = {
         : w === "redirect"
           ? `<p>You use ${app} as you always do. <b>Quit ${app}</b> now if it's open.</p><p>Your Mac asks for your password when you press Start, so the recorder can pass the connection through. It's put back when you finish.</p>`
           : `<p>You use ${app} as you always do. <b>Quit ${app}</b> now if it's open.</p><p>Your Mac asks for your password when you press Start, so the recorder can listen to your laser's address. It stops when you finish.</p>`;
-    const swap = (k === "grbl" || k === "ruida")
+    const swap = !WINDOWS && (k === "grbl" || k === "ruida")
       ? `<p><button class="link" data-do="listen">${s.listen ? "Use the way that needs no password" : "I can't change the address in my app"}</button></p>` : "";
     return [
       `<h2>Get ready</h2><div class="box"><ol class="do">

@@ -19,7 +19,7 @@ type R<T> = Result<T, String>;
 const RELAY_URL: &str = "https://pilight-reports.pilight-report-relay.workers.dev/report";
 
 /// How a laser can be recorded. `kind`: "serial", "grbl", "ruida", "xtool", "network" (anything else on the network)
-/// or "usb" (a galvo card on raw USB: not on a Mac).
+/// or "usb" (a galvo card on raw USB: not yet). On Windows only the bridge ("serial", "grbl", "ruida") works so far.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 struct Laser {
@@ -112,10 +112,13 @@ async fn start(app: AppHandle, laser: Laser, listen: bool) -> R<recorder::Status
         };
         let (host, ports, way) = match laser.kind.as_str() {
             "serial" => (laser.address.clone(), vec![], Way::Serial),
+            // the screens don't offer these on Windows (`cant` in ui/app.js)
+            "xtool" | "network" if cfg!(windows) => return Err("This laser can't be recorded on Windows yet. Use PiLight Recorder on a Mac.".into()),
+            "grbl" | "ruida" if cfg!(windows) && listen => return Err("Recording this way only works on a Mac.".into()),
             "xtool" => (host, vec![], Way::Redirect),
             "grbl" if !listen => (host, vec![port.unwrap_or(23)], Way::Point),
             "ruida" if !listen => (host, vec![], Way::Ruida),
-            "usb" => return Err("A Mac doesn't let any app see what goes over USB to this kind of laser.".into()),
+            "usb" => return Err("PiLight Recorder can't record this kind of laser on USB yet.".into()),
             _ => (host, vec![], Way::Listen),
         };
         recorder::start(&dir, &host, &ports, way, if laser.baud == 0 { 115200 } else { laser.baud })?;

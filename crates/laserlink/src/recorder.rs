@@ -145,11 +145,12 @@ pub fn start(dir: &std::path::Path, host: &str, ports: &[u16], way: Way, baud: u
 
 /// The local port the manufacturer's app connects to: `first` if it's free, so the app only needs the address, then
 /// 4023…, then any. A Mac lets a program have a port below 1024 only on every address, so whoever accepts the
-/// connections turns away anything that isn't this computer.
+/// connections turns away anything that isn't this computer. Windows has no such rule, and listening on every address
+/// there can bring up its firewall's question, so only a Mac does that.
 fn local_listener(first: u16) -> Result<std::net::TcpListener, String> {
     [("127.0.0.1", first), ("0.0.0.0", first), ("127.0.0.1", 4023), ("127.0.0.1", 4024), ("127.0.0.1", 4025), ("127.0.0.1", 4026), ("127.0.0.1", 0)]
         .iter()
-        .filter(|(a, p)| *a != "0.0.0.0" || *p < 1024)
+        .filter(|(a, p)| *a != "0.0.0.0" || (*p < 1024 && cfg!(target_os = "macos")))
         .find_map(|&(a, p)| std::net::TcpListener::bind((a, p)).ok())
         .ok_or_else(|| "Couldn't open a port for the manufacturer's app.".to_string())
 }

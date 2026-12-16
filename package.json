@@ -14,6 +14,7 @@
     "virtual-xtool": "cargo run --release -p xtool --bin virtual-xtool --",
     "xtool-capture": "cargo run --release -p xtool --bin xtool-capture --",
     "recorder": "cd recorder && tauri build --debug --bundles app",
+    "recorder-win": "cd recorder && tauri build --bundles nsis",
     "release": "zsh scripts/release.sh",
     "release-vms": "zsh scripts/release-vms.sh",
     "i18n": "node scripts/i18n.mjs",
