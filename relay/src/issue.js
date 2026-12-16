@@ -24,6 +24,8 @@ export function title(r) {
   const steps = r.steps ?? [];
   const failed = steps.filter((s) => s.answer === "failed").length;
   const outcome = failed ? `${failed} of ${steps.length} steps didn't work` : `all ${steps.length} steps worked`;
+  // from PiLight Recorder: another app running the laser, not PiLight
+  if (r.app) return `Recording: ${laserLine(r).name} with ${clean(r.app, 60)} — ${steps.filter((s) => s.answer === "worked").length} of ${steps.length} steps worked`;
   return `Laser test: ${laserLine(r).name} — ${outcome}`;
 }
 
@@ -51,15 +53,15 @@ export function publicBody(r, privateRef) {
     .map((s) => `**${clean(s.title, 60)}**\n${s.seen.slice(0, 30).map((x) => `- ${clean(x, 400)}`).join("\n")}`);
   const settings = r.settings ?? {};
   const out = [
-    `**Laser test** sent from PiLight ${clean(r.pilight, 20)} on ${clean(r.computer, 60)}.`,
+    `**${r.app ? `Recording of ${clean(r.app, 60)}` : "Laser test"}** sent from PiLight ${clean(r.pilight, 20)} on ${clean(r.computer, 60)}.`,
     "",
     "| | |",
     "|---|---|",
     `| Laser | ${l.name}${l.detail ? ` (${l.detail})` : ""} |`,
     `| Controller | ${clean(r.laser?.controller, 30)}${r.laser?.family ? ` / ${clean(r.laser.family, 30)}` : ""} |`,
     `| Connection | ${clean(conn.link ?? conn.kind, 30)} |`,
-    `| Test burn | ${clean(settings.power, 10)}% power, ${clean(settings.speed, 10)} mm/s |`,
-    r.recorded ? `| Maker's app | Recorded (kept private) |` : null,
+    settings.power != null ? `| Test burn | ${clean(settings.power, 10)}% power, ${clean(settings.speed, 10)} mm/s |` : null,
+    r.recorded ? (r.app ? `| Recording | Kept private |` : `| Maker's app | Recorded (kept private) |`) : null,
     r.jobFetched ? `| Maker's app job | Fetched from the laser (kept private) |` : null,
     r.measured != null ? `| Measured height | ${clean(r.measured, 10)} mm${settings.thickness != null ? ` (real: ${clean(settings.thickness, 10)} mm)` : ""} |` : null,
     "",

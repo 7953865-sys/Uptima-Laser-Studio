@@ -110,4 +110,9 @@ assert(calls.every((c) => !c.path.includes("/PiLight/issues") || c.method !== "P
 const fpriv = calls.find((c) => c.path.endsWith("/PiLight-reports/issues"));
 assert(fpriv.body.title === "Feedback: Love the layout." && fpriv.body.body.includes("fan@example.com") && fpriv.body.body.includes("Acmer P2"), "feedback issue: " + JSON.stringify(fpriv.body));
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "feedback", message: "  " } }) }), env)).status === 400, "empty feedback accepted");
+// 8. PiLight Recorder: another app running the laser
+const recd = { kind: "laser-test", pilight: "Recorder 0.25.0", computer: "macOS 27.2.1", app: "LightBurn", recorded: true, laser: { name: "Ortur LM3", controller: "grbl" }, connection: { kind: "USB", link: "USB, bridge" }, contact: "fan@example.com",
+  steps: [{ id: "connect", title: "Connect the laser", answer: "worked", seen: ["28 bytes recorded"] }, { id: "stop", title: "Run it, stop partway", answer: "skipped", seen: ["nothing recorded"] }] };
+assert(title(recd) === "Recording: Ortur LM3 with LightBurn — 1 of 2 steps worked", "recorder title: " + title(recd));
+assert(!/Test burn|undefined|fan@example/.test(publicBody(recd, "[id](link)")), "recorder body: " + publicBody(recd, "[id](link)"));
 console.log("ALL OK");

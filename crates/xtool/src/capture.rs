@@ -137,21 +137,23 @@ pub fn proxy_port(listen: &str, port: u16, machine: String, tls: Arc<Tls>, log: 
 
 /// Forward every connection on `l` to `machine:upstream_port`, logging as `port`.
 pub fn proxy_listener(l: TcpListener, port: u16, machine: String, upstream_port: u16, tls: Arc<Tls>, log: Arc<Log>) -> io::Result<()> {
-    proxy_until(l, port, machine, upstream_port, tls, log, Arc::new(std::sync::atomic::AtomicBool::new(false)), None)
+    proxy_until(l, port, machine, upstream_port, tls, log, Arc::new(std::sync::atomic::AtomicBool::new(false)), None, false)
 }
 
 /// `proxy_listener` that returns once `stop` is set. With `src_ports`, connections to the machine are made from
 /// a source port in that range (PiLight's built-in recorder: the redirect only catches the usual ephemeral ports,
 /// so the recorder's own link to the laser goes straight through).
 #[allow(clippy::too_many_arguments)]
+/// `here_only`: turn away connections from other computers (a listener on every address).
 pub fn proxy_until(
     l: TcpListener, port: u16, machine: String, upstream_port: u16, tls: Arc<Tls>, log: Arc<Log>,
-    stop: Arc<std::sync::atomic::AtomicBool>, src_ports: Option<(u16, u16)>,
+    stop: Arc<std::sync::atomic::AtomicBool>, src_ports: Option<(u16, u16)>, here_only: bool,
 ) -> io::Result<()> {
     log.info(0, port, &format!("listening on {} → {machine}:{upstream_port}", l.local_addr()?));
     l.set_nonblocking(true)?;
     while !stop.load(Ordering::Relaxed) {
         let client = match l.accept() {
+            Ok((_, from)) if here_only && !from.ip().is_loopback() => continue,
             Ok((c, _)) => c,
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(50));

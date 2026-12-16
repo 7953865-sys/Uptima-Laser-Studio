@@ -1,0 +1,20 @@
+[package]
+name = "laserlink"
+license = "MIT OR Apache-2.0"
+version.workspace = true
+edition.workspace = true
+description = "Finding lasers, and recording another app talking to one (PiLight and PiLight Recorder)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+serialport = "4"
+socket2 = "0.6"
+nusb = "0.1"
+if-addrs = "0.13"
+pilight-core = { path = "../core" }
+xtool = { path = "../xtool" }
+
+[dev-dependencies]
+miniz_oxide = "0.8"

@@ -2,14 +2,11 @@
 
 mod aliencell;
 mod connlog;
-mod recorder;
 mod maker_job;
 mod xtool_identify;
 mod link;
 mod linktest;
 mod icons;
-mod probe;
-mod usbscan;
 mod bsl_link;
 mod bsl_session;
 mod jcz_link;
@@ -31,6 +28,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use serde::Serialize;
+use laserlink::{probe, recorder, usbscan};
 use pilight_core::model::{Doc, Path, Pt};
 use pilight_core::{machine, raster, trace, ImageStore, Machine};
 use tauri::{AppHandle, Emitter, Listener, Manager, State};
@@ -574,25 +572,10 @@ fn open_url(url: String) -> R<()> {
     r.map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// The operating system and its version, for bug reports ("macOS 26.2", "Windows 11 (10.0.26100)", "Ubuntu 24.04 LTS").
+/// The operating system and its version, for bug reports.
 #[tauri::command]
 fn os_version() -> String {
-    let out = |cmd: &str, args: &[&str]| {
-        std::process::Command::new(cmd).args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
-    };
-    if cfg!(target_os = "macos") {
-        format!("macOS {}", out("sw_vers", &["-productVersion"]))
-    } else if cfg!(target_os = "windows") {
-        // "Microsoft Windows [Version 10.0.26100.1234]"; build 22000 and up is Windows 11
-        let v = out("cmd", &["/c", "ver"]);
-        let num = v.rsplit(' ').next().unwrap_or("").trim_end_matches(']').to_string();
-        let build: u32 = num.split('.').nth(2).and_then(|b| b.parse().ok()).unwrap_or(0);
-        format!("Windows {} ({num})", if build >= 22000 { "11" } else { "10" })
-    } else {
-        std::fs::read_to_string("/etc/os-release").ok()
-            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string())))
-            .unwrap_or_else(|| "Linux".into())
-    }
+    laserlink::os_version()
 }
 
 #[tauri::command]
@@ -1101,7 +1084,10 @@ async fn find_link(address: String, tried: String) -> R<linktest::Found> {
 #[tauri::command]
 async fn recorder_start(app: AppHandle, host: String, ports: Option<Vec<u16>>, way: Option<recorder::Way>, baud: Option<u32>) -> R<String> {
     let (ports, way, baud) = (ports.unwrap_or_default(), way.unwrap_or(recorder::Way::Redirect), baud.unwrap_or(115200));
-    tauri::async_runtime::spawn_blocking(move || recorder::start(&app, &host, &ports, way, baud)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = connlog::logs_dir(&app).ok_or("No folder for logs.")?;
+        recorder::start(&dir, &host, &ports, way, baud)
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1406,6 +1392,7 @@ fn main() {
             migrate_old_data(app.handle());
             // the connection log sees the xTool clients' traffic and everything shown in the Console
             xtool::trace::set(|dir, text| connlog::line(dir, text));
+            recorder::set_notes(|text| connlog::line("·", text));
             // laser events are {session, data}: each goes to its connection's log
             app.listen_any("laser-console", |e| {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(e.payload()) {

@@ -20,6 +20,7 @@ socket2 = "0.6"
 pilight-core = { path = "../crates/core" }
 grbl-sim = { path = "../crates/grbl-sim" }
 xtool = { path = "../crates/xtool" }
+laserlink = { path = "../crates/laserlink" }
 fontdb = { version = "0.24", default-features = false, features = ["fs", "fontconfig"] }
 resvg = { version = "0.50.0", default-features = false }
 if-addrs = "0.13"

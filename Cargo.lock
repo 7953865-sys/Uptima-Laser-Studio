@@ -2268,6 +2268,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "laserlink"
+version = "0.25.0"
+dependencies = [
+ "base64 0.22.1",
+ "if-addrs",
+ "miniz_oxide 0.8.9",
+ "nusb",
+ "pilight-core",
+ "serde",
+ "serde_json",
+ "serialport",
+ "socket2",
+ "xtool",
+]
+
+[[package]]
 name = "leb128fmt"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3134,6 +3150,7 @@ dependencies = [
  "getrandom 0.2.17",
  "grbl-sim",
  "if-addrs",
+ "laserlink",
  "miniz_oxide 0.8.9",
  "nusb",
  "objc2",
@@ -3179,6 +3196,21 @@ dependencies = [
  "serde_json",
  "wasmi",
  "wat",
+]
+
+[[package]]
+name = "pilight-recorder"
+version = "0.25.0"
+dependencies = [
+ "base64 0.22.1",
+ "laserlink",
+ "pilight-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "ureq",
 ]
 
 [[package]]

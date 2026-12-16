@@ -1,6 +1,10 @@
 # Recording the maker's app for every laser — design (approved 2026-12-02)
 
-Today: xTool on the network, Mac only. `recorder.rs` + `xtool::capture::proxy_until`, a pf redirect (password
+**Since 2026-12-16** the recorder is a crate of its own (`crates/laserlink`), shared by PiLight's laser test and the
+standalone **PiLight Recorder** (`recorder/`). Way B, the bridge, is the standard there (the user: no password, no
+driver); the CLAUDE.md section "PiLight Recorder" has the current state. Below: the 2026-12-02 design.
+
+Today (2026-12-02): xTool on the network, Mac only. `recorder.rs` + `xtool::capture::proxy_until`, a pf redirect (password
 prompt), recorder's own link from source ports 40000–40999, `blank()` unmasks WebSocket frames and X-es private
 values. Step 1 (network GRBL, both ways) step 2 (USB GRBL via a TCP bridge) step 3 (Ruida over UDP) and step 4 (Linux redirect) built 2026-12-02; see CLAUDE.md for what is verified.
 

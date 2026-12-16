@@ -5,7 +5,7 @@
 //! (set with the system's own password prompt) sends this user's connections to the laser's address into it,
 //! whatever address the manufacturer's app has stored. The rule only catches the usual ephemeral source ports
 //! (49152–65535); the recorder reaches the laser from ports 40000–40999, so its own link goes straight through.
-//! The rule also removes itself after 20 minutes, in case it can't be removed at the end.
+//! The rule removes itself when the recording stops, when PiLight quits, or after 45 minutes.
 //!
 //! The raw recording holds the laser's pairing and session tokens, so it never leaves this computer: at the end it
 //! is rewritten with WebSocket frames unmasked and every private value (connlog's list: tokens, serial numbers,
@@ -18,9 +18,21 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use serde_json::Value;
-use tauri::AppHandle;
 
-use crate::connlog;
+use crate::redact::{private_key, redact_text, stamp};
+
+/// Where the recorder's own notes go (PiLight's connection log).
+static NOTES: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
+
+pub fn set_notes(f: fn(&str)) {
+    let _ = NOTES.set(f);
+}
+
+fn note(text: &str) {
+    if let Some(f) = NOTES.get() {
+        f(text);
+    }
+}
 
 /// The ports xTool's apps use (newer xTools 28900; older ones 8080/8081/8087; camera and updates on others).
 const PORTS: [u16; 6] = [28900, 8080, 8081, 8087, 8090, 8329];
@@ -40,11 +52,26 @@ struct Running {
     /// a Ruida recording: unscrambled before blanking
     ruida: bool,
     threads: Vec<std::thread::JoinHandle<()>>,
+    /// `Way::Listen`: the system's own network recording, and when ours started (seconds since 1970)
+    pcap: Option<(PathBuf, f64)>,
+}
+
+impl Running {
+    /// Bytes recorded so far.
+    fn heard(&self) -> u64 {
+        match &self.pcap {
+            // after the file's 24-byte heading
+            Some((p, _)) => std::fs::metadata(p).map_or(0, |m| m.len().saturating_sub(24)),
+            None => self.log.bytes.load(Ordering::Relaxed),
+        }
+    }
 }
 
 static NOW: Mutex<Option<Running>> = Mutex::new(None);
 /// The last finished recording (blanked and zipped), for the report.
 static LAST: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// The same one as text, step by step.
+static TEXT: Mutex<String> = Mutex::new(String::new());
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,8 +91,11 @@ pub fn status() -> Status {
     match NOW.lock().unwrap().as_ref() {
         Some(r) => Status {
             recording: true,
-            connections: r.log.conns.load(Ordering::Relaxed),
-            bytes: r.log.bytes.load(Ordering::Relaxed),
+            connections: match &r.pcap {
+                Some(_) => u64::from(r.heard() > 0),
+                None => r.log.conns.load(Ordering::Relaxed),
+            },
+            bytes: r.heard(),
             seconds: r.started.elapsed().as_secs(),
             ready,
             listen: r.listen,
@@ -87,27 +117,36 @@ pub enum Way {
     Serial,
     /// A Ruida on the network (UDP): the tester sets the laser's address in the app to 127.0.0.1.
     Ruida,
+    /// The app is unchanged; the Mac's own network recorder (tcpdump, password) listens to everything between this
+    /// computer and the laser. For lasers whose traffic isn't encrypted, on any port. Nothing is in between.
+    Listen,
 }
 
 /// Start recording what apps on this computer send to the laser at `host`. `ports`: the laser's ports (xTool's
 /// when empty). With `Way::Point`, PiLight listens on one local port and passes it on to the laser's first port.
-pub fn start(app: &AppHandle, host: &str, ports: &[u16], way: Way, baud: u32) -> Result<String, String> {
-    let dir = connlog::logs_dir(app).ok_or("No folder for logs.")?;
+/// The recording is kept in `dir`.
+pub fn start(dir: &std::path::Path, host: &str, ports: &[u16], way: Way, baud: u32) -> Result<String, String> {
     if way == Way::Serial {
-        return start_serial(&dir, host, baud);
+        return start_serial(dir, host, baud);
+    }
+    if way == Way::Listen {
+        return start_listen(dir, host);
     }
     if way == Way::Ruida {
         use pilight_core::ruida::{UDP_FROM_LASER, UDP_TO_LASER};
-        return start_ruida(&dir, host, UDP_TO_LASER, UDP_TO_LASER, UDP_FROM_LASER);
+        return start_ruida(dir, host, UDP_TO_LASER, UDP_TO_LASER, UDP_FROM_LASER);
     }
-    start_in(&dir, host, ports, way)
+    start_in(dir, host, ports, way)
 }
 
-/// The local port the manufacturer's app connects to: `first` if it's free, then 4023…, then any.
+/// The local port the manufacturer's app connects to: `first` if it's free, so the app only needs the address, then
+/// 4023…, then any. A Mac lets a program have a port below 1024 only on every address, so whoever accepts the
+/// connections turns away anything that isn't this computer.
 fn local_listener(first: u16) -> Result<std::net::TcpListener, String> {
-    [first, 4023, 4024, 4025, 4026, 0]
+    [("127.0.0.1", first), ("0.0.0.0", first), ("127.0.0.1", 4023), ("127.0.0.1", 4024), ("127.0.0.1", 4025), ("127.0.0.1", 4026), ("127.0.0.1", 0)]
         .iter()
-        .find_map(|&p| std::net::TcpListener::bind(("127.0.0.1", p)).ok())
+        .filter(|(a, p)| *a != "0.0.0.0" || *p < 1024)
+        .find_map(|&(a, p)| std::net::TcpListener::bind((a, p)).ok())
         .ok_or_else(|| "Couldn't open a port for the manufacturer's app.".to_string())
 }
 
@@ -133,15 +172,15 @@ fn start_bridge(dir: &std::path::Path, label: &str, open: Opener) -> Result<Stri
     }
     // the port must be free and work now, so a problem shows here rather than when the app connects
     drop(open().map_err(|e| format!("{e}. Is another app (or PiLight) connected to the laser? Disconnect it and try again."))?);
-    let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
+    let raw = dir.join(format!("recording-{}.jsonl", stamp()));
     let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| format!("Couldn't start the recording: {e}"))?;
     let l = local_listener(23)?;
     let lp = l.local_addr().map(|a| a.port()).unwrap_or(0);
     let stop = Arc::new(AtomicBool::new(false));
     let (lb, lg, st) = (label.to_string(), log.clone(), stop.clone());
     let threads = vec![std::thread::spawn(move || serial_bridge(l, lp, &lb, open, &lg, &st))];
-    connlog::line("·", &format!("recording the manufacturer's app: 127.0.0.1:{lp} goes to {label} through PiLight's recorder"));
-    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp), ruida: false });
+    note(&format!("recording the manufacturer's app: 127.0.0.1:{lp} goes to {label} through PiLight's recorder"));
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp), ruida: false, pcap: None });
     Ok(format!("Recording. In the manufacturer's app, connect to 127.0.0.1, port {lp}."))
 }
 
@@ -154,7 +193,8 @@ fn serial_bridge(l: std::net::TcpListener, lp: u16, port: &str, open: Opener, lo
     let mut id = 0u64;
     while !stop.load(Ordering::Relaxed) {
         let mut app = match l.accept() {
-            Ok((c, _)) => c,
+            Ok((c, from)) if from.ip().is_loopback() => c,
+            Ok(_) => continue,
             Err(_) => {
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
@@ -244,7 +284,7 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
         return Err("Recording this way works on a Mac or Linux for now.".into());
     }
     let wanted: Vec<u16> = if ports.is_empty() { PORTS.to_vec() } else { ports.to_vec() };
-    let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
+    let raw = dir.join(format!("recording-{}.jsonl", stamp()));
     let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| format!("Couldn't start the recording: {e}"))?;
     let tls = Arc::new(xtool::capture::Tls::new()?);
     let stop = Arc::new(AtomicBool::new(false));
@@ -259,11 +299,11 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
                 ports.push(p);
                 let (m, t, lg, st) = (host.clone(), tls.clone(), log.clone(), stop.clone());
                 threads.push(std::thread::spawn(move || {
-                    let _ = xtool::capture::proxy_until(l, p, m, p, t, lg, st, Some(OWN_PORTS));
+                    let _ = xtool::capture::proxy_until(l, p, m, p, t, lg, st, Some(OWN_PORTS), true);
                 }));
             }
         }
-        Way::Serial | Way::Ruida => return Err("USB and Ruida lasers are recorded with their own start.".into()),
+        Way::Serial | Way::Ruida | Way::Listen => return Err("USB and Ruida lasers are recorded with their own start.".into()),
         Way::Point => {
             // one local port for the app; the laser's own port number first if it's free, then 4023…
             let up = wanted[0];
@@ -273,7 +313,7 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
             ports.push(up);
             let (m, t, lg, st) = (host.clone(), tls.clone(), log.clone(), stop.clone());
             threads.push(std::thread::spawn(move || {
-                let _ = xtool::capture::proxy_until(l, up, m, up, t, lg, st, None);
+                let _ = xtool::capture::proxy_until(l, up, m, up, t, lg, st, None, true);
             }));
         }
     }
@@ -298,41 +338,68 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
     };
     let msg = match listen {
         Some(lp) => {
-            connlog::line("·", &format!("recording the manufacturer's app: 127.0.0.1:{lp} goes to {host}:{} through PiLight's recorder", ports[0]));
+            note(&format!("recording the manufacturer's app: 127.0.0.1:{lp} goes to {host}:{} through PiLight's recorder", ports[0]));
             format!("Recording. In the manufacturer's app, connect to 127.0.0.1, port {lp}.")
         }
         None => {
-            connlog::line("·", &format!("recording the manufacturer's app: connections to {host} (ports {ports:?}) go through PiLight's recorder"));
+            note(&format!("recording the manufacturer's app: connections to {host} (ports {ports:?}) go through PiLight's recorder"));
             format!("Recording. Open the manufacturer's app and use the laser at {host}.")
         }
     };
-    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen, ruida: false });
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen, ruida: false, pcap: None });
     Ok(msg)
+}
+
+/// Note a step in the recording ("Pause the job"), so what follows can be told apart.
+pub fn mark(step: &str) {
+    if let Some(r) = NOW.lock().unwrap().as_ref() {
+        r.log.info(0, 0, &format!("{}{step}", crate::readable::STEP));
+    }
 }
 
 /// Stop recording: remove the redirect, blank the private values and keep the zip for the report.
 pub fn stop() -> Result<String, String> {
     let Some(r) = NOW.lock().unwrap().take() else { return Err("Nothing is being recorded.".into()) };
-    let undo = if r.listen.is_none() { redirect_off(r.pf_token.as_deref()) } else { Ok(()) };
+    let undo = if r.pcap.is_some() {
+        listen_off();
+        Ok(())
+    } else if r.listen.is_none() {
+        redirect_off(r.pf_token.as_deref())
+    } else {
+        Ok(())
+    };
     r.stop.store(true, Ordering::Relaxed);
     for t in r.threads {
         let _ = t.join();
     }
-    let (conns, bytes, secs) = (r.log.conns.load(Ordering::Relaxed), r.log.bytes.load(Ordering::Relaxed), r.started.elapsed().as_secs());
+    let (mut conns, mut bytes, secs) = (r.log.conns.load(Ordering::Relaxed), r.log.bytes.load(Ordering::Relaxed), r.started.elapsed().as_secs());
     drop(r.log);
     let mut text = std::fs::read_to_string(&r.raw).unwrap_or_default();
-    if r.ruida {
+    let mut ruida = r.ruida;
+    if let Some((file, began)) = &r.pcap {
+        let heard = std::fs::read(file).unwrap_or_default();
+        let _ = std::fs::remove_file(file); // it isn't blanked: never kept
+        let pieces = match r.host.parse() {
+            Ok(ip) => crate::pcap::read(&heard, ip)?,
+            Err(_) => Vec::new(),
+        };
+        conns = pieces.iter().map(|p| p.conn).max().unwrap_or(0);
+        bytes = pieces.iter().map(|p| p.data.len() as u64).sum();
+        ruida = pieces.iter().any(|p| p.port == pilight_core::ruida::UDP_TO_LASER);
+        text = with_pieces(&text, &pieces, *began);
+    }
+    if ruida {
         text = ruida_decode(&text);
     }
     let _ = std::fs::remove_file(&r.raw); // it holds the laser's tokens: never kept
     let (clean, hidden) = blank(&text);
     let zip = r.raw.with_extension("zip");
-    let data = pilight_core::xtool_v2::zip_of(&[("recording.jsonl", clean.as_bytes())], true);
+    let read = crate::readable::readable(&clean);
+    let data = pilight_core::xtool_v2::zip_of(&[("recording.jsonl", clean.as_bytes()), ("recording.txt", read.as_bytes())], true);
+    *TEXT.lock().unwrap() = read;
     std::fs::write(&zip, data).map_err(|e| format!("Couldn't save the recording: {e}"))?;
     *LAST.lock().unwrap() = Some(zip);
-    connlog::line(
-        "·",
-        &format!("recording stopped: {conns} connections, {} KB from {} in {secs} s; {hidden} private values blanked", bytes / 1024, r.host),
+    note(&format!("recording stopped: {conns} connections, {} KB from {} in {secs} s; {hidden} private values blanked", bytes / 1024, r.host),
     );
     let mut msg = if conns == 0 {
         "Stopped. Nothing reached the recorder: was the manufacturer's app connected to the laser while recording?".to_string()
@@ -352,6 +419,11 @@ fn ports_default(p: &[u16]) -> bool {
 /// The finished recording's zip, if there is one (for the report).
 pub fn last() -> Option<Vec<u8>> {
     LAST.lock().unwrap().as_ref().and_then(|p| std::fs::read(p).ok())
+}
+
+/// The finished recording as text, step by step (`readable`).
+pub fn last_text() -> String {
+    TEXT.lock().unwrap().clone()
 }
 
 /// Forget the last recording (a new test session).
@@ -393,7 +465,7 @@ fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, fr
     for s in [&app_side, &laser_side] {
         s.set_read_timeout(Some(Duration::from_millis(50))).ok();
     }
-    let raw = dir.join(format!("recording-{}.jsonl", connlog::stamp()));
+    let raw = dir.join(format!("recording-{}.jsonl", stamp()));
     let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| format!("Couldn't start the recording: {e}"))?;
     log.info(0, to_laser, &format!("Ruida UDP: 127.0.0.1:{listen} → {laser} from {here}:{from_laser}"));
     let stop = Arc::new(AtomicBool::new(false));
@@ -440,7 +512,7 @@ fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, fr
             }
         }));
     }
-    connlog::line("·", &format!("recording the manufacturer's app: Ruida at {host} through PiLight's recorder (127.0.0.1)"));
+    note(&format!("recording the manufacturer's app: Ruida at {host} through PiLight's recorder (127.0.0.1)"));
     *NOW.lock().unwrap() = Some(Running {
         stop,
         log,
@@ -451,6 +523,7 @@ fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, fr
         threads,
         listen: Some(listen),
         ruida: true,
+        pcap: None,
     });
     Ok("Recording. In the manufacturer's app, set the laser's address to 127.0.0.1.".into())
 }
@@ -582,11 +655,7 @@ fn admin(script: &str, prompt: &str) -> Result<String, String> {
 }
 
 fn mac_redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> {
-    let route = std::process::Command::new("route").args(["-n", "get", host]).output().map_err(|e| e.to_string())?;
-    let iface = String::from_utf8_lossy(&route.stdout)
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("interface:").map(|i| i.trim().to_string()))
-        .ok_or("This computer has no route to the laser. Is it on the same network?")?;
+    let iface = mac_interface(host)?;
     let uid = std::process::Command::new("id").arg("-u").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     let list = ports.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
     let rules = format!(
@@ -595,27 +664,130 @@ fn mac_redirect_on(host: &str, ports: &[u16]) -> Result<Option<String>, String> 
     );
     let dir = std::env::temp_dir();
     let rules_path = dir.join("pilight-recorder.pf");
-    let token_path = dir.join("pilight-recorder.token");
     std::fs::write(&rules_path, rules).map_err(|e| e.to_string())?;
-    let (r, t) = (rules_path.display(), token_path.display());
-    // set the rule, keep pf's enable token, and undo it all by itself after 20 minutes
+    let _ = std::fs::remove_file(stop_file());
+    // set the rule, and undo it by itself when the stop file appears, this program ends or the time is up: one
+    // password does for both
     let script = format!(
-        "pfctl -a {ANCHOR} -f '{r}' && (pfctl -E 2>&1 | sed -n 's/.*Token : *\\([0-9]*\\).*/\\1/p' > '{t}'); \
-         (sleep 1200; pfctl -a {ANCHOR} -F all; pfctl -X $(cat '{t}')) >/dev/null 2>&1 & \
-         cat '{t}'"
+        "pfctl -a {ANCHOR} -f '{}' || exit 1; T=$(pfctl -E 2>&1 | sed -n 's/.*Token : *\\([0-9]*\\).*/\\1/p'); \
+         ({}; pfctl -a {ANCHOR} -F all; [ -n \"$T\" ] && pfctl -X \"$T\") >/dev/null 2>&1 &",
+        rules_path.display(),
+        until_stopped(),
     );
-    match admin(&script, "PiLight wants to record the manufacturer's app talking to your laser. It undoes this when you stop (or in 20 minutes).") {
-        Ok(token) => Ok(Some(token).filter(|t| !t.is_empty())),
-        Err(e) if e == "canceled" => Err("Recording needs your permission: PiLight asks for your Mac's password to send the manufacturer's app through its recorder.".into()),
+    match admin(&script, "PiLight wants to record the manufacturer's app talking to your laser. It puts this back when you stop.") {
+        Ok(_) => Ok(None),
+        Err(e) if e == "canceled" => Err(NEEDS_PASSWORD.into()),
         Err(e) => Err(format!("Couldn't set up the recording: {e}")),
     }
 }
 
-fn mac_redirect_off(token: Option<&str>) -> Result<(), String> {
-    let release = token.map(|t| format!("; pfctl -X {t}")).unwrap_or_default();
-    admin(&format!("pfctl -a {ANCHOR} -F all{release}"), "PiLight is putting the network back as it was after recording.")
-        .map(|_| ())
-        .map_err(|_| "the redirect removes itself within 20 minutes, or at a restart".into())
+const NEEDS_PASSWORD: &str = "Recording needs your Mac's password, so it can listen to the app and the laser. Press Start again when you're ready.";
+
+/// The longest a recording runs: what needed the password is undone after this, whatever happens.
+const LONGEST: u32 = 45 * 60;
+
+/// Its appearing tells the part that runs with the password to undo what it did.
+fn stop_file() -> PathBuf {
+    std::env::temp_dir().join("pilight-recorder.stop")
+}
+
+/// Shell: wait until the recording is stopped, this program is gone or the time is up.
+fn until_stopped() -> String {
+    format!("n=0; while [ $n -lt {LONGEST} ] && [ ! -e '{}' ] && kill -0 {}; do sleep 1; n=$((n+1)); done", stop_file().display(), std::process::id())
+}
+
+fn mac_redirect_off(_: Option<&str>) -> Result<(), String> {
+    std::fs::write(stop_file(), "").map_err(|_| "the redirect removes itself within 45 minutes, or when you quit".to_string())
+}
+
+// ------------------------------------------------------------------ listening (tcpdump)
+
+/// Record everything between this computer and the laser at `host` with the Mac's own tcpdump.
+fn start_listen(dir: &std::path::Path, host: &str) -> Result<String, String> {
+    if NOW.lock().unwrap().is_some() {
+        return Err("A recording is already running.".into());
+    }
+    if !cfg!(target_os = "macos") {
+        return Err("Recording this way works on a Mac for now.".into());
+    }
+    let host = host.trim().split(':').next().unwrap_or("").to_string();
+    host.parse::<std::net::Ipv4Addr>().map_err(|_| "Recording needs the laser's IP address, like 192.168.1.50.".to_string())?;
+    let iface = mac_interface(&host)?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let raw = dir.join(format!("recording-{}.jsonl", stamp()));
+    let (pcap, errors) = (raw.with_extension("pcap"), raw.with_extension("err"));
+    let _ = std::fs::remove_file(stop_file());
+    let script = format!(
+        "/usr/sbin/tcpdump -i {iface} -U -s 0 -w '{}' 'host {host} and (tcp or udp)' >/dev/null 2>'{}' & T=$!; sleep 1; \
+         kill -0 $T 2>/dev/null || {{ cat '{}' >&2; exit 1; }}; ({}; kill $T) >/dev/null 2>&1 &",
+        pcap.display(),
+        errors.display(),
+        errors.display(),
+        until_stopped(),
+    );
+    let asked = admin(&script, "PiLight wants to record what your laser app and your laser say to each other. It listens to the laser's address only, and stops when you do.");
+    let _ = std::fs::remove_file(&errors);
+    match asked {
+        Ok(_) => {}
+        Err(e) if e == "canceled" => return Err(NEEDS_PASSWORD.into()),
+        Err(e) => return Err(format!("Couldn't start recording: {e}")),
+    }
+    let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| {
+        listen_off();
+        format!("Couldn't start the recording: {e}")
+    })?;
+    let began = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    log.info(0, 0, &format!("listening to {host} on {iface}"));
+    note(&format!("recording everything between this computer and {host}"));
+    *NOW.lock().unwrap() = Some(Running {
+        stop: Arc::default(),
+        log,
+        raw,
+        host: host.clone(),
+        started: Instant::now(),
+        pf_token: None,
+        listen: None,
+        ruida: false,
+        threads: Vec::new(),
+        pcap: Some((pcap, began)),
+    });
+    Ok(format!("Recording. Use the laser at {host} as you always do."))
+}
+
+/// Stop tcpdump, and give it time to finish.
+fn listen_off() {
+    let _ = std::fs::write(stop_file(), "");
+    std::thread::sleep(Duration::from_millis(1500));
+}
+
+/// The network recording's pieces among our own lines (the steps), in order of time.
+fn with_pieces(own: &str, pieces: &[crate::pcap::Piece], began: f64) -> String {
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let mut lines: Vec<(f64, String)> = own
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .map(|v| (v["t"].as_f64().unwrap_or(0.0), v.to_string()))
+        .collect();
+    for p in pieces {
+        let t = ((p.at - began).max(0.0) * 1e4).round() / 1e4;
+        if p.missed > 0 {
+            lines.push((t, serde_json::json!({ "t": t, "conn": p.conn, "port": p.port, "dir": "info", "msg": format!("{} bytes are missing here", p.missed) }).to_string()));
+        }
+        let dir = if p.to_laser { "c2m" } else { "m2c" };
+        lines.push((t, serde_json::json!({ "t": t, "conn": p.conn, "port": p.port, "tls": false, "dir": dir, "b64": b64.encode(&p.data) }).to_string()));
+    }
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    lines.into_iter().map(|l| l.1 + "\n").collect()
+}
+
+/// The network connection (en0…) that leads to `host`.
+fn mac_interface(host: &str) -> Result<String, String> {
+    let route = std::process::Command::new("route").args(["-n", "get", host]).output().map_err(|e| e.to_string())?;
+    String::from_utf8_lossy(&route.stdout)
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("interface:").map(|i| i.trim().to_string()))
+        .filter(|i| i.chars().all(|c| c.is_ascii_alphanumeric()))
+        .ok_or_else(|| "This computer has no route to the laser. Is it on the same network?".into())
 }
 
 // ------------------------------------------------------------------ blanking private values
@@ -666,7 +838,7 @@ pub fn blank(jsonl: &str) -> (String, usize) {
     for v in &lines {
         let mut v = v.clone();
         if let Some(m) = v["msg"].as_str() {
-            v["msg"] = Value::String(connlog::redact_text(m));
+            v["msg"] = Value::String(redact_text(m));
         }
         out.push_str(&v.to_string());
         out.push('\n');
@@ -730,7 +902,7 @@ fn private_values(t: &str) -> Vec<String> {
         }
         let Some(ks) = b[p.saturating_sub(48)..p].iter().rposition(|&c| c == b'"').map(|k| p.saturating_sub(48) + k + 1) else { continue };
         let Ok(key) = std::str::from_utf8(&b[ks..p]) else { continue };
-        if key.is_empty() || !connlog::private_key(key) {
+        if key.is_empty() || !private_key(key) {
             continue;
         }
         j += 1;
@@ -751,7 +923,7 @@ fn private_values(t: &str) -> Vec<String> {
             let key = l[..c].rsplit([' ', '[', '{', ',', '"', '\t']).next().unwrap_or("");
             let rest = &l[c + 1..];
             // JSON pairs are handled above; "http://…" isn't a value
-            if key.is_empty() || rest.starts_with('"') || rest.starts_with('/') || !connlog::private_key(key) {
+            if key.is_empty() || rest.starts_with('"') || rest.starts_with('/') || !private_key(key) {
                 continue;
             }
             let v: String = rest.trim_start().chars().take_while(|c| !matches!(c, ']' | ',' | ';' | '"' | '}')).collect();
@@ -765,7 +937,7 @@ fn private_values(t: &str) -> Vec<String> {
     for part in t.split(['?', '&', ' ', '\n', '\r']) {
         if let Some((k, v)) = part.split_once('=') {
             let v: String = v.chars().take_while(|c| !matches!(c, '"' | '\'' | ';' | ',')).collect();
-            if connlog::private_key(k.trim()) && !v.is_empty() {
+            if private_key(k.trim()) && !v.is_empty() {
                 out.push(v);
             }
         }
@@ -1031,5 +1203,23 @@ mod tests {
         let t = "\u{1}\"x\"\"q\":6,\"digestdata\":\"abcd1234\",\"sessionToken\":\"TOKEN987zz\"}";
         let v = private_values(t);
         assert!(v.contains(&"abcd1234".to_string()) && v.contains(&"TOKEN987zz".to_string()), "{v:?}");
+    }
+
+    #[test]
+    fn a_network_recording_takes_the_steps_and_hides_secrets() {
+        use crate::pcap::tests::{file, tcp, LASER};
+        let pcap = file(&[
+            tcp(true, 80, 1, 0x18, b"$Sta/Password=hunter22\n"),
+            tcp(false, 80, 1, 0x18, b"ok\r\n"),
+            tcp(true, 80, 24, 0x18, b"M5\n"),
+        ]);
+        // packets at 1000.5, 1001.5 and 1002.5; the second step began between the last two
+        let own = format!("{}\n{}\n", r#"{"t":0.1,"conn":0,"dir":"info","msg":"STEP Connect"}"#, r#"{"t":2.0,"conn":0,"dir":"info","msg":"STEP Stop"}"#);
+        let text = with_pieces(&own, &crate::pcap::read(&pcap, LASER.into()).unwrap(), 1000.0);
+        let (clean, hidden) = blank(&text);
+        let read = crate::readable::readable(&clean);
+        let (connect, stop) = read.split_once("=== Stop ===").unwrap();
+        assert!(hidden == 1 && !read.contains("hunter22") && connect.contains("$Sta/Password=XXXX"), "{read}");
+        assert!(connect.contains("← ok") && stop.contains("→ M5"), "{read}");
     }
 }
