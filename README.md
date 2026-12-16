@@ -48,6 +48,17 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.25.1
+
+- **xTool P3, P2 and P2S: please update before you frame.** In 0.25.0 and earlier, Frame on these lasers started by itself
+  with the CO2 laser on at low power. Now the P3 frames with the laser off: press Frame, then the laser's own button to
+  trace the job as often as you like, then Stop. Frame is turned off on the P2 and P2S until we know a safe way to do it
+  there; use Take photo to see where the job goes.
+- **Thin material on the P3:** Measure now accepts material under 1 mm thick, and the job uses the focus it found. It's
+  new, so try it on scrap first.
+- **Coin and relief jobs start sooner:** a picture burned in many passes is prepared once, using all of your computer's
+  cores. The burn itself is the same.
+
 ### 0.25.0
 
 - **Report a Problem goes to PiLight's own page:** problems and ideas are now collected at
@@ -557,7 +568,7 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 | xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs, framing, camera, auto focus |
 | xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and pictures not yet tried |
 | xTool P2 / P2S | Wi-Fi | Built from logs; not yet tried on the laser |
-| xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, pictures), camera, material height |
+| xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, pictures), framing, camera, material height |
 | xTool X1 CO2 | Wi-Fi | ✓ Jobs, framing, camera, material height. CO2 only: the X1's fiber laser isn't supported |
 
 xTool's newer lasers were built from recordings of the owner's own machines (clean room); the D1's Wi-Fi API from
