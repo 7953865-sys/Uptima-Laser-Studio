@@ -1,5 +1,5 @@
 import type { BBox, ImageItem, Item, Path, Pt, ShapeSpec, ShapeType, VectorItem } from "./types";
-import { ellipseNodes, filletNodes, mapNode, withNodes } from "./bezier";
+import { ellipseNodes, filletNodes, mapNode, roundPath, withNodes } from "./bezier";
 import { libInfo, libraryPaths } from "./shapeLibrary";
 
 export const emptyBox = (): BBox => ({ minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
@@ -129,18 +129,24 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
 /** Shapes whose corners can be rounded (everything but ellipses). */
 export const radiusCapable = (t: ShapeType) => (libInfo(t) ? libInfo(t)!.roundable : t !== "ellipse");
 
+/** The corners of one of a shape's outlines that have a radius of their own, by point. */
+export function radiiOf(s: ShapeSpec, pi: number): Record<number, number> | undefined {
+  const own = Object.entries(s.radii ?? {}).flatMap(([k, r]) => { const [p, i] = k.split(":").map(Number); return p === pi ? [[i, r]] : []; });
+  return own.length ? Object.fromEntries(own) : undefined;
+}
+
 export function shapePaths(s: ShapeSpec): Path[] {
   const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
-  const round = (p: Path): Path => (s.radius > 0 && p.closed ? withNodes(filletNodes(p.pts, s.radius), true) : p);
+  const round = (p: Path, pi = 0): Path => roundPath(p, s.radius, radiiOf(s, pi));
   switch (s.type) {
-    case "rect": return [rectPath(s.x, s.y, s.w, s.h, s.radius)];
+    case "rect": return [round(rectPath(s.x, s.y, s.w, s.h), 0)];
     case "ellipse": return [ellipsePath(cx, cy, s.w / 2, s.h / 2)];
     case "polygon": return [round(polygonPath(cx, cy, s.w / 2, s.h / 2, s.sides))];
     case "star": return [round(polygonPath(cx, cy, s.w / 2, s.h / 2, s.sides, true, s.inner))];
     case "path":
-      return (s.base ?? []).map((p) => round({ closed: p.closed, pts: p.pts.map((q) => ({ x: s.x + q.x * s.w, y: s.y + q.y * s.h })) }));
+      return (s.base ?? []).map((p, pi) => round({ closed: p.closed, pts: p.pts.map((q) => ({ x: s.x + q.x * s.w, y: s.y + q.y * s.h })) }, pi));
     default:
-      return libraryPaths(s.type, s.x, s.y, s.w, s.h, s.sides, s.inner, s.radius);
+      return libraryPaths(s.type, s.x, s.y, s.w, s.h, s.sides, s.inner, s.radius, radiiOf(s, 0));
   }
 }
 

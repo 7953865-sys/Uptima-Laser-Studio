@@ -164,6 +164,8 @@ export interface ShapeSpec {
   h: number;
   /** rect corner radius, mm */
   radius: number;
+  /** corners with a radius of their own, mm, by "path:point" of the sharp outline (lib/corners.ts) */
+  radii?: Record<string, number>;
   /** polygon sides / star points */
   sides: number;
   /** star inner radius ratio 0.1..0.95 */

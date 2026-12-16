@@ -341,6 +341,7 @@
  "DPI": "DPI",
  "Drag a tab here, or use ＋": "将标签拖到此处，或使用 ＋",
  "drag between two points": "在两点之间拖移",
+ "drag inward to round this corner · Alt = fine": "向内拖动可将此角变圆 · Alt = 微调",
  "drag nodes, handles or lines (Alt = break the smooth pair) · Shift-click / box to select several · double-click a line to add a node · Delete removes · Esc to finish": "拖移节点、手柄或线条（Alt = 断开平滑对）· 按住 Shift 点按或框选可选择多个 · 连按线条添加节点 · Delete 删除 · Esc 完成",
  "Drag on the canvas to draw · Shift keeps it 1:1": "在画布上拖移以绘制 · 按住 Shift 保持 1:1",
  "Drag onto the top or bottom of the right-hand panel to dock it": "拖到右侧面板的顶部或底部以停靠",

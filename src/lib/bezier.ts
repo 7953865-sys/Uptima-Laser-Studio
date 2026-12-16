@@ -195,33 +195,59 @@ export function ellipseNodes(cx: number, cy: number, rx: number, ry: number): Cu
   ];
 }
 
+/** A corner between two straight lines: where it is, the directions along both, and how far along them its arc begins. */
+export interface CornerCut { ux: number; uy: number; vx: number; vy: number; la: number; lb: number; tanHalf: number; t: number }
+
 /**
- * Round the corners of a closed polygon with true circular arcs (as Béziers).
- * Each corner's radius shrinks to fit when its edges are too short.
+ * The corners of an outline and how far each is cut back for its radius: `r` for all, `radii` for single corners (by
+ * point). Null where there's no corner. With `r` a corner takes at most half of each line; a corner with a radius of its
+ * own may take what its neighbors leave.
  */
-export function filletNodes(pts: Pt[], r: number): CurveNode[] {
+export function cornerCuts(pts: Pt[], closed: boolean, r: number, radii: Record<number, number> = {}): (CornerCut | null)[] {
   const n = pts.length;
-  if (n < 3 || r <= 0) return pts.map((p) => ({ x: p.x, y: p.y }));
-  const out: CurveNode[] = [];
-  for (let i = 0; i < n; i++) {
-    const P = pts[i], A = pts[(i + n - 1) % n], B = pts[(i + 1) % n];
+  const cuts = pts.map((P, i): CornerCut | null => {
+    if (n < 3 || (!closed && (i === 0 || i === n - 1))) return null;
+    const A = pts[(i + n - 1) % n], B = pts[(i + 1) % n];
     const la = Math.hypot(A.x - P.x, A.y - P.y), lb = Math.hypot(B.x - P.x, B.y - P.y);
-    if (la < 1e-9 || lb < 1e-9) continue;
+    if (la < 1e-9 || lb < 1e-9) return null;
     const ux = (A.x - P.x) / la, uy = (A.y - P.y) / la;
     const vx = (B.x - P.x) / lb, vy = (B.y - P.y) / lb;
     const theta = Math.acos(Math.max(-1, Math.min(1, ux * vx + uy * vy)));
-    if (theta > Math.PI - 0.02 || theta < 1e-3) { out.push({ x: P.x, y: P.y }); continue; }
+    if (theta > Math.PI - 0.02 || theta < 1e-3) return null;
     const tanHalf = Math.tan(theta / 2);
-    const t = Math.min(r / tanHalf, la / 2, lb / 2);
-    const rr = t * tanHalf;
-    if (rr < 0.01) { out.push({ x: P.x, y: P.y }); continue; }
-    const sweep = Math.PI - theta;
-    const h = (4 / 3) * Math.tan(sweep / 4) * rr;
-    const T1 = { x: P.x + ux * t, y: P.y + uy * t }, T2 = { x: P.x + vx * t, y: P.y + vy * t };
-    out.push({ x: T1.x, y: T1.y, out: { x: T1.x - ux * h, y: T1.y - uy * h } });
-    out.push({ x: T2.x, y: T2.y, in: { x: T2.x - vx * h, y: T2.y - vy * h } });
-  }
-  return out;
+    const own = radii[i];
+    const t = own === undefined ? Math.min(Math.max(0, r) / tanHalf, la / 2, lb / 2) : Math.max(0, own) / tanHalf;
+    return { ux, uy, vx, vy, la, lb, tanHalf, t };
+  });
+  const asked = cuts.map((c) => c?.t ?? 0);
+  cuts.forEach((c, i) => {
+    if (!c || radii[i] === undefined) return;
+    for (const [j, len] of [[(i + n - 1) % n, c.la], [(i + 1) % n, c.lb]]) {
+      const room = radii[j] === undefined ? len - asked[j] : asked[i] + asked[j] > len ? (len * asked[i]) / (asked[i] + asked[j]) : len;
+      c.t = Math.min(c.t, room);
+    }
+  });
+  return cuts;
+}
+
+/** The two nodes of a corner's true circular arc (as a Bézier), cut back by `t` along both lines. */
+export function cornerArc(P: Pt, c: Pick<CornerCut, "ux" | "uy" | "vx" | "vy" | "tanHalf">, t: number): [CurveNode, CurveNode] {
+  const h = (4 / 3) * Math.tan((Math.PI - 2 * Math.atan(c.tanHalf)) / 4) * t * c.tanHalf;
+  const T1 = { x: P.x + c.ux * t, y: P.y + c.uy * t }, T2 = { x: P.x + c.vx * t, y: P.y + c.vy * t };
+  return [{ ...T1, out: { x: T1.x - c.ux * h, y: T1.y - c.uy * h } }, { ...T2, in: { x: T2.x - c.vx * h, y: T2.y - c.vy * h } }];
+}
+
+/** Round the corners of a straight-edged outline (see cornerCuts for how the radii are limited). */
+export function filletNodes(pts: Pt[], r: number, radii?: Record<number, number>, closed = true): CurveNode[] {
+  if (pts.length < 3 || (r <= 0 && !radii)) return pts.map((p) => ({ x: p.x, y: p.y }));
+  return cornerCuts(pts, closed, r, radii).flatMap((c, i): CurveNode[] =>
+    !c || c.t * c.tanHalf < 0.01 ? [{ x: pts[i].x, y: pts[i].y }] : cornerArc(pts[i], c, c.t));
+}
+
+/** An outline with its corners rounded: all of them by `r` (closed outlines only), or single ones by `radii`. */
+export function roundPath(p: Path, r: number, radii?: Record<number, number>): Path {
+  const all = p.closed ? r : 0;
+  return all > 0 || radii ? withNodes(filletNodes(p.pts, all, radii, p.closed), p.closed) : p;
 }
 
 /** SVG arc (endpoint form) → cubic segments, each ≤ 90°. Returns [c1, c2, end] triples. */

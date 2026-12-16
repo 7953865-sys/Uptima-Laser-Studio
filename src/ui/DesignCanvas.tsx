@@ -32,6 +32,7 @@ import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
+import { cornersOf, handleOf, radiusAt, roundCorner, type Corner } from "../lib/corners";
 import { attach, freeEnds, mergesWith, pullTo, strokePath } from "../lib/freehand";
 import { eraseAlong, erasedItems, resizeEraser } from "../lib/actions/erase";
 import { libInfo } from "../lib/shapeLibrary";
@@ -54,10 +55,13 @@ type Drag =
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "measure" }
+  | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; off: Pt; r: number; moved: boolean }
 
 type Guide = { axis: "x" | "y"; at: number };
 
 const HANDLE = 7;
+/** how far inside a sharp corner its radius handle is, screen pixels */
+const CORNER_GAP = 15;
 /** what Delete nodes and Scissors would take away, under the mouse */
 const CUT_RED = "#ff3b30";
 
@@ -591,6 +595,31 @@ export function DesignCanvas() {
       ctx.beginPath(); ctx.arc(rh.x, rh.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     }
+    // a dot inside each corner, to drag for that corner's radius
+    const turning = drag.current?.kind === "corner" ? drag.current : null;
+    const over = turning ? null : cursor && cornerAt(cursor);
+    for (const c of turning ? [turning.corner] : roundable()) {
+      const v = toPx(handleOf(c, CORNER_GAP / view.scale, turning?.r));
+      const on = !!turning || c === over;
+      ctx.beginPath(); ctx.arc(v.x, v.y, on ? 5 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = on ? col("--accent") : col("--panel");
+      ctx.strokeStyle = col("--accent");
+      ctx.lineWidth = 1.5;
+      ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1;
+      if (turning) {
+        const label = `R ${fmtLenU(turning.r, units, units === "in" ? 3 : 2)}`;
+        ctx.font = "12px system-ui, sans-serif";
+        const w = ctx.measureText(label).width;
+        ctx.fillStyle = col("--panel");
+        ctx.fillRect(v.x + 10, v.y - 10, w + 10, 20);
+        ctx.strokeRect(v.x + 10.5, v.y - 9.5, w + 9, 19);
+        ctx.fillStyle = col("--text");
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, v.x + 15, v.y + 0.5);
+        ctx.textBaseline = "alphabetic";
+      }
+    }
     // node editing overlay
     if (editItem) {
       const selSet = new Set(nodeSel);
@@ -868,6 +897,21 @@ export function DesignCanvas() {
   // ------------------------------------------------------------ events
   /** the material-height target, design mm (middle of the bed until moved) */
   const targetPt = (): Pt => heightTarget ?? { x: bedW / 2, y: bedH / 2 };
+  /** The corners of the selected shape with room on screen for a handle (one shape; a group is one object). */
+  const roundable = (): Corner[] => {
+    if (tool !== "select" || packed || sel.length !== 1 || getState().textEditId) return [];
+    const it = doc.items.find((i) => i.id === sel[0]);
+    if (it?.kind !== "vector" || it.groupId || !pickable(it)) return [];
+    return cornersOf(it).filter((c) => (c.max / c.tanHalf) * view.scale >= 24);
+  };
+  const cornerAt = (p: Pt): Corner | null => {
+    let best: Corner | null = null, near = 8 / view.scale;
+    for (const c of roundable()) {
+      const h = handleOf(c, CORNER_GAP / view.scale), d = Math.hypot(h.x - p.x, h.y - p.y);
+      if (d < near) { best = c; near = d; }
+    }
+    return best;
+  };
   const handleAt = (px: Pt): number => {
     if (packed) return -1;
     const b = unionBox(doc.items.filter((i) => sel.includes(i.id)));
@@ -1131,6 +1175,13 @@ export function DesignCanvas() {
       drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel, anchor: anchorOf(its) ?? loadAnchor() };
       return;
     }
+    const corner = e.shiftKey ? null : cornerAt(p);
+    if (corner) {
+      const at = handleOf(corner, CORNER_GAP / view.scale);
+      drag.current = { kind: "corner", before: doc, it: doc.items.find((i) => i.id === sel[0]) as VectorItem, corner, off: { x: at.x - p.x, y: at.y - p.y }, r: corner.r, moved: false };
+      force((n) => n + 1);
+      return;
+    }
     const hit = pickAt(p);
     if (hit) {
       let ids = sel;
@@ -1179,6 +1230,14 @@ export function DesignCanvas() {
       const b0 = unionBox(d.before.items.filter((it) => ids.has(it.id)));
       if (b0) ({ dx, dy } = snapBox(b0, dx, dy, ids, e.altKey));
       preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? translate(it, dx, dy) : it)) });
+    } else if (d.kind === "corner") {
+      // in whole tenths of a mm (hundredths of an inch), finer with Alt
+      const step = (units === "in" ? 0.254 : 0.1) / (e.altKey ? 10 : 1);
+      const r = radiusAt(d.corner, { x: p.x + d.off.x, y: p.y + d.off.y }, CORNER_GAP / view.scale);
+      d.r = r >= d.corner.max ? r : Math.min(d.corner.max, Math.round(r / step) * step);
+      d.moved ||= Math.abs(d.r - d.corner.r) > 1e-6;
+      if (d.moved) preview({ ...d.before, items: d.before.items.map((it) => (it.id === d.it.id ? roundCorner(d.it, d.corner, d.r) : it)) });
+      force((n) => n + 1);
     } else if (d.kind === "scale") {
       // Shift keeps the proportions (resizeBy, anchor.ts)
       const { sx, sy, ox, oy } = resizeBy(d.box, d.handle, d.anchor, p, e.shiftKey);
@@ -1243,7 +1302,8 @@ export function DesignCanvas() {
     drag.current = null;
     guides.current = [];
     if (!d) return;
-    if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend") && d.moved)) pushHistory(d.before);
+    if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
+    if (d.kind === "corner") force((n) => n + 1);
     if (d.kind === "ink") finishInk(d.pts);
     if (d.kind === "erase") finishErase(d.pts);
     if (d.kind === "nodeMarquee" && editItem) {
@@ -1456,7 +1516,8 @@ export function DesignCanvas() {
     return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
   }, []);
 
-  const cursorStyle = (ownFocus && picking) || looking ? "crosshair" : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : tool === "eraser" ? "none" : "crosshair";
+  const onCorner = drag.current?.kind === "corner" || (tool === "select" && !drag.current && !!cursor && !!cornerAt(cursor));
+  const cursorStyle = onCorner ? "pointer" : (ownFocus && picking) || looking ? "crosshair" : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : tool === "eraser" ? "none" : "crosshair";
 
   return (
     <div className="canvas-wrap" ref={wrap}>
@@ -1509,6 +1570,7 @@ export function DesignCanvas() {
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 
         {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide · {key} + scroll = bigger or smaller · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units), key: isMac ? "⌘" : "Ctrl" })}</span>}
+        {onCorner && <span> · {t("drag inward to round this corner · Alt = fine")}</span>}
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}

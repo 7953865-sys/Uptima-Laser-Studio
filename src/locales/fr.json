@@ -341,6 +341,7 @@
  "DPI": "DPI",
  "Drag a tab here, or use ＋": "Glissez un onglet ici, ou utilisez ＋",
  "drag between two points": "glisser entre deux points",
+ "drag inward to round this corner · Alt = fine": "faites glisser vers l'intérieur pour arrondir ce coin · Alt = fin",
  "drag nodes, handles or lines (Alt = break the smooth pair) · Shift-click / box to select several · double-click a line to add a node · Delete removes · Esc to finish": "glissez les nœuds, les poignées ou les lignes (Alt = casser la paire lisse) · Maj-clic / cadre pour en sélectionner plusieurs · double-clic sur une ligne pour ajouter un nœud · Suppr efface · Échap pour terminer",
  "Drag on the canvas to draw · Shift keeps it 1:1": "Glissez sur le canevas pour dessiner · Shift garde le 1:1",
  "Drag onto the top or bottom of the right-hand panel to dock it": "Glissez en haut ou en bas du panneau de droite pour l'ancrer",

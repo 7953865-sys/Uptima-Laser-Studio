@@ -525,6 +525,49 @@ function check(ok: unknown, what: string) {
     check(run([10, 20], [40, 20]).r === null, "Freehand: away from any end it's on its own");
   }
 
+  // one corner's radius, dragged in
+  {
+    const { cornersOf, handleOf, radiusAt, roundCorner } = await import("../src/lib/corners");
+    const { shapePaths, scaleAbout, rotateAbout } = await import("../src/lib/geom");
+    const { filletNodes } = await import("../src/lib/bezier");
+    const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) < tol;
+    const make = (shape: any) => ({ id: "c", kind: "vector", name: "c", layerId: "L", shape, paths: shapePaths(shape) }) as any;
+    const spec = { type: "rect", x: 0, y: 0, w: 100, h: 60, radius: 0, sides: 0, inner: 0 };
+    // every point of the arc is as far from its center
+    const trueArc = (it: any, cx: number, cy: number, r: number) => {
+      const on = it.paths[0].pts.filter((q: any) => q.x <= cx + 1e-6 && q.y <= cy + 1e-6);
+      return on.length > 4 && on.every((q: any) => near(Math.hypot(q.x - cx, q.y - cy), r, 0.02));
+    };
+    const rect = make(spec), cs = cornersOf(rect);
+    check(cs.length === 4 && cs.every((c) => c.r === 0 && near(c.max, 60)), "Corner: a rectangle has four, each with room for its shorter side");
+    const one = roundCorner(rect, cs[0], 20);
+    check(one.paths[0].nodes!.length === 5 && trueArc(one, 20, 20, 20), "Corner: only the one dragged becomes a true arc");
+    check(near(cornersOf(one)[0].r, 20) && near(cornersOf(one)[1].max, 60) && near(cornersOf(one)[3].max, 40), "Corner: its neighbors get the room it leaves");
+    check(trueArc(scaleAbout(one, 0, 0, 2, 1), 20, 20, 20), "Corner: resizing the shape keeps the arc round");
+    check(roundCorner(one, cornersOf(one)[0], 0).paths[0].pts.length === 4, "Corner: dragged back it's sharp again");
+    check(roundCorner(rect, cs[0], 500).paths[0].pts.every((q) => q.x > -1e-6 && q.y > -1e-6 && q.x < 100 + 1e-6 && q.y < 60 + 1e-6), "Corner: the radius stops at what fits");
+    // no settings left (turned): the arc is found in the outline and can still be changed
+    const turned = rotateAbout(one, 50, 30, 30) as any;
+    const tc = cornersOf(turned), arc = tc.find((c) => c.r > 1)!;
+    check(!turned.shape && tc.length === 4 && near(arc.r, 20, 0.01), "Corner: a turned shape's rounded corner is still known");
+    const sharp = roundCorner(turned, arc, 0);
+    const back = rotateAbout(sharp, 50, 30, -30) as any;
+    check(back.paths[0].pts.length === 4 && back.paths[0].pts.some((q: any) => near(q.x, 0, 0.01) && near(q.y, 0, 0.01)), "Corner: and can be made sharp again");
+    let plain = { ...rect, shape: undefined } as any;
+    for (let k = 0; k < 4; k++) plain = roundCorner(plain, cornersOf(plain).find((c) => c.r === 0)!, 10);
+    check(cornersOf(plain).length === 4 && cornersOf(plain).every((c) => near(c.r, 10, 0.01)), "Corner: every corner of a plain outline, one after the other");
+    for (const c of cornersOf(plain)) { const again = roundCorner(plain, c, 15); check(cornersOf(again).length === 4 && cornersOf(again).filter((x) => near(x.r, 15, 0.01)).length === 1, `Corner: changing the one at ${c.at.x}, ${c.at.y} leaves the rest`); }
+    const open = { id: "o", kind: "vector", name: "o", layerId: "L", paths: [{ closed: false, pts: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] }] } as any;
+    const bent = roundCorner(open, cornersOf(open)[0], 10);
+    check(cornersOf(open).length === 1 && bent.paths[0].nodes!.length === 4 && !bent.paths[0].closed && bent.paths[0].pts.at(-1)!.y === 50, "Corner: an open line's bend rounds, its ends stay");
+    check(cornersOf(make({ ...spec, type: "ellipse" })).length === 0 && cornersOf({ ...open, paths: [{ closed: true, pts: Array.from({ length: 90 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 45), y: Math.sin((i * Math.PI) / 45) })) }] }).length === 0, "Corner: circles have none");
+    const c0 = cs[0];
+    check([0, 3, 25].every((r) => near(radiusAt(c0, handleOf(c0, 4, r), 4), r)), "Corner: the handle stays under the mouse");
+    // one radius for all still comes out as before
+    const tri = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 0, y: 10 }];
+    check(filletNodes(tri, 50).length === 6 && near(filletNodes(tri, 50)[1].x, 5), "Corner: one radius for all still stops at half of each line");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

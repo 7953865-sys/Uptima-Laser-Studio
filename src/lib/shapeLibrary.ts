@@ -2,7 +2,7 @@
 // Each shape is defined in a unit box, normalized so its visible outline fills
 // the box you drag out, and regenerated whenever it is resized or edited.
 import type { CurveNode, Path, Pt } from "./types";
-import { ellipseNodes, filletNodes, flattenNodes, withNodes } from "./bezier";
+import { ellipseNodes, flattenNodes, roundPath, withNodes } from "./bezier";
 import { t } from "./i18n";
 
 export type LibType =
@@ -146,7 +146,7 @@ function raw(type: LibType, sides: number, inner: number): Path[] {
 }
 
 /** Library shape fitted to a box (mm), with optional rounded corners. */
-export function libraryPaths(type: LibType, x: number, y: number, w: number, h: number, sides: number, inner: number, radius: number): Path[] {
+export function libraryPaths(type: LibType, x: number, y: number, w: number, h: number, sides: number, inner: number, radius: number, radii?: Record<number, number>): Path[] {
   const paths = raw(type, sides, inner);
   // normalize on the visible outline so the drawn box is the shape's real size
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -159,7 +159,7 @@ export function libraryPaths(type: LibType, x: number, y: number, w: number, h: 
     if (p.nodes) return withNodes(p.nodes.map((n) => ({ ...n, ...f(n), in: n.in && f(n.in), out: n.out && f(n.out) })), p.closed);
     const pts = p.pts.map(f);
     // fillets go on the outline only (e.g. not the gear's axle hole)
-    if (radius > 0 && p.closed && i === 0 && libInfo(type)?.roundable) return withNodes(filletNodes(pts, radius), true);
+    if (p.closed && i === 0 && libInfo(type)?.roundable) return roundPath({ closed: true, pts }, radius, radii);
     return { closed: p.closed, pts };
   });
 }
