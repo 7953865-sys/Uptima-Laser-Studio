@@ -162,7 +162,7 @@ Here is the whole journey once, with a simple square. Each step is explained in 
    for a square. Or bring in a file with **File ▸ Import Artwork…** (**⌘I** / Ctrl+I), or drop a file onto the
    window.
 3. **Set the laser settings.** In the **Layers** panel, the layer your square is on sets how it burns. Choose its
-   type: **Line** follows the outline (to cut or mark it), **Fill** engraves the area inside. Then set its speed
+   type: **Cut** follows the outline to cut it out, **Line** follows it to mark it, **Fill** engraves the area inside. Then set its speed
    and power, and the number of **Passes** (runs over the shape; cutting thick material may need several). See
    [Layers](05-layers.md).
 4. **Put your material in and focus the laser.** The laser's *focus* is the height at which the beam is smallest

@@ -326,7 +326,34 @@ function check(ok: unknown, what: string) {
     check(JSON.stringify(normalizeEntry(c)) === JSON.stringify(c), "reading a library again changes nothing");
     const line = { ...c, ...libraryTypePatch(c, "line") }, fill = { ...c, ...libraryTypePatch(c, "fill") };
     check(libraryType(line) === "line" && libraryType(fill) === "fill" && libraryTypePatch(fill, "cut").settings.mode === "line", "the type can be changed");
-    check(!("cut" in settingsToApply(c.settings)) && settingsToApply(c.settings).mode === "line", "a cut makes the layer a Line");
+    check(settingsToApply(c.settings).mode === "line", "a cut runs as a line");
+    const S = await import("../src/lib/store"), A = await import("../src/lib/libraryActions"), M = await import("../src/lib/layerMode");
+    const { differences } = await import("../src/lib/library"), { findLayer, subKey } = await import("../src/lib/subLayers");
+    const lay = S.makeLayer(0);
+    S.setState({ doc: { ...S.getState().doc, layers: [lay] }, activeLayerId: lay.id });
+    const now = (k = lay.id) => findLayer(S.getState().doc.layers, k)!;
+    const entry = { ...c, id: "cut1", material: "Ply", thickness: 3, machineId: "", machineName: "", notes: "", tested: false, source: "user", created: "", updated: "" };
+    check(M.modeChoice(now()) === "line", "a new layer is a Line");
+    S.setState({ library: { version: 1, entries: [entry] } });
+    A.applyEntry(lay.id, entry);
+    check(M.modeChoice(now()) === "cut" && now().mode === "line" && !differences(now(), entry).length, "a Cut from the library makes the layer a Cut, which runs as a line");
+    S.updateLayer(lay.id, M.modePatch("line"));
+    check(M.modeChoice(now()) === "line" && differences(now(), entry).join() === "mode", "changing Cut to Line shows as a changed type");
+    A.updateEntryFromLayer("cut1", lay.id);
+    check(libraryType(S.getState().library.entries[0]) === "line", "Update entry takes the layer's type");
+    for (const want of ["cut", "line", "fill"] as const) {
+      S.updateLayer(lay.id, M.modePatch(want));
+      A.saveLayerAsEntry(lay.id, { material: "Ply", thickness: 3, name: "", notes: "" });
+      check(libraryType(S.getState().library.entries.at(-1)!) === want, `a ${want} layer is saved as a ${want} setting`);
+    }
+    S.updateLayer(lay.id, M.modePatch("cut"));
+    S.addSubLayer(lay.id);
+    const key = subKey(lay.id, S.getState().doc.layers[0].subs![0].id);
+    check(M.modeChoice(now(key)) === "line", "a new sub-layer is a Line, under a Cut too");
+    A.applyEntry(key, entry);
+    check(M.modeChoice(now(key)) === "cut", "a Cut can go on a sub-layer");
+    const { subs: _s, ...plain } = JSON.parse(JSON.stringify(now()));
+    check(M.modeChoice(plain) === "cut", "a saved project keeps Cut");
     const lb = importLightBurn(`<LightBurnLibrary><Material name="Ply"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="10"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="90"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries;
     const lt = importLightBurn(`<LightBurnLibrary><Material name="Gold">${[["Base", "14K Rose", "Scan"], ["Cut", "10-14K Cut", "Cut"], ["Thin Sheet", "Cut", "Cut"], ["Dark", "General", "Scan"]].map(([d, n, k]) => `<Entry Thickness="-1.0000" Desc="${d}" NoThickTitle="${n}"><CutSetting type="${k}"><speed Value="10"/></CutSetting></Entry>`).join("")}</Material></LightBurnLibrary>`, null).entries;
     check(lt.map((e) => typeAndName(e)).join("|") === "Fill · 14K Rose, Base|Cut · 10-14K|Cut · Thin Sheet|Fill · Dark", "LightBurn's titles tell settings apart and say which are cuts");

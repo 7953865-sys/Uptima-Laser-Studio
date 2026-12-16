@@ -1,26 +1,27 @@
-// The layer types people pick from, LightBurn's names: Line, Fill, Image, plus Tool (the user, 2026-12-08: Cut and
-// Score were merged into Line, since both ran the same and differed only in power, speed and passes; Fill was
-// Engrave until 2026-12-07). A score in an older library keeps "Score" in its name (`fromOperation`, `normalizeEntry`). The offset pattern (offsetFill: tracing the outline
+// The layer types people pick from: Cut, Line, Fill, Image, plus Tool. Cut burns exactly like Line (`mode: "line"` with
+// `cut: true`) and labels the layer for its purpose, so it matches the material library's Cut both ways (the user,
+// 2026-12-15; Cut and Score had been merged into Line on 2026-12-08). Fill was Engrave until 2026-12-07. A score in an older library keeps "Score" in its name (`fromOperation`, `normalizeEntry`). The offset pattern (offsetFill: tracing the outline
 // inward instead of scanning) is a Fill layer option, not a type: it's how the area is filled, not a material
 // setting, so the library neither stores nor applies it. The same names are used on layers and in the library.
 import type { Layer } from "./types";
 import { t } from "./i18n";
 
-export type ModeChoice = "line" | "fill" | "image" | "tool";
+export type ModeChoice = "cut" | "line" | "fill" | "image" | "tool";
 
 export const MODE_CHOICES: [ModeChoice, string, string][] = [
-  ["line", "Line", "Burn along the lines: cut through or mark, depending on power, speed and passes"],
+  ["cut", "Cut", "Goes through the material. Burns exactly like Line: the label says what the layer is for, and power, speed and passes decide whether it cuts through"],
+  ["line", "Line", "Marks or scores along the lines. Use Cut for a layer that goes through the material"],
   ["fill", "Fill", "Engrave the inside of closed shapes"],
   ["image", "Image", "Engrave a picture"],
   ["tool", "Tool", "Shown on the design (guides, jigs, notes) but never burned"],
 ];
 
-type ModeFields = Pick<Layer, "mode">;
+type ModeFields = Pick<Layer, "mode" | "cut">;
 
-export const modeChoice = (l: ModeFields): ModeChoice => l.mode;
+export const modeChoice = (l: ModeFields): ModeChoice => (l.mode === "line" && l.cut ? "cut" : l.mode);
 
 /** The fields a type sets on a layer (the offset pattern stays as it is). */
-export const modePatch = (c: ModeChoice): Pick<Layer, "mode"> => ({ mode: c });
+export const modePatch = (c: ModeChoice): ModeFields => (c === "cut" ? { mode: "line", cut: true } : { mode: c, cut: undefined });
 
 /** "Line", "Fill"… for a layer or a library entry's settings, in English: it's also written into shared laser
  *  files and read back by `fromOperation`. Show `modeName` instead. */
@@ -28,10 +29,11 @@ export const modeLabel = (l: ModeFields) => MODE_CHOICES.find(([c]) => c === mod
 
 /** A type's name and what it does, in the interface language (for showing only). */
 export const modeText = (c: ModeChoice): string =>
-  ({ line: t("Line||layer type"), fill: t("Fill||layer type"), image: t("Image"), tool: t("Tool") })[c];
+  ({ cut: t("Cut||layer type"), line: t("Line||layer type"), fill: t("Fill||layer type"), image: t("Image"), tool: t("Tool") })[c];
 export const modeHint = (c: ModeChoice): string =>
   ({
-    line: t("Burn along the lines: cut through or mark, depending on power, speed and passes"),
+    cut: t("Goes through the material. Burns exactly like Line: the label says what the layer is for, and power, speed and passes decide whether it cuts through"),
+    line: t("Marks or scores along the lines. Use Cut for a layer that goes through the material"),
     fill: t("Engrave the inside of closed shapes"),
     image: t("Engrave a picture"),
     tool: t("Shown on the design (guides, jigs, notes) but never burned"),

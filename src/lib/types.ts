@@ -14,6 +14,9 @@ export interface Layer {
   name: string;
   color: string;
   mode: LayerMode;
+  /** a Line layer labelled Cut: it goes through the material. Only says what the layer is for; it burns exactly like
+   *  any other line (the user, 2026-12-15). Read it through `modeChoice` */
+  cut?: boolean;
   speed: number; // mm/s
   powerMax: number; // %
   powerMin: number; // %

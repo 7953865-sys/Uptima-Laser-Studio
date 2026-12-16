@@ -3,11 +3,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { MATERIALS } from "./materials";
 import type { Dither, Layer, LayerMode, Machine } from "./types";
-import { fromOperation, MODE_CHOICES, modeLabel, type ModeChoice } from "./layerMode";
+import { fromOperation, MODE_CHOICES, modeChoice, modeLabel, type ModeChoice } from "./layerMode";
 import { defaultSpeedUnit, fmtSpeed, type SpeedUnit, type Units } from "./units";
 
 /** The parts of a layer a library entry stores (everything but identity). */
-export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled">;
+export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled" | "cut">;
 
 export const SETTING_KEYS: (keyof CutSettings)[] = [
   "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanPct", "overscanAuto",
@@ -23,8 +23,8 @@ export interface MaterialEntry {
   /** optional short name telling apart settings of the same material and type ("Blue", "Deep"); the type itself
    *  (Cut, Line, Fill, Image) is `libraryType` */
   name: string;
-  /** a Line setting that cuts through the material, listed as Cut instead of Line (the user, 2026-12-15). Only says
-   *  what the setting is for: on a layer both are Line. Absent = not decided yet, so normalizeEntry reads the name */
+  /** a Line setting that cuts through the material, listed as Cut instead of Line (the user, 2026-12-15). The same
+   *  label as a layer's `cut`, which it sets when applied. Absent = not decided yet, so normalizeEntry reads the name */
   cut?: boolean;
   /** older libraries and shares: a free-text operation ("Cut", "Score", "color blue"). Read once by normalizeEntry
    *  and written alongside the name so older PiLight versions can still read the file. */
@@ -87,9 +87,10 @@ export function settingsOf(l: Layer): CutSettings {
   return s as CutSettings;
 }
 
-/** Keys where the layer no longer matches the entry it was applied from. */
+/** Keys where the layer no longer matches the entry it was applied from (Cut and Line count as different types). */
 export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
   return SETTING_KEYS.filter((k) => {
+    if (k === "mode") return modeChoice(l) !== libraryType(e);
     const a = l[k], b = e.settings[k];
     if (b === undefined) return false; // entry saved before this setting existed
     if (typeof b === "boolean") return !!a !== b; // a layer from before the setting existed reads as off
@@ -97,15 +98,11 @@ export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
   });
 }
 
-/** The library's types: the layer types people burn with, with Cut told apart from other lines. */
-export type LibraryType = "cut" | Exclude<ModeChoice, "tool">;
-export const LIBRARY_TYPES: [LibraryType, string, string][] = [
-  ["cut", "Cut", "Cuts through the material. Applied to a layer, it's a Line"],
-  ["line", "Line", "Marks or scores along the lines without cutting through"],
-  ...MODE_CHOICES.filter((c): c is [Exclude<ModeChoice, "tool">, string, string] => c[0] === "fill" || c[0] === "image"),
-];
+/** The library's types: the layer types people burn with. */
+export type LibraryType = Exclude<ModeChoice, "tool">;
+export const LIBRARY_TYPES: [LibraryType, string, string][] = MODE_CHOICES.filter((c): c is [LibraryType, string, string] => c[0] !== "tool");
 export const libraryType = (e: Pick<MaterialEntry, "cut" | "settings">): LibraryType =>
-  e.settings.mode === "line" && e.cut ? "cut" : (e.settings.mode as LibraryType);
+  modeChoice({ mode: e.settings.mode, cut: e.cut }) as LibraryType;
 /** What picking a type changes on an entry. */
 export const libraryTypePatch = (e: Pick<MaterialEntry, "settings">, c: LibraryType): Pick<MaterialEntry, "cut" | "settings"> => ({
   cut: c === "cut" ? true : c === "line" ? false : undefined,
@@ -114,7 +111,7 @@ export const libraryTypePatch = (e: Pick<MaterialEntry, "settings">, c: LibraryT
 
 /** "Cut", "Fill · Blue": the type and, when there is one, the short name. */
 export const typeAndName = (e: Pick<MaterialEntry, "name" | "settings" | "cut">) =>
-  `${libraryType(e) === "cut" ? "Cut" : modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`;
+  `${modeLabel({ mode: e.settings.mode, cut: e.cut })}${e.name ? ` · ${e.name}` : ""}`;
 
 export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings" | "cut">, u: Units = "mm") =>
   `${e.material}${e.thickness != null ? ` · ${thicknessLabel(e.thickness, u)}` : ""} · ${typeAndName(e)}`;

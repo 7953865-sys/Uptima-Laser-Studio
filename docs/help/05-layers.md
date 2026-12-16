@@ -18,7 +18,7 @@ A layer is a color plus a set of laser settings.
   out.
 - **Objects.** Every object belongs to exactly one layer. To move objects to another layer, select them and click
   that layer in the list. Selecting an object also brings up its layer's settings.
-- **Mode.** A layer burns its objects one of four ways: **Line**, **Fill**, **Image** or **Tool** (see
+- **Mode.** A layer burns its objects by its mode: **Cut**, **Line**, **Fill**, **Image** or **Tool** (see
   [Modes](#modes)). Pictures can only go on an **Image** layer, and shapes and text only on the other kinds.
 - **Run order.** Layers run from the top of the list down. Drag a layer up or down to change the order. A common
   order is engraving first and cutting last, so parts don't drop or shift before they're engraved. The design is drawn
@@ -59,12 +59,12 @@ PiLight adds layers as you pick settings, so empty ones can pile up; **Remove un
 ### Sub-layers
 
 A sub-layer is another pass over the same objects with its own mode and settings, run right after its layer. For
-example: engrave a shape on a **Fill** layer, then cut round it with a **Line** sub-layer, without copying the shape
+example: engrave a shape on a **Fill** layer, then cut round it with a **Cut** sub-layer, without copying the shape
 onto a second layer.
 
 1. Select the layer.
 2. Click {{layer.addSub}} **Add sub-layer**. A new **Line** sub-layer appears under it, with the layer's speed and power and one pass.
-3. Set its mode and settings like any layer.
+3. Set its mode (**Cut** if it goes through the material) and settings like any layer.
 
 Things to know:
 
@@ -78,8 +78,8 @@ Things to know:
   engraved. The sub-layer moves to the bottom of the list, under **Run last**. If several run last, they go in the order
   of their layers.
 - Which objects a sub-layer burns depends on its mode. An **Image** sub-layer burns the layer's pictures. A
-  **Line** or **Fill** sub-layer burns its shapes and text, and the outline of each picture: what the picture
-  actually burns, with white and see-through parts left out. So a **Line** sub-layer under a picture traces round it,
+  **Cut**, **Line** or **Fill** sub-layer burns its shapes and text, and the outline of each picture: what the picture
+  actually burns, with white and see-through parts left out. So a **Cut** or **Line** sub-layer under a picture traces round it,
   and a **Fill** sub-layer makes a cleanup pass over it.
 
 ## Modes
@@ -88,10 +88,15 @@ Pick the mode in the **Mode** list at the top of a layer's settings. **Passes** 
 
 | Mode | What it does |
 | --- | --- |
-| **Line** | Burns along the lines: cuts through or marks, depending on power, speed and passes. |
+| **Cut** | Burns along the lines, to go through the material. |
+| **Line** | Burns along the lines, to mark or score the surface. |
 | **Fill** | Engraves the inside of closed shapes, line by line. Open shapes are left out. |
 | **Image** | Engraves a picture. |
 | **Tool** | Shown on the design but never burned. |
+
+**Cut** and **Line** burn exactly the same way and have the same settings. The mode labels the layer for its purpose, so
+you can see at a glance which layers cut, and settings you save to the Material Library are listed under the right type.
+Picking **Cut** doesn't make the laser burn deeper: power, speed and passes decide whether it goes through.
 
 A layer with pictures on it has to stay an **Image** layer, and a layer with shapes or text can't become one.
 Sub-layers can be any mode.
@@ -155,9 +160,9 @@ Z moves are relative to wherever the focus is when the job starts.
 Some lasers add fields of their own (from their device file). They appear after the standard ones, with a hint
 explaining each.
 
-## Line settings
+## Cut and Line settings
 
-Line layers burn along the lines of your shapes and text. The settings below control where each closed cut starts
+Cut and Line layers burn along the lines of your shapes and text. The settings below control where each closed cut starts
 and ends, and whether the cut is solid, dashed or held by tabs.
 
 <!-- screenshot: a Line layer's settings with Holding tabs on -->
@@ -389,8 +394,8 @@ Which lasers show it:
 - BSL cards: MOPA and UV lasers.
 - xTool galvos: MOPA lasers.
 
-Frequency shows on JCZ and BSL galvo cards and on xTool galvos; **Wobble** (see [Line settings](#wobble-galvo-lasers))
-on the same lasers, on Line layers. A laser's device file can hide or add fields.
+Frequency shows on JCZ and BSL galvo cards and on xTool galvos; **Wobble** (see [Cut and Line settings](#wobble-galvo-lasers))
+on the same lasers, on Cut and Line layers. A laser's device file can hide or add fields.
 
 ## Material Library
 
@@ -407,12 +412,12 @@ When a test or a job comes out right:
 1. Select the layer.
 2. At the bottom of its settings, click the {{file.save}} save button (**Save these settings to the library…**).
 3. Enter the **Material** (for example "Birch plywood"), an optional **Name** that tells settings of the same type
-   apart (for example "Deep" or "Blue"), and the **Thickness**. Thickness starts at 3 mm on Line layers and 0 on
-   others; 0 means it doesn't matter, as for engraving. On a Line layer, set **Type** to **Cut** if the setting goes
-   through the material, or leave it at **Line** if it marks or scores. Add **Notes** if you like: focus, air, supplier.
+   apart (for example "Deep" or "Blue"), and the **Thickness**. Thickness starts at 3 mm on Cut and Line
+   layers and 0 on others; 0 means it doesn't matter, as for engraving. Add **Notes** if you like: focus, air, supplier.
 4. Click **Save**.
 
-The setting is saved for the laser you have selected, and the layer is linked to it.
+The setting is listed under the layer's mode, so check that a layer that goes through the material is set to **Cut**, not
+**Line**, before you save it. It's saved for the laser you have selected, and the layer is linked to it.
 
 ### Linked settings
 
@@ -440,7 +445,7 @@ own list.
 - Settings are listed as a tree: laser ▸ material ▸ type (**Cut**, **Line**, **Fill**, **Image**) ▸ settings. Click a
   branch to open or close it, or type in **Search materials…**.
 - **Cut** and **Line** both run along the lines. Cut settings go through the material; Line settings mark or score it.
-  Either one makes the layer a **Line** layer when you apply it. To move a setting between the two, change its **Type**.
+  Applying one sets the layer's mode to match. To move a setting between the two, change its **Type**.
 - Double-click a setting, or select it and click **Apply to "…"**, to apply it to the selected layer or sub-layer. If
   the setting was tuned on a different laser, PiLight tells you.
 

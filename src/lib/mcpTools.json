@@ -620,11 +620,12 @@
         "type": {
           "type": "string",
           "enum": [
+            "cut",
             "line",
             "engrave",
             "image"
           ],
-          "description": "line = burn along the outlines (cut through or mark, set by power, speed and passes); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material; line = the same burn, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -709,11 +710,12 @@
         "type": {
           "type": "string",
           "enum": [
+            "cut",
             "line",
             "engrave",
             "image"
           ],
-          "description": "line = burn along the outlines (cut through or mark, set by power, speed and passes); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material; line = the same burn, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -792,7 +794,7 @@
   {
     "name": "add_sub_layer",
     "title": "Add a sub-layer",
-    "description": "Another pass over a layer's objects with its own type and settings, run right after the layer (and after its earlier sub-layers), or after every layer with run_last. E.g. engrave a shape, then cut round it with a line sub-layer; on an image layer, an engrave sub-layer is a cleanup pass over the area each picture burns, and a line one traces round each picture. It uses the layer's color. Settings left out are the layer's, as a line pass, 1 pass. Returns its id.",
+    "description": "Another pass over a layer's objects with its own type and settings, run right after the layer (and after its earlier sub-layers), or after every layer with run_last. E.g. engrave a shape, then cut round it with a cut sub-layer; on an image layer, an engrave sub-layer is a cleanup pass over the area each picture burns, and a line one traces round each picture. It uses the layer's color. Settings left out are the layer's, as a line pass, 1 pass. Returns its id.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -806,11 +808,12 @@
         "type": {
           "type": "string",
           "enum": [
+            "cut",
             "line",
             "engrave",
             "image"
           ],
-          "description": "line = burn along the outlines (cut through or mark, set by power, speed and passes); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material; line = the same burn, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",

@@ -1,6 +1,7 @@
 import { findLayer, isSubKey, patchSub } from "./subLayers";
+import { modePatch } from "./layerMode";
 import { commit, getState, setState, toast } from "./store";
-import { entryId, entryLabel, isFavorite, loadLibrary, normalizeEntry, saveLibrary, settingsOf, settingsToApply, type MaterialEntry } from "./library";
+import { entryId, entryLabel, isFavorite, libraryType, loadLibrary, normalizeEntry, saveLibrary, settingsOf, settingsToApply, type MaterialEntry } from "./library";
 
 let loaded = false;
 
@@ -68,7 +69,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
   const doc = getState().doc;
   const m = getState().machine;
   const isStarter = e.id.startsWith("starter-");
-  const patch = { ...settingsToApply(e.settings), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } };
+  const patch = { ...settingsToApply(e.settings), ...modePatch(libraryType(e)), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } };
   commit({
     ...doc,
     layers: isSubKey(layerId) ? patchSub(doc.layers, layerId, patch) : doc.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
@@ -78,7 +79,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
 }
 
 /** Save a layer's current settings as a new library entry. */
-export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string; cut?: boolean }) {
+export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string }) {
   const l = findLayer(getState().doc.layers, layerId);
   const m = getState().machine;
   if (!l) return;
@@ -86,6 +87,7 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
   const e: MaterialEntry = {
     id: entryId(),
     ...meta,
+    ...(l.mode === "line" ? { cut: !!l.cut } : {}),
     // saved from a layer the user worked out (the Tested switch is gone, 2026-12-08; the setup checklist still counts these)
     tested: true,
     machineId: m?.id ?? "",
@@ -105,8 +107,8 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
 
 /** Overwrite an entry with a layer's (tweaked) settings. */
 export function updateEntryFromLayer(entryId: string, layerId: string) {
-  const l = getState().doc.layers.find((x) => x.id === layerId);
+  const l = findLayer(getState().doc.layers, layerId);
   if (!l) return;
-  updateEntry(entryId, { settings: settingsOf(l) });
+  updateEntry(entryId, { settings: settingsOf(l), cut: l.mode === "line" ? !!l.cut : undefined });
   toast("Library entry updated with this layer's settings.");
 }

@@ -764,7 +764,7 @@ export function addSubLayer(layerId: string, over: Partial<SubLayer> = {}) {
   const l = state.doc.layers.find((x) => x.id === layerId);
   if (!l) return;
   const n = (l.subs?.length ?? 0) + 1;
-  const base = toSub({ ...l, mode: "line", material: undefined, passes: 1 });
+  const base = toSub({ ...l, mode: "line", cut: undefined, material: undefined, passes: 1 });
   const sub: SubLayer = { ...base, ...over, id: newId("S"), name: over.name || `Sub-layer ${n}` };
   commit({ ...state.doc, layers: state.doc.layers.map((x) => (x.id === layerId ? { ...x, subs: [...(x.subs ?? []), sub] } : x)) }, { activeLayerId: subKey(layerId, sub.id) });
 }
