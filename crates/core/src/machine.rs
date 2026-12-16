@@ -842,7 +842,7 @@ impl Machine {
         let card = if self.controller == Controller::Bsl { "BSL" } else { "JCZ (EZCAD)" };
         Some(format!(
             "PiLight doesn't know how this laser's {card} card sets the power of its {} source yet, so it won't burn with it: \
-             framing works. Help ▸ Test My Laser can record the manufacturer's software setting the power, so PiLight can learn it.",
+             framing works. PiLight still has to learn it from the manufacturer's software.",
             match self.kind { LaserKind::Fiber => "fiber", LaserKind::Mopa => "MOPA", LaserKind::Uv => "UV", LaserKind::Co2 => "CO2", LaserKind::Diode => "diode" }
         ))
     }

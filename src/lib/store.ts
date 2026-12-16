@@ -135,8 +135,9 @@ export interface AppState {
   editItemId: string | null;
   /** text being typed into on the design (null = none) */
   textEditId: string | null;
-  /** the laser being tested in the Laser test wizard (null = closed) */
-  laserTest: Machine | null;
+  /** the Laser test wizard (null = closed): the laser, or none (one that isn't in PiLight can be recorded too);
+   *  `runBy` skips the question what should run the laser */
+  laserTest: { machine: Machine | null; runBy?: "pilight" } | null;
   materialTestOpen: boolean;
   /** Help ▸ Set Up My Laser… (galvo-card lasers: in Laser Settings ▸ Advanced) */
   setupOpen: boolean;

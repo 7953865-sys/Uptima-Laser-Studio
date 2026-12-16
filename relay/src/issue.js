@@ -24,7 +24,7 @@ export function title(r) {
   const steps = r.steps ?? [];
   const failed = steps.filter((s) => s.answer === "failed").length;
   const outcome = failed ? `${failed} of ${steps.length} steps didn't work` : `all ${steps.length} steps worked`;
-  // from PiLight Recorder: another app running the laser, not PiLight
+  // the test recorded another app running the laser, not PiLight
   if (r.app) return `Recording: ${laserLine(r).name} with ${clean(r.app, 60)} — ${steps.filter((s) => s.answer === "worked").length} of ${steps.length} steps worked`;
   return `Laser test: ${laserLine(r).name} — ${outcome}`;
 }

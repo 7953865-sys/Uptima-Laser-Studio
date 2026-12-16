@@ -306,33 +306,50 @@ A laser connects in one tab only. To use it in another tab, disconnect it in the
 
 ## Test My Laser
 
-**Help ▸ Test My Laser…** walks you through using your laser with PiLight, one step at a time, and sends a report of
-what happened. Use it when a laser is new to PiLight, when it won't connect, or when something doesn't work as it
+**Help ▸ Test My Laser…** is one short checklist that shows what works and what doesn't, and can send the result to
+PiLight's developer. Use it when a laser is new to PiLight, when it won't connect, or when something doesn't work as it
 should. The **Laser won't connect? Test it…** link under **Connect**, and **My laser won't connect** in the Add a
 laser window, open it too.
 
 > **Warning:** This test fires the laser. Wear the right eye protection for your laser, put scrap material under
 > the head, and stay with the laser while it runs.
 
-The steps depend on your laser:
+First choose what runs the laser:
 
-1. **Connect**: connect, test the link, or type the IP address.
-2. **Laser status**: does what PiLight shows match the laser?
-3. **Move the head** (gantry lasers): home and jog it a little.
-4. **Frame**: trace a square.
-5. **Tiny test burn**: burn a few small squares.
-6. **Measure** and **Camera**, if your laser has them.
-7. **Show PiLight how the manufacturer's app does it**, for some lasers: PiLight records what the app sends, to
-   learn what it can't do yet.
-8. **Send the report.**
+- **PiLight**: try your laser with PiLight. It has to be added to PiLight.
+- **The app that works**, such as LightBurn or xTool Studio: use it as you always do while PiLight records what it and
+  the laser say to each other. This shows how to support a laser PiLight can't run yet. The laser doesn't have to be in
+  PiLight's list.
 
-At each step answer **Worked**, **Didn't work**, **Not sure** or **Skip**, and add a comment if you like. The test
-shapes go on a page of their own, which is removed when the test closes.
+Then follow the five steps:
 
-The report has your answers, what PiLight saw and the log of what it said to the laser. Pairing codes, serial
-numbers and Wi-Fi details are left out. Your answers and comments appear in a public issue on GitHub; your email
-(optional) and the full log are seen only by PiLight's developer. If the report can't be sent, press **Save it as a
-file instead…**.
+1. **Connect the laser.**
+2. **Frame a 20 mm square.**
+3. **Run the square.**
+4. **Run it, pause, resume.**
+5. **Run it, stop partway.**
+
+After each one press **Done, next step**, or **It didn't work** to say what happened, or **Skip**. **Back** returns to
+the step before. When PiLight runs the laser, the square is on a page of its own, which is removed when the test closes.
+
+### Recording another app
+
+PiLight sits between the app and the laser and passes everything on:
+
+- **USB lasers (GRBL)**: add your laser to your app once more, as a network laser at the address PiLight shows
+  (`127.0.0.1`). Your usual one stays as it is.
+- **Network lasers (GRBL and Ruida)**: change the laser's address in your app to the one PiLight shows, and change it
+  back afterwards. PiLight reminds you of the old address.
+- **xTool lasers (Mac only)**: nothing changes in xTool Studio. Your Mac asks for your password once, so PiLight can
+  pass the connection through.
+
+If a step has no data, PiLight says so and tells you what to check. Galvo lasers on USB can't be recorded yet.
+
+### Sending the result
+
+**Send** opens a public page on GitHub with your laser's name, your answers and your notes. The connection log or the
+recording, and your email (optional), go only to PiLight's developer. The passwords, serial numbers and Wi-Fi details
+PiLight recognizes are blanked out first. To look at it yourself or send it another way, press **Save as a file…**.
 
 ## Set Up My Laser
 
@@ -422,7 +439,7 @@ window. **Edit as a Device…** opens it in the Laser Device Editor, to add vers
 ## The connection log
 
 Every time a laser connects, PiLight writes a connection log: what it sent to the laser and what came back. It keeps
-the last 10. The log goes with the report from **Test My Laser…**, which is the easiest way to get it to PiLight's
+the last 10. The log goes with the report from **Test My Laser…** when PiLight runs the laser, which is the easiest way to get it to PiLight's
 developer.
 
 The logs are in the `logs` folder in PiLight's app data folder:
@@ -469,7 +486,7 @@ connected to another laser over USB in this tab, **Test link** asks you to disco
 
 ### Still stuck
 
-Send the report at the end of **Test My Laser…**, or use **Help ▸ Report a Problem…**. Meanwhile you can
+Send the result at the end of **Test My Laser…**, or use **Help ▸ Report a Problem…**. Meanwhile you can
 choose **View ▸ Virtual Laser** to simulate it and get your designs ready.
 
 ## See also

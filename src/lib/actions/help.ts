@@ -25,16 +25,15 @@ export function openSetupChecklist() {
   setState(galvoCard(m) ? { machineDraft: m, setupOpen: true } : { setupOpen: true });
 }
 
-/** Laser test: walk through connecting, framing, a tiny burn, Measure and the camera, and send a report.
- *  For the given laser (just added), or the one picked in the Laser pane. */
-export function openLaserTest(m?: Machine) {
+/** Laser test: five short steps run by PiLight, or by another app while PiLight records it, and a report. For the given
+ *  laser (just added), or the one picked in the Laser pane, or none yet. `runBy`: go straight to testing PiLight. */
+export function openLaserTest(m?: Machine, runBy?: "pilight") {
   const s = getState();
-  const machine = m ?? (s.machine ? { ...s.machine, connKind: s.connKind, address: s.address } : null);
-  if (!machine) return toast("Add a laser first (the + button in the Laser panel).", "error");
+  const now = s.machine && !s.machine.virtualLaser && !s.machine.fileOnly ? { ...s.machine, connKind: s.connKind, address: s.address } : null;
   // the test is of the laser itself
   if (simulating(s)) return toast("Press Stop Simulating in the Laser panel first, then test the laser itself.", "info");
   if (s.connected && m && s.machine?.id !== m.id) disconnectLaser();
-  setState({ laserTest: machine });
+  setState({ laserTest: { machine: m ?? now, runBy } });
 }
 
 export async function reportIssue(kind: "bug" | "feature") {

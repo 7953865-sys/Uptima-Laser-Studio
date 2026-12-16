@@ -479,6 +479,7 @@ pub fn last_text() -> String {
 /// Forget the last recording (a new test session).
 pub fn clear() {
     *SMALL.lock().unwrap() = None;
+    TEXT.lock().unwrap().clear();
     if let Some(p) = LAST.lock().unwrap().take() {
         let _ = std::fs::remove_file(p);
     }

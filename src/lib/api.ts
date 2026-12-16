@@ -89,9 +89,13 @@ export const api = {
   /** `host`: the laser's IP, or its USB port for way "serial". `ports`: the laser's ports (xTool's when left out).
    *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1), "serial" (the same, passed on to USB)
    *  or "ruida" (a Ruida on the network: the app's laser address set to 127.0.0.1) */
-  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point" | "serial" | "ruida", baud?: number) =>
+  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point" | "serial" | "ruida" | "listen", baud?: number) =>
     invoke<string>("recorder_start", { host, ports, way, baud }),
   recorderStop: () => invoke<string>("recorder_stop"),
+  /** a step of the laser test begins: what's recorded from here on is its */
+  recorderMark: (step: string) => invoke<void>("recorder_mark", { step }),
+  /** the finished recording as text, step by step */
+  recorderText: () => invoke<string>("recorder_text"),
   recorderStatus: () => invoke<{ recording: boolean; connections: number; bytes: number; seconds: number; ready: boolean; listen: number | null }>("recorder_status"),
   recorderClear: () => invoke<void>("recorder_clear"),
   /** laser test: fetch the last job the manufacturer's app sent to a newer xTool (kept for the report, private values blanked) */

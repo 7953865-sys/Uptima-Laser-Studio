@@ -5,7 +5,7 @@
   "manufacturer": "Monport",
   "model": "GM Pro MOPA (GM30 / GM60 Pro)",
   "author": "PiLight",
-  "about": "MOPA galvo on a BSL card. Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded (Help ▸ Test My Laser).",
+  "about": "MOPA galvo on a BSL card. Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded.",
   "laser": { "kind": "mopa", "motion": "galvo", "watts": [30, 60], "workArea": { "x": 110, "y": 110 } },
   "driver": { "id": "bsl" },
   "connect": { "start": "usb", "usb": {} },

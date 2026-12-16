@@ -29,9 +29,9 @@ Then look at what PiLight said:
 - Some lasers show a prompt or ask for a button press the first time PiLight connects. Answer it straight away: it
   only waits a few seconds.
 
-Still stuck? Click **Laser won't connect? Test it…** under **Connect**, or choose **Help ▸ Test My Laser…**. It walks
-you through connecting, the laser's status, moving the head, framing, a tiny test burn and (if your laser has them)
-measuring and the camera, step by step. At the end you can send the report to PiLight's developer (see
+Still stuck? Click **Laser won't connect? Test it…** under **Connect**, or choose **Help ▸ Test My Laser…**. It has
+five short steps: connect, frame, run, pause and stop a small square. If another app works with your laser, PiLight can
+record that app doing the same steps. At the end you can send the result to PiLight's developer (see
 [The laser test report](#the-laser-test-report)).
 
 > **Tip:** To check that PiLight and your design are working without a real laser, choose
@@ -250,13 +250,14 @@ else is sent. You don't need an account.
 
 ### The laser test report
 
-At the end of **Help ▸ Test My Laser…**, the last step sends a report: your answers, what PiLight saw, and the log of
-what it said to the laser. Pairing codes, serial numbers and Wi-Fi details are left out.
+At the end of **Help ▸ Test My Laser…** you can send a report: your answers, and the log of what PiLight said to the
+laser or the recording of your other app. The passwords, serial numbers and Wi-Fi details PiLight recognizes are blanked
+out first.
 
-- Your answers, comments and **Anything else?** appear in a public issue on GitHub.
-- Your email (optional) and the full log are only seen by PiLight's developer.
+- Your laser's name, your answers and your notes appear in a public issue on GitHub.
+- Your email (optional) and the full log or recording are only seen by PiLight's developer.
 
-If PiLight can't send it, click **Save it as a file instead…** (or **Save report…**) and keep the file to send later.
+If PiLight can't send it, press **Save as a file…** and keep the file to send later.
 
 ### Is your laser marked unverified?
 

@@ -1080,12 +1080,22 @@ async fn find_link(address: String, tried: String) -> R<linktest::Found> {
     Ok(f)
 }
 
-/// Laser test: record the manufacturer's app talking to the laser (Mac; asks for the system password).
+/// Where a recording is kept until the laser test closes. While one runs its file holds the laser's tokens.
+fn recordings_dir(app: &AppHandle) -> R<std::path::PathBuf> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("recordings");
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+
+/// Laser test: record another app (LightBurn, xTool Studio…) and the laser (`laserlink::recorder`).
 #[tauri::command]
 async fn recorder_start(app: AppHandle, host: String, ports: Option<Vec<u16>>, way: Option<recorder::Way>, baud: Option<u32>) -> R<String> {
     let (ports, way, baud) = (ports.unwrap_or_default(), way.unwrap_or(recorder::Way::Redirect), baud.unwrap_or(115200));
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = connlog::logs_dir(&app).ok_or("No folder for logs.")?;
+        let dir = recordings_dir(&app)?;
+        // an xTool on its USB cable is a network adapter of its own
+        let host = if linktest::is_usb(&host) { linktest::find_xtool_usb()? } else { host };
+        recorder::clear();
         recorder::start(&dir, &host, &ports, way, baud)
     }).await.map_err(|e| e.to_string())?
 }
@@ -1093,6 +1103,18 @@ async fn recorder_start(app: AppHandle, host: String, ports: Option<Vec<u16>>, w
 #[tauri::command]
 async fn recorder_stop() -> R<String> {
     tauri::async_runtime::spawn_blocking(recorder::stop).await.map_err(|e| e.to_string())?
+}
+
+/// Laser test: a step begins; what's recorded from here on belongs to it.
+#[tauri::command]
+fn recorder_mark(step: String) {
+    recorder::mark(&step);
+}
+
+/// Laser test: the finished recording as text, step by step.
+#[tauri::command]
+fn recorder_text() -> String {
+    recorder::last_text()
 }
 
 #[tauri::command]
@@ -1393,6 +1415,10 @@ fn main() {
             // the connection log sees the xTool clients' traffic and everything shown in the Console
             xtool::trace::set(|dir, text| connlog::line(dir, text));
             recorder::set_notes(|text| connlog::line("·", text));
+            // a recording left behind by a crash isn't blanked: gone
+            if let Some(files) = recordings_dir(app.handle()).ok().and_then(|d| std::fs::read_dir(d).ok()) {
+                files.flatten().for_each(|f| drop(std::fs::remove_file(f.path())));
+            }
             // laser events are {session, data}: each goes to its connection's log
             app.listen_any("laser-console", |e| {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(e.payload()) {
@@ -1565,6 +1591,8 @@ fn main() {
             find_network_lasers,
             recorder_start,
             recorder_stop,
+            recorder_mark,
+            recorder_text,
             recorder_status,
             recorder_clear,
             maker_job_fetch,
@@ -1599,6 +1627,9 @@ fn main() {
             // however PiLight quits (its window, ⌘Q, an update), no laser is left running from it
             if let tauri::RunEvent::Exit = e {
                 end_all_sessions(&app.state::<AppState>());
+                // a recording still running holds the laser's tokens: ended and not kept
+                let _ = recorder::stop();
+                recorder::clear();
             }
         });
 }

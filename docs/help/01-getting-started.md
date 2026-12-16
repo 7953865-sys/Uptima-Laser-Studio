@@ -185,8 +185,8 @@ Here is the whole journey once, with a simple square. Each step is explained in 
 
 The **Help** menu has more:
 
-- **Test My Laser…** walks you through connecting, framing and a tiny test burn, and sends a report if something
-  doesn't work.
+- **Test My Laser…** is a short checklist: connect, frame, run, pause and stop a small square. You can send the result to
+  PiLight's developer.
 - **Set Up My Laser…** is a checklist of the things to do once with a new laser.
 - **Using an AI Assistant** explains how to let an AI assistant help you design in PiLight.
 - **Report a Problem…**, **Suggest a Feature…** and **Send Feedback…** let you tell us what you found.

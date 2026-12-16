@@ -66,8 +66,8 @@ export function checklistSteps(m: Machine): Step[] {
   const s: Step[] = [
     {
       id: "test", title: "Connect and a first burn", button: "Test My Laser…",
-      how: "PiLight walks you through connecting, moving the head, framing and a tiny test burn.",
-      look: "The head moves the way the buttons say; the frame and the burn sit where they are on the screen.",
+      how: "PiLight walks you through connecting, then framing, running, pausing and stopping a 20 mm square.",
+      look: "The frame and the burn sit where they are on the screen.",
     },
     {
       id: "focus", title: "Focus", button: autoFocus ? "Focus" : undefined,
@@ -187,7 +187,7 @@ export function SetupChecklist() {
   const m = useStore((s) => s.machine);
   if (!on || !m || galvoCard(m)) return null;
   const open = (id: CheckId) => {
-    if (id === "test") openLaserTest();
+    if (id === "test") openLaserTest(undefined, "pilight");
     else if (id === "focus") focusLaser();
     else if (id === "material") materialTest();
     else if (id === "camera") openCalibrate();

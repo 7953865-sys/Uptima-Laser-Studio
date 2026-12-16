@@ -132,7 +132,7 @@ export function AddLaserWizard() {
     else toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
     if (trial) return void simulateLaser();
     const test = testAfter && !m.virtualLaser && !m.fileOnly;
-    if (test) openLaserTest(m);
+    if (test) openLaserTest(m, "pilight");
     // the setup checklist: under the laser test (drawn before it); a galvo card's is in Laser Settings, which would
     // open beside the test, so that waits for Help ▸ Set Up My Laser…
     if (setupAfter && !m.virtualLaser && !(test && galvoCard(m))) openSetupChecklist();
@@ -169,13 +169,11 @@ export function AddLaserWizard() {
                 </button>
                 <button className="wiz-path stop" onClick={() => {
                   setTrial(false);
-                  // no lasers yet: add it first (by model), then test it
-                  if (!machines.some((x) => !x.virtualLaser && !x.fileOnly)) { setTestAfter(true); setPath("model"); go("model"); }
-                  else go("trouble");
+                  go("trouble");
                 }}>
                   {STOP_ICON}
                   <b>My laser won't connect</b>
-                  <span>Test it step by step. If something doesn't work, PiLight sends a report so it can be fixed.</span>
+                  <span>Test it step by step, or let PiLight record the app that works and learn from it.</span>
                 </button>
               </div>
               <p className="muted-text wiz-restore">
@@ -185,12 +183,13 @@ export function AddLaserWizard() {
           )}
           {step === "trouble" && (
             <div className="wiz-form">
-              <p className="wiz-lead">Which laser? PiLight walks you through connecting, framing and a tiny test burn.</p>
+              <p className="wiz-lead">Which laser? The test takes five short steps.</p>
               <div className="wiz-trouble">
                 {machines.filter((x) => !x.virtualLaser && !x.fileOnly).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((x) => (
                   <button key={x.id} className="btn" onClick={() => { setState({ addLaserOpen: false }); openLaserTest(x); }}>{x.name}</button>
                 ))}
                 <button className="btn" onClick={() => { setTestAfter(true); setPath("model"); go("model"); }}>It isn't added yet: add it first</button>
+                <button className="btn" onClick={() => { setState({ addLaserOpen: false, laserTest: { machine: null } }); }}>It isn't in PiLight's list: record the app that works</button>
               </div>
             </div>
           )}

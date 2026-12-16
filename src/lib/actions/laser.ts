@@ -364,7 +364,7 @@ async function startJobNow() {
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
   if (!s.connected) return toast("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser.", "error");
   if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
-    return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). Help ▸ Test My Laser can record the manufacturer's software setting the power.`, "error");
+    return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). It still has to be learned from the manufacturer's software.`, "error");
   if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
   if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");

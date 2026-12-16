@@ -40,8 +40,8 @@ On a Mac, no driver is needed. On Windows, PiLight reaches the card through the 
 driver from the one the manufacturer's software installs.
 
 > **Note:** PiLight won't start a job on a card when it doesn't yet know how that card sets the power of your laser's
-> source. It tells you so when you press **Start**; framing still works. **Help ▸ Test My Laser…** can record the
-> manufacturer's software setting the power, so PiLight can learn it.
+> source. It tells you so when you press **Start**; framing still works. PiLight still has to learn
+> this from a recording of the manufacturer's software, which it can't make over USB yet.
 
 Other galvo lasers, such as xTool's, connect the way their own manufacturer's lasers do, over Wi-Fi or USB.
 

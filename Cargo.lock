@@ -3199,21 +3199,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pilight-recorder"
-version = "0.25.1"
-dependencies = [
- "base64 0.22.1",
- "laserlink",
- "pilight-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "ureq",
-]
-
-[[package]]
 name = "pin-project-lite"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/grbl-sim", "crates/laserlink", "crates/plugin-host", "crates/xtool", "recorder", "src-tauri"]
+members = ["crates/core", "crates/grbl-sim", "crates/laserlink", "crates/plugin-host", "crates/xtool", "src-tauri"]
 # sample plug-ins build to WebAssembly on their own (npm run build-plugins)
 exclude = ["plugins"]
 

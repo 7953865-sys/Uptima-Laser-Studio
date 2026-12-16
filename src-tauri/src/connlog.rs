@@ -183,9 +183,10 @@ pub fn test_report(app: &AppHandle, report: &Value) -> Result<Vec<u8>, String> {
     let (r, body) = report_and_log(app, report)?;
     let json = serde_json::to_vec_pretty(&r).unwrap_or_default();
     let rec = crate::recorder::last();
-    let mut files: Vec<(&str, &[u8])> = vec![("report.json", &json), ("laser-test.log", &body)];
+    // a recording of another app: what it and the laser said, as text, in the log's place
+    let mut files: Vec<(&str, &[u8])> = vec![("report.json", &json), (if recorded_app(report) { "recording.txt" } else { "laser-test.log" }, &body)];
     if let Some(r) = &rec {
-        files.push(("maker-app-recording.zip", r));
+        files.push(("recording.zip", r));
     }
     // the manufacturer's last job, fetched back from the laser (private values already blanked)
     let job = crate::maker_job::last();
@@ -204,12 +205,33 @@ pub fn relay_url() -> String {
     std::env::var("PILIGHT_RELAY").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| RELAY_URL.to_string())
 }
 
-/// The report with PiLight's version and the computer added, and the session's log (already blanked).
+/// The report is about another app running the laser, not PiLight.
+fn recorded_app(report: &Value) -> bool {
+    report["app"].is_string()
+}
+
+/// The longest text sent along with a recording (it's in the recording in full).
+const MOST_TEXT: usize = 500_000;
+
+fn cut(mut text: String) -> String {
+    if text.len() > MOST_TEXT {
+        let at = (0..=MOST_TEXT).rev().find(|&i| text.is_char_boundary(i)).unwrap_or(0);
+        text.truncate(at);
+        text.push_str("\n(cut short: the rest is in the recording)\n");
+    }
+    text
+}
+
+/// The report with PiLight's version and the computer added, and the session's log (already blanked), or the
+/// recording's text.
 fn report_and_log(app: &AppHandle, report: &Value) -> Result<(Value, Vec<u8>), String> {
-    let log = current_path().ok_or("There's no test log yet.")?;
     let mut r = report.clone();
     r["pilight"] = Value::String(app.package_info().version.to_string());
     r["computer"] = Value::String(crate::os_version());
+    if recorded_app(report) {
+        return Ok((r, cut(crate::recorder::last_text()).into_bytes()));
+    }
+    let log = current_path().ok_or("There's no test log yet.")?;
     Ok((r, std::fs::read(&log).map_err(|e| e.to_string())?))
 }
 
@@ -224,6 +246,9 @@ pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, Strin
     let mut body = serde_json::json!({ "report": r, "log": String::from_utf8_lossy(&log) });
     // the manufacturer's app, recorded with private values blanked (a zip, sent as base64)
     if let Some(rec) = crate::recorder::to_send() {
+        if rec.len() > crate::recorder::MOST_SENT {
+            return Err(format!("This recording is too big to send ({} MB). Save it as a file instead, and attach it to an issue.", rec.len() / 1_048_576));
+        }
         use base64::Engine;
         body["recording"] = Value::String(base64::engine::general_purpose::STANDARD.encode(rec));
     }
@@ -325,6 +350,14 @@ fn prune(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_text_is_cut_between_letters() {
+        assert_eq!(cut("short".into()), "short");
+        let t = cut("é".repeat(MOST_TEXT)); // two bytes each
+        assert!(t.len() < MOST_TEXT + 60 && t.ends_with("recording)\n"));
+        assert!(cut(format!("a{}", "é".repeat(MOST_TEXT))).contains("cut short"));
+    }
 
     #[test]
     fn log_names_carry_the_laser() {
