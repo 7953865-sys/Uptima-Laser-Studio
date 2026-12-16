@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { DEFAULT_BOX, layoutPanels, makeBox, type BoxParams } from "../lib/boxMaker";
-import { commit, getState, layerFor, newId, setState, toast, useStore } from "../lib/store";
-import { api } from "../lib/api";
+import { commit, cutLayerFor, getState, newId, setState, toast, useStore } from "../lib/store";
 import type { Item, Path } from "../lib/types";
 import { Num, Segmented } from "./fields";
 import { fmtDimsU, fmtSizeU } from "../lib/units";
@@ -24,21 +23,20 @@ export function BoxMaker() {
   const extentH = Math.max(...box.panels.map((pn, i) => origins[i].y + pn.h));
   const fits = extentW <= bedW - 10 && extentH <= bedH - 10;
 
-  const create = async () => {
+  const create = () => {
     try {
-      const layerId = layerFor("line");
+      // drawn at their real size: the layer's Kerf offset (half the kerf) makes the fit
+      const { id: layerId, layers } = cutLayerFor(p.kerf / 2, "Box");
       const gid = newId("g");
       const items: Item[] = [];
       for (let i = 0; i < box.panels.length; i++) {
         const pn = box.panels[i];
         const o = origins[i];
-        const placed: Path[] = pn.paths.map((path) => ({ ...path, pts: path.pts.map((q) => ({ x: q.x + o.x + 10, y: q.y + o.y + 10 })) }));
-        // kerf compensation: outlines grow and slot holes shrink by kerf/2
-        const paths = p.kerf > 0 ? await api.offsetPaths(placed, p.kerf / 2, false) : placed;
+        const paths: Path[] = pn.paths.map((path) => ({ ...path, pts: path.pts.map((q) => ({ x: q.x + o.x + 10, y: q.y + o.y + 10 })) }));
         items.push({ kind: "vector", id: newId(), layerId, name: `Box – ${pn.name}`, paths, groupId: gid });
       }
       const doc = getState().doc;
-      commit({ ...doc, items: [...doc.items, ...items] }, { selection: items.map((i) => i.id), boxMakerOpen: false, tool: "select", view: "design" });
+      commit({ ...doc, layers, items: [...doc.items, ...items] }, { activeLayerId: layerId, selection: items.map((i) => i.id), boxMakerOpen: false, tool: "select", view: "design" });
       toast(`Added ${items.length} box panels (${fmtDimsU([box.outer.w, box.outer.d, box.outer.h], units)} outside).${fits ? "" : " They extend past the work area — move or nest them before cutting."}`);
     } catch (e) {
       toast(String(e), "error");
@@ -72,7 +70,7 @@ export function BoxMaker() {
             <div className="grid3">
               <Num label="Thickness" unit="mm" value={p.thickness} min={0.5} step={0.5} onChange={(thickness) => up({ thickness })} hint="Measure your sheet with calipers — it is rarely the nominal size" />
               <Num label="Finger width" unit="mm" value={p.finger} min={2} step={1} onChange={(finger) => up({ finger })} hint="Target width; adjusted so every edge has an odd number of fingers" />
-              <Num label="Kerf" unit="mm" value={p.kerf} min={0} step={0.01} onChange={(kerf) => up({ kerf })} hint="Width of material the beam removes. Tabs grow and slots shrink by half of it, for a snug press fit" />
+              <Num label="Kerf" unit="mm" value={p.kerf} min={0} step={0.01} onChange={(kerf) => up({ kerf })} hint="Width of material the beam removes. Half of it is set as the Kerf offset of the box's Cut layer, so tabs are cut bigger and slots smaller, for a snug press fit" />
             </div>
             <div className="grid3">
               <Num label="Dividers front→back" value={p.dividersX} min={0} max={12} step={1} onChange={(v) => up({ dividersX: Math.round(v), colWidths: undefined })} hint="Walls running front to back — they split the length into columns. Tabs go into the floor and the front/back walls" />

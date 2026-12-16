@@ -583,18 +583,20 @@ export function LayersPanel() {
           )}
           {layer.mode === "line" && (
             <>
-              {/* how each closed cut starts and ends, on one row */}
-              <div className="grid-cut-ends">
-                {!layer.perforate && !layer.tabs && (
-                  <>
-                    <Num label={t("Overcut")} unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint={t("Carry closed cuts past where they started, so the last bit is sure to be through")} />
-                    <Num label={t("Lead-in")} unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint={t("Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off")} />
-                  </>
-                )}
-                <div className="grid-toggle">
-                  <Toggle label={t("Start at corners")} value={layer.startAtCorners} onChange={(startAtCorners) => up({ startAtCorners })} hint={t("Begin each closed cut at a sharp corner, where the small start / stop mark hides, instead of the nearest point")} />
+              {/* how far out closed cuts run, and how each starts and ends, on one row */}
+              {(layer.cut || (!layer.perforate && !layer.tabs)) && (
+                <div className={!layer.cut ? "grid2" : layer.perforate || layer.tabs ? undefined : "grid-cut"}>
+                  {!layer.perforate && !layer.tabs && (
+                    <>
+                      <Num label={t("Overcut")} unit="mm" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint={t("Carry closed cuts past where they started, so the last bit is sure to be through")} />
+                      <Num label={t("Lead-in")} unit="mm" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint={t("Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off")} />
+                    </>
+                  )}
+                  {layer.cut && (
+                    <Num label={t("Kerf offset")} unit="mm" value={layer.kerfOffset ?? 0} step={0.01} onChange={(kerfOffset) => up({ kerfOffset })} hint={t("How far the cut moves outward, to make up for the width the beam burns away: enter half of that width. Outlines get bigger and holes smaller. A negative number moves it inward; 0 cuts right on the line")} />
+                  )}
                 </div>
-              </div>
+              )}
               {!layer.perforate && !layer.tabs && layer.leadIn > 0 && (
                 <Toggle label={t("Lead-out too")} value={layer.leadOut} onChange={(leadOut) => up({ leadOut })} hint={t("Leave the cut the same way, into the scrap")} />
               )}
@@ -607,6 +609,7 @@ export function LayersPanel() {
               <div className="row toggle-pair">
                 <Toggle label={t("Perforate")} value={layer.perforate} onChange={(perforate) => up({ perforate })} hint={t("Dashed cut — for fold lines and tear-off edges")} />
                 {!layer.perforate && <Toggle label={t("Holding tabs")} value={layer.tabs} onChange={(tabs) => up({ tabs })} hint={t("Leave small uncut bridges so parts stay in the sheet")} />}
+                <Toggle label={t("Start at corners")} value={layer.startAtCorners} onChange={(startAtCorners) => up({ startAtCorners })} hint={t("Begin each closed cut at a sharp corner, where the small start / stop mark hides, instead of the nearest point")} />
               </div>
               {layer.perforate && (
                 <div className="grid2">
@@ -726,7 +729,7 @@ const LABELS: Record<string, string> = {
   dither: t("image mode"), bidir: t("bi-directional"), overscan: t("overscan"), airAssist: t("air"), frequencyKhz: t("frequency"), pulseNs: t("pulse"),
   wobble: t("wobble"), wobbleSize: t("wobble size"), wobbleStep: t("wobble step"),
   tabs: t("tabs"), tabCount: t("tab count"), tabSize: t("tab width"), tabsSkipInner: t("skip inner tabs"), crosshatch: t("crosshatch"),
-  startAtCorners: t("start at corners"), cutDirection: t("cut direction"), leadIn: t("lead-in"), leadOut: t("lead-out"), angleStep: t("angle per pass"), fillIndividually: t("fill individually"), zOffset: t("focus offset"), zStep: t("Z step"), outline: t("outline"), outlineSpeed: t("outline speed"), outlinePower: t("outline power"), ramp: t("ramp"), rampLength: t("ramp length"), rampMin: t("ramp start power"), dotWidth: t("dot width"), halftoneCell: t("dot size"), halftoneAngle: t("screen angle"), overcut: t("overcut"), perforate: t("perforation"), perfCut: t("dash"), perfSkip: t("dash gap"),
+  startAtCorners: t("start at corners"), cutDirection: t("cut direction"), leadIn: t("lead-in"), leadOut: t("lead-out"), angleStep: t("angle per pass"), fillIndividually: t("fill individually"), zOffset: t("focus offset"), zStep: t("Z step"), outline: t("outline"), outlineSpeed: t("outline speed"), outlinePower: t("outline power"), ramp: t("ramp"), rampLength: t("ramp length"), rampMin: t("ramp start power"), dotWidth: t("dot width"), halftoneCell: t("dot size"), halftoneAngle: t("screen angle"), kerfOffset: t("kerf offset"), overcut: t("overcut"), perforate: t("perforation"), perfCut: t("dash"), perfSkip: t("dash gap"),
 };
 
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */

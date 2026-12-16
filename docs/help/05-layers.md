@@ -94,9 +94,11 @@ Pick the mode in the **Mode** list at the top of a layer's settings. **Passes** 
 | **Image** | Engraves a picture. |
 | **Tool** | Shown on the design but never burned. |
 
-**Cut** and **Line** burn exactly the same way and have the same settings. The mode labels the layer for its purpose, so
-you can see at a glance which layers cut, and settings you save to the Material Library are listed under the right type.
-Picking **Cut** doesn't make the laser burn deeper: power, speed and passes decide whether it goes through.
+**Cut** and **Line** both run along the lines of your shapes. The difference is [Kerf offset](#kerf-offset-cut-layers): a **Cut** layer
+can make up for the width the beam burns away, so parts come out the size you drew. A **Line** layer always burns right
+on the line. The mode also shows at a glance which layers cut, and settings you save to the Material Library are listed
+under the right type. Picking **Cut** doesn't make the laser burn deeper: power, speed and passes decide whether it goes
+through.
 
 A layer with pictures on it has to stay an **Image** layer, and a layer with shapes or text can't become one.
 Sub-layers can be any mode.
@@ -167,6 +169,40 @@ and ends, and whether the cut is solid, dashed or held by tabs.
 
 <!-- screenshot: a Line layer's settings with Holding tabs on -->
 
+### Kerf offset (Cut layers)
+
+The kerf is the width of material the beam burns away. Cut right on the line, a part comes out smaller than you drew it
+by one kerf, and a hole comes out bigger by the same.
+
+**Kerf offset** (mm) makes up for it by moving the cut. The number is exactly how far the line moves:
+
+- **Positive** moves it outward: outlines a little bigger, holes a little smaller.
+- **Negative** moves it inward: outlines smaller, holes bigger.
+- **0**, the starting value, cuts right on the line.
+
+Your design doesn't change; the moved cut shows in the job preview.
+
+To find your number:
+
+1. Set **Kerf offset** to 0 and cut a 50 mm square.
+2. Measure the piece with calipers. The kerf is 50 minus what you measured.
+3. Enter half of that, since the beam burns away half its width on each side of the line. A piece of 49.8 mm means a
+   kerf of 0.2 mm, so enter 0.1.
+
+It depends on the laser, the material and its thickness, so it's saved with your Cut settings in the Material Library. A
+Cut setting saved without one sets it to 0.
+
+- **Tighter or looser fits.** A bigger number makes joints tighter, a smaller one looser.
+- **Holes** are closed shapes inside another closed shape on the same layer. They move the opposite way by themselves, so
+  both come out right with one number. A shape inside a hole counts as a part again.
+- **Holes on a layer of their own** aren't recognized as holes: they move just as the number says. Give that layer a
+  negative number to make them smaller.
+- **Open lines** have no inside, so they're cut as drawn. Close a shape first if its size matters.
+- **Parts that share an edge**, or lie closer together than the kerf, can't all come out the right size. PiLight warns
+  you in the job preview, and also when a hole or slot is narrower than the kerf.
+
+> **Tip:** Don't use both: if you already grew your shapes with **Tools ▸ Offset Shapes…**, leave **Kerf offset** at 0.
+
 ### Overcut
 
 **Overcut** (mm) carries each closed cut on past where it started, so the last bit is sure to be through. 0 is off;
@@ -217,9 +253,6 @@ widens the kerf (the width of material the beam removes). That helps a deep cut 
 
 - **Wobble size** (mm): the width of the circles. Starts at 0.3 mm.
 - **Wobble step** (mm): how far the beam moves on for each circle. Starts at 0.1 mm.
-
-> **Tip:** There's no kerf setting on a layer. To make parts fit snugly, grow or shrink their outlines with
-> **Tools ▸ Offset Shapes…** before cutting.
 
 ## Fill settings
 
@@ -475,7 +508,7 @@ Any it already has are skipped. Check each one on a scrap piece first.
 
 - **Import…** reads a PiLight library (.json) or a LightBurn library (.clb). PiLight then asks which laser model the
   settings are for; every laser you have of that model lists them, including ones you add later. Check speeds from a
-  LightBurn library before you use them. Line settings with "cut" in their name come in as **Cut**, the others as
+  LightBurn library before you use them. Line settings with "cut" in their name or a kerf offset come in as **Cut**, the others as
   **Line**: change the **Type** of any that are wrong.
 - **Export…** saves the settings shown in the current view as a PiLight .json file, to back up or share.
 

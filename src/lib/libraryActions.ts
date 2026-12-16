@@ -69,7 +69,8 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
   const doc = getState().doc;
   const m = getState().machine;
   const isStarter = e.id.startsWith("starter-");
-  const patch = { ...settingsToApply(e.settings), ...modePatch(libraryType(e)), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } };
+  // a cut saved without a kerf offset sets 0: one measured on another material would be wrong here
+  const patch = { ...settingsToApply(e.settings), ...(libraryType(e) === "cut" ? { kerfOffset: e.settings.kerfOffset ?? 0 } : {}), ...modePatch(libraryType(e)), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } };
   commit({
     ...doc,
     layers: isSubKey(layerId) ? patchSub(doc.layers, layerId, patch) : doc.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),

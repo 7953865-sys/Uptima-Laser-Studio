@@ -204,6 +204,11 @@ pub struct Layer {
     pub tab_size: f64,
     /// no bridges on shapes inside other shapes (holes may drop out)
     pub tabs_skip_inner: bool,
+    /// a Cut layer (the interface's type; `mode` is Line): only these are moved for the kerf
+    pub cut: bool,
+    /// Cut layers: how far cuts move out to the waste side, mm (LightBurn's Kerf offset: half the width the beam burns
+    /// away); negative = the other way, 0 = on the line (`crate::kerf`)
+    pub kerf_offset: f64,
     /// carry closed cuts this many mm past their start (not with tabs / perforation)
     pub overcut: f64,
     /// start closed cuts at sharp corners, where the start mark hides
@@ -316,6 +321,8 @@ impl Default for Layer {
             dot_width: 0.0,
             halftone_cell: 0.8,
             halftone_angle: 45.0,
+            cut: false,
+            kerf_offset: 0.0,
             overcut: 0.0,
             start_at_corners: false,
             cut_direction: CutDirection::Any,

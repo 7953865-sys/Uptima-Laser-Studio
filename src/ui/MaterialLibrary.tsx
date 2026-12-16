@@ -269,6 +269,7 @@ export function MaterialLibrary() {
                     <Num label="Speed" unit="mm/s" value={current.settings.speed} min={0.1} onChange={(speed) => upS({ speed })} />
                     <Num label="Power" unit="%" value={current.settings.powerMax} min={0} max={100} onChange={(powerMax) => upS({ powerMax })} />
                     <Num label="Passes" value={current.settings.passes} min={1} onChange={(v) => upS({ passes: Math.round(v) })} />
+                    {libraryType(current) === "cut" && <Num label="Kerf offset" unit="mm" value={current.settings.kerfOffset ?? 0} step={0.01} onChange={(kerfOffset) => upS({ kerfOffset })} hint="How far the cut moves outward: half the width the beam burns away (negative = inward, 0 = on the line)" />}
                     {current.settings.mode !== "line" && <Num label="Interval" unit="mm" value={current.settings.interval} min={0.001} step={0.01} onChange={(interval) => upS({ interval })} />}
                     {current.settings.mode === "image" && (
                       <Select<Dither> label="Image mode" value={current.settings.dither} onChange={(dither) => upS({ dither })}

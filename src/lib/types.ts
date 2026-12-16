@@ -14,8 +14,8 @@ export interface Layer {
   name: string;
   color: string;
   mode: LayerMode;
-  /** a Line layer labelled Cut: it goes through the material. Only says what the layer is for; it burns exactly like
-   *  any other line (the user, 2026-12-15). Read it through `modeChoice` */
+  /** a Line layer labelled Cut: it goes through the material. The same line settings, and the only one with `kerfOffset`
+   *  (the user, 2026-12-15). Read it through `modeChoice` */
   cut?: boolean;
   speed: number; // mm/s
   powerMax: number; // %
@@ -79,6 +79,9 @@ export interface Layer {
   /** halftone dot cell, mm, and screen angle, degrees */
   halftoneCell: number;
   halftoneAngle: number;
+  /** Cut layers: how far the job's cuts move out to the waste side, mm, as entered (LightBurn's Kerf offset; negative:
+   *  the other way; 0: on the line). Kept on other layers but not used (crates/core/src/kerf.rs) */
+  kerfOffset: number;
   /** mm to carry closed cuts past their start */
   overcut: number;
   /** start closed cuts at sharp corners */

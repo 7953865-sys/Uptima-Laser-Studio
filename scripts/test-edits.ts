@@ -346,6 +346,26 @@ function check(ok: unknown, what: string) {
       A.saveLayerAsEntry(lay.id, { material: "Ply", thickness: 3, name: "", notes: "" });
       check(libraryType(S.getState().library.entries.at(-1)!) === want, `a ${want} layer is saved as a ${want} setting`);
     }
+    // kerf: saved with cuts only, and a cut saved without one sets 0
+    S.updateLayer(lay.id, { ...M.modePatch("cut"), kerfOffset: 0.1 });
+    check(differences(now(), entry).join() === "kerfOffset", "a kerf the setting doesn't have shows as changed");
+    A.saveLayerAsEntry(lay.id, { material: "Ply", thickness: 3, name: "", notes: "" });
+    const withKerf = S.getState().library.entries.at(-1)!;
+    A.applyEntry(lay.id, entry);
+    check(now().kerfOffset === 0 && !differences(now(), entry).length, "a Cut without a kerf sets it to 0");
+    A.applyEntry(lay.id, withKerf);
+    check(withKerf.settings.kerfOffset === 0.1 && now().kerfOffset === 0.1, "a Cut brings its kerf");
+    S.updateLayer(lay.id, M.modePatch("line"));
+    A.saveLayerAsEntry(lay.id, { material: "Ply", thickness: 3, name: "", notes: "" });
+    check(S.getState().library.entries.at(-1)!.settings.kerfOffset === 0, "a Line is saved without a kerf");
+    // the Box Maker's layer
+    let box = S.cutLayerFor(0.15, "Box");
+    check(box.id === lay.id && box.layers.length === 1 && M.modeChoice(box.layers[0]) === "cut" && box.layers[0].kerfOffset === 0.15, "a box goes on the current layer while it's empty");
+    const before = S.getState().doc;
+    S.setState({ doc: { ...before, items: [{ kind: "vector", id: "v", layerId: lay.id, name: "v", paths: [] }] } });
+    box = S.cutLayerFor(0.15, "Box");
+    check(box.layers.length === 2 && box.id !== lay.id && box.layers[0] === before.layers[0] && box.layers[1].kerfOffset === 0.15 && box.layers[1].speed === now().speed, "a layer in use keeps its kerf: the box gets its own");
+    S.setState({ doc: before });
     S.updateLayer(lay.id, M.modePatch("cut"));
     S.addSubLayer(lay.id);
     const key = subKey(lay.id, S.getState().doc.layers[0].subs![0].id);
@@ -355,6 +375,12 @@ function check(ok: unknown, what: string) {
     const { subs: _s, ...plain } = JSON.parse(JSON.stringify(now()));
     check(M.modeChoice(plain) === "cut", "a saved project keeps Cut");
     const lb = importLightBurn(`<LightBurnLibrary><Material name="Ply"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="10"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="90"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries;
+    const lk = importLightBurn(`<LightBurnLibrary><Material name="Ply">${[["Cut", "0.05"], ["Cut", "-0.1"], ["Cut", "0"], ["Scan", "0.05"]].map(([k, v]) => `<Entry Thickness="3" Desc="Edge"><CutSetting type="${k}"><kerf Value="${v}"/></CutSetting></Entry>`).join("")}</Material></LightBurnLibrary>`, null).entries;
+    check(lk.map((e) => `${libraryType(e)} ${e.settings.kerfOffset}`).join() === "cut 0.05,cut -0.1,line 0,fill 0", "LightBurn library settings bring their kerf offset, as Cut");
+    const { parseLbrn } = await import("../src/lib/lbrn");
+    const lp = parseLbrn(`<LightBurnProject>${[["Cut", "0.038"], ["Cut", "-0.1"], ["Cut", "0"], ["Scan", "0.05"]].map(([k, v], i) => `<CutSetting type="${k}"><index Value="${i}"/><kerf Value="${v}"/><SubLayer type="Cut" index="1"><kerf Value="0.2"/></SubLayer></CutSetting>`).join("")}</LightBurnProject>`);
+    check(lp.layers.map((l) => `${M.modeChoice(l.settings as any)} ${l.settings.kerfOffset ?? 0}`).join() === "cut 0.038,cut -0.1,line 0,fill 0", "LightBurn designs bring their kerf offset, as Cut layers");
+    check(lp.layers.every((l) => l.subs[0].cut && l.subs[0].kerfOffset === 0.2), "and so do their sub-layers");
     const lt = importLightBurn(`<LightBurnLibrary><Material name="Gold">${[["Base", "14K Rose", "Scan"], ["Cut", "10-14K Cut", "Cut"], ["Thin Sheet", "Cut", "Cut"], ["Dark", "General", "Scan"]].map(([d, n, k]) => `<Entry Thickness="-1.0000" Desc="${d}" NoThickTitle="${n}"><CutSetting type="${k}"><speed Value="10"/></CutSetting></Entry>`).join("")}</Material></LightBurnLibrary>`, null).entries;
     check(lt.map((e) => typeAndName(e)).join("|") === "Fill · 14K Rose, Base|Cut · 10-14K|Cut · Thin Sheet|Fill · Dark", "LightBurn's titles tell settings apart and say which are cuts");
     check(lb.map((e) => libraryType(e)).join() === "cut,line", "LightBurn settings named Cut come in as cuts");

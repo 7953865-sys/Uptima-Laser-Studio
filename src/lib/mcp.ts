@@ -175,7 +175,7 @@ async function onSelection(ids: string[], f: () => unknown): Promise<string> {
 const LAYER_KEYS: Record<string, keyof Layer> = {
   name: "name", speed: "speed", power_max: "powerMax", power_min: "powerMin", passes: "passes",
   interval: "interval", scan_angle: "scanAngle", crosshatch: "crosshatch", bidirectional: "bidir", dither: "dither",
-  air_assist: "airAssist", offset_pattern: "offsetFill", enabled: "enabled", hidden: "hidden", locked: "locked",
+  air_assist: "airAssist", offset_pattern: "offsetFill", kerf_offset: "kerfOffset", enabled: "enabled", hidden: "hidden", locked: "locked",
 };
 
 /** The layer types as the assistant names them (cut, line, engrave, image), the app's (fill), and the old score. */
@@ -193,6 +193,7 @@ function layerPatch(a: Args): Partial<Layer> {
   }
   if (p.speed !== undefined && !(num(p.speed, "speed") > 0)) throw new Error("speed must be above 0 mm/s.");
   for (const k of ["powerMax", "powerMin"]) if (p[k] !== undefined) p[k] = Math.max(0, Math.min(100, num(p[k], k)));
+  if (p.kerfOffset !== undefined) p.kerfOffset = num(p.kerfOffset, "kerf_offset");
   if (p.passes !== undefined) p.passes = Math.max(1, Math.round(num(p.passes, "passes")));
   if (p.interval !== undefined && !(num(p.interval, "interval") > 0)) throw new Error("interval must be above 0 mm.");
   return p as Partial<Layer>;
@@ -204,7 +205,7 @@ const runLast = (a: Args): Pick<SubLayer, "runLast"> => (a.run_last === undefine
 function subOut(l: Layer, sl: SubLayer) {
   return {
     id: subKey(l.id, sl.id), name: sl.name, type: typeName(sl), speed_mm_s: sl.speed, power_max: sl.powerMax, power_min: sl.powerMin,
-    passes: sl.passes, ...(sl.mode !== "line" ? { interval: sl.interval, scan_angle: sl.scanAngle } : {}),
+    passes: sl.passes, ...(modeChoice(sl) === "cut" ? { kerf_offset: sl.kerfOffset ?? 0 } : {}), ...(sl.mode !== "line" ? { interval: sl.interval, scan_angle: sl.scanAngle } : {}),
     ...(sl.runLast ? { run_last: true } : {}), output: sl.enabled, ...(l.enabled ? {} : { off_with_its_layer: true }),
   };
 }
@@ -212,7 +213,7 @@ function subOut(l: Layer, sl: SubLayer) {
 function layerOut(l: Layer, count: number) {
   return {
     id: l.id, name: l.name, color: l.color, type: typeName(l), speed_mm_s: l.speed, power_max: l.powerMax, power_min: l.powerMin,
-    passes: l.passes, ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}), ...(l.mode === "fill" ? { offset_pattern: !!l.offsetFill } : {}),
+    passes: l.passes, ...(modeChoice(l) === "cut" ? { kerf_offset: l.kerfOffset ?? 0 } : {}), ...(l.mode !== "line" ? { interval: l.interval, scan_angle: l.scanAngle } : {}), ...(l.mode === "fill" ? { offset_pattern: !!l.offsetFill } : {}),
     output: l.enabled, ...(l.hidden ? { hidden: true } : {}), ...(l.locked ? { locked: true } : {}),
     ...(l.material ? { material: l.material.label } : {}), objects: count,
     // sub-layers: more passes over this layer's objects, run right after it, in this order (run_last: after every layer)

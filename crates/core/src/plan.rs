@@ -93,6 +93,11 @@ const CURVE_TOL: f64 = 0.01;
 pub const MAX_MOVES: usize = 20_000_000;
 
 pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, String> {
+    plan_noted(doc, machine, images).map(|(job, _)| job)
+}
+
+/// The job, and what the user should know about it (cuts the kerf couldn't be made up for).
+pub fn plan_noted(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<(Job, Vec<String>), String> {
     // sub-layer outlines of pictures follow what each picture burns
     let traced;
     let doc = if doc.picture_outlines.is_empty() {
@@ -116,6 +121,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     let rapid_feed = plugin.rapid_feed(machine);
     let mut b = Builder { moves: Vec::new(), pos: start, rapid_feed, placed: false };
     let mut sections = Vec::new();
+    let mut notes = Vec::new();
 
     for layer in doc.layers.iter().filter(|l| l.burns()) {
         // Overscan in % of the speed (LightBurn's way; new layers) → mm: of the speed the laser runs the layer at
@@ -150,6 +156,13 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
             .map(|p| p.resolved(CURVE_TOL))
             .filter(|p| p.pts.len() >= 2)
             .collect();
+        let paths = if crate::kerf::applies(layer) {
+            let (moved, said) = crate::kerf::compensate(&paths, layer);
+            notes.extend(said);
+            moved
+        } else {
+            paths
+        };
         let imgs: Vec<&ImageItem> =
             items.iter().filter_map(|i| if let Item::Image(im) = i { Some(im) } else { None }).collect();
 
@@ -192,6 +205,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
                             tabs: false,
                             perforate: false,
                             overcut: 0.0,
+                            kerf_offset: 0.0,
                             ..layer.clone()
                         };
                         plan_lines(&mut b, &paths, &line);
@@ -250,7 +264,7 @@ pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, St
     let mut job = Job { sections, start };
     place(&mut job, machine);
     keep_on_bed(&mut job, machine);
-    Ok(job)
+    Ok((job, notes))
 }
 
 /// Whether the design is turned before planning: a galvo's rotary whose object lies front to back. Every other rotary's

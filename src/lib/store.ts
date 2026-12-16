@@ -3,6 +3,8 @@ import { isSubKey, patchSub, splitKey, subKey, toSub } from "./subLayers";
 import { useSyncExternalStore } from "react";
 import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Output, Progress, SubLayer } from "./types";
 import { freeLayerColor, NEW_LAYER_ORDER, withUniqueColors } from "./layerColors";
+import { modeChoice, modePatch } from "./layerMode";
+import { settingsOf } from "./library";
 import { getPrefs } from "./prefs";
 import { loadAnchor } from "./anchor";
 
@@ -259,6 +261,7 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
     dotWidth: 0,
     halftoneCell: 0.8,
     halftoneAngle: 45,
+    kerfOffset: 0,
     overcut: 0,
     startAtCorners: false,
     cutDirection: "any",
@@ -830,6 +833,22 @@ export function layerFor(mode: "line" | "fill" | "image"): string {
   const nl = makeLayer(state.doc.layers.length, { color: freeLayerColor(state.doc.layers) });
   setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
   return nl.id;
+}
+
+/** A Cut layer with this kerf offset for new parts (the Box Maker), and the layers with it in: the current layer if it's a
+ *  Cut with that offset or has nothing on it, else another Cut with that offset, else a new one with the current
+ *  layer's settings. A layer with objects on it keeps its own, or they'd come out another size. */
+export function cutLayerFor(kerfOffset: number, name: string): { id: string; layers: Layer[] } {
+  const { layers, items } = state.doc;
+  const fits = (l: Layer) => modeChoice(l) === "cut" && Math.abs((l.kerfOffset ?? 0) - kerfOffset) < 1e-9;
+  const active = layers.find((l) => l.id === splitKey(state.activeLayerId)[0]);
+  if (active && fits(active)) return { id: active.id, layers };
+  if (active?.mode === "line" && !items.some((i) => i.layerId === active.id))
+    return { id: active.id, layers: layers.map((l) => (l === active ? { ...l, ...modePatch("cut"), kerfOffset } : l)) };
+  const other = layers.find(fits);
+  if (other) return { id: other.id, layers };
+  const nl = makeLayer(layers.length, { ...(active?.mode === "line" ? settingsOf(active) : {}), ...modePatch("cut"), kerfOffset, name, color: freeLayerColor(layers) });
+  return { id: nl.id, layers: [...layers, nl] };
 }
 
 export function toast(text: string, kind: "info" | "error" = "info") {

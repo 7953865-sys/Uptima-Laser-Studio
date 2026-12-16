@@ -375,11 +375,6 @@ async fn nest_parts(parts: Vec<Vec<Path>>, options: pilight_core::nest::NestOpti
     tauri::async_runtime::spawn_blocking(move || pilight_core::nest::nest(&parts, &options)).await.map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn offset_paths(paths: Vec<Path>, distance: f64, round: bool) -> Vec<Path> {
-    pilight_core::shapes::offset(&paths, distance, round)
-}
-
 /// The Offset form: each object outward, inward or both ways.
 #[tauri::command]
 async fn offset_items(items: Vec<Vec<Path>>, options: pilight_core::shapes::OffsetOptions) -> R<pilight_core::shapes::OffsetResult> {
@@ -1536,7 +1531,6 @@ fn main() {
             fit_curves,
             import_vector,
             pdf_page_count,
-            offset_paths,
             offset_items,
             nest_parts,
             barcode_paths,

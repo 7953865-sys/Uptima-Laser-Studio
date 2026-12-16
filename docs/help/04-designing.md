@@ -339,7 +339,8 @@ The circles you add are circles too, so you can select them with others to make 
 ### Offset
 
 An offset draws an outline again a set distance further out, further in or both, for example a border round a sign or
-an allowance for the kerf (the width of material the beam burns away). Select the shapes, then click the {{tools.offset}} Offset
+a wider margin for a sticker. (To make up for the width the beam burns away, use
+[Kerf offset](05-layers.md#kerf-offset-cut-layers) on a Cut layer instead.) Select the shapes, then click the {{tools.offset}} Offset
 button on the **Shape Tools** toolbar or choose **Tools ▸ Offset Shapes…** (**⇧⌘O**, Ctrl+Shift+O):
 
 - **Outward**, **Inward** or **Both**: which side of the shape. **Both** makes one outline on each side.
@@ -518,7 +519,7 @@ PiLight reads LightBurn project files (.lbrn and .lbrn2), so you can keep using 
 - **File ▸ Import Artwork…** adds its layers and objects to the design that's open.
 
 Each LightBurn layer becomes a PiLight layer with its settings (sub-layers too), and shapes, pictures and groups keep
-their places. Text comes in as the outlines LightBurn saved with it, so it can't be retyped. Text with no saved
+their places. A line layer with a kerf offset comes in as a **Cut** layer with the same number. Text comes in as the outlines LightBurn saved with it, so it can't be retyped. Text with no saved
 outlines is skipped. Barcodes come in as PiLight barcodes you can still edit, at the same size and place; a turned one
 comes in as outlines, and types PiLight doesn't make (Aztec or PDF417, say) are skipped. PiLight tells you what it
 skipped. If the design doesn't fit your work area where it was, it's centered.

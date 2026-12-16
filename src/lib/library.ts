@@ -12,7 +12,7 @@ export type CutSettings = Omit<Layer, "id" | "name" | "color" | "enabled" | "cut
 export const SETTING_KEYS: (keyof CutSettings)[] = [
   "mode", "speed", "powerMax", "powerMin", "passes", "interval", "scanAngle", "dither", "bidir", "overscan", "overscanPct", "overscanAuto",
   "airAssist", "airLevel", "frequencyKhz", "pulseNs", "laserSource", "wobble", "wobbleSize", "wobbleStep",
-  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "angleStep", "fillIndividually", "zOffset", "zStep", "zEvery", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
+  "tabs", "tabCount", "tabSize", "tabsSkipInner", "crosshatch", "angleStep", "fillIndividually", "zOffset", "zStep", "zEvery", "outline", "outlineSpeed", "outlinePower", "ramp", "rampLength", "rampMin", "dotWidth", "halftoneCell", "halftoneAngle", "kerfOffset", "overcut", "startAtCorners", "cutDirection", "leadIn", "leadOut", "perforate", "perfCut", "perfSkip",
 ];
 
 export interface MaterialEntry {
@@ -84,6 +84,7 @@ export function settingsToApply(s: Partial<CutSettings>): Partial<CutSettings> {
 export function settingsOf(l: Layer): CutSettings {
   const s = {} as Record<string, unknown>;
   for (const k of SETTING_KEYS) s[k] = l[k];
+  if (modeChoice(l) !== "cut") s.kerfOffset = 0;
   return s as CutSettings;
 }
 
@@ -91,6 +92,8 @@ export function settingsOf(l: Layer): CutSettings {
 export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
   return SETTING_KEYS.filter((k) => {
     if (k === "mode") return modeChoice(l) !== libraryType(e);
+    // only cuts have a kerf offset; one saved without it counts as 0, which is what applying it sets
+    if (k === "kerfOffset") return modeChoice(l) === "cut" && libraryType(e) === "cut" && Math.abs((l.kerfOffset ?? 0) - (e.settings.kerfOffset ?? 0)) > 1e-9;
     const a = l[k], b = e.settings[k];
     if (b === undefined) return false; // entry saved before this setting existed
     if (typeof b === "boolean") return !!a !== b; // a layer from before the setting existed reads as off
@@ -210,7 +213,7 @@ export function starters(m: Machine | null): MaterialEntry[] {
 export const DEFAULT_SETTINGS: CutSettings = {
   mode: "line", speed: 10, powerMax: 50, powerMin: 0, passes: 1, interval: 0.1, scanAngle: 0, dither: "jarvis",
   bidir: true, overscan: 2.5, overscanPct: 2.5, airAssist: true, airLevel: 100, frequencyKhz: 30, pulseNs: 200, laserSource: "", wobble: false, wobbleSize: 0.3, wobbleStep: 0.1,
-  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, zEvery: 1, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
+  tabs: false, tabCount: 4, tabSize: 0.5, tabsSkipInner: true, crosshatch: false, offsetFill: false, angleStep: 0, fillIndividually: false, zOffset: 0, zStep: 0, zEvery: 1, outline: false, outlineSpeed: 20, outlinePower: 40, ramp: false, rampLength: 1, rampMin: 0, dotWidth: 0, halftoneCell: 0.8, halftoneAngle: 45, kerfOffset: 0, overcut: 0, startAtCorners: false, cutDirection: "any", leadIn: 0, leadOut: true, perforate: false, perfCut: 2, perfSkip: 1,
 };
 
 // ---------------------------------------------------------------- import / export
@@ -287,6 +290,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         airAssist: bool("airassist", true),
         frequencyKhz: v["frequency"] ? num("frequency", 30000) / 1000 : 30,
         pulseNs: num("qpulsewidth", 200),
+        kerfOffset: mode === "line" ? num("kerf", 0) : 0,
       };
       // without a thickness, LightBurn groups settings under a title ("10-14K Yellow", "Golf Ball"): it says what the
       // setting is for, so it's kept in front of the name unless it only names the type
@@ -298,7 +302,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         material,
         thickness,
         name: t.name,
-        ...(mode === "line" ? { cut: saysCut(desc) || saysCut(title) } : {}),
+        ...(mode === "line" ? { cut: saysCut(desc) || saysCut(title) || settings.kerfOffset !== 0 } : {}),
         machineId: machine?.id ?? "",
         machineName: machine?.name ?? "",
         settings,

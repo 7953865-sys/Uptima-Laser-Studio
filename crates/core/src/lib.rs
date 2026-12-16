@@ -12,6 +12,7 @@ pub mod import;
 pub mod imgpreview;
 pub mod machine;
 pub mod model;
+pub mod kerf;
 pub mod nest;
 pub mod output;
 pub mod picture_outline;
@@ -91,12 +92,12 @@ fn burn_points(job: &plan::Job) -> Vec<model::Pt> {
 }
 
 pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Output, String> {
-    let job = plan::plan(doc, machine, images)?;
+    let (job, notes) = plan::plan_noted(doc, machine, images)?;
     let mut stats = gcode::estimate(&job, machine);
     let plugin = plugin::plugin_for(machine);
     // the laser's fixed start and end (the X1 checks its air nozzle, moves its focus and homes: ~15 s a job)
     stats.time_s += plugin.job_overhead_s(machine);
-    let mut warnings = Vec::new();
+    let mut warnings = notes;
     let mut binary = false;
     // Every job goes through the controller's output driver. Drivers that are
     // not written yet fall back to GRBL so the job can still be simulated.

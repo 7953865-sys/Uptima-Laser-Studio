@@ -625,7 +625,7 @@
             "engrave",
             "image"
           ],
-          "description": "cut = burn along the outlines, for going through the material; line = the same burn, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -649,6 +649,10 @@
         "interval": {
           "type": "number",
           "description": "fill / image line spacing, mm"
+        },
+        "kerf_offset": {
+          "type": "number",
+          "description": "cut layers: how far the job's cuts move outward, mm: half the width the beam burns away (outlines bigger, holes inside them on the same layer smaller; holes on a layer of their own need a negative number); negative = inward; 0 = on the line. The design itself doesn't change"
         },
         "scan_angle": {
           "type": "number",
@@ -715,7 +719,7 @@
             "engrave",
             "image"
           ],
-          "description": "cut = burn along the outlines, for going through the material; line = the same burn, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -739,6 +743,10 @@
         "interval": {
           "type": "number",
           "description": "fill / image line spacing, mm"
+        },
+        "kerf_offset": {
+          "type": "number",
+          "description": "cut layers: how far the job's cuts move outward, mm: half the width the beam burns away (outlines bigger, holes inside them on the same layer smaller; holes on a layer of their own need a negative number); negative = inward; 0 = on the line. The design itself doesn't change"
         },
         "scan_angle": {
           "type": "number",
@@ -813,7 +821,7 @@
             "engrave",
             "image"
           ],
-          "description": "cut = burn along the outlines, for going through the material; line = the same burn, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -837,6 +845,10 @@
         "interval": {
           "type": "number",
           "description": "fill / image line spacing, mm"
+        },
+        "kerf_offset": {
+          "type": "number",
+          "description": "cut layers: how far the job's cuts move outward, mm: half the width the beam burns away (outlines bigger, holes inside them on the same layer smaller; holes on a layer of their own need a negative number); negative = inward; 0 = on the line. The design itself doesn't change"
         },
         "scan_angle": {
           "type": "number",
