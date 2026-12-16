@@ -359,7 +359,8 @@ fn pump_tls(id: u64, port: u16, a: &mut Tls1, b: &mut Tls1, log: &Log) -> io::Re
     }
 }
 
-#[cfg(test)]
+// the redirect is a Mac's; Windows refuses a connection from the network address to 127.0.0.1
+#[cfg(all(test, not(windows)))]
 mod redirected {
     use super::*;
 
