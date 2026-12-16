@@ -457,6 +457,22 @@ function check(ok: unknown, what: string) {
     S.setState({ doc: base, selection: [], nodeSel: [] });
   }
 
+  // freehand pen: what was drawn → a steadied outline
+  {
+    const { strokePath } = await import("../src/lib/freehand");
+    const px = 0.2; // mm per screen pixel
+    const snap = (x: number, y: number) => ({ x: Math.round(x / px) * px, y: Math.round(y / px) * px });
+    const arc = (turn: number) => Array.from({ length: 400 }, (_, i) => snap(50 + 30 * Math.cos((i / 399) * turn), 50 + 30 * Math.sin((i / 399) * turn)));
+    const open = strokePath(arc(Math.PI), px)!;
+    const ink = arc(Math.PI);
+    check(!open.closed && open.pts[0].x === ink[0].x && open.pts.at(-1)!.x === ink.at(-1)!.x && open.pts.at(-1)!.y === ink.at(-1)!.y, "Freehand: a stroke starts and ends exactly where it was drawn");
+    check(open.pts.every((q) => Math.abs(Math.hypot(q.x - 50, q.y - 50) - 30) < px), "Freehand: steadied, it stays within a pixel of the hand");
+    const shut = strokePath(arc(2 * Math.PI - 0.03), px)!;
+    check(shut.closed && shut.pts.every((q) => Math.abs(Math.hypot(q.x - 50, q.y - 50) - 30) < px), "Freehand: ending where it started closes the shape");
+    check(!strokePath([], px) && !strokePath([{ x: 1, y: 1 }], px) && !strokePath([{ x: 1, y: 1 }, { x: 1.2, y: 1 }, { x: 1, y: 1 }], px), "Freehand: a click draws nothing");
+    check(strokePath([{ x: 0, y: 0 }, { x: 40, y: 0 }], px)!.pts.length === 2, "Freehand: a quick flick is a line");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

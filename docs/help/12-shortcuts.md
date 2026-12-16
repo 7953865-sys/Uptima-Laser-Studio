@@ -147,7 +147,8 @@ Press a single key on the canvas to pick a tool. These keys don't work while you
 | --- | --- |
 | V | {{tools.select}} Select & move |
 | N | {{tools.node}} Edit nodes |
-| B | {{tools.pen}} Pen (curves) |
+| F | {{tools.pen}} Freehand pen |
+| B | {{tools.curves}} Curves |
 | R | {{shape.rect}} Rectangle |
 | E | {{shape.ellipse}} Ellipse |
 | O | {{shape.polygon}} Polygon |
@@ -167,7 +168,7 @@ Press a single key on the canvas to pick a tool. These keys don't work while you
 | Shift + arrow keys | Nudge 10 times as far |
 | Alt (⌥) + arrow keys | Nudge a tenth as far |
 | Esc | Finish the line or curve being drawn, cancel, deselect, or clear the measurement |
-| Enter | Finish a line or pen path |
+| Enter | Finish a line or curve |
 | Double-click a shape | Edit its nodes |
 
 Nudging works on selected nodes too, when you're editing nodes.
@@ -245,7 +246,7 @@ L, R, T, B and E align in this style, so those tools move to ⌘ (Ctrl):
 | ⌘T | Ctrl+T | Text |
 | ⌘` | Ctrl+` | Edit nodes |
 
-The pen tool has no key in this style. V, N, O, S, H and M pick their tools as before.
+The Curves tool has no key in this style. V, N, F, O, S, H and M pick their tools as before.
 
 ## Mouse and trackpad
 

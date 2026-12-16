@@ -6,7 +6,7 @@ import type { Tool } from "./store";
 import { t } from "./i18n";
 
 export const TOOL_KEYS: Record<string, Tool> = {
-  v: "select", n: "node", b: "pen", r: "rect", e: "ellipse", o: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure",
+  v: "select", n: "node", f: "freehand", b: "pen", r: "rect", e: "ellipse", o: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure",
 };
 
 /** Single keys on the canvas that run a command (like the tool keys: never while typing in a field).
@@ -68,7 +68,7 @@ export function toolKeyLabel(tool: Tool, keys: Record<string, string[]>): string
 export const tipKey = (label: string, key: string) => (key ? t("{label} ({key})", { label, key }) : label);
 
 const TOOL_NAMES: Record<string, string> = {
-  select: "Select & move", node: "Edit nodes", nodeAdd: "Add nodes", nodeDelete: "Delete nodes", nodeCut: "Scissors", pen: "Pen (curves)", rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon",
+  select: "Select & move", node: "Edit nodes", nodeAdd: "Add nodes", nodeDelete: "Delete nodes", nodeCut: "Scissors", freehand: "Freehand pen", pen: "Curves", rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon",
   star: "Star", line: "Line / polyline", text: "Text", pan: "Pan", measure: "Measure",
 };
 
@@ -171,7 +171,7 @@ export function keysMatch(keys: string, typed: Combo, mac: boolean): boolean {
 
 /** Commands that have a key but no menu item of their own, with what they're called. */
 export const EXTRA_COMMANDS: Record<string, string> = {
-  "tool.select": t("Select & move"), "tool.node": t("Edit nodes"), "tool.nodeAdd": t("Add nodes"), "tool.nodeDelete": t("Delete nodes"), "tool.nodeCut": t("Scissors"), "tool.pen": t("Pen (curves)"), "tool.rect": t("Rectangle"),
+  "tool.select": t("Select & move"), "tool.node": t("Edit nodes"), "tool.nodeAdd": t("Add nodes"), "tool.nodeDelete": t("Delete nodes"), "tool.nodeCut": t("Scissors"), "tool.freehand": t("Freehand pen"), "tool.pen": t("Curves"), "tool.rect": t("Rectangle"),
   "tool.ellipse": t("Ellipse"), "tool.polygon": t("Polygon"), "tool.star": t("Star"), "tool.line": t("Line / polyline"), "tool.text": t("Text"),
   "tool.pan": t("Pan"), "tool.measure": t("Measure"),
   "arrange.rotateCCW": t("Rotate 90° counter-clockwise"), "arrange.rotate45CW": t("Rotate 45° clockwise"),

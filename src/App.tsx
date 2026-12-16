@@ -71,7 +71,10 @@ const POINTER_ICON = <MenuIcon id="tools.select" size={20} />;
 const PAN_ICON = <MenuIcon id="tools.pan" size={20} />;
 
 // a pen whose tip trails a freeform line
-const PEN_ICON = <MenuIcon id="tools.pen" size={20} />;
+const FREEHAND_ICON = <MenuIcon id="tools.pen" size={20} />;
+
+// a fountain pen's nib: curves placed point by point
+const CURVES_ICON = <MenuIcon id="tools.curves" size={20} />;
 
 // a sharpened pencil whose lead draws a straight line
 const LINE_ICON = <MenuIcon id="tools.line" size={20} />;
@@ -87,7 +90,8 @@ const MEASURE_ICON = <MenuIcon id="tools.measure" size={20} />;
 const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "select", icon: POINTER_ICON, label: t("Select & move") },
   { id: "text", icon: TEXT_ICON, label: t("Text") },
-  { id: "pen", icon: PEN_ICON, label: t("Pen — click for corners, drag for curves") },
+  { id: "freehand", icon: FREEHAND_ICON, label: t("Freehand pen — press and draw") },
+  { id: "pen", icon: CURVES_ICON, label: t("Curves — click for corners, drag for curves") },
   { id: "line", icon: LINE_ICON, label: t("Line / polyline") },
   { id: "measure", icon: MEASURE_ICON, label: t("Measure — drag between two points") },
   { id: "pan", icon: PAN_ICON, label: t("Pan") },
@@ -370,8 +374,8 @@ export default function App() {
           <aside className="toolrail">
             <ToolGroupButton ids={SELECT_TOOLS} />
             <ShapesButton />
-            <ToolGroupButton ids={LINE_TOOLS} />
-            {(["text", "node", "measure"] as Tool[]).map((id) => {
+            {(["text", "freehand", "node", "measure"] as Tool[]).map((id) => {
+              if (id === "freehand") return <ToolGroupButton key={id} ids={LINE_TOOLS} />;
               if (id === "node") return <NodeToolsButton key={id} />;
               const x = TOOLS.find((o) => o.id === id)!;
               return (
@@ -519,10 +523,10 @@ function ShapesButton() {
 }
 
 // Tools that share a rail button, a flyout like Shapes (the user, 2026-12-10): Select / Pan at the top, then Shapes,
-// then Pen / Line. Node editing has its own (ui/NodeTools.tsx). The button shows whichever of its tools was picked last; click it again (or its
+// Text, then Freehand / Line / Curves. Node editing has its own (ui/NodeTools.tsx). The button shows whichever of its tools was picked last; click it again (or its
 // corner) for the others.
 const SELECT_TOOLS: Tool[] = ["select", "pan"];
-const LINE_TOOLS: Tool[] = ["line", "pen"];
+const LINE_TOOLS: Tool[] = ["freehand", "line", "pen"];
 function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const tool = useStore((s) => s.tool);
   const toolKeys = useStore((s) => s.keyMap);
@@ -548,7 +552,7 @@ function ToolGroupButton({ ids }: { ids: Tool[] }) {
       </button>
       {open && (
         <div className="shapes-pop pointer-pop">
-          <div className="shapes-grid">
+          <div className="shapes-grid" style={{ gridTemplateColumns: `repeat(${items.length}, 40px)` }}>
             {items.map((x) => (
               <button key={x.id} className={tool === x.id ? "on" : ""} title={tip(x)} onClick={() => { setState({ tool: x.id }); setOpen(false); }}>
                 {x.icon}

@@ -55,9 +55,9 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 |---|---|---|
 | {{tools.select}} Select & move / {{tools.pan}} Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
 | {{shape.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
-| {{tools.pen}} Pen / {{tools.line}} Line / polyline (flyout) | **B**, **L** | Pen draws curves and straight segments; Line draws straight lines from point to point |
 | {{tools.text}} **Text** | **T** | Place a line of text and type it |
-| {{tools.node}} Edit nodes / {{tools.nodeAdd}} Add / {{tools.nodeDelete}} Delete / {{tools.nodeCut}} Scissors (flyout) | **N** | Change a shape's outline point by point |
+| {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves (flyout) | **F**, **L**, **B** | Freehand pen draws whatever your hand does; Line draws straight lines from point to point; Curves places curves and corners point by point |
+| {{tools.node}} Edit nodes / {{tools.nodeCut}} Scissors / {{tools.nodeAdd}} Add / {{tools.nodeDelete}} Delete (flyout) | **N** | Change a shape's outline point by point |
 | {{tools.measure}} **Measure** | **M** | Measure the distance between two points |
 | {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
 | {{tools.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
@@ -119,9 +119,18 @@ Select a rectangle, polygon, star, closed line shape or a library shape whose to
 click its pencil button and set **Corner radius**, in mm. Circles, open lines, text and pictures can't take a corner
 radius.
 
-### Pen
+### Freehand pen
 
-The {{tools.pen}} **Pen** (**B**) draws outlines made of curves and corners:
+With the {{tools.pen}} **Freehand pen** (**F**), press the mouse button and draw, as with a pen on paper. Let go to finish.
+
+- PiLight steadies your line and turns it into smooth curves with only a few nodes. Sharp corners stay corners.
+- To close the shape, end where you started. Fill layers only engrave closed shapes.
+- Zoom in for finer detail: the smoothing works at the size you see on screen.
+- Each stroke is its own object. To adjust one, [edit its nodes](#editing-nodes).
+
+### Curves
+
+The {{tools.curves}} **Curves** tool (**B**) draws outlines made of curves and corners, point by point:
 
 1. Click to place a corner point.
 2. Click and drag to place a smooth point; the drag pulls out the curve's handles.
@@ -268,11 +277,11 @@ drawn shape turns it into a plain outline, so its corner radius can't be changed
 Click the node button again, or its corner triangle, to open the flyout. The top row has the tools:
 
 - {{tools.node}} **Edit nodes**: select and move nodes, handles and lines.
+- {{tools.nodeCut}} **Scissors**: click a line to cut it out of the shape, from one node to the next. It turns red before you
+  click. To cut out a shorter piece, add a node at each end of it first.
 - {{tools.nodeAdd}} **Add nodes**: click a line of the shape to add a node there. A dot shows where it will go. The shape
   stays the same until you move the node, which you can do with this tool too.
 - {{tools.nodeDelete}} **Delete nodes**: click a node to delete it. Its neighbors are joined.
-- {{tools.nodeCut}} **Scissors**: click a line to cut it out of the shape, from one node to the next. It turns red before you
-  click. To cut out a shorter piece, add a node at each end of it first.
 
 Cutting a piece out of a closed shape leaves it open. That's fine for Line and Cut layers, but Fill layers only engrave
 closed shapes.
@@ -695,7 +704,8 @@ your own.
 |---|---|
 | **V** | Select & move |
 | **N** | Edit nodes |
-| **B** | Pen |
+| **F** | Freehand pen |
+| **B** | Curves |
 | **L** | Line / polyline |
 | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star |
 | **T** | Text |
@@ -708,7 +718,7 @@ your own.
 | Alt while dragging | Don't snap |
 | Shift-click | Add to or take out of the selection |
 | Arrow keys | Nudge 1 mm (Shift ×10, Alt ×0.1) |
-| **Enter** | Finish a line or pen path |
+| **Enter** | Finish a line or curve |
 | **Esc** | Finish a line or curve / cancel / deselect / clear the measurement |
 | **Delete** / **Backspace** | Delete the selection (or the selected nodes) |
 | Double-click a shape | Edit its nodes (a text: type in it) |

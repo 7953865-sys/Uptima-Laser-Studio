@@ -30,7 +30,9 @@ import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, path
 import { addTangentCircle, canMeasureHeight, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
+import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
+import { strokePath } from "../lib/freehand";
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
 import { PagesBar } from "./Toolbars";
@@ -46,6 +48,7 @@ type Drag =
   | { kind: "nodeMove"; start: Pt; before: Doc; id: string; keys: string[]; moved: boolean; anchor: Pt }
   | { kind: "bend"; start: Pt; before: Doc; id: string; pi: number; seg: number; t: number; moved: boolean }
   | { kind: "pen"; idx: number }
+  | { kind: "ink"; pts: Pt[] }
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "measure" }
@@ -91,6 +94,8 @@ export function DesignCanvas() {
   // picking a tool stops offering tangent circles
   useEffect(() => { stopTangentCircles(); }, [tool]);
   const pen = useRef<CurveNode[]>([]);
+  // freehand strokes let go of, shown as drawn until their curves are fitted (a moment)
+  const inkDone = useRef<Pt[][]>([]);
   const spaceDown = useRef(false);
   const userZoomed = useRef(false);
   const guides = useRef<Guide[]>([]);
@@ -728,6 +733,18 @@ export function DesignCanvas() {
       ctx.restore();
     }
 
+    // freehand strokes
+    for (const ink of [...inkDone.current, ...(drag.current?.kind === "ink" ? [drag.current.pts] : [])]) {
+      ctx.save();
+      ctx.strokeStyle = col("--accent");
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = ctx.lineCap = "round";
+      ctx.beginPath();
+      ink.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // pen preview
     if (tool === "pen" && pen.current.length) {
       const ns = pen.current;
@@ -1009,6 +1026,10 @@ export function DesignCanvas() {
       return;
     }
     if (nodeTool) return onNodeDown(e, p);
+    if (tool === "freehand") {
+      drag.current = { kind: "ink", pts: [p] };
+      return;
+    }
     if (tool === "pen") {
       const ns = pen.current;
       if (ns.length > 2 && Math.hypot(ns[0].x - p.x, ns[0].y - p.y) < 8 / view.scale) return finishPen(true);
@@ -1096,6 +1117,11 @@ export function DesignCanvas() {
       const { sx, sy, ox, oy } = resizeBy(d.box, d.handle, d.anchor, p, e.shiftKey);
       const ids = new Set(d.ids);
       preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? scaleAbout(it, ox, oy, sx, sy) : it)) });
+    } else if (d.kind === "ink") {
+      // every position the mouse went through, not just the last one before this frame
+      const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const ev of all.length ? all : [e.nativeEvent]) d.pts.push(toMm(ev));
+      force((k) => k + 1);
     } else if (d.kind === "pen") {
       // dragging pulls out symmetric handles → a smooth curve node
       const n = pen.current[d.idx];
@@ -1144,6 +1170,7 @@ export function DesignCanvas() {
     guides.current = [];
     if (!d) return;
     if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend") && d.moved)) pushHistory(d.before);
+    if (d.kind === "ink") finishInk(d.pts);
     if (d.kind === "nodeMarquee" && editItem) {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
       const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
@@ -1179,6 +1206,20 @@ export function DesignCanvas() {
       }
       force((n) => n + 1);
     }
+  };
+
+  /** A freehand stroke → a smooth outline with few nodes. */
+  const finishInk = async (ink: Pt[]) => {
+    const px = 1 / view.scale;
+    const path = strokePath(ink, px);
+    if (path) {
+      inkDone.current.push(ink);
+      const paths = await api.fitCurves([path], 1.5 * px, 60).catch(() => [path]);
+      inkDone.current = inkDone.current.filter((x) => x !== ink);
+      addItems([{ kind: "vector", id: newId(), layerId: layerFor("line"), name: "Freehand", paths: paths?.length ? paths : [path] }]);
+      if (getPrefs().selectAfterDraw) setState({ tool: "select" });
+    }
+    force((n) => n + 1);
   };
 
   const finishPen = (closed: boolean) => {
@@ -1258,6 +1299,7 @@ export function DesignCanvas() {
       if (e.key === "Escape") {
         // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
         if (polyline.current.length) { finishLine(false); return; }
+        if (drag.current?.kind === "ink") { onUp(); return; }
         if (pen.current.length) { finishPen(false); return; }
         if (getState().heightPicking && !getState().measuring) { setState({ heightPicking: false }); return; }
         if (getState().headCam.picking) { setState((s) => ({ headCam: { ...s.headCam, picking: false } })); return; }
@@ -1343,6 +1385,7 @@ export function DesignCanvas() {
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 
+        {tool === "freehand" && <span> · {t("press and draw · let go to finish · end where you started to close the shape")}</span>}
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}

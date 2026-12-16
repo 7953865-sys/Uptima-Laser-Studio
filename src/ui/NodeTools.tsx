@@ -1,5 +1,5 @@
 // The rail's node-editing button and its flyout (the user, 2026-12-16; what it offers follows Inkscape's node tool):
-// the tools (edit, add, delete, scissors), then what can be done to the selected nodes, then where the node is. It
+// the tools (edit, scissors, add, delete), then what can be done to the selected nodes, then where the node is. It
 // stays open for clicks on the design, so nodes can be picked while it's up. Right-click has the same (contextMenu.ts).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { breakAtNode, deleteNodes, deleteSegments, joinEnds, moveNodeTo, parseKey, segmentsSelected, setNodeKind, setSegmentKind } from "../lib/actions";
@@ -14,9 +14,9 @@ import { MenuIcon } from "./MenuIcon";
 
 const TOOLS: { id: NodeTool; label: string }[] = [
   { id: "node", label: t("Edit nodes (or double-click a shape)") },
+  { id: "nodeCut", label: t("Scissors: click a line between two nodes to cut it out") },
   { id: "nodeAdd", label: t("Add nodes: click a line of the selected shape") },
   { id: "nodeDelete", label: t("Delete nodes: click a node of the selected shape") },
-  { id: "nodeCut", label: t("Scissors: click a line between two nodes to cut it out") },
 ];
 
 export function NodeToolsButton() {
