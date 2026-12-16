@@ -53,7 +53,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 
 | Button | Key | What it does |
 |---|---|---|
-| {{tools.select}} Select & move / {{tools.pan}} Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
+| {{tools.select}} Select & move / {{tools.pan}} Pan / {{tools.eraser}} Eraser (flyout) | **V**, **H**, **X** | Select, move, resize and rotate objects; drag to move the view; or swipe over shapes to erase them |
 | {{shape.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
 | {{tools.text}} **Text** | **T** | Place a line of text and type it |
 | {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves (flyout) | **F**, **L**, **B** | Freehand pen draws whatever your hand does; Line draws straight lines from point to point; Curves places curves and corners point by point |
@@ -400,6 +400,37 @@ The {{tools.smooth}} Smooth button on the **Shape Tools** toolbar turns jagged o
 smooth curves; sharp corners stay sharp. **Tolerance** is how far the curve may stray from the outline: bigger gives
 fewer nodes and smoother curves. Click **Smooth**.
 
+### Eraser
+
+The {{tools.eraser}} **Eraser** (**X**) is in the flyout of the top button on the tool rail. A small window opens with it and
+stays open while you work:
+
+- **Small, medium or large.** A ring at the mouse shows how much it covers. These are sizes on screen, so zoom in to erase
+  something finer. The bar below the design shows the width.
+
+Swipe over shapes to erase what it passes over: the design shows the cut as you go. Hold **Shift** for a straight swipe, or click once to erase a round spot.
+**Done** or **Esc** puts the eraser away.
+
+What happens depends on how you swipe:
+
+- **Across a shape** cuts a path through it, with new lines along both sides of the eraser, so the pieces are closed shapes. A swipe
+  that ends inside leaves a notch.
+- **Along a line** only takes the line away: nothing is cut and no lines are added. PiLight sees that most of the swipe follows the
+  line. On Fill layers it shaves the edge off instead, so the shape stays closed and filled.
+- **Gaps from earlier erasing** in a shape you swipe through are mended first, so you end up with whole shapes. So are other
+  small gaps in its outline.
+- **Open shapes** are cut the same way and keep a wide opening. A swipe through the opening runs the new lines out to it.
+- **Separate lines** are connected along both sides too, when the swipe crosses two of them on the same layer.
+- **A line with nothing to connect to** just gets a gap.
+- **On Fill layers** a swipe in the middle of a shape makes a hole. On Line and Cut layers a swipe that touches no lines
+  does nothing.
+
+Everything under the eraser is erased, selected or not, so hide or lock layers you want to keep safe. Pictures aren't
+erased. Press **Esc** before you let go to change your mind, or undo afterward.
+
+Text, barcodes and shapes with settings become plain outlines once you've erased part of them. When a
+shape comes apart, each piece is an object of its own, so you can select, move or delete it. **Group** keeps them together.
+
 ### Convert to Bitmap
 
 Right-click shapes or text and choose **Convert to Bitmap** to turn them into one picture in the same place, on an
@@ -705,6 +736,7 @@ your own.
 | **V** | Select & move |
 | **N** | Edit nodes |
 | **F** | Freehand pen |
+| **X** | Eraser |
 | **B** | Curves |
 | **L** | Line / polyline |
 | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star |

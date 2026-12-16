@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
+import { fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
@@ -33,6 +33,7 @@ import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNode
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
 import { strokePath } from "../lib/freehand";
+import { ERASER_PX, eraseAlong, erasedItems } from "../lib/actions/erase";
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
 import { PagesBar } from "./Toolbars";
@@ -49,6 +50,7 @@ type Drag =
   | { kind: "bend"; start: Pt; before: Doc; id: string; pi: number; seg: number; t: number; moved: boolean }
   | { kind: "pen"; idx: number }
   | { kind: "ink"; pts: Pt[] }
+  | { kind: "erase"; pts: Pt[] }
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "measure" }
@@ -94,8 +96,14 @@ export function DesignCanvas() {
   // picking a tool stops offering tangent circles
   useEffect(() => { stopTangentCircles(); }, [tool]);
   const pen = useRef<CurveNode[]>([]);
+  // swipes of the eraser let go of, still being worked out
+  const rubbed = useRef<Pt[][]>([]);
+  // the design as it is after the swipe so far (its first `n` points), shown while swiping
+  const wiped = useRef<{ pts: Pt[]; n: number; items: Item[] } | null>(null);
+  const wiping = useRef(false);
   // freehand strokes let go of, shown as drawn until their curves are fitted (a moment)
   const inkDone = useRef<Pt[][]>([]);
+  const eraserPx = ERASER_PX[usePrefs().eraserSize];
   const spaceDown = useRef(false);
   const userZoomed = useRef(false);
   const guides = useRef<Guide[]>([]);
@@ -107,7 +115,10 @@ export function DesignCanvas() {
   const packed = useStore((s) => packedPreview(s));
   const piece = useStore((s) => packedPiece(s));
   const packing = useStore((s) => s.packing);
-  const drawn = packed ? { ...doc, items: doc.items.map((i) => packed.get(i.id) ?? i) } : doc;
+  const swipes = [...rubbed.current, ...(drag.current?.kind === "erase" ? [drag.current.pts] : [])];
+  // (a swipe is known by its first point: Shift makes a new line from it at every step)
+  const wipe = wiped.current && swipes.some((s) => s[0] === wiped.current!.pts[0]) ? wiped.current : null;
+  const drawn = wipe ? { ...doc, items: wipe.items } : packed ? { ...doc, items: doc.items.map((i) => packed.get(i.id) ?? i) } : doc;
   const camShow = useStore((s) => s.cameraOverlay);
   const camOpacity = useStore((s) => s.cameraOpacity);
   useStore((s) => s.cameraFrameSeq);
@@ -733,6 +744,30 @@ export function DesignCanvas() {
       ctx.restore();
     }
 
+    // the eraser: what it has passed over since the last look at the result is blanked, and a ring shows its size
+    if (swipes.length || (tool === "eraser" && cursor)) {
+      ctx.save();
+      ctx.lineJoin = ctx.lineCap = "round";
+      ctx.strokeStyle = col("--bed");
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = eraserPx;
+      for (const all of swipes) {
+        const s = wipe?.pts[0] !== all[0] ? all : wipe.pts === all ? all.slice(wipe.n) : [];
+        if (!s.length) continue;
+        ctx.beginPath();
+        s.forEach((q, i) => { const v = toPx(q); if (i === 0) { ctx.moveTo(v.x, v.y); ctx.lineTo(v.x + 0.01, v.y); } else ctx.lineTo(v.x, v.y); });
+        ctx.stroke();
+      }
+      if (tool === "eraser" && cursor) {
+        const v = toPx(cursor);
+        ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(v.x, v.y, eraserPx / 2, 0, Math.PI * 2);
+        ctx.strokeStyle = col("--bed"); ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = col("--text"); ctx.lineWidth = 1.25; ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // freehand strokes
     for (const ink of [...inkDone.current, ...(drag.current?.kind === "ink" ? [drag.current.pts] : [])]) {
       ctx.save();
@@ -1026,6 +1061,12 @@ export function DesignCanvas() {
       return;
     }
     if (nodeTool) return onNodeDown(e, p);
+    if (tool === "eraser") {
+      drag.current = { kind: "erase", pts: [p] };
+      showWipe();
+      force((n) => n + 1);
+      return;
+    }
     if (tool === "freehand") {
       drag.current = { kind: "ink", pts: [p] };
       return;
@@ -1117,6 +1158,13 @@ export function DesignCanvas() {
       const { sx, sy, ox, oy } = resizeBy(d.box, d.handle, d.anchor, p, e.shiftKey);
       const ids = new Set(d.ids);
       preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? scaleAbout(it, ox, oy, sx, sy) : it)) });
+    } else if (d.kind === "erase") {
+      const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      // Shift: straight from where it started
+      if (e.shiftKey) d.pts = [d.pts[0], p];
+      else for (const ev of all.length ? all : [e.nativeEvent]) d.pts.push(toMm(ev));
+      showWipe();
+      force((k) => k + 1);
     } else if (d.kind === "ink") {
       // every position the mouse went through, not just the last one before this frame
       const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
@@ -1171,6 +1219,7 @@ export function DesignCanvas() {
     if (!d) return;
     if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend") && d.moved)) pushHistory(d.before);
     if (d.kind === "ink") finishInk(d.pts);
+    if (d.kind === "erase") finishErase(d.pts);
     if (d.kind === "nodeMarquee" && editItem) {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
       const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
@@ -1206,6 +1255,32 @@ export function DesignCanvas() {
       }
       force((n) => n + 1);
     }
+  };
+
+  const finishErase = async (pts: Pt[]) => {
+    const px = 1 / view.scale;
+    rubbed.current.push(pts);
+    await eraseAlong(strokePath(pts, px, false)?.pts ?? [pts[0]], eraserPx * px);
+    rubbed.current = rubbed.current.filter((x) => x !== pts);
+    if (wiped.current?.pts[0] === pts[0]) wiped.current = null;
+    force((n) => n + 1);
+    showWipe();
+  };
+
+  /** What the swipe so far does, as it goes (the user, 2026-12-16): one look at a time, the next as soon as it's there. */
+  const showWipe = async () => {
+    const d = drag.current;
+    // an earlier swipe comes first: this one starts from what it leaves
+    if (wiping.current || d?.kind !== "erase" || rubbed.current.length) return;
+    wiping.current = true;
+    const { pts } = d, n = pts.length, now = getState().doc, px = 1 / view.scale;
+    try {
+      const r = await erasedItems(now, strokePath(pts.slice(), px, false)?.pts ?? [pts[0]], eraserPx * px);
+      if (getState().doc === now) wiped.current = { pts, n, items: r?.items ?? now.items };
+    } catch { /* it says so when the mouse is let go */ }
+    wiping.current = false;
+    force((k) => k + 1);
+    if (drag.current === d && (d.pts !== pts || d.pts.length > n)) showWipe();
   };
 
   /** A freehand stroke → a smooth outline with few nodes. */
@@ -1300,6 +1375,8 @@ export function DesignCanvas() {
         // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
+        // nothing is erased until the mouse is let go
+        if (drag.current?.kind === "erase") { drag.current = null; force((n) => n + 1); return; }
         if (pen.current.length) { finishPen(false); return; }
         if (getState().heightPicking && !getState().measuring) { setState({ heightPicking: false }); return; }
         if (getState().headCam.picking) { setState((s) => ({ headCam: { ...s.headCam, picking: false } })); return; }
@@ -1333,7 +1410,7 @@ export function DesignCanvas() {
     return () => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
   }, []);
 
-  const cursorStyle = (ownFocus && picking) || looking ? "crosshair" : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : "crosshair";
+  const cursorStyle = (ownFocus && picking) || looking ? "crosshair" : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : tool === "eraser" ? "none" : "crosshair";
 
   return (
     <div className="canvas-wrap" ref={wrap}>
@@ -1385,6 +1462,7 @@ export function DesignCanvas() {
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 
+        {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide, finer when you zoom in · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units) })}</span>}
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end where you started to close the shape")}</span>}
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}

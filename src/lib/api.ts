@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { CalCard, CalFit, CalPhoto, Paper, PhotoRead, RulerLengths } from "./galvoCal";
 import type { MeasureHow } from "./caps";
-import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Progress } from "./types";
+import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Pt, Progress } from "./types";
 
 /** A galvo card found on raw USB (`usbscan.rs`). */
 export interface UsbLaser { controller: "bsl" | "bjjcz"; name: string; maker: string; product: string; vid: number; pid: number }
@@ -35,6 +35,9 @@ export const api = {
     invoke<Path[]>("trace_image", { imageId, x, y, w, h, threshold }),
   tracePng: (data: string, x: number, y: number, w: number, h: number, threshold = 0.5) =>
     invoke<Path[]>("trace_png", { data, x, y, w, h, threshold }),
+  /** The eraser: null for an object it doesn't touch, else what's left: `rest` is still that object, and each of
+   *  `pieces` came apart from it. `width` in mm. */
+  eraseShapes: (items: { paths: Path[]; filled: boolean; layer: string }[], line: Pt[], width: number) => invoke<({ rest: Path[]; pieces: Path[][] } | null)[]>("erase_shapes", { items, line, width }),
   booleanOp: (items: Path[][], op: "union" | "subtract" | "intersect" | "exclude") => invoke<Path[]>("boolean_op", { items, op }),
   cleanPaths: (paths: Path[], op: "join" | "dedupe", tolerance: number) =>
     invoke<[Path[], CleanReport]>("clean_paths", { paths, op, tolerance }),

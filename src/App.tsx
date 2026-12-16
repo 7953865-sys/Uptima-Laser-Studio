@@ -24,6 +24,7 @@ import { initMcp } from "./lib/mcp";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
+import { EraserPanel } from "./ui/EraserPanel";
 import { NodeToolsButton } from "./ui/NodeTools";
 import { capsFor } from "./lib/caps";
 import { t } from "./lib/i18n";
@@ -89,6 +90,7 @@ const MEASURE_ICON = <MenuIcon id="tools.measure" size={20} />;
 // drawn (ToolGroupButton)
 const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "select", icon: POINTER_ICON, label: t("Select & move") },
+  { id: "eraser", icon: <MenuIcon id="tools.eraser" size={20} />, label: t("Eraser — swipe over shapes to erase them") },
   { id: "text", icon: TEXT_ICON, label: t("Text") },
   { id: "freehand", icon: FREEHAND_ICON, label: t("Freehand pen — press and draw") },
   { id: "pen", icon: CURVES_ICON, label: t("Curves — click for corners, drag for curves") },
@@ -522,10 +524,10 @@ function ShapesButton() {
   );
 }
 
-// Tools that share a rail button, a flyout like Shapes (the user, 2026-12-10): Select / Pan at the top, then Shapes,
+// Tools that share a rail button, a flyout like Shapes (the user, 2026-12-10): Select / Pan / Eraser at the top, then Shapes,
 // Text, then Freehand / Line / Curves. Node editing has its own (ui/NodeTools.tsx). The button shows whichever of its tools was picked last; click it again (or its
 // corner) for the others.
-const SELECT_TOOLS: Tool[] = ["select", "pan"];
+const SELECT_TOOLS: Tool[] = ["select", "pan", "eraser"];
 const LINE_TOOLS: Tool[] = ["freehand", "line", "pen"];
 function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const tool = useStore((s) => s.tool);
@@ -538,6 +540,20 @@ function ToolGroupButton({ ids }: { ids: Tool[] }) {
   }, [tool, ids]);
   const items = ids.map((id) => TOOLS.find((x) => x.id === id)!);
   const cur = items.find((x) => x.id === last) ?? items[0];
+  // the eraser's window (ui/EraserPanel.tsx) opens with the tool and stays while you swipe, like Nest's (the user,
+  // 2026-12-16); this button's flyout or another one takes its place
+  const erasing = tool === "eraser" && ids.includes("eraser");
+  const [panel, setPanel] = useState(false);
+  useEffect(() => setPanel(erasing), [erasing]);
+  useEffect(() => {
+    if (!erasing) return;
+    const other = (e: MouseEvent) => {
+      const at = (e.target as Element).closest?.(".shapes-btn, .tb-popwrap");
+      if (at && at !== ref.current) setPanel(false);
+    };
+    window.addEventListener("mousedown", other);
+    return () => window.removeEventListener("mousedown", other);
+  }, [erasing]);
   const active = ids.includes(tool);
   const tip = (x: (typeof items)[number]) => tipKey(x.label, toolKeyLabel(x.id, toolKeys));
   return (
@@ -554,13 +570,14 @@ function ToolGroupButton({ ids }: { ids: Tool[] }) {
         <div className="shapes-pop pointer-pop">
           <div className="shapes-grid" style={{ gridTemplateColumns: `repeat(${items.length}, 40px)` }}>
             {items.map((x) => (
-              <button key={x.id} className={tool === x.id ? "on" : ""} title={tip(x)} onClick={() => { setState({ tool: x.id }); setOpen(false); }}>
+              <button key={x.id} className={tool === x.id ? "on" : ""} title={tip(x)} onClick={() => { setState({ tool: x.id }); setOpen(false); if (x.id === "eraser") setPanel(true); }}>
                 {x.icon}
               </button>
             ))}
           </div>
         </div>
       )}
+      {erasing && panel && !open && <EraserPanel />}
     </div>
   );
 }

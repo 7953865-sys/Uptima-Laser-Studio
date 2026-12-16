@@ -5,6 +5,7 @@ pub mod barcode;
 pub mod centerline;
 pub mod cleanup;
 pub mod dither;
+pub mod erase;
 pub mod fit;
 pub mod gcode;
 pub mod geom;

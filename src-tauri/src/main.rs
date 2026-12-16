@@ -236,6 +236,12 @@ async fn fit_curves(paths: Vec<Path>, tolerance: f64, corner_angle: f64) -> Vec<
     .unwrap_or_default()
 }
 
+/// The eraser: for each object None when it isn't touched, else what's left of it.
+#[tauri::command]
+async fn erase_shapes(items: Vec<pilight_core::erase::EraseItem>, line: Vec<pilight_core::model::Pt>, width: f64) -> Result<Vec<Option<pilight_core::erase::Erased>>, String> {
+    tauri::async_runtime::spawn_blocking(move || pilight_core::erase::erase(&items, &line, width, true)).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn boolean_op(items: Vec<Vec<Path>>, op: pilight_core::shapes::BoolOp) -> Vec<Path> {
     pilight_core::shapes::boolean(&items, op)
@@ -1539,6 +1545,7 @@ fn main() {
             trace_image,
             trace_png,
             boolean_op,
+            erase_shapes,
             fit_curves,
             import_vector,
             pdf_page_count,

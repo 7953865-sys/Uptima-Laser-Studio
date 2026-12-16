@@ -457,6 +457,30 @@ function check(ok: unknown, what: string) {
     S.setState({ doc: base, selection: [], nodeSel: [] });
   }
 
+  // the eraser: what came apart is an object of its own (the cutting itself is tested in crates/core/tests/erase.rs)
+  {
+    const { api } = await import("../src/lib/api");
+    const { eraseAlong } = await import("../src/lib/actions/erase");
+    const base = S.getState().doc;
+    const layerId = base.layers[0].id;
+    const sq = (x: number) => ({ closed: true, pts: [{ x, y: 0 }, { x: x + 10, y: 0 }, { x: x + 10, y: 10 }, { x, y: 10 }] });
+    const item = (id: string, x: number) => ({ id, kind: "vector", name: id, layerId, paths: [sq(x)], shape: { type: "rect" } }) as any;
+    S.setState({ doc: { ...base, items: [item("a", 0), item("b", 20), item("gone", 40), item("far", 500)] }, selection: ["a", "b", "gone"], nodeSel: [] });
+    let asked = 0;
+    const real = api.eraseShapes;
+    api.eraseShapes = async (items) => { asked = items.length; return [{ rest: [], pieces: [[sq(0)], [sq(5)]] }, { rest: [sq(20)], pieces: [] }, { rest: [], pieces: [] }]; };
+    await eraseAlong([{ x: -5, y: 5 }, { x: 60, y: 5 }], 2);
+    api.eraseShapes = real;
+    const now = S.getState().doc.items as any[];
+    check(asked === 3, "Eraser: only what's near the swipe is worked on");
+    check(now.length === 4 && new Set(now.map((i) => i.id)).size === 4 && now[0].id === "a" && now[0].paths.length === 1 && now[1].paths.length === 1, "Eraser: each piece is an object of its own");
+    check(!now[0].shape && !now[2].shape && now[3].shape, "Eraser: what it cut is no longer a rectangle with settings; the rest is untouched");
+    check(S.getState().selection.join() === "b", "Eraser: the pieces aren't left selected together");
+    S.undo();
+    check(S.getState().doc.items.map((i) => i.id).join() === "a,b,gone,far", "Eraser: one Undo takes back the swipe");
+    S.setState({ doc: base, selection: [], nodeSel: [] });
+  }
+
   // freehand pen: what was drawn → a steadied outline
   {
     const { strokePath } = await import("../src/lib/freehand");

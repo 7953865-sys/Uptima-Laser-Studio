@@ -146,6 +146,7 @@ Press a single key on the canvas to pick a tool. These keys don't work while you
 | Key | Tool |
 | --- | --- |
 | V | {{tools.select}} Select & move |
+| X | {{tools.eraser}} Eraser |
 | N | {{tools.node}} Edit nodes |
 | F | {{tools.pen}} Freehand pen |
 | B | {{tools.curves}} Curves |
@@ -246,7 +247,7 @@ L, R, T, B and E align in this style, so those tools move to ⌘ (Ctrl):
 | ⌘T | Ctrl+T | Text |
 | ⌘` | Ctrl+` | Edit nodes |
 
-The Curves tool has no key in this style. V, N, F, O, S, H and M pick their tools as before.
+The Curves tool has no key in this style. V, N, F, X, O, S, H and M pick their tools as before.
 
 ## Mouse and trackpad
 
