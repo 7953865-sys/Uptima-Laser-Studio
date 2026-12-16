@@ -4,7 +4,7 @@ PiLight's colors come from a **theme**. Four are built in:
 
 | Theme | Look |
 |---|---|
-| **PiLight** (default) | White and light gray, with the logo's slate green for selections and its gold for highlights (dark: black and charcoal, same green and gold) |
+| **Slate** | White and light gray, with the logo's slate green for selections and its gold for highlights (dark: black and charcoal, same green and gold) |
 | **Midnight Blue** | The original dark blue look (dark only) |
 | **High Contrast** | Black on white, strong borders, for bright rooms and tired eyes (light only) |
 | **Workshop** | Neutral gray with a green accent, and a white work area in both versions |
@@ -19,7 +19,7 @@ PiLight's colors come from a **theme**. Four are built in:
 | **Brass** | Olive-gray with a gold accent |
 | **Denim Apron** | Denim blue and cream: cream panels round a denim surround (light), denim panels round a cream work area (dark) |
 | **Phosphor** | Deep teal with a mint accent; the dark version has a near-white work area |
-| **Drafting Paper** | Cream paper with a blue-ink accent and a pale blue grid |
+| **Drafting Paper** (default) | Cream paper with a blue-ink accent and a pale blue grid |
 
 Each theme has a light and a dark version (except Midnight Blue and High
 Contrast). Pick one in **PiLight ▸ Preferences… ▸ General ▸ Themes**: the

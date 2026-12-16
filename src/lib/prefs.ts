@@ -67,6 +67,8 @@ export interface Prefs {
   grayImports: boolean;
 }
 
+/** How PiLight comes: the user's own settings, 2026-12-15 (not their two shortcuts; speedTime stays "auto", the same
+ *  mm/s in millimeters and in/min for inches). */
 export const DEFAULT_PREFS: Prefs = {
   theme: DEFAULT_THEME,
   themeSystem: false,
@@ -76,7 +78,7 @@ export const DEFAULT_PREFS: Prefs = {
   speedTime: "auto",
   autosaveMinutes: 0.5,
   selectAfterDraw: false,
-  boxSelect: "inside",
+  boxSelect: "direction",
   customKeys: {},
   wheelZooms: false,
   invertWheelZoom: false,
@@ -96,7 +98,7 @@ export const DEFAULT_PREFS: Prefs = {
   imageDpi: 254,
   fitImports: true,
   centerAnchorOnImport: true,
-  showImageAdjustments: false,
+  showImageAdjustments: true,
   grayImports: true,
 };
 

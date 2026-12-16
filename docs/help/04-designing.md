@@ -31,9 +31,9 @@ With the {{tools.select}} **Select & move** tool (**V**):
 - Click an object to select it. Shift-click adds it to the selection, or takes it out.
 - Selected objects glow in the accent color along their outlines, with a dashed box and handles round them all, so
   you can tell a selected shape from an unselected one inside or on top of it.
-- Drag a box round objects to select the ones that sit completely inside it. Shift-drag adds them to what's selected.
-  To select everything the box touches instead, change **Box selection** in **Preferences ▸ Workspace**: **Touching**
-  always, or **By direction** to choose as you drag (right to left touches). A touching box is drawn dashed.
+- Drag a box round objects to select them. Drag left to right to pick only what sits completely inside the box; drag
+  right to left to pick everything it touches (that box is drawn dashed). Shift-drag adds to what's selected. To have
+  it work one way whichever way you drag, change **Box selection** in **Preferences ▸ Workspace**.
 - Clicking any part of a group selects the whole group (see [Groups](#groups)).
 - Drag a selected object to move it. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
   for 10 times that, or Alt for a tenth.

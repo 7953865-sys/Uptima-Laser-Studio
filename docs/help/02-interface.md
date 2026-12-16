@@ -227,9 +227,9 @@ If you have unsaved changes, PiLight asks before it restarts.
 
 ## Themes
 
-A theme sets every color in the window. PiLight comes with many, each in a light and a dark version: Anodized Blue
-(the one it starts with), Slate, Workshop, Moss, Copper, Patina, Amethyst, Garnet, Ember, Laser Orange, Brass,
-Denim Apron, Phosphor and Drafting Paper. There are also **Midnight Blue** (dark only) and **High Contrast** (black
+A theme sets every color in the window. PiLight comes with many, each in a light and a dark version: Drafting
+Paper (the one it starts with), Slate, Workshop, Moss, Anodized Blue, Copper, Patina, Amethyst, Garnet, Ember, Laser
+Orange, Brass, Denim Apron and Phosphor. There are also **Midnight Blue** (dark only) and **High Contrast** (black
 on white, strong borders, for bright rooms and tired eyes).
 
 To pick one, open [Preferences](#preferences) and use **Themes** on the **General** tab:
@@ -316,8 +316,8 @@ It happens straight away, without waiting for **OK**.
   snapping for that move.
 - **Drawing:** **Switch to the Select tool after drawing a shape**. With it off, the drawing tool stays on so you can
   draw several shapes in a row.
-- **Box selection:** what dragging a box round objects selects. **Fully inside** (the start) picks only what sits
-  completely inside the box; **Touching** picks everything the box touches, even just an edge; **By direction** picks
+- **Box selection:** what dragging a box round objects selects. **Fully inside** picks only what sits
+  completely inside the box; **Touching** picks everything the box touches, even just an edge; **By direction** (how it starts) picks
   what's fully inside when you drag left to right, and what it touches when you drag right to left. A box that selects
   what it touches is drawn dashed.
 - **New text:** the **Default font**, **Default height** and **Bold** for text you add.
@@ -328,7 +328,7 @@ It happens straight away, without waiting for **OK**.
   - **Convert color images to grayscale** turns color pictures gray when they come in. With it off, they keep their
     colors on screen and in your project; the laser always engraves them in gray.
   - **Show images with adjustments** shows pictures as they'll engrave, with their brightness, contrast and
-    dithering applied. It only changes what you see: the laser always uses the settings.
+    dithering applied. It's on to start with, and only changes what you see: the laser always uses the settings.
 
 ## Saving and opening projects
 
