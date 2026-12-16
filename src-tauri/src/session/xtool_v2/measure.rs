@@ -22,7 +22,7 @@ impl XtoolV2 {
             client.p3_head_to(x, y)?;
             let d1 = client.p3_distance()?;
             let target = p3::focus_lift(v0, d1);
-            if target > p3::BED_FOCUS_V + 1.0 {
+            if target > p3::BED_FOCUS_V + p3::MOST_BELOW {
                 return Err(format!("the sensor read {d1:.1} mm: lower than the bare bed, so PiLight won't move the bed. Is the head over the material?"));
             }
             let v1 = (target - p3::APPROACH_MARGIN).max(0.0);
@@ -35,9 +35,14 @@ impl XtoolV2 {
                 client.p3_head_to(x, y)?;
             }
             let d2 = client.p3_distance()?;
-            Ok(p3::focus_lift(if moved { v1 } else { v0 }, d2))
+            let v = p3::focus_lift(if moved { v1 } else { v0 }, d2);
+            if v > p3::BED_FOCUS_V + p3::MOST_BELOW {
+                return Err(format!("the sensor read {d2:.1} mm: lower than the bare bed. Is the head over the material?"));
+            }
+            Ok(v)
         };
         let r = measure();
+        self.measured_lift = r.as_ref().ok().copied();
         let _ = self.client.p3_ir(false);
         let _ = self.client.p3_head_to(0.0, 0.0);
         match r {

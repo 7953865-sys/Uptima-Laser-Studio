@@ -180,7 +180,7 @@ export default function App() {
           // a job that never got as far as uploading (laser busy, pairing refused…): the error says why
           if (m.dir === "error" && getState().upload) setState({ upload: null });
           // the laser has the job and waits for its button: say so where people look
-          if (m.dir === "info" && m.text.startsWith("Ready ✓")) showToast(m.text, "info");
+          if (m.dir === "info" && (m.text.startsWith("Ready ✓") || m.text.startsWith("Frame ready ✓"))) showToast(m.text, "info");
         }),
       ),
       // a looping frame ends when the laser goes idle again (stopped, or it ended by itself)

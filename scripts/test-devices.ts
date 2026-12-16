@@ -647,6 +647,9 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const p2 = LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model.startsWith("P2"))!;
   const p2m = fromCatalog(profiles, "xTool", p2)!;
   ok(capsFor(p2m).measure === "bedLift" && capsFor({ ...p2m, options: { ...p2m.options, focus: "measure" } }).measure === "none", "the focus option picks how a P-series laser measures (red dot needs camera data)");
+  ok(capsFor(p2m).noFrame && !capsFor(f2u).noFrame, "no Frame on the P2 / P2S (the F2 Ultra's would start by itself with the CO2 laser on)");
+  const p3m = fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model.startsWith("P3"))!)!;
+  ok(!capsFor(p3m).noFrame && capsFor(p3m).frameWaits && !capsFor(f2u).frameWaits, "the P3 frames, waiting for its button until Stop");
   ok(capsFor({ ...p2m, family: "" }).measure === "none", "an xTool laser on no V2 family gets no V2 capabilities");
   // every laser that Measures gets a request its session takes, with the value it had before (2026-12-06)
   const asked: string[] = [];

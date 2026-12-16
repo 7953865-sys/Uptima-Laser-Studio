@@ -712,6 +712,7 @@
  "Photo": "Foto",
  "Pictures can only go on an Image layer": "Bilder können nur auf eine Bild-Ebene",
  "PiLight": "PiLight",
+ "PiLight can't frame on this laser yet. Take a photo to see where the job goes.": "PiLight kann auf diesem Laser noch keinen Rahmen abfahren. Nimm ein Foto auf, um zu sehen, wo der Auftrag landet.",
  "PiLight can't pause this laser. Use Stop.": "PiLight kann diesen Laser nicht pausieren. Verwende Stopp.",
  "PiLight can't turn a rotary on this laser yet.": "PiLight kann bei diesem Laser noch keine Drehachse drehen.",
  "PiLight can't turn a rotary over this connection yet. Connect with USB to use it.": "PiLight kann über diese Verbindung noch keine Drehachse drehen. Verbinde den Laser dafür über USB.",

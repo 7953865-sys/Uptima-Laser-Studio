@@ -69,6 +69,22 @@ pub(crate) fn gs_translate(raw: &serde_json::Value, prev: &mut String, stop_sent
 mod tests {
     use super::*;
 
+    /// Studio's frame on the P3, as its reports came (2026-12-16): ready again after each trace, until Stop.
+    #[test]
+    fn a_p3_frame_gets_ready_again_after_each_trace() {
+        let (mut prev, mut stop) = (String::new(), false);
+        let mut seen = vec![];
+        for t in ["WORK_PREPARED", "WORK_STARTED", "WORK_PREPARED", "WORK_STARTED", "WORK_PREPARED", "WORK_STOPED"] {
+            let v = serde_json::json!({"url": "/work/status", "data": {"type": t}});
+            for e in gs_translate(&v, &mut prev, &mut stop) {
+                if let Some(a) = e.pointer("/data/0/content/action").and_then(|a| a.as_str()) {
+                    seen.push(a.to_string());
+                }
+            }
+        }
+        assert_eq!(seen, ["ready", "start", "ready", "start", "ready", "cancel"]);
+    }
+
     /// Review finding 29: a stopped job's Stop was still remembered when the next job finished.
     #[test]
     fn a_job_after_a_stopped_one_finishes() {

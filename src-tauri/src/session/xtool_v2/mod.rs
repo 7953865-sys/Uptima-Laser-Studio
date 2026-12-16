@@ -117,6 +117,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         gs_prev: String::new(),
         gs_grid: None,
         gs_stop_sent: false,
+        measured_lift: None,
         bed_focus_v: None,
         last_ping: Instant::now(),
         last_heard: Instant::now(),
@@ -163,6 +164,8 @@ pub(super) struct XtoolV2 {
     /// the F2 Ultra's factory camera grid, fetched with the first photo
     gs_grid: Option<(usize, Vec<(f64, f64)>)>,
     gs_stop_sent: bool,
+    /// P-series: the lift position Measure last focused at (thin material is below the 0 mm height)
+    measured_lift: Option<f64>,
     /// the X1's CO2 focus calibration: fetched when first needed (gantry jobs, frames, Measure,
     /// camera calibration), not at connect — galvo lasers like the F2 Ultra don't have the file
     bed_focus_v: Option<f64>,

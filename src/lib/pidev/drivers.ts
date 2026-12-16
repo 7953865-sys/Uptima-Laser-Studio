@@ -81,6 +81,10 @@ export interface DriverCaps {
   buttonStart?: boolean;
   /** Start stores the job on the laser, and its own panel starts it (a Ruida's `jobStart: "panel"`) */
   panelStart?: boolean;
+  /** PiLight doesn't know a safe way to frame on it: Frame is off */
+  noFrame?: boolean;
+  /** a frame stays ready on the laser, traced at each press of its button, until Stop (the P3) */
+  frameWaits?: boolean;
   /** the laser keeps the last job it ran and gives a copy (the laser test's "Fetch the job") */
   lastJob?: boolean;
   /** how PiLight can record the manufacturer's app talking to it (docs/LASER-TEST.md): xTool's protocol through
@@ -277,8 +281,10 @@ export const DRIVERS: DriverDescriptor[] = [
     // what the P-series does differently from the X1 and F2 Ultra (recorded on the P3 and P2S, 2026-12-01/02)
     options: {
       rasterRules: { values: ["x1", "pSeries"], default: "x1", hint: "How fills and pictures run: the X1's run-ups and top raster speed, or the P-series' run-ups, accelerations and start time (as xTool Studio)" },
-      jobFormat: { values: ["xf", "gcode"], default: "xf", hint: "Jobs go as an .xf file (F2 Ultra) or one packed G-code file (P-series)" },
-      jobStart: { values: ["liftTable", "upload"], default: "liftTable", hint: "G-code jobs: sent with the request that sets the table (P3) or as a plain upload with the lid shut (P2, P2S)" },
+      jobFormat: { values: ["xf", "gcode"], default: "xf", hint: "Jobs go as an .xf file (F2 Ultra) or one packed G-code file (P-series)", caps: { gcode: { frameWaits: true } } },
+      jobStart: { values: ["liftTable", "upload"], default: "liftTable", hint: "G-code jobs: sent with the request that sets the table (P3) or as a plain upload with the lid shut (P2, P2S)",
+        // framing was recorded on the P3 only, and the F2 Ultra's frame starts by itself with the laser on: never send that
+        caps: { upload: { noFrame: true } } },
       camera: { values: ["auto", "lidOpen", "overview"], default: "auto", hint: "Photos: the laser's usual cameras, the camera in the lid (opened first), or a fixed overview camera above the bed" },
       // the F2 Ultra's .xf has a repeat count per layer: a 256-pass coin is one pass and the count (2026-12-08;
       // not yet run on the laser)

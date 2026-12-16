@@ -712,6 +712,7 @@
  "Photo",
  "Pictures can only go on an Image layer",
  "PiLight",
+ "PiLight can't frame on this laser yet. Take a photo to see where the job goes.",
  "PiLight can't pause this laser. Use Stop.",
  "PiLight can't turn a rotary on this laser yet.",
  "PiLight can't turn a rotary over this connection yet. Connect with USB to use it.",

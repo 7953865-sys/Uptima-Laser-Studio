@@ -470,6 +470,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   const BUSY = "The laser is running a job. Frame when it's done, or stop it first.";
   if (busy()) return toast(BUSY, "info");
   if (s.framing) return; // already tracing
+  if (s.machine && capsFor(s.machine).noFrame && !simulating(s)) return toast(t("PiLight can't frame on this laser yet. Take a photo to see where the job goes."), "error");
   if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
   const before = stops;
   const out = await frameOutput();
@@ -494,7 +495,8 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
       m,
     );
     // galvo lasers (USB cards, xTool galvos) keep tracing until stopped: the Frame button then reads "Framing…"
-    const loops = s.connKind === "usb-galvo" || m.motion === "galvo";
+    // (and the P3 keeps the frame ready for its button until then)
+    const loops = s.connKind === "usb-galvo" || m.motion === "galvo" || capsFor(m).frameWaits;
     return api
       .frameXtoolV2(s.session, [...loop, loop[0]], placedMachine(m), s.materialHeight)
       .then(() => { if (loops) setState({ framing: true }); })

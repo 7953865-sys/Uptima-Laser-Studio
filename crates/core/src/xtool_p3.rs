@@ -33,9 +33,22 @@ pub const BED_FOCUS_V: f64 = 179.85;
 /// Measure stops the bed this far short of focus, then reads again (as Studio does).
 pub const APPROACH_MARGIN: f64 = 1.5;
 
-/// The lift position that focuses on material `height` mm thick.
+/// How far past `BED_FOCUS_V` a measured focus may be, mm. Thin material on the slats reads below the 0 mm the wood gave:
+/// Studio focused a sheet under 1 mm at V 181.0 (first reading 181.2; the user's P3, 2026-12-16), bare slats 181.5.
+/// Farther is a hole or off the bed.
+pub const MOST_BELOW: f64 = 2.0;
+
+/// The lift position that focuses on material `height` mm thick; a little below 0 when Measure found it there.
 pub fn lift_for_height(height: f64) -> f64 {
-    BED_FOCUS_V - height.max(0.0)
+    BED_FOCUS_V - height.max(-MOST_BELOW)
+}
+
+/// The height a job is written for: what's shown (never below 0), or at 0 the focus Measure found below it.
+pub fn job_height(shown: f64, measured_lift: Option<f64>) -> f64 {
+    match measured_lift {
+        Some(v) if shown < 0.05 && v > BED_FOCUS_V => BED_FOCUS_V - v,
+        _ => shown.max(0.0),
+    }
 }
 
 /// The material height a focused lift position means (0 for the bare bed).
@@ -229,6 +242,42 @@ pub fn p3_gcode(job: &Job, m: &Machine, height: f64) -> String {
     g
 }
 
+/// A frame as xTool Studio sends one (2026-12-16): plain text, a job's vector block with the laser and its air off,
+/// through `path` with the bed at `lift`. Points off the bed are held at its edge (true if any was).
+pub fn p3_frame_gcode(path: &[(f64, f64)], m: &Machine, lift: f64) -> Result<(String, bool), String> {
+    let mut held = false;
+    let mut pts: Vec<(f64, f64)> = vec![];
+    for &(x, y) in path {
+        let (x, y) = m.corrected(x, y);
+        if !x.is_finite() || !y.is_finite() {
+            return Err("the outline has a point that isn't a number".into());
+        }
+        let p = (x.clamp(0.0, m.bed_w), y.clamp(0.0, m.bed_h));
+        held |= (p.0 - x).abs() > 0.01 || (p.1 - y).abs() > 0.01;
+        pts.push(p);
+    }
+    if pts.len() < 2 {
+        return Err("there's nothing to trace".into());
+    }
+    if !lift.is_finite() {
+        return Err("the laser didn't say where its bed is".into());
+    }
+    let mut g = format!("{FRAME_HEAD}G0 V{v} F2400{FRAME_SETUP}G0 V{v} F2400{FRAME_START}", v = num(lift));
+    let (x, y) = pts[0];
+    g.push_str(&format!("G0X{x}Y{y}\nG0Z0.000\nG0X{x}Y{y}\n", x = num(x), y = num(y)));
+    for (i, &(x, y)) in pts[1..].iter().enumerate() {
+        g.push_str(&format!("G1X{}Y{}{}\n", num(x), num(y), if i == 0 { "S0F6000" } else { "" }));
+    }
+    g.push_str(FRAME_END);
+    Ok((g, held))
+}
+
+// Studio's frame file around the two lift moves and the outline, verbatim.
+const FRAME_HEAD: &str = "\r\n# P100 HEAD\r\n\r\n#co2 laser\nM2518S2\n  \r\n# WorkingInfo={\"mode\":\"LIFTING_PLATFORM_PROCESS\"}\r\n# WorkingInfo={\"material\":0}\r\n# WorkingInfo={\"focalLen\":40}\r\n# WorkingInfo={\"speed\":100}\r\n# WorkingInfo={\"power\":3}\r\n\r\n\r\n\r\nM32X19600Y500\r\n\r\n";
+const FRAME_SETUP: &str = "\r\nG4 P1\r\nG0 F30000\r\nG0 X0 Y0\r\nG0 U0\r\n\r\nM4 S0\r\nG1 F1000\r\nM19 S1\r\nM18 S0\r\nM541 S1\r\n\r\n\r\n\n\n\r\n# P100 VECTOR HEAD\r\n\r\nG4 P0.1\r\nG90\r\nM32X19600Y500\r\nM540X350000Y200000\r\n# motion_start\r\n\n# blockConfig={\"powerFactor\":0,\"isVector\":true,\"useOffset\":true,\"offset\":{}}\nM2519S1T0\nM2627 S1.0\n";
+const FRAME_START: &str = "\nG0 F30000\n\nM32X19600Y1000\nM540X200000Y200000\n\n\nM15 S0\nM2509 B0\n  \n";
+const FRAME_END: &str = "# P100 VECTOR TAIL\r\n# motion_end\r\n# END\r\n# P100 TAIL\r\nG4 P0.1\r\nG90\r\n\r\nG0 S0\r\nM3 S0\r\n\r\nG0 Z0\r\nG0 X0 Y0 F30000\r\n\r\nG0 U0 F12000\r\n\r\nG0 F10000\r\nG1 F10000\r\nM109 S0\r\n\r\nM6 P1\r\n\n";
+
 /// The complete `tmp.bgcode` for a job.
 pub fn build_bgcode(job: &Job, m: &Machine, height: f64) -> Result<Vec<u8>, String> {
     if !job.sections.iter().any(|s| s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0)) {
@@ -241,6 +290,35 @@ pub fn build_bgcode(job: &Job, m: &Machine, height: f64) -> Result<Vec<u8>, Stri
 mod tests {
     use super::*;
     use crate::xtool_gs::decode_bgcode;
+
+    #[test]
+    fn frames_like_studio_with_the_laser_off() {
+        let m = Machine { bed_w: 915.0, bed_h: 458.0, ..Default::default() };
+        let (a, b, c, d) = (367.117, 168.437, 423.02, 226.238);
+        let (g, held) = p3_frame_gcode(&[(a, b), (c, b), (c, d), (a, d), (a, b)], &m, 181.0).unwrap();
+        assert!(!held);
+        assert!(g.contains("G0X367.117Y168.437\nG0Z0.000\nG0X367.117Y168.437\nG1X423.02Y168.437S0F6000\nG1X423.02Y226.238\nG1X367.117Y226.238\nG1X367.117Y168.437\n# P100 VECTOR TAIL"));
+        // PILIGHT_P3_FRAME = Studio's own file, out of the recording (never in git): the same to the byte
+        if let Ok(f) = std::env::var("PILIGHT_P3_FRAME") {
+            assert_eq!(g, std::fs::read_to_string(f).unwrap());
+        }
+        // whatever the outline and the laser's settings: no power on any move, and never off the bed
+        let odd = Machine { offset_x: -30.0, scale_y_pct: 5.0, ..m };
+        let (g, held) = p3_frame_gcode(&[(-5.0, 10.0), (2000.0, 10.0), (50.0, 900.0)], &odd, 100.0).unwrap();
+        assert!(held);
+        for l in g.lines().map(str::trim).filter(|l| l.starts_with('G') || l.starts_with("M3 ") || l.starts_with("M4 ") || l.starts_with("M15")) {
+            if let Some((_, s)) = l.split_once('S') {
+                assert!(s.starts_with('0') && !s[1..].starts_with(|c: char| c.is_ascii_digit() || c == '.'), "{l}");
+            }
+            if let Some((x, y)) = l.split_once('X').and_then(|(_, r)| r.split_once('Y')) {
+                let n = |s: &str| s.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-').collect::<String>().parse::<f64>().unwrap();
+                assert!((0.0..=915.0).contains(&n(x)) && (0.0..=458.0).contains(&n(y)), "{l}");
+            }
+        }
+        assert!(g.contains("M2509 B0") && g.contains("G0 V100 F2400"));
+        assert!(p3_frame_gcode(&[(1.0, 1.0)], &odd, 100.0).is_err());
+        assert!(p3_frame_gcode(&[(f64::NAN, 1.0), (1.0, 1.0)], &odd, 100.0).is_err());
+    }
 
     #[test]
     fn packs_like_studio() {
@@ -258,7 +336,19 @@ mod tests {
         // the first, coarse reading: V 30, 287.2 → 174.9, approached to 173.4
         assert!((focus_lift(30.0, 287.2) - APPROACH_MARGIN - 173.4).abs() < 0.01);
         assert!((lift_for_height(height_for_lift(v)) - v).abs() < 1e-9);
-        assert_eq!(lift_for_height(-3.0), BED_FOCUS_V);
+        assert_eq!(lift_for_height(-3.0), BED_FOCUS_V + MOST_BELOW);
+    }
+
+    #[test]
+    fn thin_material_focuses_where_studio_does() {
+        // Studio, 2026-12-16, a sheet under 1 mm: V 30 read 293.5, V 179.7 read 143.6; its jobs used V 181
+        assert!(focus_lift(30.0, 293.5) < BED_FOCUS_V + MOST_BELOW, "Measure goes on");
+        let v = focus_lift(179.7, 143.6);
+        assert!((lift_for_height(job_height(height_for_lift(v), Some(v))) - 181.0).abs() < 1e-6);
+        // a thickness typed since, or thicker material, is what counts
+        assert_eq!(job_height(3.0, Some(v)), 3.0);
+        assert_eq!(job_height(0.0, Some(173.9)), 0.0);
+        assert_eq!(job_height(0.0, None), 0.0);
     }
 
     #[test]

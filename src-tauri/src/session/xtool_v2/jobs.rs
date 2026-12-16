@@ -78,6 +78,7 @@ impl XtoolV2 {
         self.framing = false;
         let tid36 = &task_id[..task_id.len().min(36)];
         // the job file from the laser's plug-in: the P-series' packed G-code or the F2 Ultra's .xf
+        let thickness = if machine.option("jobFormat") == "gcode" { pilight_core::xtool_p3::job_height(thickness, self.measured_lift) } else { thickness };
         let file = job_upload(job, machine, &JobCtx { thickness, bed_focus_v: None });
         // jobs go as one packed G-code file, not the F2 Ultra's .xf (P2, P2S, P3)
         let sent = if self.option("jobFormat") == "gcode" {
@@ -127,9 +128,51 @@ impl XtoolV2 {
         self.last_heard = Instant::now();
     }
 
+    /// P3: the laser-off frame xTool Studio sends, ready for the laser's button until Stop. The bed stays where it is, as
+    /// Studio's does (it asks for the position first), so a wrong material height can't raise the material into the head.
+    fn send_p3_frame(&mut self, h: &Host, path: &[(f64, f64)], machine: &Machine) {
+        use pilight_core::xtool_p3 as p3;
+        self.gs_stop_sent = false;
+        let client = &mut self.client;
+        let mut send = || -> Result<bool, String> {
+            let (_, _, v) = client.p3_coord()?;
+            let (g, held) = p3::p3_frame_gcode(path, machine, v)?;
+            client.p3_send_frame(&g)?;
+            Ok(held)
+        };
+        match send() {
+            Ok(held) => {
+                self.framing = true;
+                // "ready" is still to be read, or on its way: it says so once
+                self.gs_prev = String::new();
+                self.mode = "WorkReady".into();
+                crate::session::emit(h.app, "laser-status", Status { state: "Run".into(), has_pos: false, ..Default::default() });
+                if held {
+                    h.console("info", "Part of the job is off the work area: the frame stops at the edge there.".into());
+                }
+            }
+            Err(e) => {
+                h.console("error", format!("Could not send the frame: {e}"));
+                // not framing: the Frame button goes back
+                crate::session::emit(h.app, "laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
+            }
+        }
+        self.heard();
+    }
+
     pub(super) fn send_frame(&mut self, h: &Host, path: &[(f64, f64)], machine: &Machine, thickness: f64) {
         if self.busy() {
             h.console("error", "The laser is busy with a job; frame when it's idle.".into());
+            return;
+        }
+        if self.gs && self.option("jobFormat") == "gcode" && self.option("jobStart") != "upload" {
+            self.send_p3_frame(h, path, machine);
+            return;
+        }
+        if self.gs && (machine.motion == pilight_core::machine::Motion::Gantry || self.option("jobFormat") == "gcode") {
+            // a P2 / P2S: the P3's frame isn't known to work there, and the F2 Ultra's starts by itself and traces
+            // with the laser on low. On a CO2 laser that would be the CO2 beam, with nobody at the button.
+            h.console("error", "PiLight can't frame on this laser yet, so nothing was sent. Take a photo to see where the job goes.".into());
             return;
         }
         if self.gs {

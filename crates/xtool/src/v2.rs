@@ -610,6 +610,21 @@ impl XtoolV2 {
         Ok(d)
     }
 
+    /// P3: a frame (`xtool_p3::p3_frame_gcode`: the laser is off), as xTool Studio sends one (2026-12-16). It only gets
+    /// ready: each press of the laser's button traces it once, until `gs_processing("stop")`.
+    pub fn p3_send_frame(&mut self, gcode: &str) -> Result<(), String> {
+        self.upload_file(gcode.as_bytes(), "tmpFrame.gcode")?;
+        let tid = self.next_tid();
+        self.send_request_params(
+            "PUT",
+            "/v1/processing/upload/config",
+            json!({"mode": "LIFTING_PLATFORM_PROCESS"}),
+            json!({"gcodeType": "frame", "fileType": "txt", "loopPrint": 0, "mode": "LIFTING_PLATFORM_PROCESS"}),
+            tid,
+        )?;
+        self.gs_reply(tid, "the laser didn't take the frame")
+    }
+
     /// xTool P-series (P3; P2 / P2S the same, per the user): upload `tmp.bgcode` and arm it, as
     /// xTool Studio does (2026-12-02 recording): fileType "bin", mode LIFTING_PLATFORM_PROCESS,
     /// then the estimated time. The machine's button starts it.
@@ -630,6 +645,7 @@ impl XtoolV2 {
 
     /// Upload a frame trace (`tmpFrame.gcode`): it starts at once and repeats until stopped.
     pub fn gs_send_frame(&mut self, gcode: &str) -> Result<(), String> {
+        // starts by itself, with the laser on low: galvos only, never a P-series laser (`p3_send_frame`)
         self.upload_file(gcode.as_bytes(), "tmpFrame.gcode")?;
         let tid = self.next_tid();
         self.send_request_params(

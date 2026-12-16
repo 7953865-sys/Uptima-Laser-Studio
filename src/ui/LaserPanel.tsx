@@ -463,6 +463,7 @@ export function JobPane() {
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc);
   const toFile = useStore((s) => s.connKind === "file" && !s.connected);
   const sim = useStore(simulating);
+  const noFrame = !!machine && capsFor(machine).noFrame && !sim;
   return (
       <Section>
         <div className="job-estimate" title={t("How long the job should take on this machine, from its speeds and acceleration")}>
@@ -492,9 +493,9 @@ export function JobPane() {
             {/* a looping frame: the same button stops it (Stop works too) */}
             <button
               className={`btn${framing ? " on" : ""}`}
-              disabled={!connected || (running && !framing)}
+              disabled={!connected || noFrame || (running && !framing)}
               onClick={framing ? stopLaser : () => frameJob()}
-              title={framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outline round everything that burns") : t("Trace the job's bounding box")}
+              title={noFrame ? t("PiLight can't frame on this laser yet. Take a photo to see where the job goes.") : framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outline round everything that burns") : t("Trace the job's bounding box")}
             >
               {framing ? t("Framing…") : t("Frame")}
             </button>

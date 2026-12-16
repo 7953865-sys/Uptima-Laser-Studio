@@ -50,7 +50,7 @@ function stepsFor(m: Machine): StepDef[] {
     { id: "status", title: "Laser status", short: "Status", question: "Does that match the laser (switched on, not busy)?" },
   ];
   if (canMove) s.push({ id: "move", title: "Move the head", short: "Move", question: "Did the head move the way the buttons say?" });
-  s.push({ id: "frame", title: "Frame", short: "Frame", question: "Did the laser trace the square where it is on the screen?" });
+  if (!c.noFrame) s.push({ id: "frame", title: "Frame", short: "Frame", question: "Did the laser trace the square where it is on the screen?" });
   s.push({ id: "burn", title: "Tiny test burn", short: "Burn", question: "Did each square burn a mark, in the right place?" });
   if (canMeasureHeight({ ...getState(), machine: m })) s.push({ id: "measure", title: "Measure", short: "Measure", question: "Is the measured height close to the real thickness?" });
   if (capsFor(m).camera !== "none") s.push({ id: "camera", title: "Camera", short: "Camera", question: "Did a photo arrive, lined up with the squares on screen?" });

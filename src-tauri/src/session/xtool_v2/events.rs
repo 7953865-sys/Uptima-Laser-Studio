@@ -190,6 +190,8 @@ impl XtoolV2 {
                 self.mode = m.to_string();
                 let state = match m {
                     "WorkPlay" => "Run",
+                    // the P3's frame waits for its button, traced or not: it's on until Stop
+                    "WorkReady" if self.framing => "Run",
                     "WorkPause" => "Hold",
                     _ => "Idle",
                 };
@@ -209,7 +211,7 @@ impl XtoolV2 {
                 let action = ev.pointer("/content/action").and_then(|a| a.as_str()).unwrap_or("");
                 let prev_action = std::mem::replace(&mut self.last_action, action.to_string());
                 if self.framing {
-                    self.frame_event(h, action);
+                    self.frame_event(h, action, &prev_action);
                     continue;
                 }
                 let msg = match action {
@@ -261,8 +263,13 @@ impl XtoolV2 {
     }
 
     /// A process event while a red-dot frame is armed or running.
-    fn frame_event(&mut self, h: &Host, action: &str) {
+    fn frame_event(&mut self, h: &Host, action: &str, before: &str) {
         match action {
+            "ready" if self.option("jobFormat") == "gcode" => {
+                // the P3 gets ready again after each trace
+                self.awaiting_ready = None;
+                h.console("info", if before == "start" { "Traced ✓ — press the button on the laser to trace it again, or press Stop here." } else { "Frame ready ✓ — press the button on the laser to trace it (the laser stays off). Stop ends it." }.into());
+            }
             "ready" if self.gs => self.awaiting_ready = None,
             "ready" => {
                 self.awaiting_ready = None;
