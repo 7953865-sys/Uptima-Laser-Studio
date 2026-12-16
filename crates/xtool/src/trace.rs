@@ -33,6 +33,8 @@ pub fn body(b: &[u8]) -> String {
                 s.to_string()
             }
         }
+        // short ones are the file socket's requests and keep-alives: what they say matters when a transfer fails
+        _ if b.len() <= 16 => format!("<{}>", b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")),
         _ => format!("<{} bytes of data>", b.len()),
     }
 }
