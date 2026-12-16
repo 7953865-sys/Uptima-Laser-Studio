@@ -1,0 +1,25 @@
+name: Suggest a feature
+description: An idea that would make PiLight better.
+labels: ["feature"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like PiLight to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: What are you trying to make or do? How do you do it today (another app, a workaround)?
+  - type: input
+    id: laser
+    attributes:
+      label: Laser (if it matters)
+      placeholder: e.g. xTool X1, Ortur Aufero 2
+  - type: textarea
+    id: extra
+    attributes:
+      label: Pictures or examples
+      description: Screenshots of how another app does it, sketches, sample files.

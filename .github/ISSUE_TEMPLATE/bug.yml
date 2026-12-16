@@ -1,0 +1,66 @@
+name: Report a problem
+description: Something in PiLight doesn't work or looks wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please don't include anything private (passwords, Wi-Fi details, serial numbers): reports are public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: PiLight version
+      description: Shown in the title bar, e.g. 0.1.0
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os_version
+    attributes:
+      label: System version
+      placeholder: e.g. macOS 15.4, Windows 11, Ubuntu 24.04
+  - type: input
+    id: laser
+    attributes:
+      label: Laser
+      description: Maker and model, or "none" / "virtual laser"
+      placeholder: e.g. xTool X1, Ortur Aufero 2, virtual laser
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How it's connected
+      options:
+        - USB
+        - Wi-Fi / network
+        - Not connected / saving files
+        - Virtual laser
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, files or console messages
+      description: Drag screenshots or a small project file here. The Console panel's messages often help.
