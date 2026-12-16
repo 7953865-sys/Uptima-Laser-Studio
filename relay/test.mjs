@@ -33,23 +33,23 @@ globalThis.fetch = async (url, init) => {
   const ok = (o) => new Response(JSON.stringify(o), { status: 200 });
   if (path.endsWith("/installation")) return ok({ id: 42 });
   if (path.endsWith("/access_tokens")) return ok({ token: "inst-token" });
-  if (path.endsWith("/PiLight-issues/issues")) return ok({ number: 7, html_url: "https://github.com/x/PiLight-issues/issues/7" });
+  if (path.endsWith("/PiLight/issues")) return ok({ number: 7, html_url: "https://github.com/x/PiLight/issues/7" });
   return ok({});
 };
-const env = { OWNER: "stevemakeseverything", PUBLIC_REPO: "PiLight-issues", PRIVATE_REPO: "PiLight-reports", APP_ID: "123", APP_KEY: privateKey };
+const env = { OWNER: "stevemakeseverything", PUBLIC_REPO: "PiLight", PRIVATE_REPO: "PiLight-reports", APP_ID: "123", APP_KEY: privateKey };
 const req = new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.2.0" }, body: JSON.stringify({ report: { ...r, jobFetched: true }, log: "line 1\n← reply ✓\n", job: Buffer.from("xf bytes").toString("base64") }) });
 const res = await worker.fetch(req, env);
 const out = await res.json();
 console.log("RESULT:", res.status, out);
 assert(res.status === 200 && out.number === 7, "flow failed");
 for (const c of calls) console.log(c.method ?? "GET", c.path);
-const pub = calls.find((c) => c.path.endsWith("/PiLight-issues/issues"));
+const pub = calls.find((c) => c.path.endsWith("/PiLight/issues"));
 assert(!JSON.stringify(pub.body).includes("tester@example.com"), "email reached the public repo");
 const priv = calls.find((c) => c.path.endsWith("/PiLight-reports/issues"));
 assert(priv.body.body.includes("tester@example.com"), "email missing from the private issue");
 const logPut = calls.find((c) => c.path.endsWith("laser-test.log"));
 assert(Buffer.from(logPut.body.content, "base64").toString() === "line 1\n← reply ✓\n", "log not stored intact");
-assert(calls.every((c) => !c.path.includes("PiLight-issues/contents")), "files written to the public repo");
+assert(calls.every((c) => !c.path.includes("/PiLight/contents")), "files written to the public repo");
 const jobPut = calls.find((c) => c.path.endsWith("PiLight-reports/contents/" + c.path.split("/contents/")[1]) && c.path.endsWith("maker-app-job.xf"));
 assert(jobPut && Buffer.from(jobPut.body.content, "base64").toString() === "xf bytes", "maker's job not stored privately");
 assert(pub.body.body.includes("Fetched from the laser"), "public issue doesn't mention the fetched job");
@@ -65,7 +65,7 @@ const shared = {
 const res2 = await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.5.0" }, body: JSON.stringify({ report: shared }) }), env);
 const out2 = await res2.json();
 assert(res2.status === 200 && out2.number === 7, "laser share failed: " + JSON.stringify(out2));
-const lpub = calls.find((c) => c.path.endsWith("/PiLight-issues/issues"));
+const lpub = calls.find((c) => c.path.endsWith("/PiLight/issues"));
 assert(lpub.body.title === "New laser: Acme Fiber 30", "laser title: " + lpub.body.title);
 assert(!JSON.stringify(lpub.body).includes("maker@example.com") && !JSON.stringify(lpub.body).includes("fieldSize"), "private things in the public laser issue");
 assert(lpub.body.body.includes("9588:9899") && !/@all/.test(lpub.body.body) && lpub.body.body.includes("| Material settings | 1 "), "laser body");
@@ -79,19 +79,19 @@ const works = { kind: "laser-works", pilight: "0.8.0", computer: "macOS 27.2", m
 const send = () => worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.8.0" }, body: JSON.stringify({ report: works }) }), env);
 const res3 = await send();
 assert(res3.status === 200 && (await res3.json()).number === 7, "works report failed");
-const wpub = calls.find((c) => c.path.endsWith("/PiLight-issues/issues") && c.method === "POST");
+const wpub = calls.find((c) => c.path.endsWith("/PiLight/issues") && c.method === "POST");
 assert(wpub.body.title === "Works: Sculpfun S30 / S30 Pro", "works title: " + wpub.body.title);
 assert(wpub.body.body.includes("connected by serial / usb") && !JSON.stringify(wpub.body).includes("nobody@example.com"), "works body");
 assert(calls.every((c) => !c.path.includes("PiLight-reports")), "works report touched the private repo");
 const fake = globalThis.fetch;
 calls.length = 0;
 globalThis.fetch = async (url, init) => {
-  if (url.includes("labels=laser-works")) return new Response(JSON.stringify([{ number: 9, title: "Works: Sculpfun S30 / S30 Pro", html_url: "https://github.com/x/PiLight-issues/issues/9" }]), { status: 200 });
+  if (url.includes("labels=laser-works")) return new Response(JSON.stringify([{ number: 9, title: "Works: Sculpfun S30 / S30 Pro", html_url: "https://github.com/x/PiLight/issues/9" }]), { status: 200 });
   return fake(url, init);
 };
 const out4 = await (await send()).json();
 assert(out4.number === 9, "second confirmation didn't go to the same issue");
-assert(calls.some((c) => c.path.endsWith("/issues/9/comments")) && !calls.some((c) => c.path.endsWith("/PiLight-issues/issues") && c.method === "POST"), "second confirmation opened a new issue");
+assert(calls.some((c) => c.path.endsWith("/issues/9/comments")) && !calls.some((c) => c.path.endsWith("/PiLight/issues") && c.method === "POST"), "second confirmation opened a new issue");
 globalThis.fetch = fake;
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "laser-works" } }) }), env)).status === 400, "works without a model accepted");
 // 6. "It works" with comments: the comments and contact go to a private issue, never the public one
@@ -100,13 +100,13 @@ const res5 = await worker.fetch(new Request("https://relay/report", { method: "P
 assert(res5.status === 200, "works with comments failed");
 const cpriv = calls.find((c) => c.path.endsWith("/PiLight-reports/issues"));
 assert(cpriv && cpriv.body.body.includes("Burned great") && cpriv.body.body.includes("owner@example.com") && !/@all/.test(cpriv.body.body), "works comments not filed privately");
-assert(calls.filter((c) => c.path.includes("PiLight-issues")).every((c) => !JSON.stringify(c.body ?? "").includes("Burned great") && !JSON.stringify(c.body ?? "").includes("owner@example.com")), "works comments reached the public repo");
+assert(calls.filter((c) => c.path.includes("/PiLight/")).every((c) => !JSON.stringify(c.body ?? "").includes("Burned great") && !JSON.stringify(c.body ?? "").includes("owner@example.com")), "works comments reached the public repo");
 // 7. Send Feedback: private only
 calls.length = 0;
 const fb = { kind: "feedback", pilight: "0.8.0", computer: "Windows 11", laser: "Acmer P2", message: "Love the layout.\nWould like a dark theme toggle.", contact: "fan@example.com" };
 const res6 = await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "0.8.0" }, body: JSON.stringify({ report: fb }) }), env);
 assert(res6.status === 200, "feedback failed");
-assert(calls.every((c) => !c.path.includes("PiLight-issues/issues") || c.method !== "POST" ), "feedback opened a public issue");
+assert(calls.every((c) => !c.path.includes("/PiLight/issues") || c.method !== "POST" ), "feedback opened a public issue");
 const fpriv = calls.find((c) => c.path.endsWith("/PiLight-reports/issues"));
 assert(fpriv.body.title === "Feedback: Love the layout." && fpriv.body.body.includes("fan@example.com") && fpriv.body.body.includes("Acmer P2"), "feedback issue: " + JSON.stringify(fpriv.body));
 assert((await worker.fetch(new Request("https://relay/report", { method: "POST", headers: { "x-pilight": "1" }, body: JSON.stringify({ report: { kind: "feedback", message: "  " } }) }), env)).status === 400, "empty feedback accepted");

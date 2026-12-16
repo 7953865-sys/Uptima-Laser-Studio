@@ -1033,9 +1033,6 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .update-progress { display: flex; flex-direction: column; gap: 4px; }
 .update-progress progress { width: 100%; }
 .update-error { color: var(--danger, #d33); }
-.update-token summary { cursor: pointer; }
-.update-token .row { display: flex; gap: 6px; margin-top: 6px; }
-.update-token input { flex: 1; }
 .about-x { position: absolute; top: 8px; right: 8px; }
 .about-logo { width: 180px; height: 180px; flex: none; }
 .about-text { display: flex; flex-direction: column; gap: 6px; text-align: left; }

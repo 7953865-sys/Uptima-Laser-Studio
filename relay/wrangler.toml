@@ -5,7 +5,7 @@ compatibility_date = "2026-11-01"
 
 [vars]
 OWNER = "stevemakeseverything"
-PUBLIC_REPO = "PiLight-issues"
+PUBLIC_REPO = "PiLight"
 PRIVATE_REPO = "PiLight-reports"
 # the GitHub App's ID (a number, on the App's settings page); its private key is the APP_KEY secret
 APP_ID = "6025931"

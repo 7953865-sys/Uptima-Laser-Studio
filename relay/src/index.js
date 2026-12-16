@@ -1,5 +1,5 @@
 // PiLight report relay: PiLight's laser test posts its report here; the relay files it on GitHub as the
-// "PiLight Reports" GitHub App, so testers need no GitHub account. The public issue (PiLight-issues) gets
+// "PiLight Reports" GitHub App, so testers need no GitHub account. The public issue (PiLight) gets
 // the summary; the full log and the tester's email go only into the private repo (PiLight-reports).
 // Free Cloudflare Workers plan; nothing is stored here. Setup: relay/README.md.
 import { feedbackBody, feedbackTitle, labels, laserBody, laserLabels, laserTitle, privateBody, publicBody, title, worksBody, worksLabels, worksLine, worksPrivateBody, worksTitle } from "./issue.js";

@@ -1,10 +1,6 @@
-//! Updates: PiLight checks the latest GitHub release of its (private) repo, and installs it on the
+//! Updates: PiLight checks the latest release on its public website repo, and installs it on the
 //! user's say-so: the Mac app is swapped for the one in the release's DMG and restarted; on Windows the
-//! release's setup program runs. Linux releases have no package yet, so it only says one is out.
-//!
-//! The repo is private, so PiLight needs a GitHub token that can read it: one the user saved in
-//! Help ▸ Check for Updates (kept in PiLight's app-data folder, readable only by the user), else
-//! GH_TOKEN / GITHUB_TOKEN, else the GitHub CLI's own (`gh auth token`).
+//! release's setup program runs. On Linux it says one is out and the release page has the packages.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -16,69 +12,23 @@ use tauri::{AppHandle, Emitter, Manager};
 
 type R<T> = Result<T, String>;
 
-const REPO: &str = "stevemakeseverything/PiLight";
-
-fn token_file(app: &AppHandle) -> R<PathBuf> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("github-token"))
-}
-
-/// The token to use, and where it came from ("saved", "environment", "gh").
-fn token(app: &AppHandle) -> Option<(String, &'static str)> {
-    if let Some(t) = token_file(app).ok().and_then(|p| std::fs::read_to_string(p).ok()) {
-        let t = t.trim().to_string();
-        if !t.is_empty() {
-            return Some((t, "saved"));
-        }
-    }
-    for k in ["GH_TOKEN", "GITHUB_TOKEN"] {
-        if let Ok(t) = std::env::var(k) {
-            if !t.trim().is_empty() {
-                return Some((t.trim().to_string(), "environment"));
-            }
-        }
-    }
-    // apps started from the Dock / Start menu don't get the shell's PATH: try where gh usually lives
-    let mut ghs = vec![PathBuf::from("gh")];
-    if cfg!(target_os = "macos") {
-        ghs.extend(["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].map(PathBuf::from));
-    } else if cfg!(windows) {
-        ghs.push(PathBuf::from(r"C:\Program Files\GitHub CLI\gh.exe"));
-    } else {
-        ghs.extend(["/usr/bin/gh", "/usr/local/bin/gh", "/snap/bin/gh"].map(PathBuf::from));
-    }
-    for gh in ghs {
-        let mut cmd = std::process::Command::new(&gh);
-        cmd.args(["auth", "token"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // no console window
-        }
-        if let Ok(out) = cmd.output() {
-            let t = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if out.status.success() && !t.is_empty() {
-                return Some((t, "gh"));
-            }
-        }
-    }
-    None
-}
+/// The public repo with the website and the release files (until 2026-12-15 the private code repo, with a token).
+const REPO: &str = "stevemakeseverything/PiLight-site";
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(60)).build()
 }
 
-fn github(url: &str, tok: &str, accept: &str) -> R<ureq::Response> {
+fn github(url: &str, accept: &str) -> R<ureq::Response> {
     agent()
         .get(url)
-        .set("Authorization", &format!("Bearer {tok}"))
         .set("Accept", accept)
         .set("User-Agent", "PiLight-updater")
         .set("X-GitHub-Api-Version", "2022-11-28")
         .call()
         .map_err(|e| match e {
-            ureq::Error::Status(401, _) => "GitHub didn't accept the token. Save a new one below.".to_string(),
-            ureq::Error::Status(404, _) => "GitHub found no release this token can see (does it have access to the PiLight repo?).".to_string(),
+            ureq::Error::Status(403 | 429, _) => "GitHub is limiting requests from this network right now. Try again in an hour.".to_string(),
+            ureq::Error::Status(404, _) => "GitHub found no PiLight release.".to_string(),
             ureq::Error::Status(c, _) => format!("GitHub answered {c}."),
             e => format!("Couldn't reach GitHub: {e}"),
         })
@@ -106,13 +56,6 @@ fn pick_asset(assets: &[Value]) -> Option<&Value> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TokenStatus {
-    /// "saved", "environment", "gh", or none
-    source: Option<&'static str>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
     current: String,
     latest: String,
@@ -126,37 +69,9 @@ pub struct UpdateInfo {
 }
 
 #[tauri::command]
-pub fn update_token_status(app: AppHandle) -> TokenStatus {
-    TokenStatus { source: token(&app).map(|(_, s)| s) }
-}
-
-/// Save (or, with an empty one, forget) the user's GitHub token.
-#[tauri::command]
-pub fn update_set_token(app: AppHandle, token: String) -> R<()> {
-    let p = token_file(&app)?;
-    let t = token.trim();
-    if t.is_empty() {
-        let _ = std::fs::remove_file(&p);
-        return Ok(());
-    }
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    let mut o = std::fs::OpenOptions::new();
-    o.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        o.mode(0o600);
-    }
-    o.open(&p).and_then(|mut f| f.write_all(t.as_bytes())).map_err(|e| format!("Couldn't save the token: {e}"))
-}
-
-#[tauri::command]
 pub async fn update_check(app: AppHandle) -> R<UpdateInfo> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (tok, _) = token(&app).ok_or("PiLight needs a GitHub token to see its releases. Add one below.")?;
-        let rel: Value = github(&format!("https://api.github.com/repos/{REPO}/releases/latest"), &tok, "application/vnd.github+json")?
+        let rel: Value = github(&format!("https://api.github.com/repos/{REPO}/releases/latest"), "application/vnd.github+json")?
             .into_json()
             .map_err(|e| format!("Couldn't read GitHub's answer: {e}"))?;
         #[allow(unused_mut)]
@@ -207,7 +122,6 @@ struct Progress {
 #[tauri::command]
 pub async fn update_install(app: AppHandle, asset_id: u64, name: String) -> R<()> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (tok, _) = token(&app).ok_or("No GitHub token.")?;
         // only a plain file name from GitHub's list (no paths)
         let name: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).collect();
         if name.is_empty() {
@@ -216,8 +130,8 @@ pub async fn update_install(app: AppHandle, asset_id: u64, name: String) -> R<()
         let dir = std::env::temp_dir().join(format!("pilight-update-{}", std::process::id()));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = dir.join(&name);
-        // GitHub answers with a redirect to its file store; ureq drops the token on the way there
-        let res = github(&format!("https://api.github.com/repos/{REPO}/releases/assets/{asset_id}"), &tok, "application/octet-stream")?;
+        // GitHub answers with a redirect to its file store
+        let res = github(&format!("https://api.github.com/repos/{REPO}/releases/assets/{asset_id}"), "application/octet-stream")?;
         let total: u64 = res.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
         let mut rd = res.into_reader();
         let mut out = std::fs::File::create(&file).map_err(|e| e.to_string())?;

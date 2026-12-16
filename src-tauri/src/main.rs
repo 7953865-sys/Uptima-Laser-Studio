@@ -1499,8 +1499,6 @@ fn main() {
             device_index::device_package_fetch,
             mcp::mcp_config,
             mcp::mcp_reply,
-            updater::update_token_status,
-            updater::update_set_token,
             updater::update_check,
             updater::update_install,
             updater::update_failed,

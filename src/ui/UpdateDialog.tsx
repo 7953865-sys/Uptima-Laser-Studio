@@ -1,5 +1,5 @@
 // Help ▸ Check for Updates: the newest PiLight on GitHub, what's new in it, and Install and Restart.
-// The repo is private, so PiLight needs a GitHub token that can read it (Rust: updater.rs).
+// Releases are on the public website repo, so it needs no GitHub account (Rust: updater.rs).
 import { useEffect, useState } from "react";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, type UpdateInfo } from "../lib/api";
@@ -26,14 +26,13 @@ export function checkAtStart() {
   if (!getPrefs().checkUpdatesOnStart) return;
   setTimeout(async () => {
     try {
-      if (!(await api.updateTokenStatus()).source) return;
       const info = await api.updateCheck();
       if (info.newer) {
         found = info;
         setState({ updateOpen: true });
       }
     } catch {
-      // offline or no access: say nothing at start-up
+      // offline: say nothing at start-up
     }
   }, 4000);
 }
@@ -46,14 +45,11 @@ export function UpdateDialog() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState<"" | "checking" | "downloading">("");
   const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
-  const [tokenFrom, setTokenFrom] = useState<string | null>(null);
-  const [tokenText, setTokenText] = useState("");
 
   const check = async () => {
     setErr("");
     setBusy("checking");
     try {
-      setTokenFrom((await api.updateTokenStatus()).source);
       setInfo(await api.updateCheck());
     } catch (e) {
       setInfo(null);
@@ -69,7 +65,6 @@ export function UpdateDialog() {
     if (found) {
       setInfo(found);
       found = null;
-      api.updateTokenStatus().then((t) => setTokenFrom(t.source)).catch(() => {});
     } else check();
   }, [open]);
 
@@ -81,16 +76,6 @@ export function UpdateDialog() {
 
   if (!open) return null;
   const close = () => busy !== "downloading" && setState({ updateOpen: false });
-
-  const saveToken = async () => {
-    try {
-      await api.updateSetToken(tokenText);
-      setTokenText("");
-      await check();
-    } catch (e) {
-      setErr(String(e));
-    }
-  };
 
   const install = async () => {
     if (!info?.assetId || !info.assetName) return;
@@ -121,7 +106,7 @@ export function UpdateDialog() {
             <>
               <p><b>PiLight {info.latest}</b> is out. You have {info.current}.</p>
               {info.notes && <Markdown className="update-notes" text={info.notes} />}
-              {linux && <p className="muted-text">There's no Linux package to install yet: update from the source as usual.</p>}
+              {linux && <p className="muted-text">Download the new Linux package from the release page.</p>}
             </>
           )}
           {busy === "downloading" && (
@@ -133,18 +118,6 @@ export function UpdateDialog() {
             </div>
           )}
           {err && <p className="update-error">{err}</p>}
-          <details className="update-token" open={!tokenFrom}>
-            <summary>GitHub access {tokenFrom ? `(using ${tokenFrom === "gh" ? "the GitHub CLI's sign-in" : tokenFrom === "saved" ? "your saved token" : "GH_TOKEN"})` : "(needed)"}</summary>
-            <p className="muted-text">
-              PiLight's releases are in a private GitHub repo. Paste a GitHub token that can read it (a fine-grained token with
-              read access to the PiLight repo's contents). It stays on this computer.
-            </p>
-            <div className="row">
-              <input type="password" value={tokenText} onChange={(e) => setTokenText(e.target.value)} placeholder="github_pat_…" spellCheck={false} />
-              <button className="btn small" disabled={!tokenText.trim()} onClick={saveToken}>Save</button>
-              {tokenFrom === "saved" && <button className="btn small" onClick={() => { setTokenText(""); api.updateSetToken("").then(check); }}>Forget</button>}
-            </div>
-          </details>
         </div>
         <footer>
           {info?.page && <button className="btn small" onClick={() => api.openUrl(info.page)}>Release page</button>}

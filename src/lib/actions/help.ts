@@ -10,7 +10,7 @@ import { disconnectLaser } from "./laser";
 // ---------------------------------------------------------------- bug reports
 
 /** Public repository where people report problems and suggest features. */
-export const ISSUES_REPO = "https://github.com/stevemakeseverything/PiLight-issues";
+export const ISSUES_REPO = "https://github.com/stevemakeseverything/PiLight";
 const CONNECTION: Record<string, string> = {
   serial: "USB", tcp: "Wi-Fi / network", "xtool-wifi": "Wi-Fi / network", "xtool-v2": "Wi-Fi / network",
   file: "Not connected / saving files", virtual: "Simulated",
