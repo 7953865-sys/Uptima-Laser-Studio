@@ -32,7 +32,7 @@ export const DEFAULT_LAYOUT: DockLayout = {
   bottom: { tabs: ["laser", "job", "move", "rotary", "history"], active: "laser" },
   floating: [],
   split: 0.82, // the top group gets about four fifths
-  width: 350,
+  width: 360,
 };
 
 const KEY = "pilight.dock";
