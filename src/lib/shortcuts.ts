@@ -81,7 +81,7 @@ export const LASER_KEYS: { accel: string; key: string; id: string; what: string 
   { accel: "CmdOrCtrl+P", key: "p", id: "laser.pause", what: "Pause / resume" },
   { accel: "CmdOrCtrl+.", key: ".", id: "laser.stop", what: "Stop" },
 ];
-const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+export const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
 /** The laser shortcut a key press means, if any. */
 export function laserKey(e: KeyboardEvent): string | null {

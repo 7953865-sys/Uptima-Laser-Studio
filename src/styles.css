@@ -905,12 +905,6 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .array-ok { gap: 6px; }
 .array-ok .btn { flex: 1; min-width: 0; }
 
-/* the eraser's sizes, told apart by size */
-.shapes-pop.eraser-pop { width: auto; }
-.toolrail .eraser-pop .er-small svg { width: 12px; height: 12px; }
-.toolrail .eraser-pop .er-medium svg { width: 19px; height: 19px; }
-.toolrail .eraser-pop .er-large svg { width: 28px; height: 28px; }
-
 /* node editing: the tools, then what can be done to the selected nodes */
 .shapes-pop.node-pop { padding: 8px; width: auto; }
 .node-pop .shapes-grid { grid-template-columns: repeat(5, 40px); }

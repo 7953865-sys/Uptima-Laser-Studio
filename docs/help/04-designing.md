@@ -53,7 +53,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 
 | Button | Key | What it does |
 |---|---|---|
-| {{tools.select}} Select & move / {{tools.pan}} Pan / {{tools.eraser}} Eraser (flyout) | **V**, **H**, **X** | Select, move, resize and rotate objects; drag to move the view; or swipe over shapes to erase them |
+| {{tools.select}} Select & move / {{tools.eraser}} Eraser / {{tools.pan}} Pan (flyout) | **V**, **X**, **H** | Select, move, resize and rotate objects; swipe over shapes to erase them; or drag to move the view |
 | {{shape.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
 | {{tools.text}} **Text** | **T** | Place a line of text and type it |
 | {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves (flyout) | **F**, **L**, **B** | Freehand pen draws whatever your hand does; Line draws straight lines from point to point; Curves places curves and corners point by point |
@@ -124,9 +124,12 @@ radius.
 With the {{tools.pen}} **Freehand pen** (**F**), press the mouse button and draw, as with a pen on paper. Let go to finish.
 
 - PiLight steadies your line and turns it into smooth curves with only a few nodes. Sharp corners stay corners.
-- To close the shape, end where you started. Fill layers only engrave closed shapes.
+- **To close the shape**, let go near where you started. A ring shows when you're close enough. Fill layers only engrave closed
+  shapes.
+- **To carry on an open line**, start or let go near its end node, on the same layer: the stroke becomes part of that line. Draw
+  from one end of it to the other to close the shape.
 - Zoom in for finer detail: the smoothing works at the size you see on screen.
-- Each stroke is its own object. To adjust one, [edit its nodes](#editing-nodes).
+- Any other stroke is its own object. To adjust one, [edit its nodes](#editing-nodes).
 
 ### Curves
 
@@ -402,14 +405,15 @@ fewer nodes and smoother curves. Click **Smooth**.
 
 ### Eraser
 
-The {{tools.eraser}} **Eraser** (**X**) is in the flyout of the top button on the tool rail. A small window opens with it and
-stays open while you work:
+The {{tools.eraser}} **Eraser** (**X**) is in the flyout of the top button on the tool rail. A ring at the mouse shows how much it
+covers.
 
-- **Small, medium or large.** A ring at the mouse shows how much it covers. These are sizes on screen, so zoom in to erase
-  something finer. The bar below the design shows the width.
+- **To make it bigger or smaller**, hold **⌘** (Ctrl on Windows and Linux) and scroll, or press **]** and **[**. PiLight remembers
+  the size. It's a size on screen, so zooming in erases something finer. The bar below the design shows the real width.
+- **To zoom with the eraser in hand**, pinch on a trackpad or use **⌘=** and **⌘-** (Ctrl+= and Ctrl+-).
 
-Swipe over shapes to erase what it passes over: the design shows the cut as you go. Hold **Shift** for a straight swipe, or click once to erase a round spot.
-**Done** or **Esc** puts the eraser away.
+Swipe over shapes to erase what it passes over: the design shows the cut as you go. Hold **Shift** for a straight swipe, or click
+once to erase a round spot. **Esc** puts the eraser away.
 
 What happens depends on how you swipe:
 

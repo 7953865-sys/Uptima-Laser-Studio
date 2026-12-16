@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
-import { LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
+import { isMac, LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, loadAnchor, resizeBy } from "../lib/anchor";
@@ -32,8 +32,8 @@ import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
-import { strokePath } from "../lib/freehand";
-import { ERASER_PX, eraseAlong, erasedItems } from "../lib/actions/erase";
+import { attach, freeEnds, mergesWith, pullTo, strokePath } from "../lib/freehand";
+import { eraseAlong, erasedItems, resizeEraser } from "../lib/actions/erase";
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
 import { PagesBar } from "./Toolbars";
@@ -103,8 +103,18 @@ export function DesignCanvas() {
   const wiping = useRef(false);
   // freehand strokes let go of, shown as drawn until their curves are fitted (a moment)
   const inkDone = useRef<Pt[][]>([]);
-  const eraserPx = ERASER_PX[usePrefs().eraserSize];
+  const eraserPx = usePrefs().eraserSize;
   const spaceDown = useRef(false);
+  // a trackpad pinch arrives as a scroll with Ctrl: this tells the real key from it
+  const ctrlDown = useRef(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { ctrlDown.current = e.ctrlKey; };
+    const off = () => { ctrlDown.current = false; };
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("keyup", key, true);
+    window.addEventListener("blur", off);
+    return () => { window.removeEventListener("keydown", key, true); window.removeEventListener("keyup", key, true); window.removeEventListener("blur", off); };
+  }, []);
   const userZoomed = useRef(false);
   const guides = useRef<Guide[]>([]);
   const units = useStore((s) => s.units);
@@ -780,6 +790,22 @@ export function DesignCanvas() {
       ctx.restore();
     }
 
+    // freehand: a ring on the node the stroke would merge with, at the mouse
+    if (tool === "freehand" && cursor) {
+      const ink = drag.current?.kind === "ink" ? drag.current.pts : null;
+      const m = mergesWith(ink ?? [cursor], inkEnds(), 1 / view.scale);
+      const at = ink ? (m.stop === "own" ? ink[0] : m.stop?.at) : m.start?.at;
+      if (at) {
+        const v = toPx(at);
+        ctx.save();
+        ctx.strokeStyle = ctx.fillStyle = col("--accent");
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(v.x, v.y, 8, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(v.x, v.y, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
     // pen preview
     if (tool === "pen" && pen.current.length) {
       const ns = pen.current;
@@ -1283,15 +1309,29 @@ export function DesignCanvas() {
     if (drag.current === d && (d.pts !== pts || d.pts.length > n)) showWipe();
   };
 
+  /** The line ends a freehand stroke can merge with: on the layer it goes to. */
+  const inkEnds = () => {
+    const now = getState().doc;
+    if (!now.layers.some((l) => l.mode !== "image")) return []; // (its layer isn't made until there's a stroke)
+    const layerId = layerFor("line");
+    return freeEnds(now.items.filter((i) => pickable(i, now)), layerId);
+  };
+
   /** A freehand stroke → a smooth outline with few nodes. */
   const finishInk = async (ink: Pt[]) => {
     const px = 1 / view.scale;
-    const path = strokePath(ink, px);
+    // let go near the end of another line (or started there): it becomes part of that line (the user, 2026-12-16)
+    const m = mergesWith(ink, inkEnds(), px);
+    const stop = m.stop === "own" ? null : m.stop;
+    const path = strokePath(pullTo(ink, m.start, stop, px), px, !m.start && !stop);
     if (path) {
       inkDone.current.push(ink);
       const paths = await api.fitCurves([path], 1.5 * px, 60).catch(() => [path]);
       inkDone.current = inkDone.current.filter((x) => x !== ink);
-      addItems([{ kind: "vector", id: newId(), layerId: layerFor("line"), name: "Freehand", paths: paths?.length ? paths : [path] }]);
+      const doc = getState().doc;
+      const joined = m.start || stop ? attach(doc.items, paths?.[0] ?? path, m.start, stop) : null;
+      if (joined) commit({ ...doc, items: joined.items }, { selection: [joined.id] });
+      else addItems([{ kind: "vector", id: newId(), layerId: layerFor("line"), name: "Freehand", paths: paths?.length ? paths : [path] }]);
       if (getPrefs().selectAfterDraw) setState({ tool: "select" });
     }
     force((n) => n + 1);
@@ -1334,6 +1374,11 @@ export function DesignCanvas() {
     // a trackpad pinch always zooms
     const pf = getPrefs();
     const pinch = e.ctrlKey; // trackpad pinch (and Ctrl + scroll)
+    // with the eraser in hand, ⌘ / Ctrl + scroll is its size (the user, 2026-12-16); pinching still zooms
+    if (tool === "eraser" && (isMac ? e.metaKey : ctrlDown.current && e.ctrlKey)) {
+      resizeEraser(Math.exp(-e.deltaY * 0.005 * (pf.invertWheelZoom ? -1 : 1)));
+      return;
+    }
     const zoom = pinch || (pf.wheelZooms ? !e.metaKey : e.metaKey);
     if (zoom) {
       const k = Math.exp(-e.deltaY * 0.01 * (pf.invertWheelZoom && !pinch ? -1 : 1));
@@ -1365,6 +1410,7 @@ export function DesignCanvas() {
       const st0 = getState();
       const cmdId = accel ? commandForKey(st0.keyMap, new Set(st0.menuItems.map(([i]) => i)), accel, false) : null;
       if (cmdId) { e.preventDefault(); runCommand(cmdId); return; }
+      if (getState().tool === "eraser" && (e.key === "[" || e.key === "]")) { e.preventDefault(); resizeEraser(e.key === "]" ? 1.15 : 1 / 1.15); return; }
       const nodeMode = isNodeTool(getState().tool);
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -1462,8 +1508,8 @@ export function DesignCanvas() {
       <div className="canvas-hud">
         {cursor ? (units === "in" ? `X ${(cursor.x / 25.4).toFixed(3)}  Y ${(upY(cursor.y) / 25.4).toFixed(3)} in` : `X ${cursor.x.toFixed(1)}  Y ${upY(cursor.y).toFixed(1)} mm`) : "—"}
 
-        {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide, finer when you zoom in · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units) })}</span>}
-        {tool === "freehand" && <span> · {t("press and draw · let go to finish · end where you started to close the shape")}</span>}
+        {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide · {key} + scroll = bigger or smaller · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units), key: isMac ? "⌘" : "Ctrl" })}</span>}
+        {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}

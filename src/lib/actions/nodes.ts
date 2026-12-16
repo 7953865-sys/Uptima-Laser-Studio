@@ -108,7 +108,7 @@ export function toggleClosed() {
   editNodes((nodes, _sel, p) => fromNodes(nodes, nodes.length >= 3 ? !p.closed : p.closed), true);
 }
 
-const reverseNodes = (ns: CurveNode[]) => [...ns].reverse().map((n) => ({ ...n, in: n.out, out: n.in }));
+export const reverseNodes = (ns: CurveNode[]) => [...ns].reverse().map((n) => ({ ...n, in: n.out, out: n.in }));
 
 /** Join the two selected end nodes of open paths: with a line between them, or into one node halfway. */
 export function joinEnds(how: "line" | "node" = "line") {

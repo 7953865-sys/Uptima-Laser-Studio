@@ -495,6 +495,34 @@ function check(ok: unknown, what: string) {
     check(shut.closed && shut.pts.every((q) => Math.abs(Math.hypot(q.x - 50, q.y - 50) - 30) < px), "Freehand: ending where it started closes the shape");
     check(!strokePath([], px) && !strokePath([{ x: 1, y: 1 }], px) && !strokePath([{ x: 1, y: 1 }, { x: 1.2, y: 1 }, { x: 1, y: 1 }], px), "Freehand: a click draws nothing");
     check(strokePath([{ x: 0, y: 0 }, { x: 40, y: 0 }], px)!.pts.length === 2, "Freehand: a quick flick is a line");
+    // merging: with its own start, and with the ends of other open lines
+    const { attach, freeEnds, mergesWith, pullTo } = await import("../src/lib/freehand");
+    const wide = arc(2 * Math.PI - 0.08); // let go 12 pixels short
+    const w = strokePath(wide, px)!;
+    check(mergesWith(wide, [], px).stop === "own" && w.closed && w.pts.every((q) => Math.abs(Math.hypot(q.x - 50, q.y - 50) - 30) < 2 * px), "Freehand: letting go near the start closes the shape");
+    check(mergesWith(arc(2 * Math.PI - 0.15), [], px).stop === null, "Freehand: further off it stays open");
+    const it = (id: string, ...paths: any[]) => ({ id, kind: "vector", name: id, layerId: "L", paths }) as any;
+    const u = { closed: false, pts: [{ x: 0, y: 0 }, { x: 0, y: 50 }, { x: 50, y: 50 }, { x: 50, y: 0 }] };
+    const other = { closed: false, pts: [{ x: 100, y: 0 }, { x: 150, y: 0 }] };
+    const items = [it("u", u), it("other", other), it("shut", { closed: true, pts: u.pts })];
+    const ends = freeEnds(items, "L");
+    check(ends.length === 4 && freeEnds(items, "M").length === 0, "Freehand: only open lines on its layer have ends to merge with");
+    const run = (from: [number, number], to: [number, number]) => {
+      const drawn = Array.from({ length: 60 }, (_, i) => snap(from[0] + ((to[0] - from[0]) * i) / 59, from[1] + ((to[1] - from[1]) * i) / 59));
+      const m = mergesWith(drawn, ends, px);
+      const p = strokePath(pullTo(drawn, m.start, m.stop as any, px), px, false)!;
+      return { m, p, r: attach(items, p, m.start, m.stop as any) };
+    };
+    const a = run([1, 1], [49, -1]);
+    const up = a.r!.items.find((i) => i.id === "u") as any;
+    check(a.r!.items.length === 3 && up.paths.length === 1 && up.paths[0].closed && new Set(up.paths[0].pts.map((q: any) => `${q.x},${q.y}`)).size === up.paths[0].pts.length && u.pts.every((c) => up.paths[0].pts.some((q: any) => q.x === c.x && q.y === c.y)), "Freehand: from one end of a line to its other end closes the shape");
+    const b = run([51, 1], [99, 1]);
+    const one = b.r!.items.find((i) => i.id === "u") as any;
+    check(b.r!.items.length === 2 && !one.paths[0].closed && one.paths[0].pts[0].x === 0 && one.paths[0].pts.at(-1).x === 150, "Freehand: between two lines makes them one");
+    const c = run([75, 40], [101, 1]);
+    const far = c.r!.items.find((i) => i.id === "other") as any;
+    check(!c.m.start && c.r!.id === "other" && far.paths[0].pts[0].x === 75 && far.paths[0].pts.at(-1).x === 150, "Freehand: ending on a line makes the stroke part of it");
+    check(run([10, 20], [40, 20]).r === null, "Freehand: away from any end it's on its own");
   }
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);

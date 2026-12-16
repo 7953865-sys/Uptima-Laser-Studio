@@ -260,6 +260,8 @@ How the scroll wheel works is a preference, under **Mouse wheel** on the **Gener
 - **Scroll zooms · ⌘ + scroll pans** (best for a mouse wheel): scrolling zooms in and out where the pointer is; hold ⌘
   while you scroll to move the view.
 
+With the eraser in hand, ⌘ + scroll (Ctrl on Windows and Linux) changes its size instead, and so do **[** and **]**.
+
 **Invert the zoom direction** turns the wheel's zoom the other way round. It doesn't change trackpad pinch-to-zoom.
 
 Other ways to zoom and pan, whatever the setting:

@@ -1,12 +1,16 @@
 // The eraser: swipe over shapes and what it passes over goes (crates/core/src/erase.rs does the cutting).
 import { api } from "../api";
 import { t } from "../i18n";
+import { getPrefs, setPrefs } from "../prefs";
 import { commit, getState, inBurnOrder, newId, pickable, toast } from "../store";
 import { hitDist, itemBox } from "../geom";
 import type { Doc, Item, Pt, VectorItem } from "../types";
 
-/** How wide the eraser is, in screen pixels: zoom in to erase something finer. */
-export const ERASER_PX = { small: 8, medium: 20, large: 48 } as const;
+/** Make the eraser `k` times as wide, within reason (screen pixels). */
+export function resizeEraser(k: number) {
+  const p = getPrefs();
+  setPrefs({ ...p, eraserSize: Math.min(200, Math.max(4, p.eraserSize * k)) });
+}
 
 // one swipe at a time: the next one starts from what the last one left
 let turn: Promise<void> = Promise.resolve();

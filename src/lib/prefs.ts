@@ -19,8 +19,8 @@ export interface Prefs {
   autosaveMinutes: number;
   /** go back to the Select tool after drawing a shape, line or curve */
   selectAfterDraw: boolean;
-  /** the eraser's size (ERASER_PX) */
-  eraserSize: "small" | "medium" | "large";
+  /** how wide the eraser is, in screen pixels: zoom in to erase something finer (⌘ / Ctrl + scroll, or [ and ]) */
+  eraserSize: number;
   /** the user's own keyboard shortcuts (Preferences ▸ Customize Shortcuts): command id → key ("CmdOrCtrl+K"; "" = no
    *  key), over the PiLight or LightBurn style's */
   customKeys: Record<string, string>;
@@ -80,7 +80,7 @@ export const DEFAULT_PREFS: Prefs = {
   speedTime: "auto",
   autosaveMinutes: 0.5,
   selectAfterDraw: false,
-  eraserSize: "medium",
+  eraserSize: 20,
   boxSelect: "direction",
   customKeys: {},
   wheelZooms: false,
@@ -124,7 +124,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
   if (!["auto", "s", "min"].includes(p.speedTime)) p.speedTime = "auto";
   if (!p.customKeys || Array.isArray(p.customKeys)) p.customKeys = {};
   p.customKeys = Object.fromEntries(Object.entries(p.customKeys).filter(([k, v]) => typeof k === "string" && typeof v === "string"));
-  if (!["small", "medium", "large"].includes(p.eraserSize)) p.eraserSize = "medium";
+  p.eraserSize = Number.isFinite(p.eraserSize) ? Math.min(200, Math.max(4, p.eraserSize)) : 20;
   if (!["thin", "regular", "bold"].includes(p.iconWeight)) p.iconWeight = "regular";
   p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
   p.snapStep = Math.max(0, Math.min(100, p.snapStep));
