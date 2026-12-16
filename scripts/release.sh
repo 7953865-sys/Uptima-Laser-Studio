@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Publish a tagged PiLight build on GitHub Releases.
 #
-#   npm run release
+#   npm run release -- --build      only build the DMG, publishing nothing: run it while the VMs build
+#   npm run release                 publish; uses that DMG if it was built from this very commit, else builds it first
 #
 # Uses the version in src-tauri/tauri.conf.json (keep package.json and Cargo.toml the same).
 # Builds a universal macOS app (Apple silicon + Intel), packs it into a DMG, tags the
@@ -35,6 +36,9 @@ whatsnew=$(awk -v v="### $version" '
 [[ -n "${whatsnew//[[:space:]]/}" ]] || { echo "Add a \"### $version\" list under \"## What's new\" in README.md (and commit it) first."; exit 1; }
 
 # ---- build (the app bundle only: tauri's own DMG step needs Finder automation rights)
+built="$dmg.commit" # the commit the DMG was built from
+build() {
+rm -f "$built"
 npx tauri build --target universal-apple-darwin --bundles app
 app="target/universal-apple-darwin/release/bundle/macos/PiLight.app"
 stage=$(mktemp -d)
@@ -45,7 +49,16 @@ rm -f "$dmg"
 hdiutil create -volname "PiLight $version" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
 rm -rf "$stage"
 hdiutil verify "$dmg" >/dev/null
+git rev-parse HEAD > "$built"
 echo "Built $dmg ($(du -h "$dmg" | cut -f1))"
+}
+if [[ "${1:-}" == --build ]]; then build; exit 0; fi
+if [[ -f "$dmg" && -f "$built" && $(cat "$built") == $(git rev-parse HEAD) ]]; then
+  hdiutil verify "$dmg" >/dev/null
+  echo "Using $dmg, already built from this commit"
+else
+  build
+fi
 
 # ---- tag and publish
 git tag -a "$tag" -m "PiLight $version"
