@@ -148,6 +148,11 @@ The value column is the default theme, Slate.
 | `brand-light` | The “Light” of the PiLight word mark | `#ffd97d` |
 | `brand-outline` | Outline round “Light”: a width and color such as 0.7px #000, or 0 transparent | `0.7px #1c2226` |
 
+The open laser tab and the ruler numbers sit on `canvas-bg`. They use your
+`text`, `muted` and `accent`; where one of those can't be read on it, PiLight
+uses white or near-black there instead, so a dark surround works with light
+panels.
+
 ## Icon sets
 
 Icons are chosen apart from colors, in **Preferences ▸ General ▸ Icons**, so

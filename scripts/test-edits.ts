@@ -298,6 +298,19 @@ function check(ok: unknown, what: string) {
     check(p.warnings.some((w) => w.includes("barcode of a kind PiLight doesn't make")), "an Aztec code is skipped with a note");
   }
 
+  // the open laser tab and the ruler numbers can be read on every theme's surround
+  {
+    const { BUILTIN_THEMES, contrast, onCanvas } = await import("../src/lib/themes");
+    const solid = (c: string) => c.replace(/^rgba\((\d+), (\d+), (\d+).*/, "rgb($1, $2, $3)");
+    const low = BUILTIN_THEMES.filter((t) => {
+      const o = onCanvas(t.colors), bg = t.colors["canvas-bg"];
+      return (contrast(o["on-canvas"], bg) ?? 0) < 4.5 || (contrast(solid(o["on-canvas-muted"]), bg) ?? 0) < 3;
+    });
+    check(!low.length, `tab and ruler text readable in every theme ${low.map((t) => t.id).join()}`);
+    const denim = BUILTIN_THEMES.find((t) => t.id === "denim-apron")!;
+    check(onCanvas(denim.colors)["on-canvas"] === "#ffffff", "Denim Apron's open tab has white text on its blue");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

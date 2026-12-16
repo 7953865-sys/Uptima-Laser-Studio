@@ -287,9 +287,53 @@ export function applyTheme(id: string) {
 /** Show a theme that isn't saved yet (the theme editor's live preview). */
 export const previewTheme = (t: Theme) => paint(t);
 
+type Rgb = [number, number, number];
+/** A CSS color as red, green, blue 0–255, or null if it isn't hex, rgb() or hsl() (see-through parts ignored). */
+function rgbOf(css: string): Rgb | null {
+  let m = /^#([0-9a-f]{3,8})$/i.exec(css.trim());
+  if (m) {
+    const h = m[1].length < 6 ? [...m[1]].map((c) => c + c).join("") : m[1];
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
+  }
+  m = /^(rgb|hsl)a?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%?[\s,]+([\d.]+)%?/i.exec(css.trim());
+  if (!m) return null;
+  const [a, b, c] = [+m[2], +m[3], +m[4]];
+  if (m[1].toLowerCase() === "rgb") return [a, b, c];
+  const s = b / 100, l = c / 100, k = (n: number) => (n + a / 30) % 12;
+  const f = (n: number) => 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
+  return [f(0), f(8), f(4)];
+}
+const luminance = (c: Rgb) => {
+  const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** WCAG contrast of two colors, 1–21; null if either can't be read. */
+export function contrast(a: string, b: string): number | null {
+  const x = rgbOf(a), y = rgbOf(b);
+  if (!x || !y) return null;
+  const [lo, hi] = [luminance(x), luminance(y)].sort((p, q) => p - q);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Colors for what sits right on the surround (canvas-bg): the open laser tab and the ruler numbers. They're the
+ *  theme's own text, muted and accent where those can be read there, otherwise white or near-black. Worked out, not
+ *  themeable: Denim Apron has a dark surround with light panels, and a custom theme can too. */
+export function onCanvas(colors: Record<string, string>): Record<"on-canvas" | "on-canvas-muted" | "on-canvas-accent", string> {
+  const of = (k: string) => colors[k] ?? PILIGHT.colors[k];
+  const bg = of("canvas-bg");
+  const white = (contrast("#ffffff", bg) ?? 0) >= (contrast("#111111", bg) ?? 0);
+  const pick = (k: string, min: number, other: string) => ((contrast(of(k), bg) ?? 21) >= min ? of(k) : other);
+  return {
+    "on-canvas": pick("text", 4.5, white ? "#ffffff" : "#111111"),
+    "on-canvas-muted": pick("muted", 3, white ? "rgba(255, 255, 255, 0.88)" : "rgba(17, 17, 17, 0.88)"),
+    "on-canvas-accent": pick("accent", 2.5, white ? "#ffffff" : "#111111"),
+  };
+}
+
 function paint(t: Theme) {
   const root = document.documentElement.style;
   for (const [k] of THEME_VARS) root.setProperty(`--${k}`, t.colors[k] ?? PILIGHT.colors[k]);
+  for (const [k, v] of Object.entries(onCanvas(t.colors))) root.setProperty(`--${k}`, v);
   root.setProperty("color-scheme", t.dark ? "dark" : "light");
   document.documentElement.dataset.theme = t.dark ? "dark" : "light";
   emit();

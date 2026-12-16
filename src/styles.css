@@ -6,6 +6,8 @@
   --go: #2e9b4f; --go-bg: #2e9b4f; --danger: #cf3f3f; --danger-bg: #cf3f3f; --on-strong: #ffffff; --star: #e0ad20; --air: #2a86c8;
   --sel: #637c87; --sel-line: #4f6873; --sel-text: #ffffff;
   --canvas-bg: #e3e8ea; --bed: #ffffff; --grid: #edf0f2; --grid-major: #d5dce0; --canvas-ink: #1c2226;
+  /* on the surround, set with the theme (lib/themes.ts onCanvas) */
+  --on-canvas: #1c2226; --on-canvas-muted: #637078; --on-canvas-accent: #46636f;
   --overlay: rgba(255, 255, 255, 0.92); --shadow: rgba(28, 40, 48, 0.2); --scrim: rgba(28, 40, 48, 0.35);
   --console-text: #33414a; --brand-pi: #1f4f99; --brand-light: #ffd97d; --brand-outline: 0.7px #1c2226;
   color-scheme: light;
@@ -108,7 +110,10 @@ textarea { width: 100%; resize: vertical; }
 }
 .laser-tab:hover { color: var(--text); background: var(--inset); }
 /* the selected tab joins the work area below it: no line between them */
-.laser-tab.on { background: var(--canvas-bg); color: var(--text); border-color: var(--line); font-weight: 600; }
+.laser-tab.on {
+  background: var(--canvas-bg); color: var(--on-canvas); border-color: var(--line); font-weight: 600;
+  --muted: var(--on-canvas-muted); --accent: var(--on-canvas-accent);
+}
 /* the file name keeps its room (up to 200 px); the laser name is cut short first (the user, 2026-12-08) */
 .laser-tab .tab-file { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .laser-tab .tab-laser { overflow: hidden; text-overflow: ellipsis; font-weight: 400; opacity: 0.8; }

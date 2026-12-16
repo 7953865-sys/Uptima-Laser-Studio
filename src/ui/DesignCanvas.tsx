@@ -291,7 +291,7 @@ export function DesignCanvas() {
       }
     }
     // rulers
-    ctx.fillStyle = col("--muted");
+    ctx.fillStyle = col("--on-canvas-muted");
     ctx.font = "10px ui-sans-serif, system-ui";
     const step = Math.max(rs.label, units === "in" ? 25.4 : 50);
     const lab = (mm: number) => String(Math.round(mm * rs.scale * 1000) / 1000) + (units === "in" && mm === 0 ? '"' : "");
