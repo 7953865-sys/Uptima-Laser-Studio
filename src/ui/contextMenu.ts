@@ -9,7 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import ICONS from "../lib/icons.json";
 import { getState, selectedItems, setState } from "../lib/store";
 import {
-  breakAtNode, convertToBitmap, deleteNodes, joinEnds, parseKey, setNodeKind, simplifyNodes, smoothSelection, toggleClosed,
+  breakAtNode, convertToBitmap, deleteNodes, deleteSegments, insertNodeAt, joinEnds, parseKey, segmentsSelected, setNodeKind, setSegmentKind, simplifyNodes, smoothSelection, toggleClosed,
   clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, removeMask, maskImage, maskPair, moveSelectionToLayer, pasteHasContent, putTextOnPath, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
@@ -72,9 +72,12 @@ const key = (id: string): { accelerator?: string } => {
   return a ? { accelerator: a } : {};
 };
 
+/** Read what a menu shows beside its items: the icons, for a light or dark menu, and the keys. */
+const prepare = () => Promise.all([loadIcons(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true), loadKeys()]);
+
 /** Build and show the menu. `hit` is the object under the pointer (null = empty canvas). */
 export async function showCanvasMenu(hit: Item | null) {
-  await Promise.all([loadIcons(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true), loadKeys()]);
+  await prepare();
   const st = getState();
   // right-clicking something that isn't selected selects it (with its group), like a left click
   if (hit && !st.selection.includes(hit.id)) setState({ selection: withGroups([hit.id], st.doc.items) });
@@ -155,7 +158,7 @@ export async function showCanvasMenu(hit: Item | null) {
       const label = ek === "barcode" ? t("Edit Barcode…") : t("Edit Text on Path…");
       items.push({ text: label, action: () => setState({ editItemId: one.id }) });
     }
-    if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }) });
+    if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }), ...ic("tools.node") });
     if (textAndGuide(sel)) items.push({ text: t("Put Text on Path"), action: () => putTextOnPath(), ...ic("tools.textOnPath") });
     if (maskPair(sel)) items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask") });
     // no Adjust Image… here: it's on the picture's pencil badge (ImageBadge.tsx; the user, 2026-12-13)
@@ -208,8 +211,10 @@ export async function showCanvasMenu(hit: Item | null) {
   await menu.popup();
 }
 
-/** Right-click while editing nodes: what can be done to the selected nodes (or the whole path when none are). */
-export async function showNodeMenu() {
+/** Right-click while editing nodes: what can be done to the selected nodes (or the whole path when none are).
+ *  `line`: where on a line the click was, to add a node there. */
+export async function showNodeMenu(line?: { pi: number; seg: number; t: number } | null) {
+  await prepare();
   const st = getState();
   const it = st.doc.items.find((i) => i.id === st.selection[0]);
   if (!it || it.kind !== "vector") return;
@@ -218,27 +223,36 @@ export async function showNodeMenu() {
   const nodesIn = (pi: number) => { const p = it.paths[pi]; return p ? nodesOf(p).length : 0; };
   // how many of the selected nodes are the first or last node of an open path
   const ends = keys.filter(([pi, ki]) => { const p = it.paths[pi]; return p && !p.closed && (ki === 0 || ki === nodesIn(pi) - 1); }).length;
+  const segs = segmentsSelected(it, st.nodeSel);
   const items: Entry[] = [
-    { text: some ? t("Smooth") : t("Smooth (All)"), action: () => setNodeKind("smooth") },
-    { text: some ? t("Corner") : t("Corner (All)"), action: () => setNodeKind("corner") },
+    ...(line ? [{ text: t("Add Node Here"), action: () => insertNodeAt(line.pi, line.seg, line.t), ...ic("tools.nodeAdd") }, SEP] : []),
+    { text: some ? t("Smooth") : t("Smooth (All)"), action: () => setNodeKind("smooth"), ...ic("tools.nodeSmooth") },
+    { text: some ? t("Symmetric") : t("Symmetric (All)"), action: () => setNodeKind("symmetric"), ...ic("tools.nodeSym") },
+    { text: some ? t("Corner") : t("Corner (All)"), action: () => setNodeKind("corner"), ...ic("tools.nodeCorner") },
+    SEP,
+    { text: some ? t("Make Straight") : t("Make Straight (All)"), enabled: !some || segs > 0, action: () => setSegmentKind("line"), ...ic("tools.nodeToLine") },
+    { text: some ? t("Make Curved") : t("Make Curved (All)"), enabled: !some || segs > 0, action: () => setSegmentKind("curve"), ...ic("tools.nodeToCurve") },
     SEP,
     // the canvas's own keys for these (the same in PiLight's and LightBurn's styles)
-    { text: keys.length > 1 ? t("Delete Nodes") : t("Delete Node"), accelerator: "Backspace", enabled: some, action: () => deleteNodes() },
-    { text: t("Break Path Here"), enabled: some, action: () => breakAtNode() },
-    { text: t("Join Ends"), enabled: keys.length === 2 && ends === 2, action: () => joinEnds() },
-    { text: t("Open / Close Path"), action: () => toggleClosed() },
+    { text: keys.length > 1 ? t("Delete Nodes") : t("Delete Node"), accelerator: "Backspace", enabled: some, action: () => deleteNodes(), ...ic("tools.nodeDelete") },
+    { text: t("Break Path Here"), enabled: some, action: () => breakAtNode(), ...ic("tools.nodeBreak") },
+    { text: t("Delete Segment"), enabled: segs > 0, action: () => deleteSegments(), ...ic("tools.nodeCutSeg") },
+    { text: t("Join Into One Node"), enabled: keys.length === 2 && ends === 2, action: () => joinEnds("node"), ...ic("tools.nodeJoin") },
+    { text: t("Join With a Line"), enabled: keys.length === 2 && ends === 2, action: () => joinEnds(), ...ic("tools.nodeJoinLine") },
+    { text: t("Open / Close Path"), action: () => toggleClosed(), ...ic("tools.nodeClose") },
     SEP,
     {
       text: t("Simplify"),
+      ...ic("tools.nodeSimplify"),
       items: [
         { text: t("Light ({len})", { len: fmtLen(0.02, getState().units) }), action: () => simplifyNodes(0.02) },
         { text: t("Medium ({len})", { len: fmtLen(0.05, getState().units) }), action: () => simplifyNodes(0.05) },
         { text: t("Strong ({len})", { len: fmtLen(0.2, getState().units) }), action: () => simplifyNodes(0.2) },
       ],
     },
-    { text: t("Fit Curves"), action: () => { smoothSelection(0.05).catch(() => {}); } },
+    { text: t("Fit Curves"), action: () => { smoothSelection(0.05).catch(() => {}); }, ...ic("tools.smooth") },
     SEP,
-    { text: t("Done Editing Nodes"), accelerator: "Escape", action: () => setState({ tool: "select", nodeSel: [] }) },
+    { text: t("Done Editing Nodes"), accelerator: "Escape", action: () => setState({ tool: "select", nodeSel: [] }), ...ic("tools.select") },
   ];
   const menu = await Menu.new({ items });
   await menu.popup();

@@ -2,7 +2,8 @@
 
 export type Pt = { x: number; y: number };
 /** Bézier anchor; `in`/`out` are absolute control points. */
-export type CurveNode = { x: number; y: number; in?: Pt; out?: Pt; smooth?: boolean };
+/** `smooth`: the handles stay in line. `sym`: and the same length. */
+export type CurveNode = { x: number; y: number; in?: Pt; out?: Pt; smooth?: boolean; sym?: boolean };
 /** `pts` is the flattened polyline; `nodes`, when present, is the true curve. */
 export type Path = { pts: Pt[]; closed: boolean; nodes?: CurveNode[] };
 

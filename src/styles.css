@@ -905,6 +905,12 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .array-ok { gap: 6px; }
 .array-ok .btn { flex: 1; min-width: 0; }
 
+/* node editing: the tools, then what can be done to the selected nodes */
+.shapes-pop.node-pop { padding: 8px; width: auto; }
+.node-pop .shapes-grid { grid-template-columns: repeat(5, 40px); }
+.node-pop .shapes-grid button:disabled { opacity: .35; cursor: default; border-color: var(--line); color: var(--muted); }
+.node-pop .grid2 { width: 220px; gap: 6px 5px; }
+
 /* ---------- Preferences / Laser Settings: framed tabs, sections in two columns */
 .prefs-dialog { width: 1080px; height: min(556px, calc(100vh - 40px)); } /* just tall enough for the tallest tab */
 .prefs-dialog .prefs-body { grid-template-columns: 1fr 1fr 1fr; }

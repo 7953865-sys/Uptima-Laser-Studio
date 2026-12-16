@@ -25,12 +25,12 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, pickable, shown, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
-import { addText, handleMenu, runCommand, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
-import { closestOnSegment, flattenNodes, moveHandle, nodesOf } from "../lib/bezier";
+import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
+import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
 import { libInfo } from "../lib/shapeLibrary";
 import * as cam from "../lib/cameraRuntime";
 import { PagesBar } from "./Toolbars";
@@ -44,6 +44,7 @@ type Drag =
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
   | { kind: "rotate"; center: Pt; a0: number; before: Doc; ids: string[]; deg: number }
   | { kind: "nodeMove"; start: Pt; before: Doc; id: string; keys: string[]; moved: boolean; anchor: Pt }
+  | { kind: "bend"; start: Pt; before: Doc; id: string; pi: number; seg: number; t: number; moved: boolean }
   | { kind: "pen"; idx: number }
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
@@ -52,6 +53,8 @@ type Drag =
 type Guide = { axis: "x" | "y"; at: number };
 
 const HANDLE = 7;
+/** what Delete nodes and Scissors would take away, under the mouse */
+const CUT_RED = "#ff3b30";
 
 export function DesignCanvas() {
   usePrefs(); // redraw when the grid preference changes
@@ -104,7 +107,8 @@ export function DesignCanvas() {
   const camOpacity = useStore((s) => s.cameraOpacity);
   useStore((s) => s.cameraFrameSeq);
   // a group is one object (the user, 2026-12-11): its pieces' nodes and text can't be edited until it's ungrouped
-  const editItem = tool === "node" ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector" && !i.groupId) as VectorItem | undefined) : undefined;
+  const nodeTool = isNodeTool(tool);
+  const editItem = nodeTool ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector" && !i.groupId) as VectorItem | undefined) : undefined;
   const editNodes = editItem ? editItem.paths.map(nodesOf) : [];
   /** Handles are shown for selected nodes and their neighbors. */
   const visibleHandles = (): { pi: number; ki: number; which: "in" | "out"; at: Pt }[] => {
@@ -125,7 +129,12 @@ export function DesignCanvas() {
     }));
     return out;
   };
-  useEffect(() => { if (getState().nodeSel.length) setState({ nodeSel: [] }); }, [sel[0], tool]);
+  // another shape or tool: no nodes selected, unless a right-click just picked some on that shape
+  const keepNodes = useRef(false);
+  useEffect(() => {
+    if (!keepNodes.current && getState().nodeSel.length) setState({ nodeSel: [] });
+    keepNodes.current = false;
+  }, [sel[0], tool]);
 
   // the bed, or on a rotary the object's surface (lib/workArea)
   const { w: bedW, h: bedH } = workArea(machine);
@@ -444,7 +453,7 @@ export function DesignCanvas() {
     // each selected object gets a soft accent glow along its outline (its own outline redrawn on top), so it's clear
     // which of several overlapping objects are selected: a small shape inside a selected big one isn't (the user,
     // 2026-12-15). Node editing shows its own handles instead.
-    if (sel.length && tool !== "node") {
+    if (sel.length && !nodeTool) {
       const chosen = new Set(sel);
       const accent = col("--accent");
       ctx.save();
@@ -536,7 +545,7 @@ export function DesignCanvas() {
     // selection
     const selItems = drawn.items.filter((i) => sel.includes(i.id));
     const b = unionBox(selItems);
-    if (b && tool !== "node") {
+    if (b && !nodeTool) {
       const a = toPx({ x: b.minX, y: b.minY });
       const z = toPx({ x: b.maxX, y: b.maxY });
       ctx.strokeStyle = col("--accent");
@@ -591,6 +600,32 @@ export function DesignCanvas() {
           }
         }),
       );
+    }
+    // Add, Delete and Scissors show what a click would do
+    if (editItem && cursor && !drag.current) {
+      const k = nodeAt(cursor);
+      const sg = segmentAt(cursor);
+      if (tool === "nodeAdd" && sg && !k && !handleHit(cursor)) {
+        const v = toPx(insertAt(editNodes[sg.pi], sg.seg, sg.t)[sg.seg + 1]);
+        ctx.fillStyle = col("--accent"); ctx.strokeStyle = col("--canvas-ink"); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(v.x, v.y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      if (tool === "nodeDelete" && k) {
+        const [pi, ki] = parseKey(k);
+        const v = toPx(editNodes[pi][ki]);
+        ctx.strokeStyle = CUT_RED; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(v.x, v.y, 8, 0, Math.PI * 2);
+        ctx.moveTo(v.x - 3.5, v.y - 3.5); ctx.lineTo(v.x + 3.5, v.y + 3.5); ctx.moveTo(v.x + 3.5, v.y - 3.5); ctx.lineTo(v.x - 3.5, v.y + 3.5);
+        ctx.stroke();
+      }
+      if (tool === "nodeCut" && sg) {
+        const ns = editNodes[sg.pi];
+        ctx.strokeStyle = CUT_RED; ctx.lineWidth = 4;
+        ctx.beginPath();
+        flattenNodes([ns[sg.seg], ns[(sg.seg + 1) % ns.length]], false).forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
     }
     if (drag.current?.kind === "nodeMarquee") {
       const dm = drag.current;
@@ -819,10 +854,12 @@ export function DesignCanvas() {
     return { x, y };
   };
 
-  const nodeAt = (p: Pt): string | null => {
+  // nodes and lines under the mouse: of the shape being edited, or of another one (right-click)
+  const nodesIn = (it: VectorItem | undefined) => (it === editItem ? editNodes : it ? it.paths.map(nodesOf) : []);
+  const nodeAt = (p: Pt, of = editItem): string | null => {
     const tol = 7 / view.scale;
     let best: { k: string; d: number } | null = null;
-    editNodes.forEach((ns, pi) =>
+    nodesIn(of).forEach((ns, pi) =>
       ns.forEach((q, ki) => {
         const d = Math.hypot(q.x - p.x, q.y - p.y);
         if (d < tol && (!best || d < best.d)) best = { k: nodeKey(pi, ki), d };
@@ -834,12 +871,12 @@ export function DesignCanvas() {
     const tol = 6 / view.scale;
     return visibleHandles().find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) < tol) ?? null;
   };
-  const segmentAt = (p: Pt): { pi: number; seg: number; t: number } | null => {
-    if (!editItem) return null;
+  const segmentAt = (p: Pt, of = editItem): { pi: number; seg: number; t: number } | null => {
+    if (!of) return null;
     const tol = 6 / view.scale;
     let best: { pi: number; seg: number; t: number; d: number } | null = null;
-    editNodes.forEach((ns, pi) => {
-      const segs = editItem.paths[pi].closed ? ns.length : ns.length - 1;
+    nodesIn(of).forEach((ns, pi) => {
+      const segs = of.paths[pi].closed ? ns.length : ns.length - 1;
       for (let i = 0; i < segs; i++) {
         const r = closestOnSegment(ns, i, p);
         if (r.d < tol && (!best || r.d < best.d)) best = { pi, seg: i, t: r.t, d: r.d };
@@ -848,10 +885,42 @@ export function DesignCanvas() {
     return best;
   };
 
+  /** Right-click while editing nodes: the node or line under the mouse is selected and gets the menu. Another shape
+   *  becomes the one being edited. False: nothing here to edit. */
+  const nodeMenuAt = (p: Pt): boolean => {
+    const own = editItem && (nodeAt(p) || segmentAt(p) || pickAt(p, (it) => it.id === editItem.id));
+    const hit = own ? editItem : pickAt(p);
+    if (hit && hit.kind !== "vector") return false;
+    if (hit?.groupId) { toastMsg(t("This is in a group. Ungroup it to edit its shapes or text.")); return true; }
+    const it = (hit as VectorItem | undefined) ?? editItem;
+    if (!it) return false;
+    const moved = it.id !== editItem?.id;
+    const had = moved ? [] : nodeSel;
+    const k = nodeAt(p, it);
+    const sg = k ? null : segmentAt(p, it);
+    const under = k ? [k] : sg ? [nodeKey(sg.pi, sg.seg), nodeKey(sg.pi, (sg.seg + 1) % nodesOf(it.paths[sg.pi]).length)] : [];
+    // what's already selected stays so when the click is on part of it
+    const keys = under.every((x) => had.includes(x)) ? had : under;
+    if (moved) keepNodes.current = true;
+    setState({ selection: [it.id], nodeSel: keys });
+    showNodeMenu(sg).catch(() => {});
+    return true;
+  };
+
   const onNodeDown = (e: React.PointerEvent, p: Pt) => {
     if (!editItem) {
       const hit = pickAt(p, (it) => it.kind === "vector" && !it.groupId);
       setState({ selection: hit ? [hit.id] : [], nodeSel: [] });
+      return;
+    }
+    // Delete nodes and Scissors: one click each; a click on another shape moves on to that one
+    if (tool === "nodeDelete" || tool === "nodeCut") {
+      const k = tool === "nodeDelete" ? nodeAt(p) : null;
+      const sg = tool === "nodeCut" ? segmentAt(p) : null;
+      if (k) return deleteNodeAt(k);
+      if (sg) return cutSegmentAt(sg.pi, sg.seg);
+      const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id && !it.groupId);
+      if (other) setState({ selection: [other.id], nodeSel: [] });
       return;
     }
     const h = handleHit(p);
@@ -869,10 +938,18 @@ export function DesignCanvas() {
       drag.current = { kind: "nodeMove", start: p, before: doc, id: editItem.id, keys, moved: false, anchor: editNodes[pi][ki] };
       return;
     }
-    if (!segmentAt(p)) {
-      const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id && !it.groupId);
-      if (other) { setState({ selection: [other.id], nodeSel: [] }); return; }
+    const onLine = segmentAt(p);
+    // Add nodes: a click on a line adds one; nodes and handles can still be dragged, to place it
+    if (tool === "nodeAdd" && onLine) return insertNodeAt(onLine.pi, onLine.seg, onLine.t);
+    // a click on a line selects its two nodes; dragging it bends it
+    if (onLine) {
+      const ends = [nodeKey(onLine.pi, onLine.seg), nodeKey(onLine.pi, (onLine.seg + 1) % editNodes[onLine.pi].length)];
+      setState({ nodeSel: e.shiftKey ? [...new Set([...nodeSel, ...ends])] : ends });
+      drag.current = { kind: "bend", start: p, before: doc, id: editItem.id, ...onLine, moved: false };
+      return;
     }
+    const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id && !it.groupId);
+    if (other) { setState({ selection: [other.id], nodeSel: [] }); return; }
     drag.current = { kind: "nodeMarquee", start: p, cur: p, add: e.shiftKey };
   };
 
@@ -931,7 +1008,7 @@ export function DesignCanvas() {
       force((n) => n + 1);
       return;
     }
-    if (tool === "node") return onNodeDown(e, p);
+    if (nodeTool) return onNodeDown(e, p);
     if (tool === "pen") {
       const ns = pen.current;
       if (ns.length > 2 && Math.hypot(ns[0].x - p.x, ns[0].y - p.y) < 8 / view.scale) return finishPen(true);
@@ -1036,6 +1113,11 @@ export function DesignCanvas() {
       const keys = new Set(d.keys);
       const mv = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
       previewNodes(d.before, d.id, (pi, ns) => ns.map((n, ki) => (keys.has(nodeKey(pi, ki)) ? { ...n, x: n.x + dx, y: n.y + dy, in: mv(n.in), out: mv(n.out) } : n)));
+    } else if (d.kind === "bend") {
+      const by = { x: p.x - d.start.x, y: p.y - d.start.y };
+      if (!d.moved && Math.hypot(by.x, by.y) * view.scale < 4) return; // a click, not a drag
+      d.moved = true;
+      previewNodes(d.before, d.id, (pi, ns) => (pi === d.pi ? bendSegment(ns, d.seg, d.t, by) : ns));
     } else if (d.kind === "handleMove") {
       d.moved = true;
       const to = p;
@@ -1061,7 +1143,7 @@ export function DesignCanvas() {
     drag.current = null;
     guides.current = [];
     if (!d) return;
-    if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove") && d.moved)) pushHistory(d.before);
+    if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend") && d.moved)) pushHistory(d.before);
     if (d.kind === "nodeMarquee" && editItem) {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
       const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
@@ -1159,7 +1241,7 @@ export function DesignCanvas() {
       // ⌘ / Ctrl keys are the menus' or the app's (App.tsx, lib/shortcuts commandForKey)
       if (e.metaKey || e.ctrlKey) return;
       // LightBurn: Alt + arrow aligns the selected shapes (nodes still nudge); fixed, not in Customize Shortcuts
-      const lbAlt = lb && e.altKey && !e.shiftKey && getState().tool !== "node" && getState().selection.length ? LB_ALT_ARROWS[e.key] : undefined;
+      const lbAlt = lb && e.altKey && !e.shiftKey && !isNodeTool(getState().tool) && getState().selection.length ? LB_ALT_ARROWS[e.key] : undefined;
       if (lbAlt) { e.preventDefault(); handleMenu(lbAlt.id); return; }
       // single keys and Shift + key: the drawing tools, Center on Work Area, and whatever the user gave one
       // (Preferences ▸ Customize Shortcuts)
@@ -1167,7 +1249,7 @@ export function DesignCanvas() {
       const st0 = getState();
       const cmdId = accel ? commandForKey(st0.keyMap, new Set(st0.menuItems.map(([i]) => i)), accel, false) : null;
       if (cmdId) { e.preventDefault(); runCommand(cmdId); return; }
-      const nodeMode = getState().tool === "node";
+      const nodeMode = isNodeTool(getState().tool);
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         if (nodeMode) { if (getState().nodeSel.length) deleteNodes(); }
@@ -1220,15 +1302,9 @@ export function DesignCanvas() {
         onContextMenu={(e) => {
           e.preventDefault();
           // while drawing (shapes, line, pen, text) a right-click does nothing
-          if (tool !== "select" && tool !== "node" && tool !== "measure") return;
+          if (tool !== "select" && !nodeTool && tool !== "measure") return;
           const p = toMm(e);
-          if (tool === "node" && getState().selection.length) {
-            // right-click a node: select it (unless it's already part of the selection), then its menu
-            const k = nodeAt(p);
-            if (k && !getState().nodeSel.includes(k)) setState({ nodeSel: [k] });
-            showNodeMenu().catch(() => {});
-            return;
-          }
+          if (nodeTool && nodeMenuAt(p)) return;
           const hit = pickAt(p);
           showCanvasMenu(hit).catch(() => {});
         }}
@@ -1239,6 +1315,7 @@ export function DesignCanvas() {
           if (tool === "line") return finishLine(false);
           if (tool === "pen") return finishPen(false);
           const p = toMm(e);
+          if (tool === "nodeAdd" || tool === "nodeDelete" || tool === "nodeCut") return;
           if (tool === "node") {
             if (nodeAt(p)) return;
             const sg = segmentAt(p);
@@ -1269,7 +1346,11 @@ export function DesignCanvas() {
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}
-        {tool === "node" && <span> · {t("drag nodes or orange handles (Alt = break the smooth pair) · Shift-click / box to select several · double-click a segment to add a node · Delete removes · Esc to finish")}</span>}
+        {nodeTool && tool !== "node" && !editItem && <span> · {t("click a shape to show its nodes")}</span>}
+        {tool === "nodeAdd" && editItem && <span> · {t("click a line to add a node · drag nodes to move them · Esc to finish")}</span>}
+        {tool === "nodeDelete" && editItem && <span> · {t("click a node to delete it · Esc to finish")}</span>}
+        {tool === "nodeCut" && editItem && <span> · {t("click a line between two nodes to cut it out · Esc to finish")}</span>}
+        {tool === "node" && <span> · {t("drag nodes, handles or lines (Alt = break the smooth pair) · Shift-click / box to select several · double-click a line to add a node · Delete removes · Esc to finish")}</span>}
       </div>
       </div>
       {!doc.items.length && (

@@ -57,7 +57,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 | {{shape.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
 | {{tools.pen}} Pen / {{tools.line}} Line / polyline (flyout) | **B**, **L** | Pen draws curves and straight segments; Line draws straight lines from point to point |
 | {{tools.text}} **Text** | **T** | Place a line of text and type it |
-| {{tools.node}} **Edit nodes** | **N** | Change a shape's outline point by point |
+| {{tools.node}} Edit nodes / {{tools.nodeAdd}} Add / {{tools.nodeDelete}} Delete / {{tools.nodeCut}} Scissors (flyout) | **N** | Change a shape's outline point by point |
 | {{tools.measure}} **Measure** | **M** | Measure the distance between two points |
 | {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
 | {{tools.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
@@ -263,21 +263,53 @@ drawn shape turns it into a plain outline, so its corner radius can't be changed
 
 <!-- screenshot: a curve in node editing, with selected nodes and their orange handles -->
 
+### The node tools
+
+Click the node button again, or its corner triangle, to open the flyout. The top row has the tools:
+
+- {{tools.node}} **Edit nodes**: select and move nodes, handles and lines.
+- {{tools.nodeAdd}} **Add nodes**: click a line of the shape to add a node there. A dot shows where it will go. The shape
+  stays the same until you move the node, which you can do with this tool too.
+- {{tools.nodeDelete}} **Delete nodes**: click a node to delete it. Its neighbors are joined.
+- {{tools.nodeCut}} **Scissors**: click a line to cut it out of the shape, from one node to the next. It turns red before you
+  click. To cut out a shorter piece, add a node at each end of it first.
+
+Cutting a piece out of a closed shape leaves it open. That's fine for Line and Cut layers, but Fill layers only engrave
+closed shapes.
+
+### Moving and selecting nodes
+
+With {{tools.node}} **Edit nodes**:
+
 - Drag a node to move it. Drag an orange handle to change the curve next to it. Hold Alt while dragging a handle to
   move it on its own, which makes a sharp corner from a smooth one.
 - Click a node to select it; Shift-click or drag a box to select several.
-- Double-click a segment to add a node there.
+- Click a line to select the nodes at both its ends. Drag a line to bend it.
+- Double-click a line to add a node there.
 - **Delete** or **Backspace** removes the selected nodes.
 - Arrow keys nudge the selected nodes (Shift ×10, Alt ×0.1).
 - **Esc** finishes.
 
-Right-click while editing nodes for more. Each item works on the selected nodes, or on the whole outline when no node
-is selected:
+### Changing the selected nodes
 
-- **Smooth** / **Corner**: give nodes smooth curve handles, or make them sharp corners.
-- **Delete Node**: the same as the Delete key.
-- **Break Path Here**: opens a closed outline at the node, or splits an open line in two there.
-- **Join Ends**: joins the two selected end nodes of open lines into one line.
+The rest of the flyout works on the nodes you've selected. It stays open while you click on the design.
+
+- {{tools.nodeCorner}} **Corner**: makes nodes sharp corners.
+- {{tools.nodeSmooth}} **Smooth**: the curve runs through the node without a corner.
+- {{tools.nodeSym}} **Symmetric**: smooth, and both handles keep the same length.
+- {{tools.nodeToLine}} **Make straight** / {{tools.nodeToCurve}} **Make curved**: changes the lines between the selected nodes.
+- {{tools.nodeJoin}} **Join into one node**: joins two end nodes of open lines halfway between them.
+- {{tools.nodeJoinLine}} **Join with a line**: draws a line between two end nodes.
+- {{tools.nodeBreak}} **Break path**: opens a closed outline at the node, or splits an open line in two there.
+- {{tools.nodeCutSeg}} **Delete segment**: cuts out the lines between the selected nodes.
+- {{tools.nodeDelete}} **Delete nodes**: the same as the Delete key.
+- **X** and **Y**: with one node selected, type exactly where it should be.
+
+While editing nodes, right-click a node, a line or a shape for the same actions and a few more. They work on the node or
+line you clicked (or on everything selected, if it's part of that). On a line, **Add Node Here** adds a node right there.
+Right-clicking another shape switches to that one. **Smooth**, **Symmetric**, **Corner**, **Make
+Straight** and **Make Curved** work on the whole outline when no node is selected.
+
 - **Open / Close Path**: closes an open line into a shape, or opens a closed one.
 - **Simplify** (**Light**, **Medium**, **Strong**): removes nodes that hardly change the shape. Outlines that already
   have curves are left alone.

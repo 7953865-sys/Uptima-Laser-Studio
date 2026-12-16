@@ -69,7 +69,7 @@ The column down the left side holds the drawing tools. Click one, or press its k
 | {{shape.rect}} Shapes | **R**, **E**, **O**, **S** | {{shape.rect}} Rectangle, {{shape.ellipse}} Ellipse, {{shape.polygon}} Polygon, {{shape.star}} Star; click the button again for more shapes |
 | {{tools.line}} Line / polyline / {{tools.pen}} Pen | **L**, **B** | Line: click to add points. Pen: click for corners, drag for curves. One button: it shows the one you used last, click it again for the other |
 | {{tools.text}} Text | **T** | Click on the design and type |
-| {{tools.node}} Edit nodes | **N** | Change a shape's points and curves (or double-click the shape) |
+| {{tools.node}} Edit nodes (flyout: add, delete, scissors) | **N** | Change a shape's points and curves (or double-click the shape) |
 | {{tools.measure}} Measure | **M** | Drag between two points to measure them |
 
 Below them are {{tools.array}} **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly

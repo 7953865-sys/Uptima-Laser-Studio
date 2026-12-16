@@ -21,7 +21,10 @@ try {
   /* no storage: nothing to carry over */
 }
 
-export type Tool = "select" | "node" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure";
+/** Node editing's tools: edit (move, select, handles), and a click to add or delete a node or cut a segment out. */
+export type NodeTool = "node" | "nodeAdd" | "nodeDelete" | "nodeCut";
+export const isNodeTool = (t: Tool): t is NodeTool => t === "node" || t === "nodeAdd" || t === "nodeDelete" || t === "nodeCut";
+export type Tool = "select" | NodeTool | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure";
 export type View = "design" | "sim" | "gcode";
 /** usb-galvo: a galvo card on raw USB (BSL, EZCAD), found by PiLight — no port to pick */
 export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "ruida" | "usb-galvo" | "file";

@@ -141,6 +141,7 @@ export function autoSmooth(nodes: CurveNode[], i: number, closed: boolean): Curv
   return {
     ...p,
     smooth: true,
+    sym: undefined,
     in: prev ? { x: p.x - tx * lin, y: p.y - ty * lin } : undefined,
     out: next ? { x: p.x + tx * lout, y: p.y + ty * lout } : undefined,
   };
@@ -150,15 +151,37 @@ export function autoSmooth(nodes: CurveNode[], i: number, closed: boolean): Curv
 export function moveHandle(n: CurveNode, which: "in" | "out", to: Pt, breakSmooth: boolean): CurveNode {
   const other = which === "in" ? "out" : "in";
   const res: CurveNode = { ...n, [which]: to };
-  if (breakSmooth) return { ...res, smooth: false };
+  if (breakSmooth) return { ...res, smooth: false, sym: undefined };
   if (n.smooth && n[other]) {
     const o = n[other]!;
-    const ol = Math.hypot(o.x - n.x, o.y - n.y);
     const dx = n.x - to.x, dy = n.y - to.y;
+    const ol = n.sym ? Math.hypot(dx, dy) : Math.hypot(o.x - n.x, o.y - n.y);
     const dl = Math.hypot(dx, dy) || 1;
     res[other] = { x: n.x + (dx / dl) * ol, y: n.y + (dy / dl) * ol };
   }
   return res;
+}
+
+/** Like autoSmooth, with both handles the same length (an end node has only one). */
+export function autoSymmetric(nodes: CurveNode[], i: number, closed: boolean): CurveNode {
+  const n = autoSmooth(nodes, i, closed);
+  if (!n.in || !n.out) return n;
+  const a = Math.hypot(n.in.x - n.x, n.in.y - n.y), b = Math.hypot(n.out.x - n.x, n.out.y - n.y), len = (a + b) / 2;
+  const at = (h: Pt, l: number) => (l ? { x: n.x + ((h.x - n.x) / l) * len, y: n.y + ((h.y - n.y) / l) * len } : h);
+  return { ...n, in: at(n.in, a), out: at(n.out, b), sym: true };
+}
+
+/** Drag segment i so its point at t moves by d: both handles give by the least that does it. Near a node the pull is
+ *  as if a little farther in, or the handles would shoot off. A straight segment becomes a curve. */
+export function bendSegment(nodes: CurveNode[], i: number, t: number, d: Pt): CurveNode[] {
+  const j = (i + 1) % nodes.length, a = nodes[i], b = nodes[j];
+  const c = segment(nodes, i) ?? [a, lerp(a, b, 1 / 3), lerp(a, b, 2 / 3), b];
+  const u = Math.max(0.15, Math.min(0.85, t));
+  const wa = 3 * u * (1 - u) ** 2, wb = 3 * u * u * (1 - u), sq = wa * wa + wb * wb;
+  const out = [...nodes];
+  out[i] = moveHandle(out[i], "out", { x: c[1].x + (d.x * wa) / sq, y: c[1].y + (d.y * wa) / sq }, false);
+  out[j] = moveHandle(out[j], "in", { x: c[2].x + (d.x * wb) / sq, y: c[2].y + (d.y * wb) / sq }, false);
+  return out;
 }
 
 /** Circle/ellipse as 4 Bézier nodes. */

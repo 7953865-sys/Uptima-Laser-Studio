@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
-import { accelFromEvent, commandForKey, effectiveKeys, toolKeyLabel } from "./lib/shortcuts";
+import { accelFromEvent, commandForKey, effectiveKeys, tipKey, toolKeyLabel } from "./lib/shortcuts";
 import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, autosaveTick, offerRecovery, requestClose, handleMenu, runCommand, importFile, pasteClipboard,
@@ -24,6 +24,7 @@ import { initMcp } from "./lib/mcp";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
+import { NodeToolsButton } from "./ui/NodeTools";
 import { capsFor } from "./lib/caps";
 import { t } from "./lib/i18n";
 import { GcodeView } from "./ui/GcodeView";
@@ -63,9 +64,6 @@ import { watchFirstJobs } from "./lib/verifyLaser";
 import { autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
 import { showFieldMenu } from "./ui/contextMenu";
 
-/** Node editing: a curve with a node at each end. */
-const NODE_ICON = <MenuIcon id="tools.node" size={20} />;
-
 /** Select: the classic Windows arrow pointer, white with a dark outline. */
 const POINTER_ICON = <MenuIcon id="tools.select" size={20} />;
 
@@ -89,7 +87,6 @@ const MEASURE_ICON = <MenuIcon id="tools.measure" size={20} />;
 const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "select", icon: POINTER_ICON, label: t("Select & move") },
   { id: "text", icon: TEXT_ICON, label: t("Text") },
-  { id: "node", icon: NODE_ICON, label: t("Edit nodes (or double-click a shape)") },
   { id: "pen", icon: PEN_ICON, label: t("Pen — click for corners, drag for curves") },
   { id: "line", icon: LINE_ICON, label: t("Line / polyline") },
   { id: "measure", icon: MEASURE_ICON, label: t("Measure — drag between two points") },
@@ -371,14 +368,18 @@ export default function App() {
       <div className="body">
         {view === "design" && (
           <aside className="toolrail">
-            <ToolGroupButton ids={["select", "pan"]} />
+            <ToolGroupButton ids={SELECT_TOOLS} />
             <ShapesButton />
-            <ToolGroupButton ids={["line", "pen"]} />
-            {TOOLS.filter((t) => !GROUPED.includes(t.id)).map((t) => (
-              <button key={t.id} className={tool === t.id ? "on" : ""} title={tipKey(t.label, toolKeyLabel(t.id, keyMap))} onClick={() => setState({ tool: t.id })}>
-                {t.icon}
-              </button>
-            ))}
+            <ToolGroupButton ids={LINE_TOOLS} />
+            {(["text", "node", "measure"] as Tool[]).map((id) => {
+              if (id === "node") return <NodeToolsButton key={id} />;
+              const x = TOOLS.find((o) => o.id === id)!;
+              return (
+                <button key={id} className={tool === id ? "on" : ""} title={tipKey(x.label, toolKeyLabel(id, keyMap))} onClick={() => setState({ tool: id })}>
+                  {x.icon}
+                </button>
+              );
+            })}
             <ArrayButton />
             <AppsButton />
           </aside>
@@ -434,8 +435,6 @@ export default function App() {
   );
 }
 
-/** "Rectangle (R)", or just the name when the tool has no key */
-const tipKey = (label: string, key: string) => (key ? t("{label} ({key})", { label, key }) : label);
 
 type ShapeTool = "rect" | "ellipse" | "polygon" | "star";
 const BASIC_SHAPES: { tool: ShapeTool; name: string; d: string }[] = [
@@ -520,9 +519,10 @@ function ShapesButton() {
 }
 
 // Tools that share a rail button, a flyout like Shapes (the user, 2026-12-10): Select / Pan at the top, then Shapes,
-// then Pen / Line above Edit nodes. The button shows whichever of its tools was picked last; click it again (or its
+// then Pen / Line. Node editing has its own (ui/NodeTools.tsx). The button shows whichever of its tools was picked last; click it again (or its
 // corner) for the others.
-const GROUPED: Tool[] = ["select", "pan", "pen", "line"];
+const SELECT_TOOLS: Tool[] = ["select", "pan"];
+const LINE_TOOLS: Tool[] = ["line", "pen"];
 function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const tool = useStore((s) => s.tool);
   const toolKeys = useStore((s) => s.keyMap);

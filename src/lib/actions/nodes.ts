@@ -4,8 +4,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { radiusCapable, shapePaths, simplifyPts } from "../geom";
 import { libInfo } from "../shapeLibrary";
-import { autoSmooth, hasHandles, insertAt, nodesOf, pathHasCurves, withNodes } from "../bezier";
-import { commit, getState, selectedItems, toast } from "../store";
+import { autoSmooth, autoSymmetric, hasHandles, insertAt, nodesOf, pathHasCurves, segment, withNodes } from "../bezier";
+import { commit, getState, selectedItems, setState, toast } from "../store";
+import { t } from "../i18n";
 import type { CurveNode, Item, Path, Pt, VectorItem } from "../types";
 
 // ---------------------------------------------------------------- node editing
@@ -72,6 +73,12 @@ function editNodes(fn: (nodes: CurveNode[], sel: Set<number>, p: Path) => Path[]
   setPaths(it.id, kept, extra);
 }
 
+/** Delete one node, selected or not. */
+export function deleteNodeAt(key: string) {
+  setState({ nodeSel: [key] });
+  deleteNodes();
+}
+
 export function deleteNodes() {
   if (!getState().nodeSel.length) return;
   editNodes((nodes, sel, p) => {
@@ -103,20 +110,35 @@ export function toggleClosed() {
 
 const reverseNodes = (ns: CurveNode[]) => [...ns].reverse().map((n) => ({ ...n, in: n.out, out: n.in }));
 
-/** Join the two selected end nodes of open paths into one path. */
-export function joinEnds() {
+/** Join the two selected end nodes of open paths: with a line between them, or into one node halfway. */
+export function joinEnds(how: "line" | "node" = "line") {
   const it = editTarget();
   const keys = getState().nodeSel.map(parseKey);
-  if (!it || keys.length !== 2) return toast("Select exactly two end nodes to join.");
+  if (!it || keys.length !== 2) return toast(t("Select exactly two end nodes to join."));
   const [[pa, ka], [pb, kb]] = keys;
   const A = it.paths[pa], B = it.paths[pb];
   const na = nodesOf(A), nb = nodesOf(B);
   const isEnd = (p: Path, n: CurveNode[], k: number) => !p.closed && (k === 0 || k === n.length - 1);
-  if (!isEnd(A, na, ka) || !isEnd(B, nb, kb)) return toast("Both nodes must be ends of open paths.");
-  if (pa === pb) return setPaths(it.id, it.paths.map((p, i) => (i === pa ? fromNodes(na, true) : p)), { nodeSel: [] });
-  const a = ka === 0 ? reverseNodes(na) : na; // a ends at the picked node
-  const b = kb === 0 ? nb : reverseNodes(nb); // b starts at the picked node
-  setPaths(it.id, [...it.paths.filter((_, i) => i !== pa && i !== pb), fromNodes([...a, ...b], false)], { nodeSel: [] });
+  if (!isEnd(A, na, ka) || !isEnd(B, nb, kb)) return toast(t("Both nodes must be ends of open paths."));
+  // the nodes in a row: `a` ends at one picked node and `b` starts at the other (one path: from its end round to its start)
+  const same = pa === pb;
+  const a = same ? na : ka === 0 ? reverseNodes(na) : na;
+  const b = same ? [] : kb === 0 ? nb : reverseNodes(nb);
+  const row = [...a, ...b];
+  if (same && row.length < (how === "node" ? 4 : 3) && !A.nodes) return toast(t("This line is too short to close."));
+  const i = a.length - 1, j = (i + 1) % row.length;
+  const end = { ...row[i] }, start = { ...row[j] };
+  delete end.out;
+  delete start.in;
+  row[i] = end;
+  row[j] = start;
+  if (how === "node") {
+    const x = (end.x + start.x) / 2, y = (end.y + start.y) / 2;
+    const mv = (h: Pt | undefined, n: CurveNode) => h && { x: h.x + x - n.x, y: h.y + y - n.y };
+    row[i] = { x, y, in: mv(end.in, end), out: mv(start.out, start) };
+    row.splice(j, 1);
+  }
+  setPaths(it.id, [...it.paths.filter((_, k) => k !== pa && k !== pb), fromNodes(row, same)], { nodeSel: [] });
 }
 
 /** Remove near-collinear nodes. Paths that already have curves are left alone. */
@@ -142,20 +164,96 @@ export function insertNodeAt(pi: number, seg: number, t: number) {
   setPaths(it.id, paths, { nodeSel: [nodeKey(pi, seg + 1)] });
 }
 
+/** The segments (by their first node) with both ends in `sel`; every segment when nothing is selected. */
+export function segmentsIn(p: Path, sel: Set<number>): number[] {
+  const n = (p.nodes ?? p.pts).length, out: number[] = [];
+  for (let i = 0; i < (p.closed ? n : n - 1); i++) if (!sel.size || (sel.has(i) && sel.has((i + 1) % n))) out.push(i);
+  return out;
+}
+
+/** The path without some segments (each from its node to the next): a closed path opens, an open one gets shorter
+ *  or comes apart. Nodes left on their own go. */
+export function cutSegments(p: Path, segs: number[]): Path[] {
+  if (!segs.length) return [p];
+  const ns = nodesOf(p), cut = new Set(segs), n = ns.length;
+  const from = p.closed ? segs[0] + 1 : 0;
+  const parts: CurveNode[][] = [[]];
+  for (let k = 0; k < n; k++) {
+    const i = (from + k) % n;
+    parts[parts.length - 1].push({ ...ns[i] });
+    if (cut.has(i)) parts.push([]);
+  }
+  return parts.filter((x) => x.length >= 2).map((x) => {
+    delete x[0].in;
+    delete x[x.length - 1].out;
+    return fromNodes(x, false);
+  });
+}
+
+const openedToast = (it: VectorItem, was: Path[]) => {
+  const fill = getState().doc.layers.find((l) => l.id === it.layerId)?.mode === "fill";
+  if (fill && was.some((p) => p.closed)) toast(t("This outline is open now. Fill layers only engrave closed shapes."));
+};
+
+/** Scissors: cut one segment out of the shape being edited. Nothing left: the shape goes. */
+export function cutSegmentAt(pi: number, seg: number) {
+  const it = editTarget();
+  if (!it?.paths[pi]) return;
+  const doc = getState().doc;
+  const paths = it.paths.flatMap((p, i) => (i === pi ? cutSegments(p, [seg]) : [p]));
+  if (!paths.length) return commit({ ...doc, items: doc.items.filter((i) => i.id !== it.id) }, { selection: [], nodeSel: [] });
+  setPaths(it.id, paths, { nodeSel: [] });
+  openedToast(it, [it.paths[pi]]);
+}
+
+/** Which segments lie between selected nodes, over the shape's paths (the buttons that need some). */
+export function segmentsSelected(it: VectorItem, keys: string[]): number {
+  let n = 0;
+  for (const [pi, ks] of keysByPath(keys)) if (it.paths[pi]) n += segmentsIn(it.paths[pi], new Set(ks)).length;
+  return n;
+}
+
+/** Cut out every segment between two selected nodes. */
+export function deleteSegments() {
+  const it = editTarget(), keys = getState().nodeSel;
+  if (!it || !segmentsSelected(it, keys)) return;
+  const hit = [...keysByPath(keys)].filter(([pi, ks]) => segmentsIn(it.paths[pi], new Set(ks)).length).map(([pi]) => it.paths[pi]);
+  editNodes((_ns, sel, p) => cutSegments(p, segmentsIn(p, sel)), false, { nodeSel: [] });
+  openedToast(it, hit);
+}
+
+/** Make the segments between selected nodes (all, with none selected) straight lines, or curves to shape by their handles. */
+export function setSegmentKind(kind: "line" | "curve") {
+  editNodes((nodes, sel, p) => {
+    const ns = nodes.map((n) => ({ ...n }));
+    for (const i of segmentsIn(p, sel)) {
+      const a = ns[i], b = ns[(i + 1) % ns.length];
+      if (kind === "line") { delete a.out; delete b.in; }
+      else if (!segment(ns, i)) {
+        a.out = { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 };
+        b.in = { x: b.x + (a.x - b.x) / 3, y: b.y + (a.y - b.y) / 3 };
+        // the handles point along the line now, so a smooth node would kink the next time one is dragged
+        for (const n of [a, b]) { delete n.smooth; delete n.sym; }
+      }
+    }
+    return fromNodes(ns, p.closed);
+  }, true);
+}
+
 export function nudgeNodes(dx: number, dy: number) {
   if (!getState().nodeSel.length) return;
   const mv = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
   editNodes((nodes, sel, p) => fromNodes(nodes.map((n, i) => (sel.has(i) ? { ...n, x: n.x + dx, y: n.y + dy, in: mv(n.in), out: mv(n.out) } : n)), p.closed));
 }
 
-/** Smooth: give selected nodes (or all) smooth handles. Corner: remove their handles. */
-export function setNodeKind(kind: "smooth" | "corner") {
+/** Smooth: give selected nodes (or all) smooth handles; symmetric: of the same length. Corner: remove their handles. */
+export function setNodeKind(kind: "smooth" | "symmetric" | "corner") {
   editNodes((nodes, sel, p) => {
     const all = sel.size === 0;
     const out = nodes.map((n, i) => {
       if (!all && !sel.has(i)) return n;
       if (kind === "corner") return { x: n.x, y: n.y };
-      return autoSmooth(nodes, i, p.closed);
+      return kind === "symmetric" ? autoSymmetric(nodes, i, p.closed) : autoSmooth(nodes, i, p.closed);
     });
     return fromNodes(out, p.closed);
   }, true);

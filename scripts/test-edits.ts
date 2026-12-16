@@ -386,6 +386,77 @@ function check(ok: unknown, what: string) {
     check(lb.map((e) => libraryType(e)).join() === "cut,line", "LightBurn settings named Cut come in as cuts");
   }
 
+  // node editing: Add, Delete, Scissors and what can be done to selected nodes
+  {
+    const N = await import("../src/lib/actions/nodes");
+    const B = await import("../src/lib/bezier");
+    const base = S.getState().doc;
+    const layerId = base.layers[0].id;
+    const square = { closed: true, pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }] };
+    const circle = B.withNodes(B.ellipseNodes(0, 0, 10, 10), true);
+    const line = (...xy: [number, number][]) => ({ closed: false, pts: xy.map(([x, y]) => ({ x, y })) });
+    const put = (paths: any[], nodeSel: string[] = []) => S.setState({ doc: { ...base, items: [{ id: "n", kind: "vector", name: "n", layerId, paths } as any] }, selection: ["n"], nodeSel });
+    const paths = () => (S.getState().doc.items[0] as any)?.paths as any[];
+    const xy = (p: any) => (p.nodes ?? p.pts).map((q: any) => `${+q.x.toFixed(3)},${+q.y.toFixed(3)}`).join(" ");
+
+    put([square]); N.insertNodeAt(0, 3, 0.5);
+    check(xy(paths()[0]) === "0,0 10,0 10,10 0,10 0,5" && paths()[0].closed, "Add: a node on the closing side of a closed shape");
+    put([circle]); N.insertNodeAt(0, 0, 0.5);
+    check(paths()[0].nodes.length === 5 && paths()[0].pts.every((q: any) => Math.abs(Math.hypot(q.x, q.y) - 10) < 0.03), "Add: a circle keeps its shape");
+    put([square]); N.deleteNodeAt("0:1");
+    check(xy(paths()[0]) === "0,0 10,10 0,10" && paths()[0].closed, "Delete: one node, and the shape stays closed");
+
+    put([square]); N.cutSegmentAt(0, 1);
+    check(paths().length === 1 && !paths()[0].closed && xy(paths()[0]) === "10,10 0,10 0,0 10,0", "Scissors: a closed shape opens where it was cut");
+    put([square]); N.cutSegmentAt(0, 3);
+    check(xy(paths()[0]) === "0,0 10,0 10,10 0,10" && !paths()[0].closed, "Scissors: the closing side too");
+    N.cutSegmentAt(0, 1);
+    check(paths().map(xy).join(" | ") === "0,0 10,0 | 10,10 0,10", "Scissors: an open line comes apart in two");
+    N.cutSegmentAt(0, 0);
+    check(paths().map(xy).join() === "10,10 0,10", "Scissors: one of two lines goes");
+    N.cutSegmentAt(0, 0);
+    check(S.getState().doc.items.length === 0, "Scissors: the last line takes the shape with it");
+    S.undo();
+    check(paths().length === 1, "and Undo brings it back");
+    put([circle]); N.cutSegmentAt(0, 0);
+    check(paths()[0].nodes.length === 4 && !paths()[0].nodes[0].in && !paths()[0].nodes[3].out && paths()[0].pts.every((q: any) => Math.abs(Math.hypot(q.x, q.y) - 10) < 0.03), "Scissors: what's left of a circle is still round");
+    put([square], ["0:0", "0:1", "0:2"]); N.deleteSegments();
+    check(paths().map(xy).join("|") === "10,10 0,10 0,0", "Delete segment: every one between selected nodes, and no node left on its own");
+    put([square], ["0:0", "0:2"]); N.deleteSegments();
+    check(paths()[0].closed, "Delete segment: nodes that aren't neighbors leave it alone");
+
+    put([line([0, 0], [10, 0]), line([20, 2], [30, 0])], ["0:1", "1:0"]); N.joinEnds("node");
+    check(paths().map(xy).join("|") === "0,0 15,1 30,0", "Join: two ends become one node halfway");
+    put([line([10, 0], [0, 0]), line([30, 0], [20, 2])], ["0:0", "1:1"]); N.joinEnds();
+    check(paths().map(xy).join("|") === "0,0 10,0 20,2 30,0", "Join with a line: whichever way the lines run");
+    put([line([0, 0], [10, 0], [10, 10], [0, 2])], ["0:0", "0:3"]); N.joinEnds("node");
+    check(paths()[0].closed && paths()[0].pts.length === 3 && xy(paths()[0]).includes("0,1"), "Join: a line's own two ends close it");
+    put([line([0, 0], [10, 0], [10, 10])], ["0:0", "0:2"]); N.joinEnds();
+    check(paths()[0].closed && xy(paths()[0]) === "0,0 10,0 10,10", "Join with a line: a line's own two ends");
+    put([line([0, 0], [10, 0])], ["0:0", "0:1"]); N.joinEnds();
+    check(!paths()[0].closed, "a single straight line can't be closed");
+
+    put([square], ["0:0", "0:1"]); N.setSegmentKind("curve");
+    check(paths()[0].nodes[0].out && paths()[0].nodes[1].in && !paths()[0].nodes[1].out && paths()[0].pts.every((q: any) => q.y >= -1e-9), "Make curved: handles on that side only, the shape unchanged");
+    N.setSegmentKind("line");
+    check(!paths()[0].nodes, "Make straight: back to a plain outline");
+    put([square], ["0:0"]); N.setNodeKind("symmetric");
+    const n0 = paths()[0].nodes[0], len = (h: any) => Math.hypot(h.x - n0.x, h.y - n0.y);
+    check(n0.sym && Math.abs(len(n0.in) - len(n0.out)) < 1e-9, "Symmetric: both handles the same length");
+    const mv = B.moveHandle(n0, "out", { x: 6, y: 0 }, false);
+    check(Math.abs(mv.in!.x + 6) < 1e-9 && Math.abs(mv.in!.y) < 1e-9, "and they stay so when one is dragged");
+    N.setNodeKind("smooth");
+    check(!paths()[0].nodes[0].sym, "Smooth undoes Symmetric");
+
+    for (const t of [0.3, 0.5, 0.7]) {
+      const was = B.cubicAt(B.segment(B.ellipseNodes(0, 0, 10, 10), 1)!, t);
+      const now = B.cubicAt(B.segment(B.bendSegment(B.ellipseNodes(0, 0, 10, 10), 1, t, { x: 2, y: -3 }), 1)!, t);
+      check(Math.hypot(now.x - was.x - 2, now.y - was.y + 3) < 1e-9, `dragging a line keeps it under the mouse (${t})`);
+    }
+    check(B.bendSegment([{ x: 0, y: 0 }, { x: 9, y: 0 }], 0, 0.5, { x: 0, y: 3 })[0].out!.y > 0, "dragging a straight line bends it");
+    S.setState({ doc: base, selection: [], nodeSel: [] });
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();
