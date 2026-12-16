@@ -223,7 +223,7 @@ pub fn send_test_report(app: &AppHandle, report: &Value) -> Result<String, Strin
     let (r, log) = report_and_log(app, report)?;
     let mut body = serde_json::json!({ "report": r, "log": String::from_utf8_lossy(&log) });
     // the manufacturer's app, recorded with private values blanked (a zip, sent as base64)
-    if let Some(rec) = crate::recorder::last() {
+    if let Some(rec) = crate::recorder::to_send() {
         use base64::Engine;
         body["recording"] = Value::String(base64::engine::general_purpose::STANDARD.encode(rec));
     }

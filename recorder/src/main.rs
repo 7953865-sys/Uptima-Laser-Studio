@@ -17,8 +17,6 @@ use tauri::{AppHandle, Manager};
 type R<T> = Result<T, String>;
 
 const RELAY_URL: &str = "https://pilight-reports.pilight-report-relay.workers.dev/report";
-/// The report service takes 10 MB; the recording grows by a third on the way (base64).
-const MOST_SENT: usize = 7 * 1024 * 1024;
 
 /// How a laser can be recorded. `kind`: "serial", "grbl", "ruida", "xtool", "network" (anything else on the network)
 /// or "usb" (a galvo card on raw USB: not on a Mac).
@@ -183,8 +181,8 @@ async fn save(app: AppHandle, report: Value) -> R<bool> {
 async fn send(app: AppHandle, report: Value) -> R<Value> {
     apart(move || {
         use base64::Engine;
-        let rec = recorder::last().ok_or("There's no recording yet.")?;
-        if rec.len() > MOST_SENT {
+        let rec = recorder::to_send().ok_or("There's no recording yet.")?;
+        if rec.len() > recorder::MOST_SENT {
             return Err(format!("This recording is too big to send ({} MB). Save it as a file instead, and attach it to an issue.", rec.len() / 1_048_576));
         }
         // the log goes along as text; a long one is in the recording in full

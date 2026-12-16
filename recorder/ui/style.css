@@ -45,6 +45,7 @@ code { font: 600 15px ui-monospace, Menlo, Consolas, monospace; user-select: all
 .steps li.now { color: var(--text); font-weight: 600; }
 .steps .tick { width: 20px; flex: none; text-align: center; }
 .live { display: flex; gap: 10px; align-items: center; font-variant-numeric: tabular-nums; }
+.live > span { display: flex; gap: 10px; align-items: center; flex: 1; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
 .dot.on { background: var(--good); }
 .number { font-size: 34px; font-weight: 700; margin: 6px 0; }

@@ -144,12 +144,14 @@ pub fn proxy_listener(l: TcpListener, port: u16, machine: String, upstream_port:
 /// a source port in that range (PiLight's built-in recorder: the redirect only catches the usual ephemeral ports,
 /// so the recorder's own link to the laser goes straight through).
 #[allow(clippy::too_many_arguments)]
-/// `here_only`: turn away connections from other computers (a listener on every address).
+/// `here_only`: turn away connections from other computers. Only a listener on every address can get any: one on
+/// 127.0.0.1 takes them all, as a redirected connection comes from this computer's network address, not 127.0.0.1.
 pub fn proxy_until(
     l: TcpListener, port: u16, machine: String, upstream_port: u16, tls: Arc<Tls>, log: Arc<Log>,
     stop: Arc<std::sync::atomic::AtomicBool>, src_ports: Option<(u16, u16)>, here_only: bool,
 ) -> io::Result<()> {
     log.info(0, port, &format!("listening on {} → {machine}:{upstream_port}", l.local_addr()?));
+    let here_only = here_only && l.local_addr()?.ip().is_unspecified();
     l.set_nonblocking(true)?;
     while !stop.load(Ordering::Relaxed) {
         let client = match l.accept() {
@@ -354,5 +356,49 @@ fn pump_tls(id: u64, port: u16, a: &mut Tls1, b: &mut Tls1, log: &Log) -> io::Re
         if idle {
             thread::sleep(Duration::from_millis(1));
         }
+    }
+}
+
+#[cfg(test)]
+mod redirected {
+    use super::*;
+
+    /// The system's redirect hands over the app's connection with this computer's network address on it. It has to
+    /// go through (2026-12-16: xTool Studio couldn't connect while recording).
+    #[test]
+    fn a_connection_from_this_computers_network_address_goes_through() {
+        let probe = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+        let Some(me) = probe.connect("192.0.2.1:9").ok().and_then(|_| probe.local_addr().ok()).map(|a| a.ip()) else { return };
+        if me.is_loopback() || me.is_unspecified() {
+            return; // no network here
+        }
+        let laser = TcpListener::bind("127.0.0.1:0").unwrap();
+        let up = laser.local_addr().unwrap().port();
+        thread::spawn(move || {
+            let (mut s, _) = laser.accept().unwrap();
+            let mut b = [0u8; 4];
+            s.read_exact(&mut b).unwrap();
+            s.write_all(b"pong").unwrap();
+        });
+        let file = std::env::temp_dir().join(format!("pilight-redirected-{}.jsonl", std::process::id()));
+        let log = Log::create(&file.to_string_lossy()).unwrap();
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let to = l.local_addr().unwrap();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (tls, st) = (Arc::new(Tls::new().unwrap()), stop.clone());
+        let t = thread::spawn(move || proxy_until(l, up, "127.0.0.1".into(), up, tls, log, st, None, true));
+        let app = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+        app.bind(&std::net::SocketAddr::new(me, 0).into()).unwrap();
+        app.connect(&to.into()).unwrap();
+        let mut app: TcpStream = app.into();
+        app.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        app.write_all(b"ping").unwrap();
+        let mut b = [0u8; 4];
+        let got = app.read_exact(&mut b);
+        stop.store(true, Ordering::Relaxed);
+        let _ = t.join();
+        let _ = std::fs::remove_file(&file);
+        got.unwrap();
+        assert_eq!(&b, b"pong");
     }
 }

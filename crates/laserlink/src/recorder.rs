@@ -72,6 +72,10 @@ static NOW: Mutex<Option<Running>> = Mutex::new(None);
 static LAST: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// The same one as text, step by step.
 static TEXT: Mutex<String> = Mutex::new(String::new());
+/// A shorter copy for sending, when the recording is too big for the report service.
+static SMALL: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+/// The report service takes 10 MB; a recording grows by a third on the way (base64).
+pub const MOST_SENT: usize = 7 * 1024 * 1024;
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -393,9 +397,15 @@ pub fn stop() -> Result<String, String> {
     }
     let _ = std::fs::remove_file(&r.raw); // it holds the laser's tokens: never kept
     let (clean, hidden) = blank(&text);
+    let clean = shorter(&clean, "function=media_stream", 0, "live camera video");
     let zip = r.raw.with_extension("zip");
     let read = crate::readable::readable(&clean);
     let data = pilight_core::xtool_v2::zip_of(&[("recording.jsonl", clean.as_bytes()), ("recording.txt", read.as_bytes())], true);
+    // for sending: photos and files from the laser are cut short when they make it too big
+    *SMALL.lock().unwrap() = (data.len() > MOST_SENT).then(|| {
+        let cut = shorter(&clean, "", 256 * 1024, "the rest of what the laser sent on this connection");
+        pilight_core::xtool_v2::zip_of(&[("recording.jsonl", cut.as_bytes()), ("recording.txt", read.as_bytes())], true)
+    });
     *TEXT.lock().unwrap() = read;
     std::fs::write(&zip, data).map_err(|e| format!("Couldn't save the recording: {e}"))?;
     *LAST.lock().unwrap() = Some(zip);
@@ -416,6 +426,45 @@ fn ports_default(p: &[u16]) -> bool {
     p == PORTS
 }
 
+/// The finished recording's zip for sending: a shorter one if the whole is too big for the report service.
+pub fn to_send() -> Option<Vec<u8>> {
+    SMALL.lock().unwrap().clone().or_else(last)
+}
+
+/// Keep only the first `most` bytes the laser sent on each connection whose first request holds `asked`, with a note
+/// of how much was left out.
+fn shorter(jsonl: &str, asked: &str, most: usize, what: &str) -> String {
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let (mut conns, mut out) = (std::collections::BTreeMap::<u64, (bool, usize, usize)>::new(), String::new());
+    let mut t = 0.0;
+    for l in jsonl.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(l) else { continue };
+        t = v["t"].as_f64().unwrap_or(t);
+        if let (Some(conn), Some(data)) = (v["conn"].as_u64(), v["b64"].as_str()) {
+            let to = v["dir"] == "c2m";
+            let c = conns.entry(conn).or_insert_with(|| {
+                let first = b64.decode(data).unwrap_or_default();
+                (asked.is_empty() || (to && find(&first, asked.as_bytes()).is_some()), 0, 0)
+            });
+            if c.0 && !to {
+                let n = data.len() / 4 * 3;
+                if c.1 + n > most {
+                    c.2 += n;
+                    continue;
+                }
+                c.1 += n;
+            }
+        }
+        out.push_str(l);
+        out.push('\n');
+    }
+    for (conn, (_, _, n)) in conns.into_iter().filter(|(_, c)| c.2 > 0) {
+        out.push_str(&serde_json::json!({ "t": t, "conn": conn, "dir": "info", "msg": format!("left out: {what} ({} KB)", (n / 1024).max(1)) }).to_string());
+        out.push('\n');
+    }
+    out
+}
+
 /// The finished recording's zip, if there is one (for the report).
 pub fn last() -> Option<Vec<u8>> {
     LAST.lock().unwrap().as_ref().and_then(|p| std::fs::read(p).ok())
@@ -428,6 +477,7 @@ pub fn last_text() -> String {
 
 /// Forget the last recording (a new test session).
 pub fn clear() {
+    *SMALL.lock().unwrap() = None;
     if let Some(p) = LAST.lock().unwrap().take() {
         let _ = std::fs::remove_file(p);
     }
@@ -1196,6 +1246,32 @@ mod tests {
         assert!(r.contains("ip daddr 192.168.3.40 tcp dport { 23 } meta skuid 1000 tcp sport != 40000-40999 redirect"), "{r}");
         let r = nft_rules("10.0.0.5", &[28900, 8080], "501");
         assert!(r.contains("tcp dport { 28900, 8080 }"), "{r}");
+    }
+
+    /// `PILIGHT_RECORDING=<recording.jsonl> cargo test -p laserlink read_a_recording -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn read_a_recording() {
+        let t = std::fs::read_to_string(std::env::var("PILIGHT_RECORDING").unwrap()).unwrap();
+        let s = shorter(&t, "function=media_stream", 0, "live camera video");
+        let cut = shorter(&s, "", 256 * 1024, "the rest");
+        println!("{}", crate::readable::readable(&s));
+        println!("KB: {} whole, {} without video, {} to send", t.len() / 1024, s.len() / 1024, cut.len() / 1024);
+    }
+
+    #[test]
+    fn video_is_left_out_and_long_files_cut() {
+        let b = base64::engine::general_purpose::STANDARD;
+        let line = |conn: u64, dir: &str, d: &[u8]| serde_json::json!({ "t": 1.0, "conn": conn, "dir": dir, "b64": b.encode(d) }).to_string();
+        let all = [
+            line(1, "c2m", b"GET /websocket?function=file_stream"), line(2, "c2m", b"GET /websocket?function=media_stream"),
+            line(1, "m2c", &[7; 900]), line(2, "m2c", &[8; 900]), line(1, "m2c", &[9; 900]), line(2, "c2m", b"bye"),
+        ].join("\n");
+        let s = shorter(&all, "function=media_stream", 0, "live camera video");
+        assert!(!s.contains(&b.encode([8; 900])) && s.contains(&b.encode([7; 900])) && s.contains(&b.encode("bye")), "{s}");
+        assert_eq!(s.matches("left out: live camera video").count(), 1);
+        let s = shorter(&all, "", 1000, "the rest");
+        assert!(s.contains(&b.encode([7; 900])) && !s.contains(&b.encode([9; 900])), "{s}");
     }
 
     #[test]

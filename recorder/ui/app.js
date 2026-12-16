@@ -15,7 +15,7 @@ const s = {
   page: "laser", busy: "", error: "",
   found: null, pick: null, manual: false, kind: "grbl", address: "",
   app: "LightBurn", other: "", model: "", listen: false,
-  rec: null, at: 0, from: 0, quiet: false, answers: [], comment: "", failing: false,
+  rec: null, at: 0, from: 0, quiet: false, answers: [], comment: "", failing: false, stopping: false,
   text: "", note: "", contact: "", saved: false, sent: null,
 };
 
@@ -116,12 +116,14 @@ const PAGES = {
             ? `<li>Choose <b>Devices</b> ▸ <b>Create Manually</b> ▸ <b>GRBL</b> ▸ <b>Ethernet/TCP</b>.</li><li>Address: ${there}. Keep the same work area as your laser.</li>`
             : `<li>Add your laser as a <b>GRBL network</b> laser at ${there}.</li>`}<li>Pick that laser and wait until it's ready.</li></ol>`
         : `<ol class="do"><li>Open ${app}, and your laser's device settings.</li><li>Change its address to ${there}.</li><li>Connect and wait until it's ready.</li></ol>`;
+    const x = k === "xtool"; // Studio prepares the job; the laser's own button runs it
+    const again = `Move to a fresh spot and ${x ? "send the square again" : "press <b>Start</b> again"}.`;
     const what = {
       connect,
-      frame: `<p>With the 20 mm square over the scrap, press <b>Frame</b> in ${app}. Wait until the laser stops moving.</p>`,
-      run: `<p>Press <b>Start</b> in ${app} and let the square finish.</p>`,
-      pause: `<ol class="do"><li>Move to a fresh spot and press <b>Start</b> again.</li><li>About halfway, press <b>Pause</b>. Wait 5 seconds.</li><li>Press <b>Resume</b> and let it finish.</li></ol>`,
-      stop: `<ol class="do"><li>Move to a fresh spot and press <b>Start</b> again.</li><li>About halfway, press <b>Stop</b>.</li><li>Wait until the laser is still.</li></ol>`,
+      frame: x ? `<p>If ${app} has a <b>Frame</b> button for your laser, frame the 20 mm square over the scrap. If not, press <b>Skip</b>.</p>` : `<p>With the 20 mm square over the scrap, press <b>Frame</b> in ${app}. Wait until the laser stops moving.</p>`,
+      run: x ? `<p>Send the square from ${app}, start it as you always do, and let it finish.</p>` : `<p>Press <b>Start</b> in ${app} and let the square finish.</p>`,
+      pause: `<ol class="do"><li>${again}</li><li>About halfway, ${x ? "<b>pause</b> it as you always do" : "press <b>Pause</b>"}. Wait 5 seconds.</li><li>${x ? "<b>Resume</b> it" : "Press <b>Resume</b>"} and let it finish.</li></ol>`,
+      stop: `<ol class="do"><li>${again}</li><li>About halfway, ${x ? "<b>stop</b> it as you always do" : "press <b>Stop</b>"}.</li><li>Wait until the laser is still.</li></ol>`,
     }[st.id];
     const tick = { worked: "✓", failed: "✗", skipped: "–" };
     const list = STEPS.map((x, i) => `<li class="${i === s.at ? "now" : ""}" ${i === s.at ? 'aria-current="step"' : ""}><span class="tick ${s.answers[i]?.answer === "failed" ? "bad" : s.answers[i]?.answer === "worked" ? "good" : ""}">${tick[s.answers[i]?.answer] ?? i + 1}</span>${x.title}</li>`).join("");
@@ -129,10 +131,12 @@ const PAGES = {
       ? `<label for="comment">What happened?</label><textarea id="comment" data-set="comment">${esc(s.comment)}</textarea>`
       : s.quiet ? `<p class="bad" role="alert">Nothing was recorded in this step. ${quietHint()}</p>` : "";
     return [
-      `<ul class="steps">${list}</ul><div class="box"><h2>${st.title}</h2>${what}<div class="live" id="live" role="status">${live()}</div></div>${end}`,
-      s.failing
+      `<ul class="steps">${list}</ul><div class="box"><h2>${st.title}</h2>${what}<p class="soft">Then press <b>${doneText()}</b> below, so this step is marked in the recording.</p><div class="live"><span id="live" role="status">${live()}</span><button data-do="askStop" ${s.busy || s.stopping ? "disabled" : ""}>Stop recording</button></div></div>${s.stopping ? "" : end}${s.stopping ? stopping() : ""}`,
+      s.stopping
+        ? `<button data-do="keep" ${s.busy ? "disabled" : ""}>Keep recording</button><span class="gap"></span><button class="main" data-do="stopNow" ${s.busy ? "disabled" : ""}>${s.busy || "Stop recording"}</button>`
+        : s.failing
         ? `<button data-do="unfail">Back</button><span class="gap"></span><button class="main" data-do="failed" ${s.busy ? "disabled" : ""}>Next step</button>`
-        : `<button data-do="skip" ${s.busy ? "disabled" : ""}>Skip</button><button data-do="fail" ${s.busy ? "disabled" : ""}>It didn't work</button><span class="gap"></span><button class="main" data-do="${s.quiet ? "anyway" : "worked"}" ${s.busy ? "disabled" : ""}>${s.busy || (s.quiet ? "Go on anyway" : "Done")}</button>`,
+        : `<button data-do="stepBack" ${s.busy ? "disabled" : ""}>Back</button><button data-do="skip" ${s.busy ? "disabled" : ""}>Skip</button><button data-do="fail" ${s.busy ? "disabled" : ""}>It didn't work</button><span class="gap"></span><button class="main" data-do="${s.quiet ? "anyway" : "worked"}" ${s.busy ? "disabled" : ""}>${s.busy || (s.quiet ? "Go on anyway" : doneText())}</button>`,
     ];
   },
 
@@ -152,6 +156,14 @@ const PAGES = {
     ];
   },
 };
+
+const doneText = () => (s.at + 1 < STEPS.length ? "Done, next step" : "Done, finish");
+
+/** Asked before a recording ends early: with the bridge, ending it also cuts the app off from the laser. */
+function stopping() {
+  const app = esc(appName());
+  return `<div class="box" role="alert"><h3 style="margin-top:0">Stop recording?</h3><p>${way() === "bridge" ? `<b>Wait until the laser is still.</b> Stopping also ends the connection between ${app} and the laser.` : "Wait until the laser is still."}</p><p>You can save or send what's been recorded so far.</p></div>`;
+}
 
 /** What to look at when no data comes. */
 function quietHint() {
@@ -174,7 +186,7 @@ function live() {
 }
 
 async function step(i) {
-  s.at = i; s.quiet = false; s.failing = false; s.comment = "";
+  s.at = i; s.quiet = false; s.failing = false; s.stopping = false; s.comment = "";
   s.rec = await call("status"); s.from = s.rec.bytes;
   await call("mark", { step: `${i + 1}. ${STEPS[i].mark}` });
 }
@@ -182,7 +194,8 @@ async function step(i) {
 async function answer(a) {
   await run("", async () => {
     s.rec = await call("status");
-    const seen = Math.max(0, s.rec.bytes - s.from);
+    // a step gone back to keeps what it had
+    const seen = Math.max(0, s.rec.bytes - s.from) + (s.answers[s.at]?.seen ?? 0);
     if (a === "worked" && !seen) { s.quiet = true; return; }
     s.answers[s.at] = { answer: a === "anyway" ? "worked" : a, seen, comment: s.comment.trim() };
     if (s.at + 1 < STEPS.length) return step(s.at + 1);
@@ -192,12 +205,28 @@ async function answer(a) {
   });
 }
 
+/** End the recording early. With nothing recorded there's nothing to keep: back to Get ready. */
+async function endEarly() {
+  s.rec = await call("status");
+  const seen = Math.max(0, s.rec.bytes - s.from);
+  s.stopping = s.failing = s.quiet = false;
+  if (!s.rec.bytes) {
+    await call("cancel");
+    Object.assign(s, { page: "setup", rec: null, answers: [] });
+    return;
+  }
+  const had = s.answers[s.at];
+  if (seen || had) s.answers[s.at] = { answer: had?.answer ?? "skipped", comment: had?.comment || "The recording was stopped in this step.", seen: seen + (had?.seen ?? 0) };
+  s.text = await call("stop");
+  s.page = "send";
+}
+
 function report() {
   return {
     laser: { name: s.model.trim(), controller: { serial: "grbl", grbl: "grbl", ruida: "ruida", xtool: "xtool" }[laser().kind] ?? "unknown" },
     app: appName(),
     connection: { kind: laser().kind === "serial" ? "USB" : "Network", link: `${laser().kind === "serial" ? "USB" : "Network"}, ${way()}` },
-    steps: STEPS.map((x, i) => ({ id: x.id, title: x.title, answer: s.answers[i]?.answer, comment: s.answers[i]?.comment, seen: [s.answers[i]?.seen ? `${size(s.answers[i].seen)} recorded` : "nothing recorded"] })),
+    steps: STEPS.map((x, i) => ({ id: x.id, title: x.title, answer: s.answers[i]?.answer ?? "skipped", comment: s.answers[i]?.comment, seen: [s.answers[i]?.seen ? `${size(s.answers[i].seen)} recorded` : "nothing recorded"] })),
     note: s.note.trim() || undefined,
     contact: s.contact.trim() || undefined,
   };
@@ -229,6 +258,11 @@ const DO = {
   }),
   worked: () => answer("worked"),
   anyway: () => answer("anyway"),
+  // ask first only when something is recorded: then the app may be running the laser
+  askStop: () => { if (s.rec?.bytes) { s.stopping = true; draw(); } else return DO.stopNow(); },
+  keep: () => { s.stopping = false; draw(); },
+  stopNow: () => run("Stopping…", endEarly),
+  stepBack: () => (s.at ? run("", () => step(s.at - 1)) : DO.askStop()),
   skip: () => answer("skipped"),
   fail: () => { s.failing = true; s.quiet = false; draw(); $("comment").focus(); },
   unfail: () => { s.failing = false; draw(); },
