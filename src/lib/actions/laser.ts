@@ -45,12 +45,18 @@ tabLocal({
  *  the rotary off, whatever the Rotary pane says (the user, 2026-12-10). */
 let flatJobs = false;
 export function setFlatJobs(on: boolean) { flatJobs = on; }
+/** Test My Laser on a laser that doesn't home: its square goes where the head is (front-left corner), and the job ends
+ *  there. Such a laser doesn't know where its head is, so a spot on the work area could be past a rail (the user's
+ *  Ortur, 2026-12-16). The laser's own Start From stays as it is. */
+let jobsHere = false;
+export function setJobsHere(on: boolean) { jobsHere = on; }
+const startMode = (m: Machine | null) => (jobsHere ? "current" : m?.startFrom?.mode);
 function placedMachine(given0: Machine): Machine {
   const given = flatJobs && given0.rotary?.enabled ? { ...given0, rotary: { ...given0.rotary, enabled: false } } : given0;
   // the manufacturer's pages' G-code, with this laser's values (docs/PIDEV.md §11.6)
   const sends = pageSendsFor(given);
   const m = sends.length ? { ...given, pageSends: sends } : given;
-  const sf = m.startFrom;
+  const sf: Machine["startFrom"] = jobsHere ? { ...m.startFrom, mode: "current", anchor: 6 } : m.startFrom;
   if (sf?.mode !== "current") return m;
   const st = getState().status;
   if (!getState().connected || !st?.hasPos) return { ...m, startFrom: { ...sf, mode: "absolute" } };
@@ -366,7 +372,7 @@ async function startJobNow() {
   if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
     return toast(`PiLight doesn't know how this laser's card sets the power of its ${s.machine.kind === "mopa" ? "MOPA" : s.machine.kind} source yet, so it won't burn with it (framing works). It still has to be learned from the manufacturer's software.`, "error");
   if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
-  if (s.machine?.startFrom?.mode === "current" && !s.status?.hasPos)
+  if (startMode(s.machine) === "current" && !s.status?.hasPos)
     return toast("Start From is set to Current position, but the laser hasn't reported where the head is yet.", "error");
   // a frame still running (galvos loop theirs until stopped) is stopped first, and the job waits for the laser to
   // stop (the user, 2026-12-11). Not through stopLaser: that also ends a series and logs a stopped job.
@@ -472,6 +478,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   if (s.framing) return; // already tracing
   if (s.machine && capsFor(s.machine).noFrame && !simulating(s)) return toast(t("PiLight can't frame on this laser yet. Take a photo to see where the job goes."), "error");
   if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
+  if (jobsHere && !s.status?.hasPos) return toast("The laser hasn't reported where the head is yet. Try again in a moment.", "error");
   const before = stops;
   const out = await frameOutput();
   if (!out || !s.machine || stops !== before) return;

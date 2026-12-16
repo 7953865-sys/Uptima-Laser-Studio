@@ -55,6 +55,10 @@ export function targetsFound(usb: { port: string; desc: string; baud: number; fi
   ];
 }
 
+/** The app to suggest for a laser just picked: xTool Studio runs only xTools; any other choice stays. */
+export const appFor = (kind: Target["kind"], now: string): string =>
+  kind === "xtool" ? "xTool Studio" : now === "xTool Studio" ? "LightBurn" : now;
+
 export const wayFor = (t: Target, listen: boolean): Way =>
   t.kind === "xtool" ? "redirect" : t.kind === "network" || (listen && t.kind !== "serial") ? "listen" : "bridge";
 

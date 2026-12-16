@@ -18,11 +18,11 @@ import { LIGHTBURN_EXTENSIONS, addVendor, loadVendors, readLightBurnFile, remove
 import type { LbDevice } from "../lib/lbdev";
 import { machineFromDollars, parseDollars } from "../lib/grblSettings";
 import { LINK_LABEL, USB_ADDRESS, familyFor, fitsFound, isIp, isUsbAddress, linkOf, linksFor, type LinkKind } from "../lib/connKinds";
-import { capsFor, galvoCard } from "../lib/caps";
+import { capsFor } from "../lib/caps";
 import { tabForNewLaser } from "../lib/tabs";
 import { driverOf } from "../lib/pidev/drivers";
 import type { LaserKind, Machine } from "../lib/types";
-import { disconnectLaser, openLaserBackup, openLaserTest, openSetupChecklist, simulateLaser } from "../lib/actions";
+import { disconnectLaser, openLaserBackup, openLaserTest, simulateLaser } from "../lib/actions";
 import { Segmented, PopSelect } from "./fields";
 import { LaserDeviceEditor } from "./LaserDeviceEditor";
 import { LaserTree } from "./LaserTree";
@@ -54,8 +54,7 @@ export function AddLaserWizard() {
   const [path, setPath] = useState<Path | null>(null);
   const [draft, setDraft] = useState<Machine | null>(null);
   const [name, setName] = useState("");
-  const [testAfter, setTestAfter] = useState(false);
-  const [setupAfter, setSetupAfter] = useState(true);
+  const [testAfter, setTestAfter] = useState(false); // came from "My laser won't connect": the test opens after adding
   /** no laser yet: pick the one to try, and it's simulated once added */
   const [trial, setTrial] = useState(false);
   /** Find my Laser found an xTool that isn't in the list: the custom step starts from what was found */
@@ -68,7 +67,7 @@ export function AddLaserWizard() {
   const machines = useStore((s) => s.machines);
   const units = useStore((s) => s.units);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setSetupAfter(true); setTrial(false); setPreset(null); setTested(null); setAlsoAdd([]); setRestore(true); }
+    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setTrial(false); setPreset(null); setTested(null); setAlsoAdd([]); setRestore(true); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -131,11 +130,7 @@ export function AddLaserWizard() {
     else if (materialCount) toast(`Added “${m.name}” with ${materialCount} material setting${materialCount === 1 ? "" : "s"} in the Material Library.`);
     else toast(extra.length ? `Added “${m.name}” (now selected) and ${extra.map((x) => `“${x}”`).join(", ")}.` : `Added “${m.name}”. It's now the selected laser.`);
     if (trial) return void simulateLaser();
-    const test = testAfter && !m.virtualLaser && !m.fileOnly;
-    if (test) openLaserTest(m, "pilight");
-    // the setup checklist: under the laser test (drawn before it); a galvo card's is in Laser Settings, which would
-    // open beside the test, so that waits for Help ▸ Set Up My Laser…
-    if (setupAfter && !m.virtualLaser && !(test && galvoCard(m))) openSetupChecklist();
+    if (testAfter && !m.virtualLaser && !m.fileOnly) openLaserTest(m, "pilight");
   };
   const steps = trial ? ["How", "Laser", "Name"] : path === "find" ? ["How", "Find", "Name"] : ["How", "Laser", "Connection", "Name"];
   const at = step === "choose" ? 0 : step === "name" ? steps.length - 1 : step === "connect" ? 2 : 1;
@@ -213,18 +208,6 @@ export function AddLaserWizard() {
                   </label>
                   <div className="muted-text">Brings back: {comesBack.join(", ")}.</div>
                 </div>
-              )}
-              {!trial && !draft.virtualLaser && !draft.fileOnly && (
-                <label className="toggle" title="Connect, frame and burn a tiny test, step by step. If something doesn't work, the report helps get it fixed">
-                  <input type="checkbox" checked={testAfter} onChange={(e) => setTestAfter(e.target.checked)} />
-                  <span>Test it step by step after adding (recommended if it's new to PiLight or won't connect)</span>
-                </label>
-              )}
-              {!trial && !draft.virtualLaser && (
-                <label className="toggle" title="The things to do once with a new laser, in order (later: Help ▸ Set Up My Laser…)">
-                  <input type="checkbox" checked={setupAfter} onChange={(e) => setSetupAfter(e.target.checked)} />
-                  <span>Show the setup checklist after adding ({galvoCard(draft) ? "field calibration, red dot, timing" : "first burn, focus, material test"})</span>
-                </label>
               )}
               {variants.length > 0 && (
                 <div className="wiz-variants">
@@ -353,7 +336,8 @@ function FindStep({ onPick: done, onCustom, base }: { onPick: (m: Machine) => vo
     const read = machineFromDollars(d).patch;
     onPick({
       ...kb, ...read, controller: "grbl", family: "", baud: f.baud, connKind: "serial", address: f.port,
-      homeOnConnect: d[22] === 1, zAxis: (d[132] ?? 0) > 0 || !!kb.zAxis, maxHeight: d[132] || kb.maxHeight || 0,
+      homeOnConnect: d[22] === 1, // $132 (Z travel) is there on GRBL boards with no Z motor too: a laser from the list goes by its device file
+      zAxis: cm ? !!cm.zAxis : (d[132] ?? 0) > 0 || !!kb.zAxis, maxHeight: d[132] || kb.maxHeight || 0,
       name: cm?.name ?? (f.desc ? `${f.desc}` : `Laser on ${f.port.split("/").pop()}`),
     });
   };

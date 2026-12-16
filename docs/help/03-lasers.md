@@ -103,12 +103,8 @@ own tab. See [Try it with the Virtual Laser](01-getting-started.md#try-it-with-t
 
 ### After you press Add Laser
 
-On the last step there are two choices:
-
-- **Test it step by step after adding.** Opens [Test My Laser](#test-my-laser) for the new laser. Recommended if
-  your model is new to PiLight or won't connect.
-- **Show the setup checklist after adding.** Opens [Set Up My Laser](#set-up-my-laser), the things to do once with a
-  new laser. It's on unless you switch it off.
+The new laser is picked in the **Laser** panel, ready to connect. To check that it works with PiLight, use
+[Test My Laser](#test-my-laser). For the things to do once with a new laser, see [Set Up My Laser](#set-up-my-laser).
 
 If your laser comes in other versions (another lens, say), PiLight offers to add those as lasers too, with the same
 connection, so you can switch between them in the **Laser** panel.
@@ -317,7 +313,7 @@ laser window, open it too.
 First choose what runs the laser:
 
 - **PiLight**: try your laser with PiLight. It has to be added to PiLight.
-- **The app that works**, such as LightBurn or xTool Studio: use it as you always do while PiLight records what it and
+- **Another app** that works with your laser, such as LightBurn or xTool Studio: use it as you always do while PiLight records what it and
   the laser say to each other. This shows how to support a laser PiLight can't run yet. The laser doesn't have to be in
   PiLight's list.
 
@@ -337,7 +333,8 @@ the step before. When PiLight runs the laser, the square is on a page of its own
 PiLight sits between the app and the laser and passes everything on:
 
 - **USB lasers (GRBL)**: add your laser to your app once more, as a network laser at the address PiLight shows
-  (`127.0.0.1`). Your usual one stays as it is.
+  (`127.0.0.1`), and pick that one. The laser stays on its USB cable: your app reaches it through PiLight. Don't change or
+  delete your usual one; you go back to it afterwards.
 - **Network lasers (GRBL and Ruida)**: change the laser's address in your app to the one PiLight shows, and change it
   back afterwards. PiLight reminds you of the old address.
 - **xTool lasers (Mac only)**: nothing changes in xTool Studio. Your Mac asks for your password once, so PiLight can

@@ -1,5 +1,5 @@
 // npm run test-laser-test: which lasers the laser test can record, and how (src/lib/laserTest.ts).
-import { cantRecord, startArgs, targetOf, targetsFound, wayFor, type Target } from "../src/lib/laserTest";
+import { appFor, cantRecord, startArgs, targetOf, targetsFound, wayFor, type Target } from "../src/lib/laserTest";
 import type { Machine } from "../src/lib/types";
 
 let n = 0, bad = 0;
@@ -39,6 +39,9 @@ const f = targetsFound([{ port: "COM3", desc: "USB Serial", baud: 115200, firmwa
 is("found kinds", f.map((x) => x.kind), ["serial", "grbl", "xtool", "xtool", "network", "usb"]);
 is("found names", f.map((x) => x.name), ["USB Serial Grbl 1.1", "Grbl 1.1h", "xTool", "xTool D1 Pro", "Aliencell X1", "BSL card"]);
 is("found xTool on USB", f[2].address, "usb");
+
+is("app suggested", [appFor("serial", "xTool Studio"), appFor("xtool", "LightBurn"), appFor("serial", "Another app"), appFor("ruida", "LightBurn")],
+  ["LightBurn", "xTool Studio", "Another app", "LightBurn"]);
 
 if (bad) process.exit(1);
 console.log(`All ${n} laser test checks passed.`);

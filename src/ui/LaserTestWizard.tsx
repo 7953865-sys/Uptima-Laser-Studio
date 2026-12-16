@@ -8,13 +8,13 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { downloadDir, join } from "@tauri-apps/api/path";
 import { api } from "../lib/api";
 import { linkOf } from "../lib/connKinds";
-import { connectLaser, disconnectLaser, frameJob, pauseResume, startJob, stopLaser } from "../lib/actions";
+import { connectLaser, disconnectLaser, frameJob, pauseResume, setJobsHere, startJob, stopLaser } from "../lib/actions";
 import { rectPath } from "../lib/geom";
 import { addPage, getState, makeLayer, newId, removePage, setState, switchPage, commit, useStore } from "../lib/store";
 import type { Doc, Machine, VectorItem } from "../lib/types";
 import { makerAppFor } from "../lib/laserCatalog";
 import { capsFor } from "../lib/caps";
-import { STEPS, cantRecord, startArgs, targetOf, targetsFound, wayFor, type Os, type Target } from "../lib/laserTest";
+import { STEPS, appFor, cantRecord, startArgs, targetOf, targetsFound, wayFor, type Os, type Target } from "../lib/laserTest";
 import { Num } from "./fields";
 
 const OS: Os = typeof navigator === "undefined" || /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "windows" : "linux";
@@ -95,11 +95,17 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
   const watching = mine && s.page === "steps";
   useEffect(() => { if (watching && toastMsg) see(`${toastMsg.kind === "error" ? "error" : "message"} shown: ${toastMsg.text}`); }, [toastMsg]);
   const read = useRef(0);
+  const stopped = useRef(false); // Stop was pressed: a GRBL laser then says ALARM:3 (reset while moving), which isn't a fault
   useEffect(() => {
     const fresh = consoleMsgs.slice(read.current);
     read.current = consoleMsgs.length;
-    if (watching) for (const c of fresh) if (c.dir === "error") see(`console error: ${c.text}`);
+    if (watching) for (const c of fresh) if (c.dir === "error" && !(stopped.current && /^ALARM:3\b/.test(c.text))) see(`console error: ${c.text}`);
   }, [consoleMsgs]);
+
+  // ---- no homing: the laser doesn't know where its head is, so the square goes where the head is
+  const homes = useStore((x) => !!x.machine?.homeOnConnect); // set from the laser's own $22 on connecting
+  const noHome = mine && caps.grblCommands && machine?.motion === "gantry" && !homes;
+  useEffect(() => { setJobsHere(noHome); return () => setJobsHere(false); }, [noHome]);
 
   // ---- the test square, on a page of its own
   const page = useRef<{ test: string; back: string } | null>(null);
@@ -144,7 +150,8 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     const none = () => [];
     const [usb, net, cards] = await Promise.all([api.findLasers().catch(none), api.findNetworkLasers().catch(none), api.findUsbLasers().catch(none)]);
     const found = targetsFound(usb, net, cards);
-    set({ found, target: found.length === 1 && !now.current.typed ? found[0] : now.current.target });
+    const only = found.length === 1 && !now.current.typed ? found[0] : null;
+    set({ found, ...(only && { target: only, app: appFor(only.kind, now.current.app) }) });
   });
 
   const choose = (by: State["by"]) => {
@@ -200,7 +207,9 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     if (mine) {
       mark(`answer for ${STEPS[at].title}: ${a}${comment ? ` (${comment})` : ""}`);
       // a frame still tracing (galvos go on until stopped) ends with its step; a skipped or failed run too
-      if (getState().progress?.running || STEPS[at].id === "frame") await stopLaser().catch(() => {});
+      // (not a laser that already stands still: on GRBL a Stop is a reset)
+      const l = getState();
+      if (l.progress?.running || l.framing || (STEPS[at].id === "frame" && l.status?.state !== "Idle")) await stopLaser().catch(() => {});
     } else {
       const rec = await api.recorderStatus();
       bytes = Math.max(0, rec.bytes - from) + (had?.bytes ?? 0); // a step gone back to keeps what it had
@@ -286,7 +295,9 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
   const listen = s.rec?.listen;
   const port = listen && listen !== 23 && target?.kind !== "ruida" ? listen : null;
   const there = <><code>127.0.0.1</code>{port && <>, port <code>{port}</code></>}</>;
-  const quietHint = way === "bridge"
+  const quietHint = way === "bridge" && target?.kind === "serial"
+    ? <>In {app}, check that you picked the new laser at {there}. Your usual one goes straight to the USB cable, where PiLight can't see it.</>
+    : way === "bridge"
     ? <>Check that the laser's address in {app} is {there}.</>
     : <>Quit {app} completely and open it again, then connect.</>;
   const putBack = !mine && !s.job && way === "bridge" && target && (
@@ -297,9 +308,10 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
   const button = caps.buttonStart && machine?.motion !== "galvo" && <p className="muted-text">This laser waits for you to press its own button.</p>;
   const st = STEPS[s.at];
 
-  const act = (label: string, f: () => unknown) => run(label, async () => { mark(`pressed ${label}`); await f(); });
+  const act = (label: string, f: () => unknown) => run(label, async () => { stopped.current = false; mark(`pressed ${label}`); await f(); });
   const startBtn = <button className="btn" disabled={!connected || !!s.busy || running} onClick={() => act("Start", startJob)}>Start</button>;
-  const stopBtn = <button className="btn" disabled={!connected} onClick={() => { mark("pressed Stop"); void stopLaser(); }}>Stop</button>;
+  const stopBtn = <button className="btn" disabled={!connected} onClick={() => { mark("pressed Stop"); stopped.current = true; void stopLaser(); }}>Stop</button>;
+  const fresh = noHome ? "Move the scrap, or the head, so a fresh spot is under the head. Keep the same room around it. Press Start." : "Move the scrap to a fresh spot and press Start.";
   const ours = () => {
     const m = machine!;
     switch (st.id) {
@@ -322,7 +334,8 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
         if (caps.noFrame) return <p>PiLight can't frame on this laser yet. Press <b>Skip</b>.</p>;
         return (
           <>
-            <p>The square is in the middle of the work area. Frame traces round it without burning.</p>
+            {noHome ? <p>This laser doesn't home, so the square goes where the head is. Put the head over the scrap, with <b>at least 30 mm free behind it and to its right</b>, and 5 mm to its left. That's the square's front-left corner. Frame traces round it without burning.</p>
+              : <p>The square is in the middle of the work area. Frame traces round it without burning.</p>}
             {button}
             <div className="row"><button className="btn" disabled={!connected || !!s.busy} onClick={() => act("Frame", () => frameJob())}>Frame</button>{stopBtn}</div>
           </>
@@ -330,7 +343,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
       case "run":
         return (
           <>
-            <p>With scrap in the middle of the bed and the laser in focus, press Start and let the square finish.</p>
+            <p>{noHome ? "With scrap under the framed spot" : "With scrap in the middle of the bed"} and the laser in focus, press Start and let the square finish.</p>
             <div className="lt-power"><Num label="Power" unit="%" value={s.power} min={1} max={50} step={1} onChange={setPower} hint="Start low. Raise it if nothing marks" /></div>
             {button}
             <div className="row">{startBtn}{stopBtn}{running && <span className="muted-text">Running…</span>}</div>
@@ -339,7 +352,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
       case "pause":
         return (
           <>
-            <ol className="lt-list"><li>Move the scrap to a fresh spot and press Start.</li><li>About halfway, press Pause. Wait 5 seconds.</li><li>Press Resume and let it finish.</li></ol>
+            <ol className="lt-list"><li>{fresh}</li><li>About halfway, press Pause. Wait 5 seconds.</li><li>Press Resume and let it finish.</li></ol>
             {button}
             <div className="row">{startBtn}<button className="btn" disabled={!connected || !running} onClick={() => { mark("pressed Pause / Resume"); void pauseResume(); }}>Pause / Resume</button>{stopBtn}</div>
           </>
@@ -347,7 +360,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
       case "stop":
         return (
           <>
-            <ol className="lt-list"><li>Move the scrap to a fresh spot and press Start.</li><li>About halfway, press Stop.</li><li>Wait until the laser is still.</li></ol>
+            <ol className="lt-list"><li>{fresh}</li><li>About halfway, press Stop.</li><li>Wait until the laser is still.</li></ol>
             {button}
             <div className="row">{startBtn}{stopBtn}</div>
           </>
@@ -361,11 +374,12 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
       case "connect":
         return way !== "bridge" ? <ol className="lt-list"><li>Open {app}.</li><li>Connect to your laser and wait until it's ready.</li></ol>
           : target?.kind === "serial" ? (
+            <><p>Your laser stays on its USB cable. {app} reaches it through PiLight, so add it as a <b>new</b> network laser. Don't change or delete your usual one.</p>
             <ol className="lt-list"><li>Open {app}.</li>
               {app === "LightBurn"
-                ? <><li>Choose <b>Devices</b> ▸ <b>Create Manually</b> ▸ <b>GRBL</b> ▸ <b>Ethernet/TCP</b>.</li><li>Address: {there}. Keep the same work area as your laser.</li></>
+                ? <><li>Choose <b>Devices</b> ▸ <b>Create Manually</b> ▸ <b>GRBL</b> ▸ <b>Ethernet/TCP</b>.</li><li>Address: {there}. Give it the same work area and origin as your usual laser.</li></>
                 : <li>Add your laser as a <b>GRBL network</b> laser at {there}.</li>}
-              <li>Pick that laser and wait until it's ready.</li></ol>
+              <li>Pick the new laser from the list in {app}, not your usual one. Wait until it's ready.</li></ol></>
           ) : <ol className="lt-list"><li>Open {app}, and your laser's device settings.</li><li>Change its address to {there}.</li><li>Connect and wait until it's ready.</li></ol>;
       case "frame":
         return x ? <p>If {app} has a <b>Frame</b> button for your laser, frame the 20 mm square over the scrap. If not, press <b>Skip</b>.</p>
@@ -393,7 +407,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
             <b>PiLight</b><span>{machine ? `Try ${machine.name} with PiLight, step by step.` : "Add your laser to PiLight first to try this."}</span>
           </button>
           <button className="wiz-path" onClick={() => choose("app")}>
-            <b>{machine ? app : "The app that works"}</b><span>If PiLight doesn't work right with your laser, use the app that does. PiLight records what it says to the laser and learns from it.</span>
+            <b>Another app</b><span>If PiLight doesn't work right with a laser, use the app that does: LightBurn, xTool Studio or another. You pick the laser next. PiLight records what it says to the laser and learns from it.</span>
           </button>
         </div>
         <p className="muted-text">Both take five short steps: connect, frame, run, pause and stop a 20 mm square. Then you can send the result to PiLight's developer.</p>
@@ -407,7 +421,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
           : <>
               {s.found.map((f, i) => (
                 <button key={i} className={`wiz-found${!s.typed && s.target === f ? " on" : ""}`} aria-pressed={!s.typed && s.target === f}
-                  onClick={() => set({ target: f, typed: false, listen: false, app: f.kind === "xtool" ? "xTool Studio" : s.app })}>
+                  onClick={() => set({ target: f, typed: false, listen: false, app: appFor(f.kind, s.app) })}>
                   <b>{f.name || "Laser"}</b><span className="muted-text">{KIND[f.kind]}{f.address && f.address !== "usb" ? ` · ${f.address}` : ""}</span>
                 </button>
               ))}
@@ -420,7 +434,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
         {s.typed && (
           <div className="grid2">
             <label className="field"><span className="field-label">Its controller</span>
-              <select value={s.kind} onChange={(e) => set({ kind: e.target.value as Target["kind"], app: e.target.value === "xtool" ? "xTool Studio" : s.app })}>
+              <select value={s.kind} onChange={(e) => set({ kind: e.target.value as Target["kind"], app: appFor(e.target.value as Target["kind"], s.app) })}>
                 <option value="grbl">GRBL (most diode lasers)</option><option value="ruida">Ruida (most CO2 lasers)</option><option value="xtool">xTool</option><option value="network">Something else, or not sure</option>
               </select></label>
             <label className="field"><span className="field-label">Its IP address</span><input value={s.address} placeholder="192.168.1.50" spellCheck={false} onChange={(e) => set({ address: e.target.value })} /></label>

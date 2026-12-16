@@ -275,6 +275,21 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   L.connectionClosed();
   check(getState().connKind === "xtool-v2", "a simulation that ends by itself goes back too");
 
+  // Test My Laser on a laser that doesn't home: the job goes where the head is; its own Start From stays
+  reset({ machine: { ...m, controller: "grbl", family: "" }, connKind: "serial" });
+  setState({ status: { state: "Idle", hasPos: true, x: 31, y: 300, mx: 31, my: 90 } as never });
+  const was = JSON.stringify(getState().machine!.startFrom);
+  L.setJobsHere(true);
+  calls.length = 0;
+  await L.generateNow();
+  const here = sent("generate").at(-1)![1].machine.startFrom;
+  check(here.mode === "current" && here.anchor === 6 && here.headX === 31 && here.headY === 300, "without homing the test goes at the head");
+  check(JSON.stringify(getState().machine!.startFrom) === was, "its own Start From stays");
+  L.setJobsHere(false);
+  calls.length = 0;
+  await L.generateNow();
+  check(sent("generate").at(-1)![1].machine.startFrom?.mode !== "current", "and counts again afterwards");
+
   if (failed) {
     console.error(`${failed} of ${checks} job checks failed.`);
     process.exit(1);
