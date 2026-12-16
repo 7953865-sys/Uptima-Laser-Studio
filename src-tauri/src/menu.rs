@@ -306,6 +306,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     };
 
     let mut help = SubmenuBuilder::new(app, tr("Help"))
+        .item(&item(app, "help.site", &tr("PiLight Help"), None)?)
         .item(&item(app, "help.start", &tr("Getting Started"), None)?)
         .item(&item(app, "help.virtualLaser", &tr("Testing with the Virtual Laser"), None)?)
         .item(&item(app, "help.assistant", &tr("Using an AI Assistant"), None)?)

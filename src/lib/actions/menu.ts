@@ -6,7 +6,7 @@ import { closeTabAsking, newLaserTab } from "../tabs";
 import { t } from "../i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, flip, groupSelection, pasteClipboard, rotateSelection, traceSelection, ungroupSelection } from "./arrange";
-import { openLaserTest, openSetupChecklist, reportIssue } from "./help";
+import { openLaserTest, openSetupChecklist, openHelp, reportIssue } from "./help";
 import { importDialog } from "./importing";
 import { openSimWindow } from "../simLink";
 import { simulating } from "../connKinds";
@@ -149,6 +149,7 @@ export function handleMenu(id: string) {
       const m = getState().machine;
       if (m) setState({ machineDraft: m });
     },
+    "help.site": () => void openHelp(),
     "help.start": () => setState({ helpOpen: "start" }),
     "help.assistant": () => setState({ helpOpen: "assistant" }),
     "help.report": () => reportIssue("bug"),

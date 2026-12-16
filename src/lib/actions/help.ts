@@ -56,7 +56,13 @@ export async function reportIssue(kind: "bug" | "feature") {
   } else if (m) {
     q.set("laser", laser);
   }
-  const url = `${ISSUES_REPO}/issues/new?${q}`;
+  await browse(`${ISSUES_REPO}/issues/new?${q}`);
+}
+
+/** Help ▸ PiLight Help: the help pages on the website, in the browser. */
+export const openHelp = () => browse("https://pilight.app/help/");
+
+async function browse(url: string) {
   try {
     await api.openUrl(url);
   } catch (e) {

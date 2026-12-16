@@ -717,6 +717,7 @@
  "PiLight can't turn a rotary on this laser yet.": "PiLight kann bei diesem Laser noch keine Drehachse drehen.",
  "PiLight can't turn a rotary over this connection yet. Connect with USB to use it.": "PiLight kann über diese Verbindung noch keine Drehachse drehen. Verbinde den Laser dafür über USB.",
  "PiLight closed with unsaved changes to {files} (autosaved {when}). Recover them?": "PiLight wurde mit ungespeicherten Änderungen an {files} beendet (automatisch gesichert {when}). Wiederherstellen?",
+ "PiLight Help": "PiLight-Hilfe",
  "PiLight shows the new language when it starts again.": "PiLight zeigt die neue Sprache nach dem nächsten Start.",
  "PiLight's own icons. Click one to replace it with an SVG file: it's kept in a new icon set, “My icons”.": "Die Symbole von PiLight. Klicke auf eines, um es durch eine SVG-Datei zu ersetzen: Es wird in einem neuen Symbolsatz „Meine Symbole“ gespeichert.",
  "PiLight's sheet, printed at 100 %: the most exact": "PiLights Blatt, gedruckt in 100 %: am genauesten",

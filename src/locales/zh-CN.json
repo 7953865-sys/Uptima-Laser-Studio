@@ -717,6 +717,7 @@
  "PiLight can't turn a rotary on this laser yet.": "PiLight 目前还不能在此激光器上驱动旋转轴。",
  "PiLight can't turn a rotary over this connection yet. Connect with USB to use it.": "PiLight 目前还不能通过此连接驱动旋转轴。请使用 USB 连接。",
  "PiLight closed with unsaved changes to {files} (autosaved {when}). Recover them?": "PiLight 关闭时 {files} 有未保存的更改（自动保存于 {when}）。要恢复吗？",
+ "PiLight Help": "PiLight 帮助",
  "PiLight shows the new language when it starts again.": "PiLight 重新启动后会显示新语言。",
  "PiLight's own icons. Click one to replace it with an SVG file: it's kept in a new icon set, “My icons”.": "PiLight 自带的图标。点击一个图标可用 SVG 文件替换它：它会保存在新的图标集“我的图标”中。",
  "PiLight's sheet, printed at 100 %: the most exact": "PiLight 的纸张，按 100% 打印：最精确",
