@@ -179,6 +179,8 @@ pub fn plan_noted(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<(
         // (relief slices differ from pass to pass, so they are never repeated)
         let repeat = if plugin.repeats_passes(machine) && !z_moves && layer.angle_step == 0.0 && !sliced { layer.passes.max(1) } else { 1 };
         let passes = layer.passes.max(1) / repeat;
+        // what each picture keeps from one pass to the next
+        let mut kept: Vec<Kept> = imgs.iter().map(|_| Kept::Nothing).collect();
         for pass in 0..passes {
             match layer.mode {
                 LayerMode::Tool => {} // never burned (filtered out above)
@@ -218,8 +220,15 @@ pub fn plan_noted(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<(
             }
             // pictures scan at the layer's angle, turned further on each pass with an angle step
             let angle = layer.scan_angle + pass as f64 * layer.angle_step;
-            for im in &imgs {
-                plan_image_at(&mut b, im, layer, images, (pass as usize, passes as usize), angle)?;
+            let mut held = 0;
+            for (im, kept) in imgs.iter().zip(&mut kept) {
+                plan_image_at(&mut b, im, layer, images, (pass as usize, passes as usize), angle, kept)?;
+                // a layer of many big pictures: the ones past this are prepared again each pass, to spare the memory
+                held += kept.len();
+                if held > 2 * MAX_RASTER_PIXELS {
+                    held -= kept.len();
+                    *kept = Kept::Nothing;
+                }
             }
             // too big? a relief's slices shrink pass by pass (its first is by far the biggest: the coin's 128 made
             // 29 million moves by the first × 128, far more than they do), so it counts its real moves after each
@@ -1078,43 +1087,83 @@ fn edt1(f: &[f64], d: &mut [f64]) {
 
 // ---------------------------------------------------------------- image mode
 
-/// Gray grid on the machine's scan axes: (gray, cols, rows, x0, y0, px_w, px_h).
-/// Unrotated images map 1:1; rotated / mirrored ones are resampled in their
-/// own frame first, then bilinearly sampled onto horizontal scan lines over
-/// their bounding box (white outside the picture).
-#[allow(clippy::type_complexity)]
-fn raster_grid(im: &ImageItem, img: &crate::raster::GrayImage, iv: f64, adj: &Adjust) -> Result<(Vec<f32>, usize, usize, f64, f64, f64, f64), String> {
-    let too_big = |c: usize, r: usize| format!("'{}' is {c}×{r} dots at this interval — increase the line interval", im.name);
-    let lc = ((im.w / iv).round() as usize).max(1);
-    let lr = ((im.h / iv).round() as usize).max(1);
-    if lc * lr > MAX_RASTER_PIXELS {
-        return Err(too_big(lc, lr));
+/// What a picture keeps from one pass of its layer to the next, so a coin's hundreds of passes don't each prepare it
+/// again (2026-12-16: that was most of a coin job's time).
+enum Kept {
+    Nothing,
+    /// the picture at the line interval, not turned yet: each pass scans at its own angle
+    Picture(Vec<f32>),
+    /// what burns, before relief slicing: every pass scans at the same angle
+    Burn(Vec<f32>),
+}
+
+impl Kept {
+    fn len(&self) -> usize {
+        match self {
+            Kept::Nothing => 0,
+            Kept::Picture(v) | Kept::Burn(v) => v.len(),
+        }
     }
-    let rot = im.rotation.rem_euclid(360.0);
-    let plain = (rot < 1e-9 || (360.0 - rot) < 1e-9) && !im.flip_x && !im.flip_y;
-    let local = resample(img, lc, lr, adj);
-    if plain {
-        return Ok((local, lc, lr, im.x, im.y, im.w / lc as f64, im.h / lr as f64));
+}
+
+/// The rows a picture is scanned in, on the machine's scan axes. Unrotated pictures map 1:1; rotated / mirrored ones are
+/// resampled in their own frame first (`lc` × `lr`), then bilinearly sampled onto horizontal scan lines over their
+/// bounding box (white outside the picture).
+struct Grid<'a> {
+    im: &'a ImageItem,
+    lc: usize,
+    lr: usize,
+    cols: usize,
+    rows: usize,
+    x0: f64,
+    y0: f64,
+    px_w: f64,
+    px_h: f64,
+    plain: bool,
+}
+
+impl<'a> Grid<'a> {
+    fn new(im: &'a ImageItem, iv: f64) -> Result<Self, String> {
+        let too_big = |c: usize, r: usize| format!("'{}' is {c}×{r} dots at this interval — increase the line interval", im.name);
+        let lc = ((im.w / iv).round() as usize).max(1);
+        let lr = ((im.h / iv).round() as usize).max(1);
+        if lc * lr > MAX_RASTER_PIXELS {
+            return Err(too_big(lc, lr));
+        }
+        let rot = im.rotation.rem_euclid(360.0);
+        if (rot < 1e-9 || (360.0 - rot) < 1e-9) && !im.flip_x && !im.flip_y {
+            return Ok(Grid { im, lc, lr, cols: lc, rows: lr, x0: im.x, y0: im.y, px_w: im.w / lc as f64, px_h: im.h / lr as f64, plain: true });
+        }
+        let (s, c) = im.rotation.to_radians().sin_cos();
+        let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
+        let (hw, hh) = (im.w / 2.0, im.h / 2.0);
+        // rotated corners → bounding box
+        let mut bb = BBox::empty();
+        for (lx, ly) in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)] {
+            bb.add(Pt::new(cx + lx * c - ly * s, cy + lx * s + ly * c));
+        }
+        let cols = (((bb.max_x - bb.min_x) / iv).ceil() as usize).max(1);
+        let rows = (((bb.max_y - bb.min_y) / iv).ceil() as usize).max(1);
+        if cols * rows > MAX_RASTER_PIXELS {
+            return Err(too_big(cols, rows));
+        }
+        Ok(Grid { im, lc, lr, cols, rows, x0: bb.min_x, y0: bb.min_y, px_w: iv, px_h: iv, plain: false })
     }
-    let (s, c) = im.rotation.to_radians().sin_cos();
-    let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
-    let (hw, hh) = (im.w / 2.0, im.h / 2.0);
-    // rotated corners → bounding box
-    let mut bb = BBox::empty();
-    for (lx, ly) in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)] {
-        bb.add(Pt::new(cx + lx * c - ly * s, cy + lx * s + ly * c));
-    }
-    let cols = (((bb.max_x - bb.min_x) / iv).ceil() as usize).max(1);
-    let rows = (((bb.max_y - bb.min_y) / iv).ceil() as usize).max(1);
-    if cols * rows > MAX_RASTER_PIXELS {
-        return Err(too_big(cols, rows));
-    }
-    let mut out = vec![1.0f32; cols * rows];
-    let (sx, sy) = (lc as f64 / im.w, lr as f64 / im.h);
-    for r in 0..rows {
-        let wy = bb.min_y + (r as f64 + 0.5) * iv - cy;
-        for col in 0..cols {
-            let wx = bb.min_x + (col as f64 + 0.5) * iv - cx;
+
+    /// Scan line `r` of `local` (the picture at the line interval, `lc` × `lr`), in gray.
+    fn gray_row(&self, local: &[f32], r: usize, out: &mut [f32]) {
+        let (lc, lr, im) = (self.lc, self.lr, self.im);
+        if self.plain {
+            out.copy_from_slice(&local[r * lc..(r + 1) * lc]);
+            return;
+        }
+        let (s, c) = im.rotation.to_radians().sin_cos();
+        let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
+        let (hw, hh) = (im.w / 2.0, im.h / 2.0);
+        let (sx, sy) = (lc as f64 / im.w, lr as f64 / im.h);
+        let wy = self.y0 + (r as f64 + 0.5) * self.px_h - cy;
+        for (col, o) in out.iter_mut().enumerate() {
+            let wx = self.x0 + (col as f64 + 0.5) * self.px_w - cx;
             // world → image frame (inverse rotation), then mirror
             let mut u = wx * c + wy * s;
             let mut v = -wx * s + wy * c;
@@ -1125,6 +1174,7 @@ fn raster_grid(im: &ImageItem, img: &crate::raster::GrayImage, iv: f64, adj: &Ad
                 v = -v;
             }
             if u.abs() > hw || v.abs() > hh {
+                *o = 1.0;
                 continue;
             }
             let gx = ((u + hw) * sx - 0.5).clamp(0.0, (lc - 1) as f64);
@@ -1135,18 +1185,51 @@ fn raster_grid(im: &ImageItem, img: &crate::raster::GrayImage, iv: f64, adj: &Ad
             let at = |x: usize, y: usize| local[y * lc + x];
             let top = at(x0i, y0i) * (1.0 - fx) + at(x1i, y0i) * fx;
             let bot = at(x0i, y1i) * (1.0 - fx) + at(x1i, y1i) * fx;
-            out[r * cols + col] = top * (1.0 - fy) + bot * fy;
+            *o = top * (1.0 - fy) + bot * fy;
         }
     }
-    Ok((out, cols, rows, bb.min_x, bb.min_y, iv, iv))
+
+    /// The whole picture as it burns on this grid, before relief slicing and the mask: for dithers and sharpening that
+    /// look at neighboring rows, and to keep when every pass is the same.
+    fn burn(&self, local: &[f32], layer: &Layer, iv: f64) -> Vec<f32> {
+        let mut gray = vec![1.0f32; self.cols * self.rows];
+        let each = self.cols * lines_at_once(self.cols, self.rows);
+        let parts: Vec<std::sync::Mutex<&mut [f32]>> = gray.chunks_mut(each).map(std::sync::Mutex::new).collect();
+        crate::nest::in_parallel(parts.len(), |i| {
+            let mut part = parts[i].lock().unwrap();
+            for (k, row) in part.chunks_mut(self.cols).enumerate() {
+                self.gray_row(local, i * each / self.cols + k, row);
+            }
+            Some(())
+        });
+        drop(parts);
+        // sharpen on the grid the laser will actually scan
+        let im = self.im;
+        let gray = if im.sharpen > 0.0 {
+            crate::raster::unsharp(&gray, self.cols, self.rows, im.sharpen_radius.max(0.01) / iv, im.sharpen)
+        } else {
+            gray
+        };
+        // dither on the final (possibly rotated) grid, so patterns stay crisp at any angle
+        if layer.dither == Dither::Halftone {
+            crate::dither::halftone(&gray, self.cols, self.rows, layer.halftone_cell / iv, layer.halftone_angle)
+        } else {
+            dither(&gray, self.cols, self.rows, layer.dither)
+        }
+    }
+}
+
+/// How many scan lines one core takes at a time: small enough to share the work evenly, and a small picture in one go.
+fn lines_at_once(cols: usize, rows: usize) -> usize {
+    (rows / 100).max(60_000 / cols.max(1)).max(1)
 }
 
 /// A picture scanned at `angle` degrees: turned back about its center by the angle, scanned in
 /// rows as usual, and the moves turned forward again (the same way round as fill scan lines).
-fn plan_image_at(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore, slice: (usize, usize), angle: f64) -> Result<(), String> {
+fn plan_image_at(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore, slice: (usize, usize), angle: f64, kept: &mut Kept) -> Result<(), String> {
     let angle = angle.rem_euclid(360.0);
     if angle.abs() < 1e-9 || (360.0 - angle).abs() < 1e-9 {
-        return plan_image(b, im, layer, images, slice);
+        return plan_image(b, im, layer, images, slice, kept);
     }
     let c = Pt::new(im.x + im.w / 2.0, im.y + im.h / 2.0);
     let turn = |p: Pt, deg: f64| {
@@ -1163,7 +1246,7 @@ fn plan_image_at(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageS
         .collect();
     let turned = ImageItem { rotation: im.rotation - angle, mask, ..im.clone() };
     let mut t = Builder { moves: Vec::new(), pos: turn(b.pos, -angle), rapid_feed: b.rapid_feed, placed: b.placed };
-    plan_image(&mut t, &turned, layer, images, slice)?;
+    plan_image(&mut t, &turned, layer, images, slice, kept)?;
     for mv in t.moves {
         let p = turn(Pt::new(mv.x, mv.y), angle);
         b.moves.push(Mv { x: p.x, y: p.y, ..mv });
@@ -1174,26 +1257,26 @@ fn plan_image_at(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageS
 }
 
 /// `slice`: (this pass, passes), used by relief slices.
-fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore, slice: (usize, usize)) -> Result<(), String> {
+fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStore, slice: (usize, usize), kept: &mut Kept) -> Result<(), String> {
     let img = images.get(&im.image_id).ok_or_else(|| format!("image '{}' is not loaded", im.name))?;
     let iv = layer.interval.max(0.01);
-    let adj = Adjust::of(im);
-    let (gray, cols, rows, x0, y0, px_w, px_h) = raster_grid(im, img, iv, &adj)?;
-    // sharpen on the grid the laser will actually scan
-    let gray = if im.sharpen > 0.0 { crate::raster::unsharp(&gray, cols, rows, im.sharpen_radius.max(0.01) / iv, im.sharpen) } else { gray };
-    // dither on the final (possibly rotated) grid, so patterns stay crisp at any angle
-    let burn = if layer.dither == Dither::Halftone {
-        crate::dither::halftone(&gray, cols, rows, layer.halftone_cell / iv, layer.halftone_angle)
-    } else if layer.dither == Dither::Slices {
-        crate::dither::slice(&dither(&gray, cols, rows, Dither::Slices), slice.0, slice.1)
-    } else {
-        dither(&gray, cols, rows, layer.dither)
+    let grid = Grid::new(im, iv)?;
+    let Grid { cols, rows, x0, y0, px_w, px_h, .. } = grid;
+    // each row burns by itself, whatever the rows next to it hold: no need for the whole turned picture at once
+    let by_row = im.sharpen <= 0.0 && matches!(layer.dither, Dither::Slices | Dither::Grayscale | Dither::Threshold);
+    let (last, same_angle) = (slice.0 + 1 >= slice.1, layer.angle_step == 0.0);
+    let src = match std::mem::replace(kept, Kept::Nothing) {
+        Kept::Nothing => Kept::Picture(resample(img, grid.lc, grid.lr, &Adjust::of(im))),
+        k => k,
     };
-    // mask: nothing burns outside the shape (applied after dithering, so its edge stays crisp)
-    let burn = if im.mask.iter().any(|p| p.closed && p.pts.len() >= 3) {
-        apply_mask(burn, cols, rows, x0, y0, px_w, px_h, &im.mask)
-    } else {
-        burn
+    // `src` is kept for the next pass; `whole` is this pass's own
+    let (src, whole) = match src {
+        Kept::Picture(local) if same_angle && !(by_row && last) => (Kept::Burn(grid.burn(&local, layer, iv)), None),
+        Kept::Picture(local) if !by_row => {
+            let w = grid.burn(&local, layer, iv);
+            (Kept::Picture(local), Some(w))
+        }
+        k => (k, None),
     };
     let (pmin, pmax) = (layer.power_min / 100.0, layer.power_max / 100.0);
     let gs = layer.dither == Dither::Grayscale;
@@ -1211,14 +1294,37 @@ fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStor
     let ov = layer.overscan.max(0.0);
     let near = (2.0 * ov + 4.0 * px_h).max(5.0);
     let dot = if gs { 0.0 } else { layer.dot_width.max(0.0) };
-    let mut flip = false;
-
-    for r in 0..rows {
-        let row = &burn[r * cols..(r + 1) * cols];
-        let segs = row_segments(row, &pw, &x_at, dot);
-        if segs.is_empty() {
-            continue;
+    // mask: nothing burns outside the shape (applied after dithering, so its edge stays crisp)
+    let mask: Vec<Vec<Pt>> = im.mask.iter().filter(|p| p.closed && p.pts.len() >= 3).map(|p| p.resolved(CURVE_TOL).pts).collect();
+    let row_burns = |r: usize, gray: &mut [f32]| {
+        let cells = r * cols..(r + 1) * cols;
+        let mut row = match (&whole, &src) {
+            (Some(w), _) | (None, Kept::Burn(w)) => w[cells].to_vec(),
+            (None, Kept::Picture(local)) => {
+                grid.gray_row(local, r, gray);
+                dither(gray, cols, 1, layer.dither)
+            }
+            (None, Kept::Nothing) => unreachable!("the picture was prepared above"),
+        };
+        if layer.dither == Dither::Slices {
+            row = crate::dither::slice(&row, slice.0, slice.1);
         }
+        if !mask.is_empty() {
+            mask_row(&mut row, y0 + (r as f64 + 0.5) * px_h, x0, px_w, &mask);
+        }
+        row_segments(&row, &pw, &x_at, dot)
+    };
+    // the rows are worked out on all the cores, then turned into moves in order
+    let at_once = lines_at_once(cols, rows);
+    let burns = crate::nest::in_parallel(rows.div_ceil(at_once), |i| {
+        let mut gray = vec![1.0f32; cols];
+        Some((i * at_once..((i + 1) * at_once).min(rows)).map(|r| (r, row_burns(r, &mut gray))).filter(|(_, s)| !s.is_empty()).collect::<Vec<_>>())
+    });
+    if !last {
+        *kept = src;
+    }
+    let mut flip = false;
+    for (r, segs) in burns.into_iter().flatten().flatten() {
         let y = y0 + (r as f64 + 0.5) * px_h;
         let (start, end) = (segs[0].0, segs[segs.len() - 1].1);
         let rev = layer.bidir && flip;
@@ -1242,38 +1348,31 @@ fn plan_image(b: &mut Builder, im: &ImageItem, layer: &Layer, images: &ImageStor
     Ok(())
 }
 
-/// Clear every grid cell whose center is outside the mask (even-odd, so holes in the mask stay clear).
-#[allow(clippy::too_many_arguments)]
-pub fn apply_mask(mut burn: Vec<f32>, cols: usize, rows: usize, x0: f64, y0: f64, px_w: f64, px_h: f64, mask: &[Path]) -> Vec<f32> {
-    let polys: Vec<Vec<Pt>> = mask.iter().filter(|p| p.closed && p.pts.len() >= 3).map(|p| p.resolved(CURVE_TOL).pts).collect();
+/// Clear every cell of the scan line at `y` whose center is outside the mask (even-odd, so holes in the mask stay clear).
+pub fn mask_row(row: &mut [f32], y: f64, x0: f64, px_w: f64, polys: &[Vec<Pt>]) {
     let mut xs: Vec<f64> = Vec::new();
-    for r in 0..rows {
-        let y = y0 + (r as f64 + 0.5) * px_h;
-        xs.clear();
-        for poly in &polys {
-            let n = poly.len();
-            for i in 0..n {
-                let (a, b) = (poly[i], poly[(i + 1) % n]);
-                if (a.y <= y && b.y > y) || (b.y <= y && a.y > y) {
-                    xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
-                }
-            }
-        }
-        xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let mut k = 0;
-        let mut inside = false;
-        for c in 0..cols {
-            let x = x0 + (c as f64 + 0.5) * px_w;
-            while k < xs.len() && xs[k] <= x {
-                inside = !inside;
-                k += 1;
-            }
-            if !inside {
-                burn[r * cols + c] = 0.0;
+    for poly in polys {
+        let n = poly.len();
+        for i in 0..n {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            if (a.y <= y && b.y > y) || (b.y <= y && a.y > y) {
+                xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
             }
         }
     }
-    burn
+    xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mut k = 0;
+    let mut inside = false;
+    for (c, v) in row.iter_mut().enumerate() {
+        let x = x0 + (c as f64 + 0.5) * px_w;
+        while k < xs.len() && xs[k] <= x {
+            inside = !inside;
+            k += 1;
+        }
+        if !inside {
+            *v = 0.0;
+        }
+    }
 }
 
 /// Burned stretches of one scan line, left to right: (x from, x to, power).
@@ -1379,5 +1478,52 @@ mod keep_on_bed_tests {
         keep_on_bed(&mut j, &m);
         let y = ys(&j);
         assert!((y[0] - 100.0).abs() < 1e-6 && (y[1] - 200.0).abs() < 1e-6, "{y:?}");
+    }
+}
+
+/// A picture is prepared once for all its passes, and its rows are worked out on all the cores: each pass must still burn
+/// exactly what it burns in a job of its own.
+#[cfg(test)]
+mod picture_pass_tests {
+    use super::*;
+    use crate::raster::GrayImage;
+
+    fn burns(dither: Dither, angle: f64, step: f64, passes: u32, sharpen: f64, x: f64) -> Vec<Mv> {
+        let (w, h) = (150, 110);
+        let data = (0..w * h).map(|i| ((i % w) as f32 / 23.0).sin() * 0.3 + ((i / w) as f32 / 11.0).cos() * 0.2 + 0.5).collect();
+        let mut store = ImageStore::new();
+        store.insert("i".into(), GrayImage { w, h, data });
+        let mask = vec![Path::new([(0.5, 0.2), (14.0, 1.0), (9.0, 10.5), (1.0, 8.0)].iter().map(|p| Pt::new(x + p.0, 50.0 + p.1)).collect(), true)];
+        let im = ImageItem {
+            id: "1".into(), layer_id: "a".into(), name: "p".into(), image_id: "i".into(), x, y: 50.0, w: 15.0, h: 11.0,
+            brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen, sharpen_radius: 0.3,
+            mask, rotation: 10.0, flip_x: true, flip_y: false,
+        };
+        let layer = Layer { id: "a".into(), mode: LayerMode::Image, dither, passes, interval: 0.05, scan_angle: angle, angle_step: step, overscan: 0.0, ..Default::default() };
+        let doc = Doc { layers: vec![layer], items: vec![Item::Image(im)], ..Default::default() };
+        let job = plan(&doc, &crate::machine::presets().remove(0), &store).unwrap();
+        // the burning strokes: where each starts and ends (the travel between passes differs from a job of its own)
+        let moves: Vec<Mv> = job.sections.into_iter().flat_map(|s| s.moves).collect();
+        moves.windows(2).filter(|w| w[1].power > 0.0).flat_map(|w| [w[0], w[1]]).collect()
+    }
+
+    #[test]
+    fn each_pass_burns_what_it_would_on_its_own() {
+        for (dither, sharpen) in [(Dither::Grayscale, 0.0), (Dither::Threshold, 0.0), (Dither::Grayscale, 0.7), (Dither::Floyd, 0.0), (Dither::Halftone, 0.0)] {
+            for step in [0.0, 17.0] {
+                let all = burns(dither, 6.0, step, 3, sharpen, 60.0);
+                let own: Vec<Mv> = (0..3).flat_map(|k| burns(dither, 6.0 + k as f64 * step, 0.0, 1, sharpen, 60.0)).collect();
+                assert!(all.len() > 1000 && all.len() == own.len(), "{dither:?} {step}: {} and {}", all.len(), own.len());
+                assert!(all.iter().zip(&own).all(|(a, b)| (a.x, a.y, a.power) == (b.x, b.y, b.power)), "{dither:?} {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn relief_slices_at_one_angle_match_turning_by_a_full_circle() {
+        // kept between passes one way, scanned again each pass the other
+        let (kept, again) = (burns(Dither::Slices, 0.0, 0.0, 8, 0.0, 60.0), burns(Dither::Slices, 0.0, 360.0, 8, 0.0, 60.0));
+        assert!(kept.len() > 1000 && kept.len() == again.len());
+        assert!(kept.iter().zip(&again).all(|(a, b)| (a.x, a.y) == (b.x, b.y)));
     }
 }

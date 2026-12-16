@@ -695,7 +695,7 @@ fn close_up(at: &mut [(usize, Outline, (f64, f64))], gap: f64, left_first: bool)
 }
 
 /// Run `n` jobs over the computer's cores; results in order.
-fn in_parallel<T: Send>(n: usize, f: impl Fn(usize) -> Option<T> + Sync) -> Vec<Option<T>> {
+pub(crate) fn in_parallel<T: Send>(n: usize, f: impl Fn(usize) -> Option<T> + Sync) -> Vec<Option<T>> {
     let next = AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(4, |c| c.get()).min(n.max(1));
     let mut out: Vec<Option<T>> = (0..n).map(|_| None).collect();

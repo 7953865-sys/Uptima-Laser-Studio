@@ -50,7 +50,7 @@ fn sharpening_steepens_edges_and_leaves_flat_areas() {
 }
 
 use pilight_core::model::*;
-use pilight_core::plan::apply_mask;
+use pilight_core::plan::mask_row;
 use pilight_core::raster::GrayImage;
 use pilight_core::{generate, machine, ImageStore};
 
@@ -63,9 +63,12 @@ fn circle(cx: f64, cy: f64, r: f64) -> Path {
 
 #[test]
 fn mask_clears_outside_and_inside_holes() {
-    let ones = vec![1.0f32; 100 * 100];
+    let mut out = vec![1.0f32; 100 * 100];
     // 0.1 mm cells over 10 × 10 mm; a 4 mm circle with a 2 mm hole
-    let out = apply_mask(ones, 100, 100, 0.0, 0.0, 0.1, 0.1, &[circle(5.0, 5.0, 4.0), circle(5.0, 5.0, 2.0)]);
+    let mask = [circle(5.0, 5.0, 4.0).pts, circle(5.0, 5.0, 2.0).pts];
+    for (r, row) in out.chunks_mut(100).enumerate() {
+        mask_row(row, (r as f64 + 0.5) * 0.1, 0.0, 0.1, &mask);
+    }
     let area = out.iter().filter(|v| **v > 0.0).count() as f64 * 0.01;
     let want = std::f64::consts::PI * (16.0 - 4.0);
     assert!((area - want).abs() < 0.5, "{area} vs {want}");
