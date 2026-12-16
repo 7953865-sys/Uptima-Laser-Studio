@@ -2,7 +2,7 @@
 // in the new laser's library, and Material Library ▸ Manufacturer's Settings brings them to a laser set up before
 // they shipped (device updates don't touch the library). Each comes in untested, with where it came from in its notes.
 import { LASER_CATALOG, type CatalogModel } from "./laserCatalog";
-import { DEFAULT_SETTINGS, entryId, suitsLaser } from "./library";
+import { DEFAULT_SETTINGS, entryId, libraryType, normalizeEntry, suitsLaser, type MaterialEntry } from "./library";
 import { addEntries, libraryEntries } from "./libraryActions";
 import type { Machine } from "./types";
 
@@ -21,16 +21,24 @@ export function makerMaterialsFor(m: Machine | null | undefined) {
   return list?.length ? { source: cm!.makerMaterials!.source, list } : null;
 }
 
-const keyOf = (e: { material: string; thickness: number | null; name?: string; settings: { mode?: string } }) =>
-  `${e.material.toLowerCase()}\t${e.thickness ?? ""}\t${(e.name ?? "").toLowerCase()}\t${e.settings.mode ?? DEFAULT_SETTINGS.mode}`;
+const keyOf = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "cut" | "settings">) =>
+  `${e.material.toLowerCase()}\t${e.thickness ?? ""}\t${e.name.toLowerCase()}\t${libraryType(e)}`;
+
+/** The same setting under another name: the shipped names changed on 2026-12-15 (LightBurn's titles were kept) */
+const valuesOf = ({ material, thickness, settings: s }: Pick<MaterialEntry, "material" | "thickness" | "settings">) =>
+  JSON.stringify([material.toLowerCase(), thickness, s.mode, s.speed, s.powerMax, s.powerMin, s.passes, s.interval, s.frequencyKhz, s.pulseNs]);
 
 /** Adds the manufacturer's settings to this laser's library, skipping any it already has (same material, thickness,
- *  name and type, filed under this laser or its model). Returns how many were added and how many it had already; null when the laser has none. */
+ *  name and type, or the same values under another name, filed under this laser or its model). Returns how many were added and how many it had already; null when the laser has none. */
 export function addMakerMaterials(m: Machine): { added: number; had: number } | null {
   const set = makerMaterialsFor(m);
   if (!set) return null;
-  const have = new Set(libraryEntries().filter((e) => (e.machineId || e.model) && suitsLaser(e, m)).map((e) => keyOf(e)));
-  const fresh = set.list.filter((e) => !have.has(keyOf({ ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings } })));
+  const mine = libraryEntries().filter((e) => (e.machineId || e.model) && suitsLaser(e, m));
+  const have = new Set([...mine.map(keyOf), ...mine.map(valuesOf)]);
+  const fresh = set.list.filter((raw) => {
+    const e = normalizeEntry({ ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } });
+    return !have.has(keyOf(e)) && !have.has(valuesOf(e));
+  });
   const now = new Date().toISOString();
   addEntries(fresh.map((e) => ({
     ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings }, id: entryId(), machineId: m.id, machineName: m.name, tested: false,

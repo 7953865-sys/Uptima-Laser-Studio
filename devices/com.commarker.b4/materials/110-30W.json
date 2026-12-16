@@ -53,7 +53,7 @@
  {
   "material": "Aluminum",
   "thickness": null,
-  "name": "Brilliance Laser Ink",
+  "name": "Catalyst, Brilliance Laser Ink",
   "settings": {
    "mode": "fill",
    "speed": 110,
@@ -71,6 +71,7 @@
   "material": "Aluminum",
   "thickness": null,
   "name": "",
+  "cut": true,
   "settings": {
    "speed": 2500,
    "powerMax": 90,
@@ -118,7 +119,7 @@
  {
   "material": "Brass",
   "thickness": null,
-  "name": "Details",
+  "name": "Raster, Details",
   "settings": {
    "mode": "image",
    "speed": 250,
@@ -167,7 +168,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "General",
+  "name": "ABS, General",
   "settings": {
    "mode": "fill",
    "speed": 5000,
@@ -183,7 +184,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Black",
+  "name": "ABS, Black",
   "settings": {
    "mode": "fill",
    "speed": 3800,
@@ -200,7 +201,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "White",
+  "name": "ABS, White",
   "settings": {
    "mode": "fill",
    "speed": 1500,
@@ -217,7 +218,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Tan",
+  "name": "Delrin Black, Tan",
   "settings": {
    "mode": "fill",
    "speed": 1500,
@@ -233,7 +234,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Stipple",
+  "name": "Glock Polymer, Stipple",
   "settings": {
    "mode": "fill",
    "speed": 3000,
@@ -250,7 +251,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "",
+  "name": "Glock Polymer",
   "settings": {
    "mode": "fill",
    "speed": 2000,
@@ -267,7 +268,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "White",
+  "name": "CPVC (DANGER), White",
   "settings": {
    "mode": "fill",
    "speed": 1800,
@@ -284,7 +285,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "General",
+  "name": "Kydex, General",
   "settings": {
    "mode": "fill",
    "speed": 1800,
@@ -301,7 +302,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "",
+  "name": "Tin",
   "settings": {
    "mode": "fill",
    "speed": 1000,
@@ -317,7 +318,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Gray",
+  "name": "Pewter, Gray",
   "settings": {
    "mode": "fill",
    "speed": 220,
@@ -334,7 +335,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Silver",
+  "name": "Pewter, Silver",
   "settings": {
    "mode": "fill",
    "speed": 330,
@@ -351,7 +352,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "",
+  "name": "Rock and Stone",
   "settings": {
    "mode": "fill",
    "speed": 2500,
@@ -368,7 +369,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Mark",
+  "name": "Browning Firearm Composite, Mark",
   "settings": {
    "mode": "fill",
    "speed": 3050,
@@ -385,7 +386,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Mark",
+  "name": "Golf Ball, Mark",
   "settings": {
    "mode": "fill",
    "speed": 1750,
@@ -402,7 +403,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Gray",
+  "name": "Glass (Steel Backed), Gray",
   "settings": {
    "mode": "fill",
    "speed": 1000,
@@ -417,7 +418,7 @@
  {
   "material": "Experimental",
   "thickness": null,
-  "name": "Remove 1 Layer",
+  "name": "Cerkote, Remove 1 Layer",
   "settings": {
    "mode": "fill",
    "speed": 355,
@@ -434,7 +435,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Base",
+  "name": "14K White, Base",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -451,7 +452,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Cleanup",
+  "name": "14K White, Cleanup",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -468,7 +469,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Anneal White",
+  "name": "14K White, Anneal White",
   "settings": {
    "mode": "fill",
    "speed": 2500,
@@ -484,7 +485,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Gold Sparkle (to .001)",
+  "name": "14K White, Gold Sparkle (to .001)",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -501,7 +502,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Black (to .001)",
+  "name": "14K White, Black (to .001)",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -518,7 +519,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "1 Base",
+  "name": "14K White, 1 Base",
   "settings": {
    "mode": "image",
    "speed": 500,
@@ -533,7 +534,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "2 White",
+  "name": "14K White, 2 White",
   "settings": {
    "mode": "image",
    "speed": 2500,
@@ -547,7 +548,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "3 Details",
+  "name": "14K White, 3 Details",
   "settings": {
    "mode": "image",
    "speed": 750,
@@ -562,7 +563,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Base",
+  "name": "14K Rose, Base",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -579,7 +580,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Cleanup",
+  "name": "14K Rose, Cleanup",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -596,7 +597,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Bright",
+  "name": "14K Rose, Bright",
   "settings": {
    "mode": "fill",
    "speed": 2500,
@@ -612,7 +613,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Medium (to .001)",
+  "name": "14K Rose, Medium (to .001)",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -629,7 +630,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Dark (to .001)",
+  "name": "14K Rose, Dark (to .001)",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -646,7 +647,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Base",
+  "name": "10-14K Yellow, Base",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -663,7 +664,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Cleanup",
+  "name": "10-14K Yellow, Cleanup",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -680,7 +681,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Bright",
+  "name": "10-14K Yellow, Bright",
   "settings": {
    "mode": "fill",
    "speed": 2500,
@@ -696,7 +697,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Medium (to .001)",
+  "name": "10-14K Yellow, Medium (to .001)",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -713,7 +714,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "Dark (to .001)",
+  "name": "10-14K Yellow, Dark (to .001)",
   "settings": {
    "mode": "fill",
    "speed": 750,
@@ -730,7 +731,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "1 Base",
+  "name": "10-14K Y/R, 1 Base",
   "settings": {
    "mode": "image",
    "speed": 500,
@@ -745,7 +746,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "2 Cleanup",
+  "name": "10-14K Y/R, 2 Cleanup",
   "settings": {
    "mode": "image",
    "speed": 750,
@@ -760,7 +761,7 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "3 Details",
+  "name": "10-14K Y/R, 3 Details",
   "settings": {
    "mode": "image",
    "speed": 750,
@@ -775,7 +776,8 @@
  {
   "material": "Gold",
   "thickness": null,
-  "name": "",
+  "name": "10-14K",
+  "cut": true,
   "settings": {
    "speed": 100,
    "powerMax": 90,
@@ -790,7 +792,7 @@
  {
   "material": "Granite",
   "thickness": null,
-  "name": "Gray",
+  "name": "Black, Gray",
   "settings": {
    "mode": "fill",
    "speed": 1000,
@@ -807,7 +809,7 @@
  {
   "material": "Leather",
   "thickness": null,
-  "name": "Gentle",
+  "name": "Standard, Gentle",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -824,7 +826,7 @@
  {
   "material": "Leather",
   "thickness": null,
-  "name": "Gentle",
+  "name": "Low KHZ, Gentle",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -841,7 +843,7 @@
  {
   "material": "Leather",
   "thickness": null,
-  "name": "General",
+  "name": "Standard, General",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -858,7 +860,7 @@
  {
   "material": "Leather",
   "thickness": null,
-  "name": "General",
+  "name": "Low KHZ, General",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -875,7 +877,7 @@
  {
   "material": "Leather",
   "thickness": null,
-  "name": "Resistant",
+  "name": "Standard, Resistant",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -892,7 +894,7 @@
  {
   "material": "Leather",
   "thickness": null,
-  "name": "Resistant",
+  "name": "Low KHZ, Resistant",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -909,7 +911,7 @@
  {
   "material": "Leather",
   "thickness": null,
-  "name": "*Large Projects",
+  "name": "Standard, *Large Projects",
   "settings": {
    "mode": "fill",
    "speed": 500,
@@ -972,6 +974,7 @@
   "material": "Polyester",
   "thickness": null,
   "name": "Thin Sheet",
+  "cut": true,
   "settings": {
    "speed": 1000,
    "powerMax": 80,
@@ -1310,7 +1313,7 @@
  {
   "material": "Wood",
   "thickness": null,
-  "name": "Black",
+  "name": "Pine, Black",
   "settings": {
    "mode": "fill",
    "speed": 35,

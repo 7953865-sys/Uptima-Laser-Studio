@@ -282,6 +282,8 @@
  "Cut": "Ausschneiden",
  "cut direction": "Schnittrichtung",
  "Cut direction": "Schnittrichtung",
+ "Cut goes through the material; Line marks or scores it. The library lists them apart": "Schnitt geht durch das Material, Linie markiert oder ritzt es. Die Bibliothek führt sie getrennt auf",
+ "Cut||layer type": "Schnitt",
  "Cut||perforation: length of each burned dash": "Schnitt",
  "dash": "Strich",
  "dash gap": "Strichlücke",

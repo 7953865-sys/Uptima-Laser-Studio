@@ -901,7 +901,7 @@ function MaterialsEdit({ j, files, setPkg }: { j: Json; files: Files; setPkg: (j
       const text = await api.readText(p);
       const lib = await import("../lib/library");
       const entries = /\.clb$/i.test(p) ? lib.importLightBurn(text, null).entries : lib.importJson(text);
-      store(set, w, slim(entries.map((e) => ({ material: e.material, thickness: e.thickness, name: e.name, settings: e.settings, notes: e.notes, tested: e.tested }))));
+      store(set, w, slim(entries.map((e) => ({ material: e.material, thickness: e.thickness, name: e.name, ...(e.cut != null ? { cut: e.cut } : {}), settings: e.settings, notes: e.notes, tested: e.tested }))));
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
     }

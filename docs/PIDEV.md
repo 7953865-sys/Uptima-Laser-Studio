@@ -340,7 +340,7 @@ else replaces it. This replaces today's `group` / `variant` pairs of catalog mod
 }
 ```
 
-A variant names its set (`"materials": "110"`); a device without variants uses the set named `default`. Each file is a list of `SharedMaterial` entries (material, thickness, operation, layer settings, notes), or a LightBurn `.clb` through `import`. Settings hold only what differs from the layer defaults. They go into the new laser's library tagged with the manufacturer as the source, and stay apart from the user's own settings.
+A variant names its set (`"materials": "110"`); a device without variants uses the set named `default`. Each file is a list of `SharedMaterial` entries (material, thickness, name, `cut`, layer settings, notes; `cut: true` marks a line setting that cuts through, and a line setting without it counts as a cut when its name says so), or a LightBurn `.clb` through `import`. Settings hold only what differs from the layer defaults. They go into the new laser's library tagged with the manufacturer as the source, and stay apart from the user's own settings.
 
 ## 10. Where devices come from, and updates
 

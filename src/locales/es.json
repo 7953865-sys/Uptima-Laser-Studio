@@ -282,6 +282,8 @@
  "Cut": "Cortar",
  "cut direction": "dirección de corte",
  "Cut direction": "Dirección de corte",
+ "Cut goes through the material; Line marks or scores it. The library lists them apart": "Corte atraviesa el material, Línea lo marca o lo raya. La biblioteca los muestra por separado",
+ "Cut||layer type": "Corte",
  "Cut||perforation: length of each burned dash": "Corte",
  "dash": "guion",
  "dash gap": "espacio entre guiones",

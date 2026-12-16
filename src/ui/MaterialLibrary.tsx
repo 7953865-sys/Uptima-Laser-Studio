@@ -4,17 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
-import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, forModel, importJson, importLightBurn, isFavorite, suitsLaser, summary, thicknessLabel, typeAndName, type MaterialEntry } from "../lib/library";
+import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, forModel, importJson, importLightBurn, isFavorite, LIBRARY_TYPES, libraryType, libraryTypePatch, suitsLaser, summary, thicknessLabel, typeAndName, type LibraryType, type MaterialEntry } from "../lib/library";
 import { catalogWith, type CatalogMaker } from "../lib/laserCatalog";
 import { loadVendors } from "../lib/lbvendor";
 import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
 import type { Dither } from "../lib/types";
-import { MODE_CHOICES, modeChoice, modePatch, type ModeChoice } from "../lib/layerMode";
 import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { layerFieldsFor } from "../lib/pidev/layerFields";
 import { addMakerMaterials, makerMaterialsFor } from "../lib/makerMaterials";
 
-const ORDER = MODE_CHOICES.map(([c]) => c);
+const ORDER = LIBRARY_TYPES.map(([c]) => c);
 
 type Scope = "machine" | "all";
 
@@ -39,21 +38,21 @@ export function MaterialLibrary() {
     return src
       .filter((e) => !needle || `${e.material} ${typeAndName(e)} ${e.notes} ${e.machineName}`.toLowerCase().includes(needle))
       .sort((a, b) =>
-        a.material.localeCompare(b.material) || ORDER.indexOf(modeChoice(a.settings)) - ORDER.indexOf(modeChoice(b.settings)) ||
+        a.material.localeCompare(b.material) || ORDER.indexOf(libraryType(a)) - ORDER.indexOf(libraryType(b)) ||
         (a.thickness ?? 0) - (b.thickness ?? 0) || a.name.localeCompare(b.name));
   }, [entries, scope, q, machine]);
   /** The laser a setting is filed under: one laser (by its current name), a laser model, or any laser. */
   const laserOf = (e: MaterialEntry) =>
     e.model ? `${e.maker} ${e.model}` : e.machineId ? machines.find((x) => x.id === e.machineId)?.name ?? (e.machineName || "Unknown laser") : "Any laser";
-  /** The tree: laser ▸ material ▸ type (Cut, Score, Fill, Image) ▸ settings (the user, 2026-12-05). Lasers A–Z,
+  /** The tree: laser ▸ material ▸ type (Cut, Line, Fill, Image) ▸ settings (the user, 2026-12-05). Lasers A–Z,
    *  the current one first and Any laser last. */
   const groups = useMemo(() => {
-    const m = new Map<string, Map<string, Map<ModeChoice, MaterialEntry[]>>>();
+    const m = new Map<string, Map<string, Map<LibraryType, MaterialEntry[]>>>();
     list.forEach((e) => {
       const l = laserOf(e);
-      const byMat = m.get(l) ?? new Map<string, Map<ModeChoice, MaterialEntry[]>>();
-      const byType = byMat.get(e.material) ?? new Map<ModeChoice, MaterialEntry[]>();
-      const t = modeChoice(e.settings);
+      const byMat = m.get(l) ?? new Map<string, Map<LibraryType, MaterialEntry[]>>();
+      const byType = byMat.get(e.material) ?? new Map<LibraryType, MaterialEntry[]>();
+      const t = libraryType(e);
       byType.set(t, [...(byType.get(t) ?? []), e]);
       byMat.set(e.material, byType);
       m.set(l, byMat);
@@ -129,7 +128,7 @@ export function MaterialLibrary() {
     };
     addEntries([e]);
     const l = laserOf(e);
-    reveal([l, `${l}\t${e.material}`, `${l}\t${e.material}\t${modeChoice(e.settings)}`]);
+    reveal([l, `${l}\t${e.material}`, `${l}\t${e.material}\t${libraryType(e)}`]);
     setQ("");
     setSel(e.id);
     setJustAdded(e.id);
@@ -184,7 +183,7 @@ export function MaterialLibrary() {
                       return (
                         <div key={t} className="lib-branch">
                           <button className="lib-type" onClick={() => flip(key)} aria-expanded={isOpen(key)}>
-                            <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{MODE_CHOICES.find(([c]) => c === t)?.[1] ?? t}
+                            <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{LIBRARY_TYPES.find(([c]) => c === t)?.[1] ?? t}
                             <span className="lib-count">{es.length}</span>
                           </button>
                           {isOpen(key) && es.map((e) => (
@@ -254,12 +253,12 @@ export function MaterialLibrary() {
                   <datalist id="mat-names">{[...new Set(entries.map((e) => e.material).filter(Boolean))].sort().map((n) => <option key={n} value={n} />)}</datalist>
                   <div className="grid2">
                     <Num label="Thickness" unit="mm" value={current.thickness ?? 0} min={0} step={0.5} onChange={(v) => up({ thickness: v > 0 ? v : null })} hint="0 = doesn't matter" />
-                    <Select<ModeChoice>
+                    <Select<LibraryType>
                       label="Type"
-                      value={modeChoice(current.settings)}
-                      onChange={(c) => upS(modePatch(c))}
-                      options={MODE_CHOICES.filter(([c]) => c !== "tool").map(([v, label]) => [v, label] as [ModeChoice, string])}
-                      hint={MODE_CHOICES.find(([v]) => v === modeChoice(current.settings))?.[2]}
+                      value={libraryType(current)}
+                      onChange={(c) => up(libraryTypePatch(current, c))}
+                      options={LIBRARY_TYPES.map(([v, label]) => [v, label] as [LibraryType, string])}
+                      hint={LIBRARY_TYPES.find(([v]) => v === libraryType(current))?.[2]}
                     />
                   </div>
                   <label className="field">

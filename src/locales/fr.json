@@ -282,6 +282,8 @@
  "Cut": "Couper",
  "cut direction": "sens de découpe",
  "Cut direction": "Sens de découpe",
+ "Cut goes through the material; Line marks or scores it. The library lists them apart": "Découpe traverse le matériau, Ligne le marque ou le raye. La bibliothèque les liste séparément",
+ "Cut||layer type": "Découpe",
  "Cut||perforation: length of each burned dash": "Coupe",
  "dash": "tiret",
  "dash gap": "espace entre tirets",

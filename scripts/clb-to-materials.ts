@@ -17,7 +17,7 @@ const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>;
 const list = entries.map((e) => {
   const settings: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(e.settings)) if (v !== undefined && v !== defaults[k]) settings[k] = v;
-  return { material: e.material, thickness: e.thickness, name: e.name, settings, tested: false };
+  return { material: e.material, thickness: e.thickness, name: e.name, ...(e.cut ? { cut: true } : {}), settings, tested: false };
 });
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(list, null, 1) + "\n");

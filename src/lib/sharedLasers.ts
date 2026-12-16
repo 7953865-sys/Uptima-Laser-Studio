@@ -10,12 +10,12 @@
 import type { Machine } from "./types";
 import type { CatalogModel } from "./laserCatalog";
 import type { MaterialEntry } from "./library";
-import { modeLabel } from "./layerMode";
+import { typeAndName } from "./library";
 
 /** A material setting shared with a laser (the sender's library entry without their ids, favorites or dates).
  *  Shares from older versions carry only a free-text `operation` and no `name`; addEntries brings them up to date.
  *  New shares carry both, so older versions can still read them. */
-export type SharedMaterial = Pick<MaterialEntry, "material" | "thickness" | "settings" | "notes" | "tested"> & Partial<Pick<MaterialEntry, "name" | "operation">>;
+export type SharedMaterial = Pick<MaterialEntry, "material" | "thickness" | "settings" | "notes" | "tested"> & Partial<Pick<MaterialEntry, "name" | "cut" | "operation">>;
 
 export interface SharedLaser {
   format: 1;
@@ -36,7 +36,7 @@ export interface SharedLaser {
 export function shareMaterials(entries: MaterialEntry[], m: { id: string; maker?: string; model?: string }): SharedMaterial[] {
   return entries
     .filter((e) => e.machineId === m.id || (!!e.model && e.maker === m.maker && e.model === m.model))
-    .map((e) => ({ material: e.material, thickness: e.thickness, name: e.name, operation: `${modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`, settings: e.settings, notes: e.notes, tested: e.tested }));
+    .map((e) => ({ material: e.material, thickness: e.thickness, name: e.name, ...(e.cut != null ? { cut: e.cut } : {}), operation: typeAndName(e), settings: e.settings, notes: e.notes, tested: e.tested }));
 }
 
 /** The shareable copy of a laser. */

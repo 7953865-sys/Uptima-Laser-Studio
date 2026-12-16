@@ -282,6 +282,8 @@
  "Cut",
  "cut direction",
  "Cut direction",
+ "Cut goes through the material; Line marks or scores it. The library lists them apart",
+ "Cut||layer type",
  "Cut||perforation: length of each burned dash",
  "dash",
  "dash gap",

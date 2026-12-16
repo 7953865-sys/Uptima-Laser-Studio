@@ -408,7 +408,8 @@ When a test or a job comes out right:
 2. At the bottom of its settings, click the {{file.save}} save button (**Save these settings to the library…**).
 3. Enter the **Material** (for example "Birch plywood"), an optional **Name** that tells settings of the same type
    apart (for example "Deep" or "Blue"), and the **Thickness**. Thickness starts at 3 mm on Line layers and 0 on
-   others; 0 means it doesn't matter, as for engraving. Add **Notes** if you like: focus, air, supplier.
+   others; 0 means it doesn't matter, as for engraving. On a Line layer, set **Type** to **Cut** if the setting goes
+   through the material, or leave it at **Line** if it marks or scores. Add **Notes** if you like: focus, air, supplier.
 4. Click **Save**.
 
 The setting is saved for the laser you have selected, and the layer is linked to it.
@@ -436,15 +437,17 @@ own list.
 
 - **This laser** shows settings for the selected laser, for its model, and for any laser. **All lasers** shows
   everything.
-- Settings are listed as a tree: laser ▸ material ▸ type (**Line**, **Fill**, **Image**) ▸ settings. Click a branch to
-  open or close it, or type in **Search materials…**.
+- Settings are listed as a tree: laser ▸ material ▸ type (**Cut**, **Line**, **Fill**, **Image**) ▸ settings. Click a
+  branch to open or close it, or type in **Search materials…**.
+- **Cut** and **Line** both run along the lines. Cut settings go through the material; Line settings mark or score it.
+  Either one makes the layer a **Line** layer when you apply it. To move a setting between the two, change its **Type**.
 - Double-click a setting, or select it and click **Apply to "…"**, to apply it to the selected layer or sub-layer. If
   the setting was tuned on a different laser, PiLight tells you.
 
 ### Editing settings
 
 Select a setting to edit it on the right: **Laser** (the laser it was tuned on, or **Any laser**), **Material**,
-**Thickness**, **Type**, **Name (optional)**, **Speed**, **Power**, **Passes**, **Interval** (not on Line), **Image
+**Thickness**, **Type**, **Name (optional)**, **Speed**, **Power**, **Passes**, **Interval** (on Fill and Image), **Image
 mode** (on Image), **Frequency** (on lasers that have it), **Air assist** and **Notes**.
 
 The other buttons:
@@ -467,7 +470,8 @@ Any it already has are skipped. Check each one on a scrap piece first.
 
 - **Import…** reads a PiLight library (.json) or a LightBurn library (.clb). PiLight then asks which laser model the
   settings are for; every laser you have of that model lists them, including ones you add later. Check speeds from a
-  LightBurn library before you use them.
+  LightBurn library before you use them. Line settings with "cut" in their name come in as **Cut**, the others as
+  **Line**: change the **Type** of any that are wrong.
 - **Export…** saves the settings shown in the current view as a PiLight .json file, to back up or share.
 
 ## Material Test

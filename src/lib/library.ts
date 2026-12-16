@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { MATERIALS } from "./materials";
 import type { Dither, Layer, LayerMode, Machine } from "./types";
-import { fromOperation, modeLabel } from "./layerMode";
+import { fromOperation, MODE_CHOICES, modeLabel, type ModeChoice } from "./layerMode";
 import { defaultSpeedUnit, fmtSpeed, type SpeedUnit, type Units } from "./units";
 
 /** The parts of a layer a library entry stores (everything but identity). */
@@ -21,8 +21,11 @@ export interface MaterialEntry {
   /** mm; null when thickness doesn't matter (e.g. engraving) */
   thickness: number | null;
   /** optional short name telling apart settings of the same material and type ("Blue", "Deep"); the type itself
-   *  (Cut, Score, Fill, Image) comes from the settings */
+   *  (Cut, Line, Fill, Image) is `libraryType` */
   name: string;
+  /** a Line setting that cuts through the material, listed as Cut instead of Line (the user, 2026-12-15). Only says
+   *  what the setting is for: on a layer both are Line. Absent = not decided yet, so normalizeEntry reads the name */
+  cut?: boolean;
   /** older libraries and shares: a free-text operation ("Cut", "Score", "color blue"). Read once by normalizeEntry
    *  and written alongside the name so older PiLight versions can still read the file. */
   operation?: string;
@@ -94,14 +97,34 @@ export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
   });
 }
 
-/** "Line", "Fill · Blue": the type and, when there is one, the short name. */
-export const typeAndName = (e: Pick<MaterialEntry, "name" | "settings">) => `${modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`;
+/** The library's types: the layer types people burn with, with Cut told apart from other lines. */
+export type LibraryType = "cut" | Exclude<ModeChoice, "tool">;
+export const LIBRARY_TYPES: [LibraryType, string, string][] = [
+  ["cut", "Cut", "Cuts through the material. Applied to a layer, it's a Line"],
+  ["line", "Line", "Marks or scores along the lines without cutting through"],
+  ...MODE_CHOICES.filter((c): c is [Exclude<ModeChoice, "tool">, string, string] => c[0] === "fill" || c[0] === "image"),
+];
+export const libraryType = (e: Pick<MaterialEntry, "cut" | "settings">): LibraryType =>
+  e.settings.mode === "line" && e.cut ? "cut" : (e.settings.mode as LibraryType);
+/** What picking a type changes on an entry. */
+export const libraryTypePatch = (e: Pick<MaterialEntry, "settings">, c: LibraryType): Pick<MaterialEntry, "cut" | "settings"> => ({
+  cut: c === "cut" ? true : c === "line" ? false : undefined,
+  settings: { ...e.settings, mode: c === "cut" ? "line" : c },
+});
 
-export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings">, u: Units = "mm") =>
+/** "Cut", "Fill · Blue": the type and, when there is one, the short name. */
+export const typeAndName = (e: Pick<MaterialEntry, "name" | "settings" | "cut">) =>
+  `${libraryType(e) === "cut" ? "Cut" : modeLabel(e.settings)}${e.name ? ` · ${e.name}` : ""}`;
+
+export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings" | "cut">, u: Units = "mm") =>
   `${e.material}${e.thickness != null ? ` · ${thicknessLabel(e.thickness, u)}` : ""} · ${typeAndName(e)}`;
 
+/** "Cut", "Cut (10 W)", "Cutting 3 mm", "Kiss cut": a name that says the setting cuts ("Cut-out" doesn't). */
+const saysCut = (name: string | undefined) => /\bcut(ting)?\b(?![\s-]*outs?\b)/i.test(name ?? "");
+
 /** An entry from an older library, file or share in today's shape: a free-text operation becomes its short name
- *  ("Deep engrave" → "Deep"), and a Score from before Cut and Score became Line keeps "Score" in its name. */
+ *  ("Deep engrave" → "Deep"), and a Score from before Cut and Score became Line keeps "Score" in its name. A line
+ *  setting called "Cut" from before Cut was a library type (2026-12-15) becomes one, without the word in its name. */
 export function normalizeEntry<T extends Partial<MaterialEntry> & { settings: CutSettings }>(e: T): T & { name: string } {
   const settings: CutSettings & { score?: boolean } = { ...e.settings };
   const wasScore = settings.score === true && settings.mode === "line";
@@ -111,6 +134,14 @@ export function normalizeEntry<T extends Partial<MaterialEntry> & { settings: Cu
   if (wasScore && !/\bscor/i.test(name)) name = name ? `Score, ${name[0].toLowerCase()}${name.slice(1)}` : "Score";
   const rest = { ...e };
   delete rest.operation;
+  if (settings.mode !== "line") delete rest.cut;
+  else if (rest.cut === undefined) {
+    rest.cut = !wasScore && saysCut(typeof e.name === "string" ? e.name : e.operation);
+    if (rest.cut) {
+      name = name.replace(/^cut(ting)?\b[\s;,:·–-]*/i, "").replace(/^\(([^()]*)\)$/, "$1");
+      name = name && name[0].toUpperCase() + name.slice(1);
+    }
+  }
   return { ...rest, name, settings };
 }
 
@@ -166,6 +197,7 @@ export function starters(m: Machine | null): MaterialEntry[] {
       material: mat.replace(/\s*\d+(?:\.\d+)?\s*mm/, "").trim(),
       thickness: th ? parseFloat(th[1]) : null,
       name: t.name,
+      ...(settings.mode === "line" ? { cut: saysCut(op) } : {}),
       machineId: "",
       machineName: "Starter (any " + p.kinds.join("/") + ")",
       settings,
@@ -259,12 +291,17 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         frequencyKhz: v["frequency"] ? num("frequency", 30000) / 1000 : 30,
         pulseNs: num("qpulsewidth", 200),
       };
-      const t = fromOperation(desc);
+      // without a thickness, LightBurn groups settings under a title ("10-14K Yellow", "Golf Ball"): it says what the
+      // setting is for, so it's kept in front of the name unless it only names the type
+      const title = thickness == null && ea.Desc ? (ea.NoThickTitle ?? "") : "";
+      const kind = /^general$/i.test(title.trim()) ? "" : fromOperation(title).name;
+      const t = { name: [kind, fromOperation(desc).name].filter((x, i, l) => x && l.indexOf(x) === i).join(", ") };
       out.push({
         id: entryId(),
         material,
         thickness,
         name: t.name,
+        ...(mode === "line" ? { cut: saysCut(desc) || saysCut(title) } : {}),
         machineId: machine?.id ?? "",
         machineName: machine?.name ?? "",
         settings,

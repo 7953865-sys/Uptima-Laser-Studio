@@ -171,6 +171,8 @@ input.tiny { width: 54px; }
 .segmented button { flex: 1; background: none; border: 0; padding: 5px 4px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12px; }
 .segmented button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 .sub-box { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: rgba(0, 0, 0, 0.12); }
+/* the boxes shrink with a narrow panel instead of running off its edge */
+.sub-box .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* layers */
 /* always six rows tall: fewer leave space below, more scroll (rows 24 px, 1 px apart, 3 px padding, 1 px border) */

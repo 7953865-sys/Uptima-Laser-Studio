@@ -798,14 +798,25 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
   const [thickness, setThickness] = useState(layer.mode === "line" ? 3 : 0);
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
+  // a line setting says whether it cuts through; it starts as the entry the layer came from
+  const [cut, setCut] = useState(() => !!entries.find((e) => e.id === layer.material?.entryId)?.cut);
   const materials = [...new Set(entries.map((e) => e.material))].sort();
   return (
     <div className="sub-box">
-      <div className="mini-title">{t("Save to library · {laser} · {mode}", { laser: machine?.name ?? "", mode: modeName(layer) })}</div>
+      <div className="mini-title">{t("Save to library · {laser} · {mode}", { laser: machine?.name ?? "", mode: modeName(layer) }).replace(" ·  · ", " · ")}</div>
       <div className="grid2">
         <label className="field"><span className="field-label">{t("Material")}</span><input list="lib-mats" autoFocus value={material} placeholder={t("e.g. Birch plywood")} onChange={(e) => setMaterial(e.target.value)} /></label>
         <label className="field"><span className="field-label">{t("Name (optional)")}</span><input value={name} placeholder={t("e.g. Deep, Blue")} onChange={(e) => setName(e.target.value)} /></label>
         <Num label={t("Thickness")} unit="mm" value={thickness} min={0} step={0.5} onChange={setThickness} hint={t("0 = doesn't matter (engraving)")} />
+        {layer.mode === "line" && (
+          <Select<"cut" | "line">
+            label={t("Type")}
+            value={cut ? "cut" : "line"}
+            onChange={(v) => setCut(v === "cut")}
+            options={[["cut", t("Cut||layer type")], ["line", t("Line||layer type")]]}
+            hint={t("Cut goes through the material; Line marks or scores it. The library lists them apart")}
+          />
+        )}
       </div>
       <input placeholder={t("Notes (optional) — focus, air, supplier…")} value={notes} onChange={(e) => setNotes(e.target.value)} />
       <datalist id="lib-mats">{materials.map((m) => <option key={m} value={m} />)}</datalist>
@@ -816,7 +827,7 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
           className="btn small primary"
           disabled={!material.trim()}
           onClick={() => {
-            saveLayerAsEntry(layerId, { material: material.trim(), thickness: thickness > 0 ? thickness : null, name: name.trim(), notes });
+            saveLayerAsEntry(layerId, { material: material.trim(), thickness: thickness > 0 ? thickness : null, name: name.trim(), notes, ...(layer.mode === "line" ? { cut } : {}) });
             onDone();
           }}
         >

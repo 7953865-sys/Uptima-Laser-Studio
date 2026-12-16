@@ -78,7 +78,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
 }
 
 /** Save a layer's current settings as a new library entry. */
-export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string }) {
+export function saveLayerAsEntry(layerId: string, meta: { material: string; thickness: number | null; name: string; notes: string; cut?: boolean }) {
   const l = findLayer(getState().doc.layers, layerId);
   const m = getState().machine;
   if (!l) return;

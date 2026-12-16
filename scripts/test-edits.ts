@@ -311,6 +311,28 @@ function check(ok: unknown, what: string) {
     check(onCanvas(denim.colors)["on-canvas"] === "#ffffff", "Denim Apron's open tab has white text on its blue");
   }
 
+  // the library tells cuts from other lines
+  {
+    const { DEFAULT_SETTINGS, importLightBurn, libraryType, libraryTypePatch, normalizeEntry, settingsToApply, typeAndName } = await import("../src/lib/library");
+    const of = (name: string | undefined, mode = "line", more = {}) => normalizeEntry({ name, settings: { ...DEFAULT_SETTINGS, mode } as any, ...more } as any) as any;
+    const label = (...a: Parameters<typeof of>) => typeAndName(of(...a));
+    check(label("Cut") === "Cut" && label("Cut (10 W)") === "Cut · 10 W" && label("Cut; Mind the heat") === "Cut · Mind the heat", "settings named Cut become cuts, without the word twice");
+    check(label("Kiss cut") === "Cut · Kiss cut" && label("Thin Sheet") === "Line · Thin Sheet" && label("") === "Line" && label("Cut-out") === "Line · Cut-out", "other lines stay lines");
+    check(label("Cut", "fill") === "Fill · Cut" && of("Cut", "fill").cut === undefined, "only lines are cuts");
+    check(label(undefined, "line", { operation: "Cut" }) === "Cut" && label(undefined, "line", { operation: "Score" }) === "Line · Score", "older files' operation read as Cut or Line");
+    const kept = normalizeEntry({ ...of("x"), name: "Cut lines" });
+    check(libraryType(kept) === "line" && kept.name === "Cut lines", "a setting the user made a Line stays one");
+    const c = of("Cut");
+    check(JSON.stringify(normalizeEntry(c)) === JSON.stringify(c), "reading a library again changes nothing");
+    const line = { ...c, ...libraryTypePatch(c, "line") }, fill = { ...c, ...libraryTypePatch(c, "fill") };
+    check(libraryType(line) === "line" && libraryType(fill) === "fill" && libraryTypePatch(fill, "cut").settings.mode === "line", "the type can be changed");
+    check(!("cut" in settingsToApply(c.settings)) && settingsToApply(c.settings).mode === "line", "a cut makes the layer a Line");
+    const lb = importLightBurn(`<LightBurnLibrary><Material name="Ply"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="10"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="90"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries;
+    const lt = importLightBurn(`<LightBurnLibrary><Material name="Gold">${[["Base", "14K Rose", "Scan"], ["Cut", "10-14K Cut", "Cut"], ["Thin Sheet", "Cut", "Cut"], ["Dark", "General", "Scan"]].map(([d, n, k]) => `<Entry Thickness="-1.0000" Desc="${d}" NoThickTitle="${n}"><CutSetting type="${k}"><speed Value="10"/></CutSetting></Entry>`).join("")}</Material></LightBurnLibrary>`, null).entries;
+    check(lt.map((e) => typeAndName(e)).join("|") === "Fill · 14K Rose, Base|Cut · 10-14K|Cut · Thin Sheet|Fill · Dark", "LightBurn's titles tell settings apart and say which are cuts");
+    check(lb.map((e) => libraryType(e)).join() === "cut,line", "LightBurn settings named Cut come in as cuts");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

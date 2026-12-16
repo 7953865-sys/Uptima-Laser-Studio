@@ -17,7 +17,7 @@ import { addItems, addSubLayer, commit, getState, holdTab, layerFor, makeLayer, 
 import { itemBox, rotateAbout, scaleAbout, shapePaths, translate, unionBox } from "./geom";
 import { parseSvg } from "./svg";
 import { freeLayerColor } from "./layerColors";
-import { entryLabel, summary, typeAndName } from "./library";
+import { entryLabel, libraryType, summary, typeAndName } from "./library";
 import { modeChoice, modePatch, type ModeChoice } from "./layerMode";
 import { applyEntry } from "./libraryActions";
 import { systemFonts } from "../ui/FontPicker";
@@ -367,7 +367,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
       count: list.length,
       entries: list.slice(0, 200).map((e) => ({
         id: e.id, label: entryLabel(e), machine: e.machineName || "any",
-        type: typeName(e.settings), speed_mm_s: e.settings.speed, power_max: e.settings.powerMax, passes: e.settings.passes,
+        type: libraryType(e) === "cut" ? "cut" : typeName(e.settings), speed_mm_s: e.settings.speed, power_max: e.settings.powerMax, passes: e.settings.passes,
         summary: summary(e.settings, u, speedUnitFor(u, getPrefs().speedTime)),
       })),
     };

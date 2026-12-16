@@ -132,6 +132,7 @@ function zip(entries: [string, Uint8Array][]): Uint8Array {
   return out;
 }
 const titanDir = join(devDir, "com.commarker.titan1");
+const titanV = JSON.parse(readFileSync(join(titanDir, "device.json"), "utf8")).version as string;
 const titanZip = zip(files(titanDir).map((f) => [relative(titanDir, f), readFileSync(f)]));
 const fromZip = await readPidev(titanZip, "titan1.pidev");
 ok(checkDevice(fromZip).errors.length === 0, "the Titan 1 as a .pidev passes its checks");
@@ -324,7 +325,7 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   s110["corrections.lens"] = { ...s110["corrections.lens"], fieldSize: 123 };
   ok(addDevice(v2), "the newer Titan 1 replaces the old one in the catalog");
   const u = updateFromDevice(profiles, mine)!;
-  ok(u?.from === "1.0.0" && u.to === "1.1.0", "a newer device version updates the laser");
+  ok(u?.from === titanV && u.to === "1.1.0", "a newer device version updates the laser");
   ok(same(u.taken.sort(), ["galvo.fieldSize", "galvo.tickle"]), `takes the new values the user hadn't changed (${u.taken.join(", ")})`);
   ok(same(u.kept, ["galvo.frameSpeed"]), `keeps the user's where the manufacturer changed them too (${u.kept.join(", ")})`);
   const g = u.machine.galvo!;
@@ -552,7 +553,7 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const pk = (dir: string, name: string) => execFileSync("zip", ["-qr", "-X", join(repo, "packages", name), "."], { cwd: join(devDir, dir) });
   const aufV = JSON.parse(readFileSync(join(devDir, "com.ortur.aufero2-s2", "device.json"), "utf8")).version as string;
   pk("com.ortur.aufero2-s2", `com.ortur.aufero2-s2-${aufV}.pidev`);
-  pk("com.commarker.titan1", "com.commarker.titan1-1.0.0.pidev");
+  pk("com.commarker.titan1", `com.commarker.titan1-${titanV}.pidev`);
   writeFileSync(join(repo, "from.json"), JSON.stringify({ "com.commarker.titan1": { kind: "manufacturer", name: "ComMarker" } }));
   const built = await buildIndex(repo);
   const ix = JSON.parse(built.json);
@@ -560,10 +561,10 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const titanE = ix.packages.find((p: any) => p.id === "com.commarker.titan1");
   ok(ix.format === 1 && ix.packages.length === 2 && titanE.from.name === "ComMarker" && ix.packages.find((p: any) => p.id !== titanE.id).from.kind === "pilight", "each package says who sent it");
   ok(titanE.sha256 === createHash("sha256").update(readFileSync(join(repo, titanE.file))).digest("hex") && titanE.size === statSync(join(repo, titanE.file)).size && titanE.versions.length > 1, "with its checksum, size and versions");
-  renameSync(join(repo, "packages", "com.commarker.titan1-1.0.0.pidev"), join(repo, "packages", "titan.pidev"));
+  renameSync(join(repo, "packages", `com.commarker.titan1-${titanV}.pidev`), join(repo, "packages", "titan.pidev"));
   writeFileSync(join(repo, "from.json"), JSON.stringify({ "com.commarker.titan1": { kind: "maker" }, "com.none": { kind: "manufacturer", name: "X" } }));
   const bad = (await buildIndex(repo)).problems.join(" | ");
-  ok(/should be named com.commarker.titan1-1.0.0.pidev/.test(bad) && /from.json com.commarker.titan1/.test(bad) && /com.none, which has no package/.test(bad), "misnamed packages and wrong senders are caught");
+  ok(bad.includes(`should be named com.commarker.titan1-${titanV}.pidev`) && /from.json com.commarker.titan1/.test(bad) && /com.none, which has no package/.test(bad), "misnamed packages and wrong senders are caught");
   rmSync(repo, { recursive: true, force: true });
   ok(onlineState({ id: "com.ortur.aufero2-s2", version: aufV }).state === "have" && onlineState({ id: "com.ortur.aufero2-s2", version: "9.0.0" }).state === "update"
     && onlineState({ id: "com.ortur.aufero2-s2", version: "0.9.0" }).state === "have" && onlineState({ id: "com.example.none", version: "1.0.0" }).state === "new", "online devices: new, an update, or already here");
