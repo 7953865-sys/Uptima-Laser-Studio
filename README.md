@@ -48,6 +48,24 @@ LightBurn. A Rust core in a native desktop app (Tauri 2) for macOS, Windows and 
 
 ## What's new
 
+### 0.26.0
+
+- **New Test My Laser:** one short checklist of five steps (connect, a small square, Frame, Pause, Stop) that shows what
+  works with your laser and what doesn't. Open it with **Help ▸ Test My Laser…**.
+- **Record the app that works:** if PiLight can't run your laser yet, the same checklist can record your laser while
+  another app, such as LightBurn or xTool Studio, runs it. That shows what PiLight is missing. It works for GRBL and Ruida
+  lasers, and on a Mac for newer xTool lasers too. Galvo lasers on USB can't be recorded yet. Recording on Windows
+  and Linux is new and hasn't been tried with a real laser.
+- **You decide what is sent:** PiLight asks before it sends a test, or saves it as a file for you to look at first. What you
+  send opens a public page with your laser's name, answers and notes. The recording itself goes only to PiLight's
+  developer, with the passwords, serial numbers and Wi-Fi details PiLight recognizes blanked out.
+- **Newer xTool lasers:** PiLight now keeps the connection for photos and jobs open the way the laser expects. This is meant
+  to fix P2S jobs and photos that never arrived. It works on a P3 and hasn't been tried on a P2S or other models yet,
+  so start with a small job on scrap. If your xTool worked before and doesn't now, please use **Help ▸ Report a Problem…**.
+- **Lasers that don't home:** the square in Test My Laser is burned where the head is, so it can't run into the end of a rail.
+- **Adding a laser is shorter:** the last step only asks for a name. The setup checklist is in **Help ▸ Set Up My Laser…**.
+- **Ortur Aufero 2 S2:** the 5 W version is in the list.
+
 ### 0.25.1
 
 - **xTool P3, P2 and P2S: please update before you frame.** In 0.25.0 and earlier, Frame on these lasers started by itself
