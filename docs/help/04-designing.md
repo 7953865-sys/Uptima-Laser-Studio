@@ -120,8 +120,8 @@ click its pencil button and set **Corner radius**, in mm. This rounds every corn
 can't take a corner radius this way.
 
 **To round a single corner**, select the shape with the {{tools.select}} **Select** tool. A small dot sits just inside each corner:
-drag it inward. The corner becomes a true arc, and its radius shows as you drag, in steps of 0.1 mm (hold **Alt** for finer
-ones). Drag the dot back out to the corner to make it sharp again.
+drag it inward. The corner becomes a true arc, and its radius shows as you drag, in steps of 0.1 mm. Hold **Alt**
+for a slower drag and finer steps. Drag the dot back out to the corner to make it sharp again.
 
 - It works on corners between two straight lines, also on imported art, turned shapes and open lines. Ungroup a group first.
 - The arc can use as much of the two lines as the neighboring corners leave.

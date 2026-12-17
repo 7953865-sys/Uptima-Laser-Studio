@@ -528,7 +528,7 @@ function check(ok: unknown, what: string) {
   // one corner's radius, dragged in
   {
     const { cornersOf, handleOf, radiusAt, roundCorner } = await import("../src/lib/corners");
-    const { shapePaths, scaleAbout, rotateAbout } = await import("../src/lib/geom");
+    const { shapePaths, scaleAbout, rotateAbout, distSeg } = await import("../src/lib/geom");
     const { filletNodes } = await import("../src/lib/bezier");
     const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) < tol;
     const make = (shape: any) => ({ id: "c", kind: "vector", name: "c", layerId: "L", shape, paths: shapePaths(shape) }) as any;
@@ -563,6 +563,10 @@ function check(ok: unknown, what: string) {
     check(cornersOf(make({ ...spec, type: "ellipse" })).length === 0 && cornersOf({ ...open, paths: [{ closed: true, pts: Array.from({ length: 90 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 45), y: Math.sin((i * Math.PI) / 45) })) }] }).length === 0, "Corner: circles have none");
     const c0 = cs[0];
     check([0, 3, 25].every((r) => near(radiusAt(c0, handleOf(c0, 4, r), 4), r)), "Corner: the handle stays under the mouse");
+    // on a hexagon's wide corner too, the handle keeps its distance from the curve
+    const hex = make({ ...spec, type: "polygon", w: 60, h: 60, sides: 6 }), h0 = cornersOf(hex)[0], round = roundCorner(hex, h0, 20);
+    const dot = handleOf(h0, 4, 20), line = round.paths[0].pts, gap = Math.min(...line.map((q: any, i: number) => distSeg(dot, q, line[(i + 1) % line.length])));
+    check(Math.abs(gap - 4) < 0.05, "Corner: the handle moves only as far as the curve");
     // one radius for all still comes out as before
     const tri = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 0, y: 10 }];
     check(filletNodes(tri, 50).length === 6 && near(filletNodes(tri, 50)[1].x, 5), "Corner: one radius for all still stops at half of each line");

@@ -114,11 +114,10 @@ export function roundCorner(it: VectorItem, c: Corner, radius: number): VectorIt
   return { ...rest, paths: it.paths.map((q, k) => (k === c.pi ? fromNodes(row, p.closed) : q)) };
 }
 
-/** Where a corner's handle is, in mm: inside the corner, and out to the arc's center as the radius grows. `gap` = its
- *  distance from a sharp corner. */
+/** Where a corner's handle is, in mm: `gap` inside the corner, sharp or rounded, so it moves just as far as the curve does. */
 export function handleOf(c: Corner, gap: number, r = c.r): Pt {
   const { x, y, sin } = middle(c);
-  const d = Math.hypot(gap, r / sin);
+  const d = gap + r * (1 / sin - 1);
   return { x: c.at.x + x * d, y: c.at.y + y * d };
 }
 
@@ -126,7 +125,7 @@ export function handleOf(c: Corner, gap: number, r = c.r): Pt {
 export function radiusAt(c: Corner, p: Pt, gap: number): number {
   const { x, y, sin } = middle(c);
   const d = (p.x - c.at.x) * x + (p.y - c.at.y) * y;
-  return d <= gap ? 0 : Math.min(c.max, Math.sqrt(d * d - gap * gap) * sin);
+  return d <= gap ? 0 : Math.min(c.max, (d - gap) / (1 / sin - 1));
 }
 
 const middle = (c: Corner) => {

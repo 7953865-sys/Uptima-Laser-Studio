@@ -55,7 +55,7 @@ type Drag =
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "measure" }
-  | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; off: Pt; r: number; moved: boolean }
+  | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; at: Pt; last: Pt; r: number; moved: boolean }
 
 type Guide = { axis: "x" | "y"; at: number };
 
@@ -1178,7 +1178,7 @@ export function DesignCanvas() {
     const corner = e.shiftKey ? null : cornerAt(p);
     if (corner) {
       const at = handleOf(corner, CORNER_GAP / view.scale);
-      drag.current = { kind: "corner", before: doc, it: doc.items.find((i) => i.id === sel[0]) as VectorItem, corner, off: { x: at.x - p.x, y: at.y - p.y }, r: corner.r, moved: false };
+      drag.current = { kind: "corner", before: doc, it: doc.items.find((i) => i.id === sel[0]) as VectorItem, corner, at, last: p, r: corner.r, moved: false };
       force((n) => n + 1);
       return;
     }
@@ -1233,7 +1233,11 @@ export function DesignCanvas() {
     } else if (d.kind === "corner") {
       // in whole tenths of a mm (hundredths of an inch), finer with Alt
       const step = (units === "in" ? 0.254 : 0.1) / (e.altKey ? 10 : 1);
-      const r = radiusAt(d.corner, { x: p.x + d.off.x, y: p.y + d.off.y }, CORNER_GAP / view.scale);
+      // on a wide corner a little movement is a lot of radius: Alt also slows the handle down
+      const slow = e.altKey ? 0.1 : 1;
+      d.at = { x: d.at.x + (p.x - d.last.x) * slow, y: d.at.y + (p.y - d.last.y) * slow };
+      d.last = p;
+      const r = radiusAt(d.corner, d.at, CORNER_GAP / view.scale);
       d.r = r >= d.corner.max ? r : Math.min(d.corner.max, Math.round(r / step) * step);
       d.moved ||= Math.abs(d.r - d.corner.r) > 1e-6;
       if (d.moved) preview({ ...d.before, items: d.before.items.map((it) => (it.id === d.it.id ? roundCorner(d.it, d.corner, d.r) : it)) });
