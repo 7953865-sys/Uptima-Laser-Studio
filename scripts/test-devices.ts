@@ -646,7 +646,13 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(capsFor(f2u).measure === "center" && capsFor({ ...f2u, bedZ: 9 }).bedZ === 9, "a device's own bare-bed lift wins over its driver's");
   const p2 = LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model.startsWith("P2"))!;
   const p2m = fromCatalog(profiles, "xTool", p2)!;
-  ok(capsFor(p2m).measure === "bedLift" && capsFor({ ...p2m, options: { ...p2m.options, focus: "measure" } }).measure === "none", "the focus option picks how a P-series laser measures (red dot needs camera data)");
+  // the P2 / P2S doesn't measure yet (2026-12-17: xTool Studio's P2S measure moves no bed; the P3's would)
+  ok(
+    capsFor(p2m).measure === "none" &&
+      capsFor({ ...p2m, options: { ...p2m.options, focus: "bedLift" } }).measure === "bedLift" &&
+      capsFor({ ...p2m, options: { ...p2m.options, focus: "measure" } }).measure === "none",
+    "the focus option picks how a P-series laser measures (red dot needs camera data)",
+  );
   ok(capsFor(p2m).noFrame && !capsFor(f2u).noFrame, "no Frame on the P2 / P2S (the F2 Ultra's would start by itself with the CO2 laser on)");
   const p3m = fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model.startsWith("P3"))!)!;
   ok(!capsFor(p3m).noFrame && capsFor(p3m).frameWaits && !capsFor(f2u).frameWaits, "the P3 frames, waiting for its button until Stop");
@@ -666,7 +672,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
         if (how?.kind === "center") ok(how.bedZ === 7.62, `${model.model}: the bare-bed lift`);
       }
     }
-  ok(asked.length >= 7, `Measure requests for ${asked.length} lasers: ${asked.join("; ")}`);
+  ok(asked.length >= 6, `Measure requests for ${asked.length} lasers: ${asked.join("; ")}`);
 }
 
 // connection lists (connKinds.ts) come from the driver descriptors and give what the checks they replaced gave

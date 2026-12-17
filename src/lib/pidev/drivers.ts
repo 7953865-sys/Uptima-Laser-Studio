@@ -273,7 +273,7 @@ export const DRIVERS: DriverDescriptor[] = [
     profiles: {
       x1: { base: "xtool-x1", family: "xtool-v2" },
       // the P-series on its USB cable shows up as a network adapter, as the galvos do; PiLight finds it (address "usb")
-      p2: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "upload", camera: "overview", focus: "bedLift" },
+      p2: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "upload", camera: "overview", focus: "none", gcodeStyle: "p2s", fileSocket: "kept" },
         links: { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } },
       p3: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "liftTable", camera: "lidOpen", focus: "bedLift" },
         links: { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } },
@@ -291,13 +291,18 @@ export const DRIVERS: DriverDescriptor[] = [
       jobStart: { values: ["liftTable", "upload"], default: "liftTable", hint: "G-code jobs: sent with the request that sets the table (P3) or as a plain upload with the lid shut (P2, P2S)",
         // framing was recorded on the P3 only, and the F2 Ultra's frame starts by itself with the laser on: never send that
         caps: { upload: { noFrame: true } } },
+      // the P2S's own job file, recorded from xTool Studio 2026-12-17: "P2s" markers, focus by the head's Z, no bed lift
+      gcodeStyle: { values: ["p3", "p2s"], default: "p3", hint: "G-code jobs: written as xTool Studio writes them for the P3 (bed lift) or the P2S (head focus)" },
+      // xTool Studio opens the P2S's file socket once at connect and keeps it (recorded 2026-12-17)
+      fileSocket: { values: ["perTransfer", "kept"], default: "perTransfer", hint: "File transfers: a new file connection for each, or one kept open from connecting on (P2S)" },
       camera: { values: ["auto", "lidOpen", "overview"], default: "auto", hint: "Photos: the laser's usual cameras, the camera in the lid (opened first), or a fixed overview camera above the bed" },
       // the F2 Ultra's .xf has a repeat count per layer: a 256-pass coin is one pass and the count (2026-12-08;
       // not yet run on the laser)
       passes: { values: ["inJob", "repeat"], default: "inJob", hint: "Several passes: each written into the job, or one pass and a repeat count the laser runs itself (F2 Ultra)" },
       focus: {
-        values: ["measure", "bedLift"], default: "measure", hint: "Measuring the material: the laser's own measure, or its IR sensor with the bed raised to focus",
-        caps: { bedLift: { measure: { gantry: "bedLift" } } },
+        values: ["measure", "bedLift", "none"], default: "measure",
+        hint: "Measuring the material: the laser's own measure, its IR sensor with the bed raised to focus (P3), or none yet (type the height: the P2 / P2S, whose measure isn't recorded)",
+        caps: { bedLift: { measure: { gantry: "bedLift" } }, none: { measure: { gantry: "none", galvo: "none" } } },
       },
     },
     layerFields: {

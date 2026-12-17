@@ -242,6 +242,82 @@ pub fn p3_gcode(job: &Job, m: &Machine, height: f64) -> String {
     g
 }
 
+/// The P2S's focus: xTool Studio's job moves the head's Z to its lens's focal length (`G0Z22`, WorkingInfo focalLen
+/// 22) after the first travel, with no bed lift (recorded 2026-12-17 on a P2S). How Z follows the material isn't
+/// known yet: Studio measured the spot with the IR sensor first (3.0) and the material's thickness wasn't noted, so
+/// every job uses 22 for now.
+pub const P2S_FOCAL_Z: f64 = 22.0;
+
+/// A P2 / P2S job as text, laid out line for line as xTool Studio 1.11.13 wrote one for a P2S (recorded 2026-12-17:
+/// a line rectangle at 100 mm/s, 5 %): `# P2s` markers, mode `LASER_PLANE`, its own setup codes, focus by `G0Z`.
+/// Fills and pictures go as lines in vector blocks (no P2S picture block has been recorded; plain lines burned fine
+/// on the P3). S is power in tenths of a percent, F mm/min, coordinates the canvas's (top-left).
+pub fn p2s_gcode(job: &Job, m: &Machine) -> String {
+    let burning: Vec<&crate::plan::Section> = job
+        .sections
+        .iter()
+        .filter(|s| s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0))
+        .collect();
+    let first = burning.first();
+    let speed = first.map(|s| s.layer.speed).unwrap_or(100.0);
+    let power = first
+        .map(|s| s.moves.iter().filter(|mv| !mv.rapid).map(|mv| mv.power).fold(0.0_f64, f64::max) * 100.0)
+        .unwrap_or(0.0);
+    let z = num(P2S_FOCAL_Z);
+
+    let mut g = String::new();
+    g.push_str("# date=\n# version=1.11.13\n# algorithmVersion=\n");
+    g.push_str(&format!("# gc={{\"size\":{{\"w\":{},\"h\":{}}}}}\n", num(m.bed_w), num(m.bed_h)));
+    g.push_str("# gc={\"offset\":{\"x\":0,\"y\":0}}\n# gc={\"start\":{\"x\":0,\"y\":0.0000}}\n");
+    g.push_str("# gc={\"keys\":[\"x\",\"y\"],\"rm\":1,\"is3DMode\":false}\n");
+    g.push_str("# timeConfig={\"vectorAccel\":420,\"bitmapAccel\":3200,\"thresholdAngle\":174}\n");
+    g.push_str("G90\nG0 F3000\n# P2s HEAD\n");
+    g.push_str("# WorkingInfo={\"mode\":\"LASER_PLANE\"}\n# WorkingInfo={\"material\":0}\n");
+    g.push_str(&format!("# WorkingInfo={{\"focalLen\":{z}}}\n"));
+    g.push_str(&format!("# WorkingInfo={{\"speed\":{}}}\n# WorkingInfo={{\"power\":{}}}\n", num(speed.round()), num(power.round())));
+    for line in [
+        "M9064 B3", "G198 P70 \"M9064 B3\"", "G198 P78 \"M9064 B3\"", "M9039 C2", "G198 P69 \"M9039 C2\"",
+        "G198 P76 \"M9039 V50\"", "G198 P76 \"M9043 H4 I4 J4 K194 L4 M4\"", "M32X3200", "G0 F9600", "G0 X0 Y0", "M4 S0",
+        "G1 F1000", "M19 S1", "M18 S0",
+    ] {
+        g.push_str(line);
+        g.push('\n');
+    }
+    for s in &burning {
+        let layer_max = s.moves.iter().filter(|mv| !mv.rapid && mv.power > 0.0).map(|mv| mv.power).fold(0.0_f64, f64::max);
+        let air = if s.layer.air_assist { (s.layer.air_level.clamp(0.0, 100.0) * 10.0).round() as i64 } else { 0 };
+        g.push_str("# P2s VECTOR HEAD\nG4 P0.1\nG90\n# motion_start\n");
+        // Studio's own spacing: a space after each colon and one at the end
+        g.push_str(&format!("# blockConfig={{\"powerFactor\": {}, \"isVector\": true}} \n", num((layer_max * 1000.0).round() / 1000.0)));
+        g.push_str(&format!("M117S1\nM2519S1T0\nM15 S{air}\n"));
+        let mut z_set = false;
+        let mut sf: Option<(i64, f64)> = None;
+        for mv in &s.moves {
+            let (x, y) = m.corrected(mv.x, mv.y);
+            if mv.rapid || mv.power <= 0.0 {
+                g.push_str(&format!("G0X{}Y{}\n", num(x), num(y)));
+                if !z_set {
+                    // the focus move after the first travel, then the travel again, as Studio writes it
+                    g.push_str(&format!("G0Z{z}\nG0X{}Y{}\n", num(x), num(y)));
+                    z_set = true;
+                }
+            } else {
+                let sv = (mv.power * m.s_max).round().max(1.0) as i64;
+                let mut line = format!("G1X{}Y{}", num(x), num(y));
+                if sf != Some((sv, mv.feed)) {
+                    line.push_str(&format!("S{}F{}", sv, num(mv.feed)));
+                    sf = Some((sv, mv.feed));
+                }
+                g.push_str(&line);
+                g.push('\n');
+            }
+        }
+        g.push_str("# P2s VECTOR TAIL\n# motion_end\n");
+    }
+    g.push_str("# END\n# P2s TAIL\nG90\nG0 S0\nM3 S0\nG0 Z0\nG0 X0 Y0\nG0 U0\nG0 F10000\nG1 F10000\nG4 P0.1\nM109 S0\nM6 P1\n");
+    g
+}
+
 /// A frame as xTool Studio sends one (2026-12-16): plain text, a job's vector block with the laser and its air off,
 /// through `path` with the bed at `lift`. Points off the bed are held at its edge (true if any was).
 pub fn p3_frame_gcode(path: &[(f64, f64)], m: &Machine, lift: f64) -> Result<(String, bool), String> {
@@ -283,7 +359,8 @@ pub fn build_bgcode(job: &Job, m: &Machine, height: f64) -> Result<Vec<u8>, Stri
     if !job.sections.iter().any(|s| s.moves.iter().any(|mv| !mv.rapid && mv.power > 0.0)) {
         return Err("Nothing to burn.".into());
     }
-    Ok(encode_bgcode(&p3_gcode(job, m, height)))
+    let text = if m.option("gcodeStyle") == "p2s" { p2s_gcode(job, m) } else { p3_gcode(job, m, height) };
+    Ok(encode_bgcode(&text))
 }
 
 #[cfg(test)]
@@ -383,5 +460,38 @@ mod tests {
         assert!(g.contains("# WorkingInfo={\"power\":10}"), "{g}");
         assert_eq!(g.matches("G0 V174.8 F2400\n").count(), 2, "lift for 6.7 mm, in the header and the block: {g}");
         assert!(build_bgcode(&job, &m, 0.0).is_ok());
+    }
+
+    /// xTool Studio's P2S job for a line rectangle at 100 mm/s, 5 % (recorded 2026-12-17), from its header on.
+    #[test]
+    fn a_p2s_job_is_studios() {
+        let layer = crate::model::Layer { speed: 100.0, air_assist: true, air_level: 6.4, ..Default::default() };
+        let mv = |x: f64, y: f64, rapid: bool| crate::plan::Mv { x, y, rapid, power: if rapid { 0.0 } else { 0.05 }, feed: 6000.0 };
+        let job = Job {
+            sections: vec![crate::plan::Section {
+                layer,
+                moves: vec![mv(224.108, 85.307, true), mv(249.004, 85.307, false), mv(249.004, 118.324, false), mv(224.108, 118.324, false), mv(224.108, 85.307, false)],
+                depth: 0.0,
+                repeat: 1,
+            }],
+            ..Default::default()
+        };
+        let mut m = Machine { bed_w: 600.0, bed_h: 305.0, s_max: 1000.0, ..Default::default() };
+        m.options.insert("gcodeStyle".into(), "p2s".into());
+        let studio = "G90\nG0 F3000\n# P2s HEAD\n# WorkingInfo={\"mode\":\"LASER_PLANE\"}\n# WorkingInfo={\"material\":0}\n\
+# WorkingInfo={\"focalLen\":22}\n# WorkingInfo={\"speed\":100}\n# WorkingInfo={\"power\":5}\nM9064 B3\nG198 P70 \"M9064 B3\"\n\
+G198 P78 \"M9064 B3\"\nM9039 C2\nG198 P69 \"M9039 C2\"\nG198 P76 \"M9039 V50\"\nG198 P76 \"M9043 H4 I4 J4 K194 L4 M4\"\nM32X3200\n\
+G0 F9600\nG0 X0 Y0\nM4 S0\nG1 F1000\nM19 S1\nM18 S0\n# P2s VECTOR HEAD\nG4 P0.1\nG90\n# motion_start\n\
+# blockConfig={\"powerFactor\": 0.05, \"isVector\": true} \nM117S1\nM2519S1T0\nM15 S64\nG0X224.108Y85.307\nG0Z22\n\
+G0X224.108Y85.307\nG1X249.004Y85.307S50F6000\nG1X249.004Y118.324\nG1X224.108Y118.324\nG1X224.108Y85.307\n# P2s VECTOR TAIL\n\
+# motion_end\n# END\n# P2s TAIL\nG90\nG0 S0\nM3 S0\nG0 Z0\nG0 X0 Y0\nG0 U0\nG0 F10000\nG1 F10000\nG4 P0.1\nM109 S0\nM6 P1\n";
+        let ours = decode_bgcode(&build_bgcode(&job, &m, 3.0).unwrap());
+        assert!(ours.starts_with("# date=\n# version=1.11.13\n"), "{ours}");
+        assert!(ours.contains("# gc={\"size\":{\"w\":600,\"h\":305}}"), "{ours}");
+        // decoded numbers come out padded ("G00"), so look for the packed form
+        let from = ours.find("G90\nG00 F3000").unwrap();
+        assert_eq!(decode_bgcode(&encode_bgcode(studio)), ours[from..]);
+        // no bed lift anywhere: the P2S focuses with the head
+        assert!(!ours.contains("G00 V"), "{ours}");
     }
 }

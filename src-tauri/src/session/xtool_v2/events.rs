@@ -156,6 +156,7 @@ impl XtoolV2 {
             if client.ping().is_err() {
                 continue;
             }
+            super::keep_file_socket(&mut client, &self.options, &|d, t| h.console(d, t));
             match v2_pair(h.app, &mut client, &host, &self.pair_key, h.rx, &mut stop) {
                 Paired::Quit => return Next::Quit,
                 Paired::No => continue,
@@ -220,6 +221,8 @@ impl XtoolV2 {
                         "Ready ✓ — press the button on the laser to start.".to_string()
                     }
                     "start" => {
+                        // running, so it took the job, whether or not its "ready" came through
+                        self.awaiting_ready = None;
                         if let Some(p) = self.paused_at.take() {
                             self.paused_for += p.elapsed();
                         } else if self.run_start.is_none() {
