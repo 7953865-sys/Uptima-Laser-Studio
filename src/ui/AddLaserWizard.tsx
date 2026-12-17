@@ -235,7 +235,8 @@ function Summary({ m }: { m: Machine }) {
   const link = linkOf(m);
   const links = linksFor(m);
   // a real laser starts with the placeholder connection "virtual": until a link is picked, say so
-  const conn = Object.keys(links).length && !Object.values(links).includes(m.connKind ?? "virtual") && m.connKind !== "file" ? "Not chosen yet"
+  const conn = m.lightBurnBridge ? ["LightBurn Bridge", m.lightBurnBridge.host, "run in LightBurn"].filter(Boolean).join(" · ")
+    : Object.keys(links).length && !Object.values(links).includes(m.connKind ?? "virtual") && m.connKind !== "file" ? "Not chosen yet"
     : m.connKind === "virtual" || !m.connKind ? "Virtual Laser"
     : m.connKind === "file" ? driverOf(m)?.id === "ruida" ? "Saves a job file" : "Saves a G-code file"
     : m.connKind === "serial" ? `USB ${m.address || "(port chosen when connecting)"}`
@@ -577,7 +578,7 @@ export function withLbdev(m: Machine, d: LbDevice | null, keepConnection: boolea
   return {
     ...m, ...p,
     ...(keepConnection ? { baud: m.connKind === "serial" ? m.baud : (p.baud ?? m.baud) } : connKind ? { connKind } : {}),
-    name: m.name,
+    name: p.lightBurnBridge ? d.name : m.name,
   };
 }
 
@@ -646,7 +647,9 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
   const model = models[Math.min(mi, models.length - 1)];
   const [watts, setWatts] = useState<number | undefined>(model.powers[0]);
   useEffect(() => setWatts(model.powers[0]), [maker, mi, model.model]);
-  const m = fromCatalog(catalog(), maker, model, watts);
+  const m = dev?.patch.lightBurnBridge
+    ? catalog().find((laser) => laser.id === "co2-ruida") ?? catalog().find((laser) => laser.controller === "ruida")
+    : fromCatalog(catalog(), maker, model, watts);
   const imp = model.imported;
 
   /** a manufacturer file (.lbvendor) chosen with "Use a LightBurn file…": its lasers join the list, the first picked */
@@ -712,7 +715,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
       {model.image && !imp && <img className="wiz-device-picture" src={model.image} alt="" />}
       {model.note && <div className="warning">{model.note}</div>}
       {!model.verified && !imp && <div className="muted-text">{UNVERIFIED_NOTE}</div>}
-      {m && <Summary m={m} />}
+      {m && <Summary m={withLbdev(m, dev, false)} />}
       <LbdevButton dev={dev} set={setDev} onVendor={addMaker} />
       <div className="row">
         <button className="btn small" title="PiLight's online list of laser devices: lasers newer than this PiLight" onClick={() => setState({ deviceOnline: true })}>Not listed? Look Online…</button>

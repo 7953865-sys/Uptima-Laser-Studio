@@ -42,7 +42,7 @@ export function shareMaterials(entries: MaterialEntry[], m: { id: string; maker?
 /** The shareable copy of a laser. */
 export function shareLaser(m: Machine, maker: string, model: string, usb?: SharedLaser["usb"], materials?: SharedMaterial[]): SharedLaser {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { id, name, address, ...rest } = m as Machine & { address?: string };
+  const { id, name, address, lightBurnBridge, ...rest } = m as Machine & { address?: string };
   const machine: Partial<Machine> = { ...rest, maker: maker.trim(), model: model.trim() };
   delete (machine as Record<string, unknown>).virtualLaser;
   delete (machine as Record<string, unknown>).simulator;

@@ -48,6 +48,12 @@
 .tumbler-fit-art { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 3; }
 .tumbler-fit-art.over { stroke: var(--danger); }
 .tumbler-fit footer .btn { flex: none; }
+.indexx-plan { width: min(760px, calc(100vw - 32px)); }
+.indexx-plan .indexx-toggle { display: flex; align-items: center; gap: 7px; }
+.indexx-toggle input { width: auto; }
+.indexx-results > p { margin-bottom: 10px; }
+.indexx-track { max-height: 80px; }
+.indexx-control { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 520px) {
   .tumbler-fit-body { grid-template-columns: 1fr; }
   .tumbler-fit footer { flex-wrap: wrap; }

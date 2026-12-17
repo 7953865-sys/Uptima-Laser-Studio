@@ -3,9 +3,9 @@ import type { ConnKind } from "./store";
 import type { Machine } from "./types";
 import { DEFAULT_CONNECT, DRIVERS, ownDriver } from "./pidev/drivers";
 
-export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser"> | null): [ConnKind, string][] {
+export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "lightBurnBridge"> | null): [ConnKind, string][] {
   // a virtual laser added before any laser could be simulated (until 2026-12-12): it can only be simulated
-  if (m?.virtualLaser) return [["virtual", "Virtual Laser"]];
+  if (m?.virtualLaser || m?.lightBurnBridge) return [["virtual", "Virtual Laser"]];
   // lasers that take a G-code file (e.g. Bambu Lab R1: sent from the manufacturer's app or a card)
   if (m?.fileOnly) return [["file", "Save G-code file"]];
   // the laser's driver says (pidev/drivers.ts `connect`)
@@ -17,7 +17,7 @@ export function connKindsFor(m: Pick<Machine, "controller" | "family" | "fileOnl
  *  there before (a USB serial laser's port is found again, also one never connected yet; the virtual laser always): a
  *  saved connection its driver doesn't offer (a galvo once set to serial) never connects by itself, so it can't pick up
  *  another laser's USB port. */
-export function connectionOf(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "connKind" | "address">): { kind: ConnKind; address: string; auto: boolean } {
+export function connectionOf(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "lightBurnBridge" | "connKind" | "address">): { kind: ConnKind; address: string; auto: boolean } {
   const ks = connKindsFor(m);
   const kind = ks.some(([x]) => x === m.connKind) ? m.connKind! : ks[0][0];
   const address = kind === m.connKind ? m.address ?? "" : "";
@@ -35,7 +35,7 @@ export function familyFor(m: Pick<Machine, "controller">, kind: string): string 
 
 /** A laser found on the network at this connection type can be this laser: its own driver offers the type, or a
  *  driver of its controller does (`familyFor`). */
-export function fitsFound(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser">, kind: string): boolean {
+export function fitsFound(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "lightBurnBridge">, kind: string): boolean {
   return familyFor(m, kind) !== undefined || connKindsFor(m).some(([k]) => k === kind);
 }
 
@@ -56,8 +56,8 @@ export const LINK_LABEL: Record<LinkKind, string> = { usb: "USB", wifi: "Wi-Fi",
 
 /** The physical connections (USB, Wi-Fi, Ethernet) this laser has, and the PiLight connection each one uses.
  *  Empty for lasers that don't connect (virtual, file only). */
-export function linksFor(m: (Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "motion"> & { profile?: string }) | null): Partial<Record<LinkKind, ConnKind>> {
-  if (m?.virtualLaser || m?.fileOnly) return {};
+export function linksFor(m: (Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "lightBurnBridge" | "motion"> & { profile?: string }) | null): Partial<Record<LinkKind, ConnKind>> {
+  if (m?.virtualLaser || m?.fileOnly || m?.lightBurnBridge) return {};
   const d = ownDriver(m);
   const c = d?.connect ?? DEFAULT_CONNECT;
   const own = m?.profile ? d?.profiles?.[m.profile]?.links : undefined;

@@ -104,6 +104,16 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.connKind = "file";
     patch.address = "";
     found.push("jobs saved as G-code files");
+  } else if (controller === "ruida" && String(d.Type ?? "").trim().toUpperCase() === "TCP_R") {
+    // LightBurn writes this distinct connection type for the Ruida Bridge.
+    const host = typeof d.Info === "string" ? d.Info.trim() : "";
+    const octets = host.split(".");
+    const ipv4 = octets.length === 4 && octets.every((p) => /^\d{1,3}$/.test(p) && +p <= 255);
+    patch.lightBurnBridge = ipv4 ? { host } : {};
+    patch.connKind = "virtual";
+    patch.address = "";
+    found.push("LightBurn Bridge");
+    notes.push("For both flat and rotary production jobs, use this Bridge profile in LightBurn. Uptima previews the job locally.");
   } else if (controller === "ruida") {
     patch.connKind = "ruida";
     patch.address = "";

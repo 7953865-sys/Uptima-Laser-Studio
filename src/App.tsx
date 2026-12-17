@@ -16,6 +16,7 @@ import { DockSidebar, FloatingPanes } from "./ui/Dock";
 import { Toolbars } from "./ui/Toolbars";
 import { TumblerFitDialog } from "./ui/TumblerFitDialog";
 import { CylinderCorrectionDialog } from "./ui/CylinderCorrectionDialog";
+import { IndexXDialog } from "./ui/IndexXDialog";
 import { MenuIcon } from "./ui/MenuIcon";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
@@ -111,7 +112,7 @@ function textSelected() {
 }
 
 export default function App() {
-  const [tumblerTool, setTumblerTool] = useState<"fit" | "cylinder" | null>(null);
+  const [productionTool, setProductionTool] = useState<"fit" | "cylinder" | "indexx" | null>(null);
   const view = useStore((s) => s.view);
   const tool = useStore((s) => s.tool);
   const toast = useStore((s) => s.toast);
@@ -371,8 +372,9 @@ export default function App() {
       <Toolbars
         lead={<button type="button" className="btn ghost brand" title="About Uptima Laser Studio" onClick={() => setState({ aboutOpen: true })}>Uptima Laser Studio</button>}
         trail={<>
-          <button type="button" className="btn small" onClick={() => setTumblerTool("fit")}>Tumbler Fit</button>
-          <button type="button" className="btn small" onClick={() => setTumblerTool("cylinder")}>Cylinder Preview</button>
+          <button type="button" className="btn small" onClick={() => setProductionTool("fit")}>Tumbler Fit</button>
+          <button type="button" className="btn small" onClick={() => setProductionTool("cylinder")}>Cylinder Correction</button>
+          <button type="button" className="btn small" onClick={() => setProductionTool("indexx")}>IndexX Table</button>
         </>}
       />
 
@@ -423,8 +425,9 @@ export default function App() {
       <PreferencesDialog />
       <AboutDialog />
       <IconsDialog />
-      <TumblerFitDialog open={tumblerTool === "fit"} onClose={() => setTumblerTool(null)} />
-      <CylinderCorrectionDialog open={tumblerTool === "cylinder"} onClose={() => setTumblerTool(null)} />
+      <TumblerFitDialog open={productionTool === "fit"} onClose={() => setProductionTool(null)} />
+      <IndexXDialog open={productionTool === "indexx"} onClose={() => setProductionTool(null)} onCylinder={() => setProductionTool("cylinder")} />
+      <CylinderCorrectionDialog open={productionTool === "cylinder"} onClose={() => setProductionTool(null)} />
       <AddLaserWizard />
       <RestoreLaserDialog />
       <LaserDeviceEditorWindow />

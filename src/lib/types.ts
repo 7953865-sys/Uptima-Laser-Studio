@@ -420,6 +420,8 @@ export interface Machine {
   fileOnly?: boolean;
   /** how it is physically connected (Add Laser wizard): USB, Wi-Fi or Ethernet */
   link?: "usb" | "wifi" | "ethernet";
+  /** Ruida LightBurn Bridge profile data retained for preview and handoff. */
+  lightBurnBridge?: { host?: string };
   /** serial port, host:port or IP address for connKind */
   address?: string;
 }

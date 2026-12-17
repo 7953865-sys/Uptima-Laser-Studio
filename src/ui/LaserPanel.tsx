@@ -279,7 +279,9 @@ export function LaserPane() {
       </Section>
 
       <Section>
-        <div className="muted-text conn-line">Preview mode · LightBurn runs the physical laser.</div>
+        <div className="muted-text conn-line">{machine?.lightBurnBridge
+          ? "LightBurn Bridge profile · run flat and rotary jobs in LightBurn."
+          : "Preview mode · LightBurn runs the physical laser."}</div>
         <button className={`btn wide ${connected ? "" : "primary"}`} disabled={!machine} onClick={connected ? disconnectLaser : simulateLaser}>
           {sim ? t("Stop Simulating") : "Open Virtual Laser"}
         </button>

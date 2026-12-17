@@ -13,7 +13,21 @@ The fit calculation assumes a straight cylindrical band. LightBurn handles Taper
 
 ## Preview stationary Cylinder Correction
 
-Select vector artwork on the flat canvas and open **Cylinder Preview**. Enter the actual outside diameter, the distance from the galvo mirrors to the near surface, and the direction in which the surface curves. Use the measurements for the production laser and lens. The preview centers the selection, projects its outlines onto the nominal plane, and marks jobs that exceed the centered convex cylinder's line-of-sight limit. It does not model focus, lens distortion, fill passes, or concave surfaces. The job and its SVG export keep the original geometry so LightBurn can apply its own correction during production.
+Select vector artwork on the flat canvas and open **Cylinder Correction**. Enter the actual outside diameter, the distance from the galvo mirrors to the near surface, and the direction in which the surface curves. Use the measurements for the production laser and lens. The preview centers the selection, projects its outlines onto the nominal plane, and flags artwork beyond the centered convex cylinder's line-of-sight limit. The correction covers vector outlines. The job and its SVG export keep the original geometry so LightBurn can apply its own correction during production.
+
+## Plan IndexX jobs
+
+The **IndexX Table** toolbar button opens a preview for a linear table. Enter the available travel in the working direction, starting at the first mark. Use the LightBurn Repeat Marking external-axis profile for the fixture pitch, count and optional step conversion. The separate chuck rotary setup uses rotational units.
+
+- **Repeat marking** shows one stop per fixture, including position, settling pause and an optional return to the first station.
+- **Shuttle batches** alternate directions, with an operator reload between passes. The last station of one pass is the first station of the next.
+- **Split a long engraving** lays out stationary slices with overlap. Select the artwork and use its length along the table, or enter that length manually. Each slice must fit inside the usable galvo field along the table axis.
+
+**Cylinder Correction** is available directly from the IndexX planner for curved work held still at each station. The planner shows positions and slice spans. LightBurn handles live marking and movement. LightBurn's Split Marking uses stop-and-mark slices, while motion-synchronized marking would require a dedicated position-feedback or motion synchronization capability that has yet to be verified for this setup. [Repeat Marking](https://docs.lightburnsoftware.com/latest/Reference/RepeatMarking/) · [Split Marking](https://docs.lightburnsoftware.com/latest/Reference/SplitMarking/)
+
+## Import a Ruida LightBurn Bridge profile
+
+In **Add Laser → By manufacturer and model**, choose **Use a LightBurn file from the manufacturer…** and select the exported `.lbzip` or `.lbdev`. Uptima recognizes the Ruida Bridge export and preserves the name, field size, origin and valid saved IPv4 address for that profile. The Bridge is the BOSS's connection for both flat and rotary production jobs. Rotary is selected in LightBurn per job. Uptima previews the imported profile using the Virtual Laser. To engrave, export the artwork as SVG and open it in LightBurn with the Bridge profile selected. [LightBurn Bridge](https://docs.lightburnsoftware.com/latest/Reference/LightBurnBridge/)
 
 ## Build on Windows
 
@@ -32,4 +46,4 @@ npm.cmd run tauri -- build --bundles nsis
 
 Tauri writes the installer into `target/release/bundle/nsis/`.
 
-The geometry tests run on Node.js 22.18 or newer with `node --test scripts/test-tumbler-fit.mjs scripts/test-cylinder-correction.mjs`.
+The preview tests run on Node.js 22.18 or newer with `node --test scripts/test-tumbler-fit.mjs scripts/test-cylinder-correction.mjs scripts/test-indexx-plan.mjs scripts/test-lightburn-bridge.mjs`.
