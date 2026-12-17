@@ -1,12 +1,13 @@
 {
   "pidev": 1,
   "id": "com.xtool.p2-p2s",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "manufacturer": "xTool",
   "model": "P2 / P2S",
   "author": "PiLight",
   "app": "xTool Studio",
-  "about": "Connects over Wi-Fi or USB. Jobs and its overview camera are new and not yet tried on a real P2 or P2S.",
+  "about": "Connects over Wi-Fi or USB. Jobs and its overview camera work. Fills and pictures are sent as lines; there's no Measure yet, so type the material height.",
+  "verified": true,
   "laser": {
     "kind": "co2",
     "motion": "gantry",
