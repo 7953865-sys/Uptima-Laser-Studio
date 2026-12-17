@@ -1,12 +1,12 @@
 {
   "pidev": 1,
   "id": "com.commarker.cox",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "manufacturer": "ComMarker",
   "model": "COX",
   "author": "PiLight",
   "app": "ComMarker Studio",
-  "about": "RF CO2 galvo on a BSL card. PiLight's BSL driver isn't written yet: design and preview here; burning comes once its USB connection has been recorded.",
+  "about": "RF CO2 galvo on a BSL card, with auto focus. Connects, frames and burns: its power settings match LightBurn's.",
   "laser": {
     "kind": "co2",
     "motion": "galvo",
