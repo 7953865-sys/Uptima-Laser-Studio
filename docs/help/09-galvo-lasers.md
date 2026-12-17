@@ -36,8 +36,10 @@ pick.
 Only one program can use the card at a time. If PiLight says it couldn't open the laser's USB card, close EZCAD,
 LightBurn or the manufacturer's software and try again.
 
-On a Mac, no driver is needed. On Windows, PiLight reaches the card through the WinUSB driver, which is a different
-driver from the one the manufacturer's software installs.
+On a Mac, no driver is needed. On Windows, PiLight uses a BSL card through the Cypress driver that LightBurn or the
+manufacturer's software installed on it, so you don't need to change the driver and those programs keep working. An
+EZCAD card on Windows still needs the WinUSB driver, which is a different driver from the one the manufacturer's
+software installs.
 
 > **Note:** PiLight won't start a job on a card when it doesn't yet know how that card sets the power of your laser's
 > source. It tells you so when you press **Start**; framing still works. PiLight still has to learn
