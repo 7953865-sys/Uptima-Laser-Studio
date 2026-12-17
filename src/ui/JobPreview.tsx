@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Machine, Output } from "../lib/types";
 import { themeColor, useThemeSeq } from "../lib/themes";
 import { fmtTime } from "./LaserPanel";
+import { getPrefs } from "../lib/prefs";
 
 const SPEEDS: [number, string][] = [[0, "Auto"], [1, "1×"], [10, "10×"], [50, "50×"], [200, "200×"]];
 
@@ -41,13 +42,87 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
   const doneIdx = useRef(0);
   const geo = useRef({ s: 1, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // zoom: null = the whole bed. While zooming or dragging the canvas is only stretched (cheap), and redrawn sharp at
+  // the new view a moment after the last step.
+  const [view, setView] = useState<{ s: number; ox: number; oy: number } | null>(null);
+  const live = useRef<{ s: number; ox: number; oy: number } | null>(null);
+  const settle = useRef(0);
   const colors = useMemo(() => out.layerIds.map((id) => findLayer(doc.layers, id)?.color ?? "#fff"), [out, doc.layers]);
 
-  // new job → show it finished
+  // new job → show it finished, the whole bed
   useEffect(() => {
     setT(total);
     setPlaying(false);
+    setView(null);
   }, [out]);
+
+  /** Move the view to `v`: stretch what's drawn now, and redraw sharp when it settles. */
+  const moveTo = (to: { s: number; ox: number; oy: number }) => {
+    const g = geo.current, c = cv.current;
+    if (!c) return;
+    // keep the bed in the window: its edges stop at the window's (15 px in), and a side that fits stays centred
+    const keep = (o: number, bed: number, win: number) => (bed <= win - 30 ? (win - bed) / 2 : Math.min(15, Math.max(win - 15 - bed, o)));
+    if (to.s <= fitScale() * 1.001) return fitAll(); // the whole bed: nothing to move
+    const v = { s: to.s, ox: keep(to.ox, machine.bedW * to.s, size.w), oy: keep(to.oy, machine.bedH * to.s, size.h) };
+    live.current = v;
+    const k = v.s / g.s;
+    c.style.transformOrigin = "0 0";
+    c.style.transform = `translate(${v.ox - g.ox * k}px, ${v.oy - g.oy * k}px) scale(${k})`;
+    clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => setView(live.current), 150);
+  };
+  const fitScale = () => Math.min((size.w - 30) / machine.bedW, (size.h - 30) / machine.bedH);
+  /** Zoom by `k` about (mx, my) in the panel. */
+  const zoomAbout = (k: number, mx: number, my: number) => {
+    const v = live.current ?? geo.current;
+    const fs = fitScale();
+    const ns = Math.min(fs * 400, v.s * k);
+    // no further out than the whole bed: there it snaps back to the fitted view
+    if (ns <= fs * 1.001) return fitAll();
+    const f = ns / v.s;
+    moveTo({ s: ns, ox: mx - (mx - v.ox) * f, oy: my - (my - v.oy) * f });
+  };
+  const fitAll = () => {
+    clearTimeout(settle.current);
+    live.current = null;
+    if (cv.current) cv.current.style.transform = ""; // already whole: drop a stretch not yet redrawn
+    setView(null);
+  };
+
+  // scroll and pinch zoom (or pan) as on the design canvas; added by hand so the panel doesn't scroll instead
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const pf = getPrefs();
+      const pinch = e.ctrlKey;
+      if (pinch || (pf.wheelZooms ? !e.metaKey : e.metaKey)) {
+        zoomAbout(Math.exp(-e.deltaY * 0.01 * (pf.invertWheelZoom && !pinch ? -1 : 1)), e.clientX - r.left, e.clientY - r.top);
+      } else {
+        const v = live.current ?? geo.current;
+        moveTo({ s: v.s, ox: v.ox - e.deltaX, oy: v.oy - e.deltaY });
+      }
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [size.w, size.h, machine.bedW, machine.bedH]);
+
+  // drag to move around
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as Element).closest("button")) return;
+    drag.current = { x: e.clientX, y: e.clientY };
+    (e.target as Element).setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const v = live.current ?? geo.current;
+    moveTo({ s: v.s, ox: v.ox + e.clientX - d.x, oy: v.oy + e.clientY - d.y });
+    drag.current = { x: e.clientX, y: e.clientY };
+  };
 
   // follow the panel size
   useEffect(() => {
@@ -101,8 +176,12 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
     const c = cv.current;
     if (!c || !size.w || !size.h) return;
     const dpr = devicePixelRatio;
-    const s = Math.min((size.w - 30) / machine.bedW, (size.h - 30) / machine.bedH);
-    geo.current = { s, ox: (size.w - machine.bedW * s) / 2, oy: (size.h - machine.bedH * s) / 2, w: size.w, h: size.h, dpr };
+    const fs = Math.min((size.w - 30) / machine.bedW, (size.h - 30) / machine.bedH);
+    const v = view ?? { s: fs, ox: (size.w - machine.bedW * fs) / 2, oy: (size.h - machine.bedH * fs) / 2 };
+    const s = v.s;
+    geo.current = { s, ox: v.ox, oy: v.oy, w: size.w, h: size.h, dpr };
+    live.current = null;
+    c.style.transform = "";
     base.current ??= document.createElement("canvas");
     done.current ??= document.createElement("canvas");
     for (const el of [c, base.current, done.current]) {
@@ -123,7 +202,7 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
     d.clearRect(0, 0, size.w, size.h);
     doneIdx.current = 0;
     paint(t);
-  }, [out, size, machine, showTravel, colors, themeSeq]);
+  }, [out, size, machine, showTravel, colors, themeSeq, view]);
 
   /** Bring the "done" layer up to time t and composite. */
   const paint = (time: number) => {
@@ -197,8 +276,11 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
   const pct = total > 0 ? Math.round((t / total) * 100) : 100;
   return (
     <div className="job-preview">
-      <div className="job-preview-canvas" ref={wrap}>
+      <div className="job-preview-canvas" ref={wrap} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+        onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} onDoubleClick={fitAll}
+        title="Pinch or ⌘ / Ctrl + scroll to zoom, drag to move around, double-click to see it all">
         <canvas ref={cv} />
+        {view && <button className="btn small job-preview-fit" onClick={fitAll}>Fit</button>}
       </div>
       <div className="timeline">
         <button

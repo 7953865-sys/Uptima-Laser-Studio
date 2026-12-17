@@ -220,6 +220,8 @@ Look at the job before you burn it. There are two ways.
 
 - Press **▶** to play the job in the order it will burn, or drag the slider to any point. The line under it shows
   the time, how much is left and which layer is burning.
+- Zoom in to look closely, as on the design: pinch, or **⌘ / Ctrl + scroll** (a plain scroll pans, unless
+  Preferences sets scrolling to zoom). Drag to move around. Double-click, or press **Fit**, to see the whole bed again.
 - The speed list plays it faster (**Auto**, **1×**, **10×**, **50×**, **200×**).
 - **Travel** shows the moves where the laser is off.
 - The side shows **Estimated time**, **Burn length**, **Travel**, **Lines**, **Arcs (G2/G3)** and **File size**, any
