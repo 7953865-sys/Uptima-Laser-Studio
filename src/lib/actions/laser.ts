@@ -9,6 +9,7 @@ import { patchMachine } from "../machineSettings";
 import { connectionOf, linkOf, realLink, simulating } from "../connKinds";
 import { getPrefs } from "../prefs";
 import { t } from "../i18n";
+import { pickSerialPort } from "../serialPorts";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { unionBox } from "../geom";
@@ -131,15 +132,22 @@ export function materialTest() {
 
 // ---------------------------------------------------------------- laser
 
-/** The USB port a serial laser is on: the one it used last if it's still there, otherwise the first
- *  USB serial adapter plugged in (no port list to pick from; LightBurn-style "it just finds it").
- *  Only USB adapters count: built-in ports (macOS's debug console…) are never a laser. */
+/** The USB port a serial laser is on: the one it used last if it's still there (under a new name too, when its
+ *  driver changed), otherwise the first USB serial adapter plugged in (`pickSerialPort`). */
 async function findSerialPort(saved: string): Promise<string> {
-  const ports = (await api.listPorts().catch(() => [])).filter((p) => p.desc);
-  if (saved && ports.some((p) => p.name === saved)) return saved;
-  const port = ports[0];
-  if (!port) throw new Error("No laser found on USB. Check the cable and that the laser is switched on.");
-  log({ dir: "info", text: `Using USB port ${port.name}${port.desc ? ` (${port.desc})` : ""}.` });
+  const found = pickSerialPort(saved, await api.listPorts().catch(() => []));
+  if (!found) {
+    // Linux can say why a laser that's plugged in has no port
+    const hint = await api.serialPortHint().catch(() => null);
+    if (hint === "brltty")
+      throw new Error(t("Linux's braille display service (brltty) has taken the laser's USB chip. Remove it with \"sudo apt remove brltty\", then unplug the laser and plug it in again."));
+    if (hint === "dialout")
+      throw new Error(t("This Linux account isn't allowed to use USB serial ports yet. Run \"sudo usermod -aG dialout $USER\", then log out and back in."));
+    throw new Error(t("No laser found on USB. Check the cable and that the laser is switched on."));
+  }
+  const { port, renamed } = found;
+  if (port.name !== saved)
+    log({ dir: "info", text: renamed ? t("The laser's USB port is now {name} (its driver changed).", { name: port.name }) : `Using USB port ${port.name}${port.desc ? ` (${port.desc})` : ""}.` });
   return port.name;
 }
 

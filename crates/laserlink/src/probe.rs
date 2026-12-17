@@ -30,20 +30,7 @@ pub fn find_baud(port: &str, first: u32) -> Option<(u32, Vec<String>)> {
 }
 
 fn usb_ports() -> Vec<(String, String)> {
-    serialport::available_ports()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|p| !p.port_name.contains("Bluetooth") && !p.port_name.starts_with("/dev/tty.") && !p.port_name.contains("debug-console"))
-        .map(|p| {
-            let desc = match p.port_type {
-                serialport::SerialPortType::UsbPort(u) => {
-                    format!("{} {}", u.manufacturer.unwrap_or_default(), u.product.unwrap_or_default()).trim().to_string()
-                }
-                _ => String::new(),
-            };
-            (p.port_name, desc)
-        })
-        .collect()
+    crate::serialports::list().into_iter().map(|p| (p.name, p.desc)).collect()
 }
 
 /// Talk to one port at one speed; Some(lines) if a laser controller answered.

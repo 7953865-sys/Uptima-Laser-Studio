@@ -476,8 +476,16 @@ connected to another laser over USB in this tab, **Test link** asks you to disco
 - If the port opens but no laser answers at any usual speed, check the laser is switched on and is a GRBL laser.
 - **Windows:** many lasers use a USB serial chip that needs its driver installed before a port appears. The
   manufacturer's site or the manufacturer's app usually has it.
+- Any USB serial chip works: CH340 and the other CH34x chips, CH9102, CP210x, FTDI or a board's own USB. PiLight
+  only uses the port the chip's driver makes.
+- **Mac:** installing or removing a chip's own driver (for example WCH's CH34x driver) changes the port's name.
+  PiLight finds the laser again under its new name and says so in the Console.
+- **Windows:** many lasers use a USB serial chip that needs its driver installed before a port appears. The
+  manufacturer's site or the manufacturer's app usually has it.
 - **Linux:** your user needs permission to use serial ports. On many systems that means joining the `dialout` group,
-  then logging out and in.
+  then logging out and in. On Ubuntu, the braille display service `brltty` can take a CH340 chip so no port appears;
+  PiLight tells you when it sees that. Remove it with `sudo apt remove brltty`, then unplug the laser and plug it in
+  again.
 
 ### Wi-Fi and network
 

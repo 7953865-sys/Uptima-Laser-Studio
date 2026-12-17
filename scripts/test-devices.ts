@@ -12,6 +12,7 @@ import { onlineState } from "../src/lib/pidev/online";
 import { join, relative } from "node:path";
 import { LASER_CATALOG, addDevice, fromCatalog, removeDevice, type CatalogMaker, type CatalogModel } from "../src/lib/laserCatalog";
 import { devicesMatching, matchCatalog } from "../src/lib/pidev/match";
+import { pickSerialPort, socketOf } from "../src/lib/serialPorts";
 import { entriesOf } from "../src/ui/LaserTree";
 import { heldToRanges, layerFieldsFor } from "../src/lib/pidev/layerFields";
 import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
@@ -985,6 +986,21 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(lb.settings.mode === "fill" && lb.settings.speed === 400, "the layer itself");
   ok(lb.subs.length === 2 && lb.subs[0].mode === "line" && lb.subs[0].speed === 12 && lb.subs[0].powerMax === 40 && lb.subs[0].name === "Outline", `its sub-layer (${JSON.stringify(lb.subs[0])})`);
   ok(lb.subs[1].enabled === false && lb.subs[1].name === "Sub-layer 2", "a sub-layer with its output off");
+}
+
+// USB serial ports: the chip doesn't matter, but macOS renames a CH340's port when its driver changes
+{
+  const usb = (name: string, desc = "USB serial") => ({ name, desc });
+  ok(socketOf("/dev/cu.usbserial-1410") === "1410" && socketOf("/dev/cu.wchusbserial1410") === "1410", "Apple's and WCH's names share the socket");
+  ok(socketOf("/dev/cu.usbserial-A50285BI") === "A50285BI", "an FTDI adapter is known by its serial number");
+  ok(socketOf("COM3") === null && socketOf("/dev/ttyUSB0") === null, "Windows and Linux names have no socket");
+  const debug = { name: "/dev/cu.debug-console", desc: "" };
+  ok(pickSerialPort("/dev/cu.usbserial-1410", [debug, usb("/dev/cu.usbserial-1410")])?.port.name === "/dev/cu.usbserial-1410", "the saved port");
+  const moved = pickSerialPort("/dev/cu.usbserial-1410", [usb("/dev/cu.usbserial-1420"), usb("/dev/cu.wchusbserial1410")]);
+  ok(moved?.port.name === "/dev/cu.wchusbserial1410" && moved.renamed === true, "the saved port under WCH's driver, not the other laser");
+  ok(pickSerialPort("/dev/cu.wchusbserial1410", [usb("/dev/cu.usbserial-1410")])?.renamed === true, "and back under Apple's");
+  ok(pickSerialPort("COM3", [usb("COM5", "wch.cn USB-SERIAL CH340")])?.port.name === "COM5", "a new COM port: the first USB one");
+  ok(pickSerialPort("", [debug]) === null, "built-in ports are never a laser");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

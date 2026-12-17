@@ -792,33 +792,15 @@ fn read_text_file(path: String) -> R<String> {
 
 // ------------------------------------------------------------------ laser
 
-#[derive(Serialize)]
-struct PortInfo {
-    name: String,
-    desc: String,
-    /// USB vendor and product ids (USB serial ports only)
-    vid: Option<u16>,
-    pid: Option<u16>,
+#[tauri::command]
+fn list_ports() -> Vec<laserlink::serialports::PortInfo> {
+    laserlink::serialports::list()
 }
 
+/// Linux: why no USB serial port shows for a plugged-in laser, when PiLight can tell ("brltty", "dialout").
 #[tauri::command]
-fn list_ports() -> Vec<PortInfo> {
-    serialport::available_ports()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|p| !p.port_name.contains("Bluetooth") && !p.port_name.starts_with("/dev/tty."))
-        .map(|p| {
-            let (desc, vid, pid) = match p.port_type {
-                serialport::SerialPortType::UsbPort(u) => (
-                    format!("{} {}", u.manufacturer.unwrap_or_default(), u.product.unwrap_or_default()).trim().to_string(),
-                    Some(u.vid),
-                    Some(u.pid),
-                ),
-                _ => (String::new(), None, None),
-            };
-            PortInfo { name: p.port_name, desc, vid, pid }
-        })
-        .collect()
+fn serial_port_hint() -> Option<String> {
+    laserlink::serialports::linux_hint()
 }
 
 /// The Virtual Laser in a window of its own: opened, or brought to the front.
@@ -1589,6 +1571,7 @@ fn main() {
             open_url,
             os_version,
             list_ports,
+            serial_port_hint,
             find_lasers,
             image_preview,
             image_auto_levels,
