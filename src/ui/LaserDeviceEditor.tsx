@@ -90,7 +90,7 @@ export function sharePackage(m: Machine, maker: string, model: string, opts: { u
   return { json, files };
 }
 
-export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
+export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
   /** a device to edit (no Start step) */
   start?: DevicePackage | null;
   /** what Find my Laser read (controller, family, connection), for a laser it didn't know */
@@ -98,6 +98,8 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
   /** in Add Laser: the laser the saved device sets up, on to its connection and name */
   onAdd?: (m: Machine) => void;
   onClose?: () => void;
+  /** set to go one step back; false when it's at its first step (Add Laser's Back then leaves it) */
+  stepBack?: { current: (() => boolean) | null };
 }) {
   const machines = useStore((s) => s.machines);
   const [pkg, setPkg] = useState<DevicePackage | null>(() => start ?? (preset ? fromPreset(preset) : null));
@@ -146,6 +148,8 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose }: {
   };
   const at = STEPS.findIndex(([s]) => s === step);
   const nextStep = () => setStep(STEPS[Math.min(at + 1, STEPS.length - 1)][0]);
+  const first = STEPS.findIndex(([s]) => s === (start || preset ? "name" : "start"));
+  if (stepBack) stepBack.current = () => (at > first ? (setStep(STEPS[at - 1][0]), true) : false);
 
   // ---- starting points
   const fromLightBurn = async () => {

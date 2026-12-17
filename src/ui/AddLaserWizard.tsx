@@ -51,6 +51,7 @@ export function AddLaserWizard() {
   const open = useStore((s) => s.addLaserOpen);
   const hasLasers = useStore((s) => s.machines.length > 0);
   const [trail, setTrail] = useState<Step[]>(["choose"]);
+  const editorBack = useRef<(() => boolean) | null>(null);
   const [path, setPath] = useState<Path | null>(null);
   const [draft, setDraft] = useState<Machine | null>(null);
   const [name, setName] = useState("");
@@ -72,7 +73,8 @@ export function AddLaserWizard() {
   if (!open) return null;
   const step = trail[trail.length - 1];
   const go = (s: Step) => setTrail([...trail, s]);
-  const back = () => setTrail(trail.length > 1 ? trail.slice(0, -1) : trail);
+  // in "Set it up myself", Back goes through the editor's own steps first
+  const back = () => { if (step === "custom" && editorBack.current?.()) return; setTrail(trail.length > 1 ? trail.slice(0, -1) : trail); };
   const close = () => setState({ addLaserOpen: false });
   const up = (p: Partial<Machine>) => draft && setDraft({ ...draft, ...p });
   const base = (id: string) => catalog().find((m) => m.id === id) ?? catalog()[0];
@@ -190,7 +192,7 @@ export function AddLaserWizard() {
           )}
           {step === "find" && <FindStep onPick={(m) => ready(m, true)} onCustom={(p) => { setPreset(p); go("custom"); }} base={base("diode-10w")} />}
           {step === "model" && <ModelStep onPick={(m) => ready(m, trial)} />}
-          {step === "custom" && <LaserDeviceEditor preset={path === "find" ? preset : null} onAdd={(m) => ready(m, path === "find" && !!preset)} />}
+          {step === "custom" && <LaserDeviceEditor preset={path === "find" ? preset : null} onAdd={(m) => ready(m, path === "find" && !!preset)} stepBack={editorBack} />}
           {step === "connect" && draft && <ConnectStep m={draft} up={up} onTested={setTested} />}
           {step === "name" && draft && (
             <div className="wiz-form">
