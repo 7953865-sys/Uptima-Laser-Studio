@@ -2,7 +2,7 @@
 // numbers straight from the controller's `$$` settings.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../lib/i18n";
-import { open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
+import { save as saveFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
@@ -646,10 +646,6 @@ function GalvoTab({ m, up }: DeviceTabProps) {
     const next = await chooseCor(g);
     if (next) set({ cor: next.cor, fieldSize: next.fieldSize });
   };
-  const pickCor = async () => {
-    const f = await openFile({ multiple: false, filters: [{ name: "Lens correction", extensions: ["cor"] }] });
-    if (typeof f === "string") set({ corFile: f });
-  };
   return (
     <>
       <div className="prefs-col">
@@ -693,14 +689,6 @@ function GalvoTab({ m, up }: DeviceTabProps) {
               )}
             </>
           )}
-          {!jcz && <div className="field">
-            <span className="field-label">Lens correction file</span>
-            <div className="row">
-              <span className="muted-text" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{g.corFile ? g.corFile.split(/[\\/]/).pop() : "None"}</span>
-              <button className="btn small" onClick={pickCor}>Choose…</button>
-              {g.corFile && <button className="btn small" onClick={() => set({ corFile: "" })}>Clear</button>}
-            </div>
-          </div>}
         </section>
         <FieldCalibration m={m} up={up} />
         {axis("galvo1", "Galvo 1")}
