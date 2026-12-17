@@ -4,7 +4,7 @@ Laser design and control for diode, CO2, fiber, MOPA and UV lasers, on Mac, Wind
 
 **[Download PiLight](https://pilight.app)** · [Help and user guide](https://pilight.app/help/) ·
 [Report a problem](../../issues/new?template=bug.yml) · [Suggest a feature](../../issues/new?template=feature.yml) ·
-[Our mission](https://pilight.app/mission.html)
+[Our mission](https://pilight.app/mission.html) · [PiLight on Discord](https://discord.gg/HMcHHAUmRg)
 
 The quickest way to report a problem is **Help ▸ Report a Problem…** inside PiLight: it fills in your PiLight version,
 computer and laser for you. Please don't post anything private (passwords, Wi-Fi details, serial numbers): everything
