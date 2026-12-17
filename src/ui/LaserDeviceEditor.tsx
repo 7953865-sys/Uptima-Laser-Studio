@@ -441,7 +441,10 @@ const OPTION_VALUE: Record<string, string> = {
 function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; files: Files; setPkg: (json: Json, files?: Files) => void }) {
   const s = j.driver.settings ?? {};
   const base = startingProfile(d, j.laser.kind, s.profile, catalog());
-  const fits = DRIVERS.filter((x) => x.kinds.includes(j.laser.kind));
+  // every driver is offered; one that can't drive this type of laser says which types it drives, and picking it
+  // switches the laser type (Ruida is CO2 only, so it was missing while the type was still Diode)
+  const kindName = (k: LaserKind) => KINDS.find(([v]) => v === k)?.[1] ?? k;
+  const driverLabel = (x: DriverDescriptor) => (x.kinds.includes(j.laser.kind) ? x.name : `${x.name} (${x.kinds.map(kindName).join(", ")})`);
   const setS = (k: string, v: unknown) => setPkg(setPath(j, `driver.settings.${k}`, v));
   const galvo = !!d.galvoCard;
   const readMaker = async () => {
@@ -465,12 +468,16 @@ function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; fil
           const nd = driverById(id)!;
           const profile = nd.profiles ? Object.keys(nd.profiles)[0] : undefined;
           let json = setPath(j, "driver", { id, ...(profile ? { settings: { profile } } : {}) });
+          if (!nd.kinds.includes(json.laser.kind)) {
+            json = setPath(json, "laser.kind", nd.kinds[0]);
+            toast(`Laser type set to ${kindName(nd.kinds[0])}: ${nd.label} drives ${nd.kinds.map(kindName).join(", ")} lasers.`);
+          }
           if (!nd.motion.includes(json.laser.motion)) json = setPath(json, "laser.motion", nd.motion[0]);
           // links the new driver can't use go
           for (const l of ["usb", "wifi", "ethernet", "file"]) if (json.connect?.[l] !== undefined && !nd.links.includes(l as never)) json = setPath(json, `connect.${l}`, undefined);
           if (!json.connect?.[json.connect?.start]) json = setPath(json, "connect", { start: nd.links[0], [nd.links[0]]: {} });
           setPkg(json);
-        }} options={fits.map((x) => ({ value: x.id, label: x.name }))} />
+        }} options={DRIVERS.map((x) => ({ value: x.id, label: driverLabel(x) }))} />
       </label>
       {d.profiles && (
         <label className="field">

@@ -16,6 +16,10 @@ your laser uses decides how it connects and which settings you see.
   the X1, P2, P3 and F-series). Depending on the model they connect by USB, Wi-Fi or Ethernet. On the X1, PiLight
   runs the CO2 laser only; its fiber laser isn't supported, so it's listed as **X1 CO2**.
 - **Aliencell lasers.** Connect by Wi-Fi or USB.
+- **Ruida CO2 lasers (first version).** Many CO2 lasers have a Ruida controller (RDC6442, RDC6445 and others).
+  PiLight connects to them by Ethernet, or saves the job as an `.rd` file to carry to the laser on a USB stick. It
+  hasn't run on a real Ruida yet, so stay at the laser and start with a small job at low power. In the list it's
+  **Ruida ▸ CO2 laser**.
 - **Galvo lasers on a JCZ (EZCAD) or BSL card.** A *galvo* laser doesn't move a head: two small mirrors (the galvos)
   steer the beam through a lens, so it marks very fast over a smaller area. Most fiber, MOPA and UV markers work this
   way. The card inside is made by JCZ (the one EZCAD drives) or BSL, and it connects by USB.
@@ -90,6 +94,8 @@ list, and you can share the file.
 
 You can start from scratch, **From a LightBurn file…**, **From a laser device file (.pidev)…**, or from one of your
 lasers. The editor walks through naming it, the laser, its driver, its connections and more, then **Check and save**.
+The **Driver** list shows every controller PiLight knows. One that drives only some types of laser says which, and
+choosing it sets **The laser**'s type to match (Ruida drives CO2 lasers).
 
 ### I don't have a laser yet
 
