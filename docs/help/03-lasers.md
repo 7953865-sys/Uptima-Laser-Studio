@@ -348,7 +348,11 @@ PiLight sits between the app and the laser and passes everything on:
 - **xTool lasers (Mac only)**: nothing changes in xTool Studio. Your Mac asks for your password once, so PiLight can
   pass the connection through.
 
-If a step has no data, PiLight says so and tells you what to check. Galvo lasers on USB can't be recorded yet.
+If a step has no data, PiLight says so and tells you what to check.
+
+Galvo lasers on USB, such as BSL and EZCAD cards, can't be recorded: Windows and macOS don't let one app see what
+another sends over USB without an extra driver. When the laser chosen in PiLight is one of these, the test says so on
+its first page, before anything runs. You can still test the laser with PiLight itself.
 
 ### Sending the result
 

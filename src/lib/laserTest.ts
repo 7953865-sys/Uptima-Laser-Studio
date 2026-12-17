@@ -68,10 +68,11 @@ export const wayFor = (t: Target, listen: boolean): Way =>
 
 /** Why this laser's app can't be recorded on this computer: [heading, text]; null when it can. */
 export function cantRecord(t: Target, os: Os): [string, string] | null {
+  // Windows' own USB trace has no data bytes (tried 2026-12-17); seeing them takes an extra driver (USBPcap)
   if (t.kind === "usb")
-    return os === "windows"
-      ? ["This laser can't be recorded yet", "PiLight can't see what goes over USB to a galvo laser like this one yet. That's planned for Windows."]
-      : ["This laser can't be recorded here", "This computer doesn't let any app see what goes over USB to a galvo laser like this one. Recording it on a Windows PC is planned."];
+    return ["This laser can't be recorded", os === "linux"
+      ? "PiLight can't yet see what another app sends over USB to a galvo laser like this one. You can still test the laser with PiLight itself."
+      : `PiLight can't see what another app sends over USB to a galvo laser like this one: ${os === "windows" ? "Windows" : "macOS"} doesn't allow it without an extra driver. You can still test the laser with PiLight itself.`];
   if (os !== "mac" && (t.kind === "xtool" || t.kind === "network"))
     return ["This laser needs a Mac to record", `PiLight can record ${t.kind === "xtool" ? "xTool lasers" : "this kind of laser"} only on a Mac so far.`];
   return null;

@@ -81,6 +81,8 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
   const way = target ? wayFor(target, s.listen) : "bridge";
   const no = target && cantRecord(target, OS);
   const caps = capsFor(machine);
+  // said before anything is run: the laser in PiLight can't be recorded with another app (unless it keeps its last job)
+  const knownNo = known && !caps.lastJob ? cantRecord(known, OS) : null;
   const running = !!progress?.running;
 
   const run = async (busy: string, f: () => unknown) => {
@@ -410,6 +412,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
             <b>Another app</b><span>If PiLight doesn't work right with a laser, use the app that does: LightBurn, xTool Studio or another. You pick the laser next. PiLight records what it says to the laser and learns from it.</span>
           </button>
         </div>
+        {knownNo && machine && <div className="lt-box"><p><b>Another app can't be recorded with {machine.name}</b></p><p>{knownNo[1]}</p></div>}
         <p className="muted-text">Both take five short steps: connect, frame, run, pause and stop a 20 mm square. Then you can send the result to PiLight's developer.</p>
       </>, null],
     laser: () => [
