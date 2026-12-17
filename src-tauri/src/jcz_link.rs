@@ -36,6 +36,18 @@ fn wait<F: Future + Unpin>(mut f: F, d: Duration) -> Option<F::Output> {
     }
 }
 
+/// Why the card couldn't be claimed, in words for the user. On Windows the usual reason is that the card uses the
+/// driver EZCAD and LightBurn install, not WinUSB (a tester's Windows log, 2026-12-17): closing them doesn't help then.
+fn claim_failed(e: &str) -> String {
+    if e.contains("not WinUSB") {
+        let driver = e.split('"').nth(1).unwrap_or("another one");
+        return format!(
+            "This laser's USB card uses the {driver} driver, the one EZCAD and LightBurn install. On Windows PiLight can only reach the card through the WinUSB driver, so it can't connect to this laser here yet."
+        );
+    }
+    format!("Couldn't use the laser's USB card: {e}. Close EZCAD or LightBurn and try again.")
+}
+
 impl JczLink {
     /// Open the first JCZ card plugged in.
     pub fn open() -> Result<JczLink, String> {
@@ -47,7 +59,7 @@ impl JczLink {
         let iface = dev
             .detach_and_claim_interface(0)
             .or_else(|_| dev.claim_interface(0))
-            .map_err(|e| format!("Couldn't use the laser's USB card: {e}. Close EZCAD or LightBurn and try again."))?;
+            .map_err(|e| claim_failed(&e.to_string()))?;
         Ok(JczLink { iface, trace: true })
     }
 
@@ -106,4 +118,17 @@ impl JczLink {
 
 fn hex(p: &[u8]) -> String {
     p.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod claim_tests {
+    use super::claim_failed;
+
+    #[test]
+    fn a_driver_other_than_winusb_is_named() {
+        let m = claim_failed(r#"Device driver is "lmcv2u", not WinUSB"#);
+        assert!(m.contains("uses the lmcv2u driver") && !m.contains("Close EZCAD"), "{m}");
+        let m = claim_failed("Access denied");
+        assert!(m.contains("Close EZCAD or LightBurn"), "{m}");
+    }
 }
