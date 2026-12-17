@@ -218,8 +218,8 @@ Text in PiLight is turned into outlines as you type, so the laser can burn any f
 To change the words later, double-click the text with Select & move and type. If you delete every letter, the text
 is removed.
 
-New text starts with the font, height and bold setting from **Preferences… ▸ Workspace ▸ New text** (**Default font**,
-**Default height**, **Bold**).
+New text starts with the font, height, bold and italic settings from **Preferences… ▸ Workspace ▸ New text**
+(**Default font**, **Default height**, **Bold**, **Italic**).
 
 ### Text settings
 

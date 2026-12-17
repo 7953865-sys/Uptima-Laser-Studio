@@ -321,7 +321,7 @@ It happens straight away, without waiting for **OK**.
   completely inside the box; **Touching** picks everything the box touches, even just an edge; **By direction** (how it starts) picks
   what's fully inside when you drag left to right, and what it touches when you drag right to left. A box that selects
   what it touches is drawn dashed.
-- **New text:** the **Default font**, **Default height** and **Bold** for text you add.
+- **New text:** the **Default font**, **Default height**, **Bold** and **Italic** for text you add.
 - **Imported images:**
   - **Resolution** in dpi sets a picture's starting size: at 254 dpi, each pixel is 0.1 mm.
   - **Anchor new images from their center** gives each imported picture a center anchor.

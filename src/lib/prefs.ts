@@ -56,6 +56,7 @@ export interface Prefs {
   textFont: string;
   textSize: number;
   textBold: boolean;
+  textItalic: boolean;
   // import
   /** resolution assumed for bitmaps that don't say */
   imageDpi: number;
@@ -98,6 +99,7 @@ export const DEFAULT_PREFS: Prefs = {
   textFont: "Helvetica",
   textSize: 12,
   textBold: true,
+  textItalic: false,
   imageDpi: 254,
   fitImports: true,
   centerAnchorOnImport: true,

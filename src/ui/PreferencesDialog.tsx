@@ -191,6 +191,7 @@ export function PreferencesDialog() {
                     </div>
                     <Num label="Default height" unit="mm" value={p.textSize} min={0.5} max={500} step={1} onChange={(textSize) => up({ textSize })} />
                     <Toggle label="Bold" value={p.textBold} onChange={(textBold) => up({ textBold })} />
+                    <Toggle label="Italic" value={p.textItalic} onChange={(textItalic) => up({ textItalic })} />
                   </section>
                 </div>
                 <div className="prefs-col">

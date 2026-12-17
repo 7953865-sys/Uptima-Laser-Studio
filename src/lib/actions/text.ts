@@ -145,7 +145,7 @@ async function verticalPaths(spec: TextSpec, x: number, y: number) {
 /** Add a text at (x, y); returns its id (null if it couldn't be drawn). */
 export async function addText(x: number, y: number, spec?: TextSpec): Promise<string | null> {
   const pf = getPrefs();
-  const s: TextSpec = spec ?? { content: "PiLight", font: pf.textFont, size: pf.textSize, bold: pf.textBold, italic: false };
+  const s: TextSpec = spec ?? { content: "PiLight", font: pf.textFont, size: pf.textSize, bold: pf.textBold, italic: pf.textItalic };
   try {
     const paths = await textToPaths(s, x, y);
     const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("fill"), name: `Text “${s.content.slice(0, 16)}”`, paths, text: s };

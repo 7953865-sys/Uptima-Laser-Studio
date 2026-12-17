@@ -422,7 +422,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const content = String(a.text ?? "");
     if (!content.trim()) throw new Error("text is empty.");
     const spec: TextSpec = {
-      content, font: a.font || pf.textFont, size: a.size ?? pf.textSize, bold: a.bold ?? pf.textBold, italic: !!a.italic,
+      content, font: a.font || pf.textFont, size: a.size ?? pf.textSize, bold: a.bold ?? pf.textBold, italic: a.italic ?? pf.textItalic,
       ...(a.align ? { align: a.align } : {}),
       ...(a.orientation === "vertical" ? { orientation: "vertical" as const } : {}),
     };
