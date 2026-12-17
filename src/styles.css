@@ -1471,3 +1471,8 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .discord-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: 13px; background: #5865f2; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .discord-btn:hover { background: #4752c4; }
 .discord-btn:focus-visible { outline: 2px solid var(--laser); outline-offset: 2px; }
+/* Buy me a coffee, just right of Discord, in its own yellow */
+.coffee-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; margin-left: 8px; border: 0; border-radius: 6px; overflow: hidden; background: #ffdd00; cursor: pointer; }
+.coffee-btn:hover { filter: brightness(0.95); }
+.coffee-btn img { display: block; width: 26px; height: 26px; }
+.coffee-btn:focus-visible { outline: 2px solid var(--laser); outline-offset: 2px; }

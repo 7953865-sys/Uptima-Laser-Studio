@@ -12,7 +12,8 @@ From top to bottom and left to right, the window has:
 - **The menu bar:** at the top of the screen on a Mac, at the top of the window on Windows and Linux.
 - **The toolbars:** rows of buttons under the title bar, starting with the PiLight name. Click the name to see
   **About PiLight** and the version you have. At the other end, **Discord** opens PiLight's community server in your
-  browser: ask questions, share settings that work and show what you made.
+  browser: ask questions, share settings that work and show what you made. Beside it, the yellow coffee cup (Buy me a
+  coffee) is a completely optional way to help cover PiLight's costs.
 - **The tool rail:** a column of drawing tools down the left side.
 - **The laser tabs:** one tab per laser and its design, above the work area.
 - **The work area:** the big canvas in the middle. It's drawn to the size of your laser's bed, with rulers, a grid,

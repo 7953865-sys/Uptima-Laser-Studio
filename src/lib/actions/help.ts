@@ -65,6 +65,8 @@ export const openHelp = () => browse("https://pilight.app/help/");
 /** PiLight's Discord server, in the browser (or the Discord app, if it handles the link). */
 export const DISCORD_URL = "https://discord.gg/HMcHHAUmRg";
 export const openDiscord = () => browse(DISCORD_URL);
+export const COFFEE_URL = "https://buymeacoffee.com/kudoyawo";
+export const openCoffee = () => browse(COFFEE_URL);
 
 async function browse(url: string) {
   try {
