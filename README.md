@@ -57,6 +57,17 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 0.27.2
+
+- **Ruida over USB:** a Ruida CO2 laser can now connect by its USB cable as well as Ethernet. Like the rest of the Ruida
+  support it hasn't run on a real laser yet, so stay at the laser and start small. Over USB PiLight uses controller key
+  88 unless you choose another in Laser Settings ▸ Machine & Work Area.
+- **Every driver in Set it up myself:** the Driver list in Add Laser now offers all of them (Ruida, JCZ and BSL
+  included), and picking one sets the laser type to match. **Back** now goes to the previous screen there.
+- **Italic for new text:** Preferences ▸ Workspace ▸ New text has an Italic default beside Bold.
+- **A scissors pointer** while the Scissors node tool is on.
+- The lens correction file row no longer shows for galvos that don't use one (it's for JCZ / EZCAD cards).
+
 ### 0.27.1
 
 - **xTool P2 and P2S work:** jobs and the overview camera now work on a real P2S. Fills and pictures are sent as lines,
