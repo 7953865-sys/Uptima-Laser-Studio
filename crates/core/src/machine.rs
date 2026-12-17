@@ -827,19 +827,19 @@ impl Machine {
     /// Galvo cards whose power control PiLight hasn't learned for this laser source refuse to burn
     /// (the user, 2026-12-05). JCZ: UV as recorded on the Omni 1; fiber and MOPA from the published EZCAD (LMC)
     /// command list (the user's choice, 2026-12-05: power, Q-switch period, MOPA pulse width, master oscillator;
-    /// the layer's values are sent as set, within the model's ranges). BSL: the power
-    /// mapping was worked out on the ComMarker COX's RF CO2 tube, so a fiber or MOPA source there would burn at
-    /// an unknown power. Framing (red light) is unaffected. Returns why, or None when burning is allowed.
+    /// the layer's values are sent as set, within the model's ranges). BSL: every source uses the mapping worked
+    /// out on the ComMarker COX's RF CO2 tube (`bsl::pulse`; the user, 2026-12-17: "assume it's not going to be
+    /// different"), until a fiber, MOPA or UV laser on a BSL card shows otherwise. Framing (red light) is
+    /// unaffected. Returns why, or None when burning is allowed.
     pub fn power_unknown(&self) -> Option<String> {
         let known = match self.controller {
             Controller::Bjjcz => matches!(self.kind, LaserKind::Uv | LaserKind::Fiber | LaserKind::Mopa),
-            Controller::Bsl => self.kind == LaserKind::Co2,
             _ => true,
         };
         if known {
             return None;
         }
-        let card = if self.controller == Controller::Bsl { "BSL" } else { "JCZ (EZCAD)" };
+        let card = "JCZ (EZCAD)";
         Some(format!(
             "PiLight doesn't know how this laser's {card} card sets the power of its {} source yet, so it won't burn with it: \
              framing works. PiLight still has to learn it from the manufacturer's software.",
@@ -899,9 +899,16 @@ mod power_tests {
         assert!(get("diode-10w").power_unknown().is_none());
         assert!(get("fiber-30w").power_unknown().is_none());
         assert!(get("mopa-60w").power_unknown().is_none());
-        let mut bsl_fiber = get("commarker-cox");
-        bsl_fiber.kind = LaserKind::Fiber;
-        assert!(bsl_fiber.power_unknown().unwrap().contains("BSL"));
+        // BSL: every source burns with the COX's mapping
+        let mut bsl = get("commarker-cox");
+        for kind in [LaserKind::Fiber, LaserKind::Mopa, LaserKind::Uv] {
+            bsl.kind = kind;
+            assert!(bsl.power_unknown().is_none());
+        }
+        // JCZ: a CO2 tube on an EZCAD card still isn't known
+        let mut jcz_co2 = get("fiber-30w");
+        jcz_co2.kind = LaserKind::Co2;
+        assert!(jcz_co2.power_unknown().unwrap().contains("JCZ"));
     }
 }
 

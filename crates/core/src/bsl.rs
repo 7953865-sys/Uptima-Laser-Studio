@@ -112,7 +112,8 @@ pub fn laser_rec(period_ticks: u32, on_ticks: u32) -> Vec<u8> {
 
 /// Period and on-time ticks for a frequency (kHz) and power (0…1). ComMarker Studio sent 10 % as 15 %
 /// of the period and 20 % as 20 % (2026-12-02): read as 10 % + power / 2, so 100 % = 60 % (the
-/// value its frame carries). Two points only: confirm with another recording.
+/// value its frame carries). Two points only: confirm with another recording. Fiber, MOPA and UV sources on BSL
+/// cards use it too, not yet checked against their manufacturers' software (the user's choice, 2026-12-17).
 pub fn pulse(freq_khz: f64, power: f64) -> (u32, u32) {
     let period = (TICKS_PER_US * 1000.0 / freq_khz.max(0.1)).round().max(1.0);
     let duty = if power <= 0.0 { 0.0 } else { 0.10 + 0.5 * power.clamp(0.0, 1.0) };

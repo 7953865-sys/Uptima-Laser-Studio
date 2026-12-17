@@ -1,11 +1,11 @@
 {
   "pidev": 1,
   "id": "com.gweike.g2-g2-pro",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "Gweike",
   "model": "G2 / G2 Pro",
   "author": "PiLight",
-  "about": "Fiber galvo on a BSL card. Connects and frames. PiLight doesn't know how its card sets the power of this source yet, so it won't burn until that's recorded.",
+  "about": "Fiber galvo on a BSL card. Connects, frames and burns. Its power settings follow the ones worked out on ComMarker's COX, not yet checked on this laser: start low, on scrap.",
   "laser": { "kind": "fiber", "motion": "galvo", "watts": [20, 30, 50] },
   "driver": { "id": "bsl" },
   "connect": { "start": "usb", "usb": {} },

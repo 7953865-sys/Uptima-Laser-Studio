@@ -722,7 +722,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     homeFirstSwitch: (m: Machine) => xt(m) === "xtool-d",
     v2: (m: Machine) => xt(m) === "xtool-v2",
     recorder: (m: Machine) => (m.controller === "xtool" ? "xtool" : m.controller === "grbl" ? "grbl" : null),
-    powerUnknown: (m: Machine) => (m.controller === "bjjcz" ? !(m.kind === "uv" || m.kind === "fiber" || m.kind === "mopa") : m.controller === "bsl" ? m.kind !== "co2" : false),
+    powerUnknown: (m: Machine) => (m.controller === "bjjcz" ? !(m.kind === "uv" || m.kind === "fiber" || m.kind === "mopa") : false),
     jcz: (m: Machine) => m.controller === "bjjcz",
     galvoCard: (m: Machine) => m.controller === "bjjcz" || m.controller === "bsl",
     makerApp: (m: Machine) => (m.controller === "xtool" ? "xTool Studio" : null),

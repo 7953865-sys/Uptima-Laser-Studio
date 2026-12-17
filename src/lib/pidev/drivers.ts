@@ -258,7 +258,7 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv", "co2"], links: ["usb"],
     baseByKind: { ...GALVO_BASES, co2: "commarker-cox" },
     // power: the COX's RF CO2 mapping
-    caps: { autoFocus: true, powerKnown: ["co2"], galvoRotary: true },
+    caps: { autoFocus: true, galvoRotary: true },
     connect: { kinds: [["usb-galvo", "USB"]], links: { usb: "usb-galvo" } },
     layerFields: {
       default: GALVO_FIELDS, optional: ["qPulse", ...Z],
