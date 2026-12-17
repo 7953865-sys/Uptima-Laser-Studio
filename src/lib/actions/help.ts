@@ -62,6 +62,10 @@ export async function reportIssue(kind: "bug" | "feature") {
 /** Help ▸ PiLight Help: the help pages on the website, in the browser. */
 export const openHelp = () => browse("https://pilight.app/help/");
 
+/** PiLight's Discord server, in the browser (or the Discord app, if it handles the link). */
+export const DISCORD_URL = "https://discord.gg/HMcHHAUmRg";
+export const openDiscord = () => browse(DISCORD_URL);
+
 async function browse(url: string) {
   try {
     await api.openUrl(url);
