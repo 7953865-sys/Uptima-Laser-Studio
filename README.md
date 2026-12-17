@@ -57,6 +57,23 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 0.27.0
+
+- **An eraser:** swipe over shapes to erase them (**X**, beside the pointer at the top of the tool rail). Across a shape it
+  cuts a path with new lines along both sides, so the pieces stay closed shapes; along a line it only takes the line away.
+  The cut shows while you swipe. **Command / Ctrl + scroll**, or **]** and **[**, makes it bigger or smaller.
+- **A freehand pen:** press and draw (**F**). PiLight steadies the stroke and turns it into smooth curves with few nodes.
+  Let go near where you started to close the shape, or near the end of an open line to join it. The point-by-point pen
+  is still there, now called **Curves** (**B**).
+- **Better node editing:** the node button pulls out Edit, Add, Delete and Scissors, plus actions for the selected nodes
+  (corner, smooth, symmetric, straight or curved, join, break and more) and their X / Y. Drag a line to bend it, and
+  right-click a node or line for the same actions.
+- **Round one corner:** select a shape and drag the dot inside a corner inward to make just that corner a true arc. Hold
+  **Alt** for finer steps.
+- **PiLight Help opens the website:** **Help ▸ PiLight Help** shows the help pages on pilight.app in your browser.
+- **PiLight on Discord:** the **Discord** button at the right of the toolbar opens PiLight's community server, for
+  questions, settings that work and things you've made.
+
 ### 0.26.0
 
 - **New Test My Laser:** one short checklist of five steps (connect, a small square, Frame, Pause, Stop) that shows what
