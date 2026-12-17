@@ -14,14 +14,13 @@ import { LaserTabs } from "./ui/LaserTabs";
 import { nextTab } from "./lib/tabs";
 import { DockSidebar, FloatingPanes } from "./ui/Dock";
 import { Toolbars } from "./ui/Toolbars";
-import { DiscordButton } from "./ui/DiscordButton";
-import { CoffeeButton } from "./ui/CoffeeButton";
+import { TumblerFitDialog } from "./ui/TumblerFitDialog";
+import { CylinderCorrectionDialog } from "./ui/CylinderCorrectionDialog";
 import { MenuIcon } from "./ui/MenuIcon";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
 import { AboutDialog } from "./ui/AboutDialog";
 import { IconsDialog } from "./ui/IconsDialog";
-import { UpdateDialog, checkAtStart } from "./ui/UpdateDialog";
 import { initMcp } from "./lib/mcp";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
@@ -63,7 +62,7 @@ import { reportedModelPatch } from "./lib/pidev/deviceUpdates";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
 import { watchFirstJobs } from "./lib/verifyLaser";
-import { autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
+import { connectionClosed, setMaterialHeight } from "./lib/actions";
 import { showFieldMenu } from "./ui/contextMenu";
 
 /** Select: the classic Windows arrow pointer, white with a dark outline. */
@@ -112,6 +111,7 @@ function textSelected() {
 }
 
 export default function App() {
+  const [tumblerTool, setTumblerTool] = useState<"fit" | "cylinder" | null>(null);
   const view = useStore((s) => s.view);
   const tool = useStore((s) => s.tool);
   const toast = useStore((s) => s.toast);
@@ -136,8 +136,6 @@ export default function App() {
         // no lasers yet: set one up first; otherwise the welcome, if it's due
         if (!ms.length) setState({ addLaserOpen: true });
         else if (shouldWelcome()) setState({ helpOpen: "start" });
-        // and connect to the last-used laser, if that's switched on
-        if (ms.length) autoConnect();
       }),
     );
     // the close button asks before throwing unsaved work away
@@ -146,7 +144,6 @@ export default function App() {
       requestClose();
     });
     api.drivers().then((drivers) => setState({ drivers }));
-    checkAtStart();
     // AI assistants (Preferences ▸ Assistant)
     const unMcp = initMcp();
     initLibrary();
@@ -349,14 +346,15 @@ export default function App() {
     return () => clearTimeout(t);
   }, [doc, machine]);
 
-  // window title: PiLight and its version (the user, 2026-12-08); each tab says its file and laser (laser tabs, 2026-12-07)
+  // Keep the preview identifiable in the Windows taskbar and window switcher.
   useEffect(() => {
-    document.title = "PiLight";
+    document.title = "Uptima Laser Studio Preview";
     if (!inTauri) return;
     import("@tauri-apps/api/app")
       .then((a) => a.getVersion())
       .then((v) => {
-        const title = v ? `PiLight ${v}` : "PiLight";
+        const name = "Uptima Laser Studio Preview";
+        const title = v ? `${name} ${v}` : name;
         document.title = title;
         return getCurrentWindow().setTitle(title);
       })
@@ -364,13 +362,19 @@ export default function App() {
   }, []);
 
   if (!inTauri) {
-    return <div className="no-tauri">PiLight runs as a desktop app. Start it with <code>npm run app</code>.</div>;
+    return <div className="no-tauri">Uptima Laser Studio Preview runs as a desktop app. Start it with <code>npm run app</code>.</div>;
   }
 
   return (
     <div className="app">
       {/* the logo leads the first toolbar row (it doesn't move) */}
-      <Toolbars lead={<div className="brand brand-click" title={t("About PiLight")} onClick={() => setState({ aboutOpen: true })}><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>} trail={<><DiscordButton /><CoffeeButton /></>} />
+      <Toolbars
+        lead={<button type="button" className="btn ghost brand" title="About Uptima Laser Studio" onClick={() => setState({ aboutOpen: true })}>Uptima Laser Studio</button>}
+        trail={<>
+          <button type="button" className="btn small" onClick={() => setTumblerTool("fit")}>Tumbler Fit</button>
+          <button type="button" className="btn small" onClick={() => setTumblerTool("cylinder")}>Cylinder Preview</button>
+        </>}
+      />
 
       <div className="body">
         {view === "design" && (
@@ -419,7 +423,8 @@ export default function App() {
       <PreferencesDialog />
       <AboutDialog />
       <IconsDialog />
-      <UpdateDialog />
+      <TumblerFitDialog open={tumblerTool === "fit"} onClose={() => setTumblerTool(null)} />
+      <CylinderCorrectionDialog open={tumblerTool === "cylinder"} onClose={() => setTumblerTool(null)} />
       <AddLaserWizard />
       <RestoreLaserDialog />
       <LaserDeviceEditorWindow />

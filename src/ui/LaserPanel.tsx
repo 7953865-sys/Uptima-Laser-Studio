@@ -2,29 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { MacroButton } from "./Macros";
 import { isGrbl } from "../lib/macros";
-import { clearConsole, getState, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { canAutoFocus, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
+import { clearConsole, getState, setState, toast, useStore } from "../lib/store";
+import { disconnectLaser, simulateLaser, frameJob, home, jog, pauseResume, rotaryJog, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { bedUpY } from "../lib/coords";
 
 // design points shown with 0,0 at the lower left
 const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? `${(x / 25.4).toFixed(2)}, ${(bedUpY(y) / 25.4).toFixed(2)} in` : `${x.toFixed(1)}, ${bedUpY(y).toFixed(1)} mm`);
-import { CameraRow } from "./CameraRow";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
-import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf, simulating } from "../lib/connKinds";
+import { simulating } from "../lib/connKinds";
 import type { Machine, StartFrom } from "../lib/types";
-import { getPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { MenuIcon } from "./MenuIcon";
 import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
-import { canMeasureHeight, cancelHeightPick, measureMaterial, setMaterialHeight, setsOwnFocus, startHeightPick } from "../lib/actions";
-import { capsFor, linkCaps, rotaryRefused } from "../lib/caps";
-import { ownDriver } from "../lib/pidev/drivers";
+import { capsFor, rotaryRefused } from "../lib/caps";
 import { cancelSeries, addRegistrationMarks, alignToPrint, exportArtworkSvg, hasVariableText, useSelectedAsMarks } from "../lib/actions";
 import { lengthError } from "../lib/printCut";
 import { describe } from "../lib/series";
@@ -196,52 +192,19 @@ export function LaserPane() {
   const machine = useStore((s) => s.machine);
   const machines = useStore((s) => s.machines);
   const connected = useStore((s) => s.connected);
-  const kind = useStore((s) => s.connKind);
   const sim = useStore(simulating);
-  const address = useStore((s) => s.address);
   const status = useStore((s) => s.status);
   const progress = useStore((s) => s.progress);
   const units = useStore((s) => s.units);
-  const autoConnect = usePrefs().autoConnect;
   const mc = capsFor(machine);
-  // a serial laser whose USB speed isn't one of its settings (the xTool D / S1): fixed, said under Connect
-  const fixedBaud = !!ownDriver(machine) && !ownDriver(machine)!.settings.baud;
-  // connection types this machine supports
-  const kinds = connKindsFor(machine);
-  // each laser remembers how it connects: load that when switching lasers
-  useEffect(() => {
-    if (connected || !machine) return;
-    const k = kinds.some(([x]) => x === machine.connKind) ? machine.connKind! : kinds[0][0];
-    setState({ connKind: k, address: k === machine.connKind ? machine.address ?? "" : "" });
-  }, [machine?.id, machine?.fileOnly, machine?.connKind, machine?.address]);
-  // how it connects, said in one line: "Wi-Fi · 192.168.1.42", "USB"
-  const link = machine && kind !== "file" && kind !== "virtual" ? linkOf({ ...machine, connKind: kind, address }) : undefined;
-  const shownAddress = isUsbAddress(address) ? "" : address;
-  const linkText = link ? (shownAddress ? `${LINK_LABEL[link]} · ${shownAddress}` : LINK_LABEL[link]) : "";
-  const noAddress = !!link && link !== "usb" && !shownAddress;
-  /** switch lasers; with Laser Settings ▸ Features ▸ "Laser automatically connects" on, disconnect the one before and
-   * connect to this one straight away (off: the list is locked while connected, as before) */
   const pickLaser = async (m: Machine | null) => {
-    const auto = getPrefs().autoConnect;
+    if (m?.id === machine?.id) return;
     if (connected) {
-      if ((!auto && !sim) || m?.id === machine?.id) return;
       if (progress?.running) return toast(t("Wait for the job to finish (or stop it) before switching lasers."), "info");
       if (!(await disconnectLaser())) return;
     }
-    setState({ machine: m, output: null });
-    if (!m) return;
-    const c = connectionOf(m);
-    setState({ connKind: c.kind, address: c.address });
-    // only where it has connected before (a USB laser's port is found again), and never from a simulation to a real laser
-    if (auto && c.auto && !sim) await connectLaser();
+    setState({ machine: m, output: null, connKind: "virtual", address: "" });
   };
-  /** change the connection, and remember it on the laser */
-  const setConn = (p: { connKind?: ConnKind; address?: string }) => {
-    setState(p);
-    if (machine) patchMachine({ connKind: p.connKind ?? kind, address: p.address ?? address });
-  };
-
-
 
   return (
     <>
@@ -252,7 +215,6 @@ export function LaserPane() {
             <PopSelect
               className="machine-select"
               value={machine?.id ?? ""}
-              disabled={connected && !autoConnect && !sim}
               placeholder={machines.length ? t("Choose a laser") : t("No lasers yet")}
               onChange={(v) => void pickLaser(machines.find((m) => m.id === v) ?? null)}
               hint={t("Your lasers (add one with the + button below)")}
@@ -317,32 +279,10 @@ export function LaserPane() {
       </Section>
 
       <Section>
-        {/* the connection is the laser's own, set when it was added (Laser Settings ▸ Machine ▸ Connection changes it) */}
-        {linkText && <div className="muted-text conn-line">{t("Connects by {how}", { how: linkText })}</div>}
-        {noAddress && <div className="warning">{t("No IP address yet: add it in Laser Settings ▸ Machine ▸ Connection.")}</div>}
-        {kind === "serial" && fixedBaud && <div className="muted-text">{t("USB baud rate {baud} · lines are sent one at a time and the job stops if the machine stops answering.", { baud: machine!.baud.toLocaleString() })}</div>}
-        {kind === "tcp" && (
-          <input className="wide" placeholder={t("host:port (e.g. 192.168.1.50:23)")} value={address} disabled={connected} onChange={(e) => setConn({ address: e.target.value })} />
-        )}
-        {kind === "file" ? (
-          <>
-            <div className="muted-text">
-              {machine?.maker
-                ? t("This laser takes jobs as a G-code file (send it with {maker}'s app, or copy it to the laser's card or USB stick). The manufacturer's start and end code are added for you.", { maker: machine.maker })
-                : t("This laser takes jobs as a G-code file (send it with the manufacturer's app, or copy it to the laser's card). The manufacturer's start and end code are added for you.")}
-            </div>
-            <button className="btn wide primary" onClick={exportMachineFile}>{t("Save G-code file…")}</button>
-          </>
-        ) : (
-          <>
-            <button className={`btn wide ${connected ? "" : "primary"}`} onClick={connected ? disconnectLaser : connectOrOffer}>
-              {sim ? t("Stop Simulating") : connected ? t("Disconnect") : t("Connect")}
-            </button>
-            {!connected && kind !== "virtual" && (
-              <button className="link-btn conn-trouble" onClick={() => openLaserTest()} title={t("Walk through connecting, framing and a tiny test burn, and send a report")}>{t("Laser won't connect? Test it…")}</button>
-            )}
-          </>
-        )}
+        <div className="muted-text conn-line">Preview mode · LightBurn runs the physical laser.</div>
+        <button className={`btn wide ${connected ? "" : "primary"}`} disabled={!machine} onClick={connected ? disconnectLaser : simulateLaser}>
+          {sim ? t("Stop Simulating") : "Open Virtual Laser"}
+        </button>
       </Section>
 
     </>
@@ -416,29 +356,6 @@ export function MovePane() {
 
 /** Job pane: where it starts, repeats, frame / start / pause / stop and progress. */
 /** Material height for lasers that focus themselves (xTool X1 …): typed in, or measured with the red dot. */
-function MaterialHeightBox() {
-  const height = useStore((s) => s.materialHeight);
-  const measuring = useStore((s) => s.measuring);
-  const picking = useStore((s) => s.heightPicking);
-  const hasMeasure = useStore((s) => canMeasureHeight(s));
-  const galvoMeasure = useStore((s) => capsFor(s.machine).measure === "center");
-  const canMeasure = useStore((s) => s.connected && linkCaps(s).tools && !s.progress?.running);
-  return (
-    <div className="material-height">
-      <div className="material-height-row">
-        <Num label={t("Height")} unit="mm" value={height} min={0} max={80} step={0.5} digits={1} onChange={setMaterialHeight}
-          hint={t("How thick the material is. The laser adjusts its focus for this thickness.")} />
-        {hasMeasure && (
-          <button className={picking ? "btn small primary" : "btn small"} disabled={!canMeasure || measuring} onClick={picking ? cancelHeightPick : startHeightPick}
-            title={picking ? t("Click on the design where the material should be measured (Esc or Measure again to cancel)") : galvoMeasure ? t("Measure the material and focus (at the center of the field)") : t("Measure the material with the laser's red dot: then click on the design where")}>
-            {t("Measure")}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function JobPane() {
   const machine = useStore((s) => s.machine);
   const connected = useStore((s) => s.connected);
@@ -447,23 +364,10 @@ export function JobPane() {
   const framing = useStore((s) => s.framing);
   const hasVar = useStore((s) => hasVariableText(s.doc));
   const paused = useStore((s) => s.paused);
-  // USB galvo cards: Stop only
-  const noPause = useStore((s) => linkCaps(s).noPause);
   const running = !!progress?.running;
   const pct = progress && progress.total ? (progress.acked / progress.total) * 100 : 0;
-  // xTool network lasers pause from PiLight but only go on from their own button
-  const buttonResumes = useStore((s) => linkCaps(s).buttonResumes);
-  // Aliencell: only the laser's button pauses, carries on and stops
-  const onLaser = useStore((s) => linkCaps(s).controlsOnLaser);
-  const uploading = useStore((s) => !!s.upload);
-  const autoFocus = useStore((s) => canAutoFocus(s));
-  const focusing = useStore((s) => s.measuring);
-  const held = useStore((s) => s.status?.state === "Hold");
   const out = useStore((s) => s.output);
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc);
-  const toFile = useStore((s) => s.connKind === "file" && !s.connected);
-  const sim = useStore(simulating);
-  const noFrame = !!machine && capsFor(machine).noFrame && !sim;
   return (
       <Section>
         <div className="job-estimate" title={t("How long the job should take on this machine, from its speeds and acceleration")}>
@@ -472,15 +376,9 @@ export function JobPane() {
           {out && !fresh && <i>{t("updating…")}</i>}
         </div>
         {machine && <StartFromBox />}
-        {machine && setsOwnFocus() && <MaterialHeightBox />}
         {hasVar && <VariableTextBox />}
         <RepeatBox />
-        {toFile && (
-          <div className="job-buttons">
-            <button className="btn go" onClick={exportMachineFile} title={machine && !capsFor(machine).gcodeJobs && ownDriver(machine) ? t("Save the job as the laser's own file, to carry to it on a USB stick") : t("Write the job, with the laser's own start and end code, to a G-code file")}>{machine && !capsFor(machine).gcodeJobs && ownDriver(machine) ? t("Save job file…") : t("Save G-code file…")}</button>
-          </div>
-        )}
-        {!toFile && <div className="job-buttons">
+        <div className="job-buttons">
           <span className="frame-split">
             {/* outline / box choice on the left of Frame (the user, 2026-12-04) */}
             <button
@@ -493,40 +391,17 @@ export function JobPane() {
             {/* a looping frame: the same button stops it (Stop works too) */}
             <button
               className={`btn${framing ? " on" : ""}`}
-              disabled={!connected || noFrame || (running && !framing)}
+              disabled={!connected || (running && !framing)}
               onClick={framing ? stopLaser : () => frameJob()}
-              title={noFrame ? t("PiLight can't frame on this laser yet. Take a photo to see where the job goes.") : framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outline round everything that burns") : t("Trace the job's bounding box")}
+              title={framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outline round everything that burns") : t("Trace the job's bounding box")}
             >
               {framing ? t("Framing…") : t("Frame")}
             </button>
           </span>
-          <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : sim ? t("Start simulation") : t("Start")}</button>
-          {onLaser ? (
-            <>
-              <button className="btn" disabled title={t("Use the button on the laser to pause and carry on")}>{held && running ? t("Paused") : t("Pause")}</button>
-              <button className="btn danger" disabled title={t("Use the button on the laser to stop")}>{t("Stop")}</button>
-            </>
-          ) : buttonResumes ? (
-            <button className="btn" disabled={!running || held} onClick={() => void api.realtime(getState().session, 0x21)} title={held ? t("Press the button on the laser to carry on (lid closed)") : t("Pause the job; carry on with the laser's button")}>{held ? t("Paused") : t("Pause")}</button>
-          ) : noPause ? (
-            <button className="btn" disabled title={t("PiLight can't pause this laser. Use Stop.")}>{t("Pause")}</button>
-          ) : (
-            <button className="btn" disabled={!running} onClick={pauseResume}>{paused ? t("Resume") : t("Pause")}</button>
-          )}
-          {!onLaser && <button className="btn danger" disabled={!connected} onClick={stopLaser}>{t("Stop")}</button>}
-        </div>}
-        {!toFile && onLaser && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
-        {/* the row under Start: Focus (auto focus lasers) and the camera; the four-column row above stays Frame, Start,
-            Pause, Stop (the user, 2026-12-08: Focus wedged in there looked messy) */}
-        {!toFile && (
-          <CameraRow
-            focus={autoFocus && (
-              <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title={t("Set the head to the best height for the material under the left red dot (laser off)")}>
-                {focusing ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
-              </button>
-            )}
-          />
-        )}
+          <button className="btn go" disabled={!connected || running} onClick={startJob}>{t("Start simulation")}</button>
+          <button className="btn" disabled={!running} onClick={pauseResume}>{paused ? t("Resume") : t("Pause")}</button>
+          <button className="btn danger" disabled={!connected} onClick={stopLaser}>{t("Stop")}</button>
+        </div>
         {progress && (
           <div className="progress">
             <div className="bar"><div style={{ width: `${pct}%` }} /></div>

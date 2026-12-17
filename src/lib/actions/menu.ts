@@ -144,7 +144,6 @@ export function handleMenu(id: string) {
     "view.zoomSel": () => zoomBus.forEach((f) => f("sel")),
     "app.prefs": () => setState({ prefsOpen: true }),
     "app.about": () => setState({ aboutOpen: true }),
-    "app.updates": () => setState({ updateOpen: true }),
     "app.settings": () => {
       const m = getState().machine;
       if (m) setState({ machineDraft: m });

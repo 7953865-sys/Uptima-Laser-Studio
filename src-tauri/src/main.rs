@@ -19,7 +19,6 @@ mod menu_hover;
 mod session;
 mod connect;
 mod mcp;
-mod updater;
 mod device_index;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -58,6 +57,17 @@ struct Live {
 }
 
 type R<T> = Result<T, String>;
+
+// The Windows pilot uses simulated sessions and leaves the physical laser to LightBurn.
+const PHYSICAL_LASER_ENABLED: bool = false;
+
+fn allow_physical_laser() -> R<()> {
+    if PHYSICAL_LASER_ENABLED {
+        Ok(())
+    } else {
+        Err("This preview uses the Virtual Laser. Use LightBurn to operate the physical laser.".into())
+    }
+}
 
 fn b64(s: &str) -> R<Vec<u8>> {
     let s = s.split_once(',').map(|x| x.1).unwrap_or(s); // allow data: URLs
@@ -412,6 +422,7 @@ async fn simulated_gcode(state: State<'_, AppState>, doc: Doc, machine: Machine)
 /// Save Machine Code for a laser whose jobs are binary: the job as the laser's plug-in writes it (a Ruida's `.rd`).
 #[tauri::command]
 async fn save_machine_file(state: State<'_, AppState>, path: String, doc: Doc, machine: Machine) -> R<()> {
+    allow_physical_laser()?;
     let images = state.images.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let store = images.lock().unwrap();
@@ -997,6 +1008,7 @@ fn jcz_save_cor(machine: Machine, path: String) -> R<()> {
 /// Galvo cards plugged in on raw USB (BSL, EZCAD): found by their USB numbers, nothing opened.
 #[tauri::command]
 async fn find_usb_lasers() -> R<Vec<usbscan::UsbLaser>> {
+    allow_physical_laser()?;
     tauri::async_runtime::spawn_blocking(usbscan::find).await.map_err(|e| e.to_string())
 }
 
@@ -1015,6 +1027,7 @@ fn usb_galvo_status(controller: &str) -> R<String> {
 /// Find my Laser: which USB ports have a laser controller on them (and its settings).
 #[tauri::command]
 async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
+    allow_physical_laser()?;
     if !state.sessions.lock().unwrap().is_empty() {
         return Err("Disconnect from the laser first, so its port is free to look at.".into());
     }
@@ -1024,6 +1037,7 @@ async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
 /// Add Laser wizard: can PiLight reach the laser over this connection? (doesn't connect)
 #[tauri::command]
 async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, address: String, machine: Machine) -> R<String> {
+    allow_physical_laser()?;
     // a network test of another laser is harmless while one is connected; a USB port (or USB xTool) is in use
     if !state.sessions.lock().unwrap().is_empty() && (kind == "serial" || linktest::is_usb(&address)) {
         return Err("PiLight is connected to a laser over USB: disconnect it first, then test.".into());
@@ -1048,6 +1062,7 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
 /// The USB speed a GRBL laser answers at on this port (its setting first, then the usual ones), if any.
 #[tauri::command]
 async fn serial_baud(state: State<'_, AppState>, port: String, baud: u32) -> R<Option<u32>> {
+    allow_physical_laser()?;
     if !state.sessions.lock().unwrap().is_empty() {
         return Ok(None);
     }
@@ -1057,6 +1072,7 @@ async fn serial_baud(state: State<'_, AppState>, port: String, baud: u32) -> R<O
 /// Find my Laser: lasers on this computer's networks (read-only; a few seconds).
 #[tauri::command]
 async fn find_network_lasers() -> R<Vec<linktest::NetLaser>> {
+    allow_physical_laser()?;
     let found = tauri::async_runtime::spawn_blocking(linktest::scan_network).await.map_err(|e| e.to_string())?;
     Ok(found)
 }
@@ -1064,6 +1080,7 @@ async fn find_network_lasers() -> R<Vec<linktest::NetLaser>> {
 /// Add Laser wizard, after a failed Test link: which known connection answers at this address? (read-only)
 #[tauri::command]
 async fn find_link(address: String, tried: String) -> R<linktest::Found> {
+    allow_physical_laser()?;
     let f = tauri::async_runtime::spawn_blocking(move || linktest::investigate(&address, &tried)).await.map_err(|e| e.to_string())?;
     connlog::line("·", &format!("Looked further: {}", f.text));
     Ok(f)
@@ -1079,6 +1096,7 @@ fn recordings_dir(app: &AppHandle) -> R<std::path::PathBuf> {
 /// Laser test: record another app (LightBurn, xTool Studio…) and the laser (`laserlink::recorder`).
 #[tauri::command]
 async fn recorder_start(app: AppHandle, host: String, ports: Option<Vec<u16>>, way: Option<recorder::Way>, baud: Option<u32>) -> R<String> {
+    allow_physical_laser()?;
     let (ports, way, baud) = (ports.unwrap_or_default(), way.unwrap_or(recorder::Way::Redirect), baud.unwrap_or(115200));
     tauri::async_runtime::spawn_blocking(move || {
         let dir = recordings_dir(&app)?;
@@ -1120,12 +1138,14 @@ fn recorder_clear() {
 /// Laser test: fetch the last job the manufacturer's app sent to a newer xTool (it goes with the report).
 #[tauri::command]
 async fn maker_job_fetch(app: AppHandle, address: String, key: String) -> R<String> {
+    allow_physical_laser()?;
     tauri::async_runtime::spawn_blocking(move || maker_job::fetch(&app, &address, &key)).await.map_err(|e| e.to_string())?
 }
 
 /// Find my Laser: pair with a found newer xTool and read which model it says it is (nothing moves or fires).
 #[tauri::command]
 async fn xtool_identify(app: AppHandle, address: String) -> R<xtool_identify::Identified> {
+    allow_physical_laser()?;
     tauri::async_runtime::spawn_blocking(move || xtool_identify::identify(&app, &address)).await.map_err(|e| e.to_string())?
 }
 
@@ -1345,39 +1365,6 @@ fn set_open_panels(app: AppHandle, panes: Vec<String>) {
     menu::set_open_panes(&app, panes);
 }
 
-/// The app used to be called SME-Burn, with its data in a folder named after
-/// the old identifier. On first launch as PiLight, copy anything the new
-/// folder doesn't have yet (material library, machines, macros, art library,
-/// job history, camera calibration, an unsaved autosave). The old folder is
-/// left as it was.
-fn migrate_old_data(app: &AppHandle) {
-    use tauri::Manager;
-    let Ok(new_dir) = app.path().app_data_dir() else { return };
-    let Some(parent) = new_dir.parent() else { return };
-    let old_dir = parent.join("com.stevemakeseverything.smeburn");
-    let marker = new_dir.join(".migrated-from-sme-burn");
-    if !old_dir.is_dir() || marker.exists() {
-        return;
-    }
-    if std::fs::create_dir_all(&new_dir).is_err() {
-        return;
-    }
-    if let Ok(entries) = std::fs::read_dir(&old_dir) {
-        for e in entries.flatten() {
-            let from = e.path();
-            if !from.is_file() {
-                continue;
-            }
-            let name = e.file_name().to_string_lossy().replace("autosave.smeb", "autosave.pilight");
-            let to = new_dir.join(&name);
-            if !to.exists() {
-                let _ = std::fs::copy(&from, &to);
-            }
-        }
-    }
-    let _ = std::fs::write(&marker, "Settings were copied here from the SME-Burn data folder.\n");
-}
-
 fn main() {
     // `pilight --mcp`: an AI assistant's connection to the running PiLight (no window)
     if std::env::args().skip(1).any(|a| a == "--mcp") {
@@ -1400,7 +1387,6 @@ fn main() {
                 .build(),
         )
         .setup(|app| {
-            migrate_old_data(app.handle());
             // the connection log sees the xTool clients' traffic and everything shown in the Console
             xtool::trace::set(|dir, text| connlog::line(dir, text));
             recorder::set_notes(|text| connlog::line("·", text));
@@ -1501,9 +1487,6 @@ fn main() {
             device_index::device_package_fetch,
             mcp::mcp_config,
             mcp::mcp_reply,
-            updater::update_check,
-            updater::update_install,
-            updater::update_failed,
             galvo_cal_cmd::galvo_cal_card,
             galvo_cal_cmd::galvo_cal_sheet,
             galvo_cal_cmd::galvo_cal_photo,

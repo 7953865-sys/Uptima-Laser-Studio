@@ -43,9 +43,6 @@ const PATHS: [Path, string, string, ReactNode][] = [
   ["custom", "Set it up myself", "Still not known? Describe it once, from scratch or a LightBurn file. It becomes a laser device file you can share.", ico("M4 20h4L19 9l-4-4L4 16zM13 7l4 4")],
 ];
 
-// the two badges under the ways of adding a laser
-const VIRTUAL_ICON = ico("M3 4h18v12H3zM8 20h8M12 16v4M12 7l3 1.5v3L12 13l-3-1.5v-3zM12 10v3M9 8.5l3 1.5 3-1.5");
-const STOP_ICON = ico("M8.2 2h7.6L22 8.2v7.6L15.8 22H8.2L2 15.8V8.2zM12 7v6M12 16.5v.5");
 
 export function AddLaserWizard() {
   const open = useStore((s) => s.addLaserOpen);
@@ -152,26 +149,13 @@ export function AddLaserWizard() {
             <>
               <p className="wiz-lead">{hasLasers ? "How would you like to add it?" : "Let's set up your first laser. How would you like to add it?"}</p>
               <div className="wiz-paths">
-                {PATHS.map(([p, title, text, icon]) => (
-                  <button key={p} className="wiz-path" onClick={() => { setTrial(false); setPath(p); go(p); }}>
+                {PATHS.filter(([p]) => p !== "find").map(([p, title, text, icon]) => (
+                  <button key={p} className="wiz-path" onClick={() => { setTrial(true); setPath(p); go(p); }}>
                     {icon}
                     <b>{title}</b>
                     <span>{text}</span>
                   </button>
                 ))}
-                <button className="wiz-path" onClick={() => { setTrial(true); setPath("model"); go("model"); }} title="Nothing is burned. Handy before your laser arrives, or to try things out">
-                  {VIRTUAL_ICON}
-                  <b>I don't have a laser yet</b>
-                  <span>Pick one you'd like to try. PiLight simulates it, with your jobs burning in a 3D window.</span>
-                </button>
-                <button className="wiz-path stop" onClick={() => {
-                  setTrial(false);
-                  go("trouble");
-                }}>
-                  {STOP_ICON}
-                  <b>My laser won't connect</b>
-                  <span>Test it step by step, or let PiLight record the app that works and learn from it.</span>
-                </button>
               </div>
               <p className="muted-text wiz-restore">
                 Have a backup from Laser Settings? <button className="link-btn" onClick={() => void openLaserBackup()}>Restore a laser from a backup…</button>
@@ -192,7 +176,7 @@ export function AddLaserWizard() {
           )}
           {step === "find" && <FindStep onPick={(m) => ready(m, true)} onCustom={(p) => { setPreset(p); go("custom"); }} base={base("diode-10w")} />}
           {step === "model" && <ModelStep onPick={(m) => ready(m, trial)} />}
-          {step === "custom" && <LaserDeviceEditor preset={path === "find" ? preset : null} onAdd={(m) => ready(m, path === "find" && !!preset)} stepBack={editorBack} />}
+          {step === "custom" && <LaserDeviceEditor preset={path === "find" ? preset : null} onAdd={(m) => ready(m, trial || (path === "find" && !!preset))} stepBack={editorBack} />}
           {step === "connect" && draft && <ConnectStep m={draft} up={up} onTested={setTested} />}
           {step === "name" && draft && (
             <div className="wiz-form">
@@ -201,7 +185,7 @@ export function AddLaserWizard() {
                 <span className="field-label">Name</span>
                 <input autoFocus value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && finish()} placeholder="e.g. Workshop diode" />
               </label>
-              <div className="muted-text">It's shown in the Laser panel. Change it any time in Laser Settings{trial ? ", and how the laser connects once you have it" : ""}.</div>
+              <div className="muted-text">It's shown in the Laser panel. Change it any time in Laser Settings.</div>
               {before && comesBack.length > 0 && (
                 <div className="wiz-variants">
                   <label className="toggle" title="Untick it to start fresh, or if this is a different laser of the same model">

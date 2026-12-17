@@ -1,4 +1,4 @@
-// About PiLight: opened from the menu or by clicking the logo in the toolbar.
+// Opened from the menu or by clicking the name in the toolbar.
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { setState, useStore } from "../lib/store";
@@ -13,11 +13,12 @@ export function AboutDialog() {
   const close = () => setState({ aboutOpen: false });
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
-      <div className="modal about-dialog" role="dialog" aria-label="About PiLight">
+      <div className="modal about-dialog" role="dialog" aria-label="About Uptima Laser Studio">
         <button className="icon-btn about-x" onClick={close} autoFocus>✕</button>
         <img className="about-logo" src={appIcon} alt="" />
         <div className="about-text">
-          <div className="brand about-name"><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>
+          <div className="about-name">Uptima Laser Studio</div>
+          <div className="about-version">Windows preview based on PiLight</div>
           {version && <div className="about-version">Version {version}</div>}
           <div className="about-legal">
             Copyright © 2026 PiLight Developers

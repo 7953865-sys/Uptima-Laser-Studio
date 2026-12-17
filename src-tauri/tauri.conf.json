@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PiLight",
+  "productName": "Uptima Laser Studio Preview",
   "version": "0.27.2",
-  "identifier": "com.stevemakeseverything.pilight",
+  "identifier": "com.uptimadesigns.laserstudio.preview",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "PiLight",
+        "title": "Uptima Laser Studio Preview",
         "width": 1280,
         "height": 1240,
         "center": true,
@@ -26,7 +26,7 @@
   "bundle": {
     "active": true,
     "copyright": "Copyright © 2026 PiLight Developers. Licensed under MIT or Apache-2.0.",
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

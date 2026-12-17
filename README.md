@@ -1,5 +1,7 @@
 # PiLight
 
+**Uptima Laser Studio Preview** is a Windows fork for tumbler job preparation. [Preview and build guide](docs/UPTIMA-WINDOWS-PREVIEW.md).
+
 Laser design and control for diode, CO2, fiber, MOPA and UV lasers, on Mac, Windows and Linux. Free and open source.
 
 **[Download PiLight](https://pilight.app)** · [Help and user guide](https://pilight.app/help/) ·

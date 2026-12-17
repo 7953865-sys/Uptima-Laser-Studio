@@ -311,7 +311,6 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "help.virtualLaser", &tr("Testing with the Virtual Laser"), None)?)
         .item(&item(app, "help.assistant", &tr("Using an AI Assistant"), None)?)
         .separator()
-        .item(&item(app, "help.connection", &tr("Test My Laser…"), None)?)
         .item(&item(app, "help.setup", &tr("Set Up My Laser…"), None)?)
         .separator()
         .item(&item(app, "help.report", &tr("Report a Problem…"), None)?)
@@ -320,8 +319,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     if !mac {
         help = help
             .separator()
-            .item(&item(app, "app.updates", &tr("Check for Updates…"), None)?)
-            .item(&item(app, "app.about", &tr("About PiLight"), None)?);
+            .item(&item(app, "app.about", &tr("About Uptima Laser Studio"), None)?);
     }
     let help = help.build()?;
 
@@ -329,8 +327,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     if mac {
         menus.push(
             SubmenuBuilder::new(app, tr("PiLight"))
-                .item(&item(app, "app.about", &tr("About PiLight"), None)?)
-                .item(&item(app, "app.updates", &tr("Check for Updates…"), None)?)
+                .item(&item(app, "app.about", &tr("About Uptima Laser Studio"), None)?)
                 .separator()
                 .item(&item(app, "app.prefs", &tr("Preferences…"), Some("Cmd+,"))?)
                 .item(&item(app, "app.settings", &tr("Laser Settings…"), Some("Cmd+Shift+,"))?)

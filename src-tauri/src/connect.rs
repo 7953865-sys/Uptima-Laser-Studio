@@ -89,6 +89,7 @@ pub fn connect(app: AppHandle, state: &State<AppState>, id: u64, kind: &str, add
     if kind == "virtual" {
         return stream(&cx, kind, address, machine, Flow::grbl());
     }
+    crate::allow_physical_laser()?;
     route(kind, &machine)?.open(&cx, kind, address, machine)
 }
 
