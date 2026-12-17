@@ -27,6 +27,9 @@ export interface DriverProfile {
   family?: string;
   /** this profile's option values, where they differ from the option's default */
   options?: Record<string, string>;
+  /** the physical connections this profile's lasers have, where they differ from the driver's `connect.links`
+   *  (the P2 / P2S: a gantry that also shows up as a network adapter on its USB cable) */
+  links?: Partial<Record<"usb" | "wifi" | "ethernet", string>>;
 }
 
 /** A choice the driver has code for (docs/PIDEV.md §6.3). Each profile has a value; a device may pick another with
@@ -269,8 +272,11 @@ export const DRIVERS: DriverDescriptor[] = [
     motion: ["gantry", "galvo"], kinds: ["diode", "co2", "fiber", "mopa", "uv"], links: ["usb", "wifi", "ethernet"],
     profiles: {
       x1: { base: "xtool-x1", family: "xtool-v2" },
-      p2: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "upload", camera: "overview", focus: "bedLift" } },
-      p3: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "liftTable", camera: "lidOpen", focus: "bedLift" } },
+      // the P-series on its USB cable shows up as a network adapter, as the galvos do; PiLight finds it (address "usb")
+      p2: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "upload", camera: "overview", focus: "bedLift" },
+        links: { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } },
+      p3: { base: "xtool-p2", family: "xtool-v2", options: { rasterRules: "pSeries", jobFormat: "gcode", jobStart: "liftTable", camera: "lidOpen", focus: "bedLift" },
+        links: { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } },
       f1: { base: "xtool-f1", family: "xtool-v2" },
       f2: { base: "xtool-f2", family: "xtool-v2" },
       "f2-ultra": { base: "xtool-f2ultra", family: "xtool-v2", options: { passes: "repeat" } },

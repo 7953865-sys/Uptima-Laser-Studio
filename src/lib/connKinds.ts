@@ -56,10 +56,12 @@ export const LINK_LABEL: Record<LinkKind, string> = { usb: "USB", wifi: "Wi-Fi",
 
 /** The physical connections (USB, Wi-Fi, Ethernet) this laser has, and the PiLight connection each one uses.
  *  Empty for lasers that don't connect (virtual, file only). */
-export function linksFor(m: Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "motion"> | null): Partial<Record<LinkKind, ConnKind>> {
+export function linksFor(m: (Pick<Machine, "controller" | "family" | "fileOnly" | "virtualLaser" | "motion"> & { profile?: string }) | null): Partial<Record<LinkKind, ConnKind>> {
   if (m?.virtualLaser || m?.fileOnly) return {};
-  const c = ownDriver(m)?.connect ?? DEFAULT_CONNECT;
-  return ((m?.motion === "galvo" && c.galvoLinks) || c.links) as Partial<Record<LinkKind, ConnKind>>;
+  const d = ownDriver(m);
+  const c = d?.connect ?? DEFAULT_CONNECT;
+  const own = m?.profile ? d?.profiles?.[m.profile]?.links : undefined;
+  return (own || (m?.motion === "galvo" && c.galvoLinks) || c.links) as Partial<Record<LinkKind, ConnKind>>;
 }
 
 /** The laser's physical connection: as chosen, or guessed from its connection type. */

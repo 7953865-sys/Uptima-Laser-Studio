@@ -687,7 +687,8 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     const xt = m?.controller === "xtool" ? m.family : "";
     if (xt === "xtool-d") return { usb: "serial", wifi: "xtool-wifi" };
     if (xt === "xtool-s1") return { usb: "serial" };
-    if (xt === "xtool-v2") return m?.motion === "galvo" ? { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } : { wifi: "xtool-v2", ethernet: "xtool-v2" };
+    // the P2 / P2S and P3 also connect on their USB cable (2026-12-17, the user), as the galvos do
+    if (xt === "xtool-v2") return m?.motion === "galvo" || ["p2", "p3"].includes((m as { profile?: string } | null)?.profile ?? "") ? { usb: "xtool-v2", wifi: "xtool-v2", ethernet: "xtool-v2" } : { wifi: "xtool-v2", ethernet: "xtool-v2" };
     if (m?.controller === "bsl" || m?.controller === "bjjcz") return { usb: "usb-galvo" };
     return { usb: "serial", wifi: "tcp", ethernet: "tcp" };
   };

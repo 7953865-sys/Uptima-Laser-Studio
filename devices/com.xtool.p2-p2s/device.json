@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.xtool.p2-p2s",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "xTool",
   "model": "P2 / P2S",
   "author": "PiLight",
@@ -15,5 +15,6 @@
     "features": { "camera": true }
   },
   "driver": { "id": "xtool-v2", "settings": { "profile": "p2" } },
-  "connect": { "start": "wifi", "wifi": {}, "ethernet": {}, "reportsAs": ["P2", "P2S"] }
+  "connect": { "start": "wifi", "wifi": {},
+    "usb": {}, "ethernet": {}, "reportsAs": ["P2", "P2S"] }
 }
