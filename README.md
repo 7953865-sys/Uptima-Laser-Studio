@@ -57,6 +57,15 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 0.27.1
+
+- **xTool P2 and P2S work:** jobs and the overview camera now work on a real P2S. Fills and pictures are sent as lines,
+  as xTool Studio does. There's no Measure on them yet, so type the material height. Frame is still off.
+- **USB for the xTool P2, P2S and P3:** on their USB cable they show up as a network connection, and PiLight finds them
+  there as well as on Wi-Fi and Ethernet.
+- **Steadier jobs on the newer xTools:** a laser's "ready" or progress report that arrives at the wrong moment is no
+  longer missed, so a job that started isn't reported as refused.
+
 ### 0.27.0
 
 - **An eraser:** swipe over shapes to erase them (**X**, beside the pointer at the top of the tool rail). Across a shape it
