@@ -1,10 +1,15 @@
-//! Ruida controllers over the network (UDP). PROTOTYPE, 2026-12-14: written from public descriptions of the protocol
+//! Ruida controllers over the network (UDP) or their USB cable. PROTOTYPE, 2026-12-14: written from public descriptions of the protocol
 //! (sources in `pilight_core::ruida_job`) and tried only against a stand-in (`crates/core/examples/virtual-ruida`),
 //! never a real Ruida.
 //!
 //! PiLight sends packets to the laser's port 50200 and listens on this computer's 40200, where a Ruida always answers
 //! (so one program at a time can talk to one, RDWorks or LightBurn included). Every packet is acknowledged with one
 //! byte; questions (`DA 00`) then get a second packet with the value.
+//!
+//! Over USB the controller is an FTDI serial port (0403:6001). The same scrambled commands go down it with no checksum
+//! and no acknowledgements (the port's hardware flow control holds PiLight back), and a question's answer comes back as
+//! 9 bytes. The key can't be found there: a question scrambled with the wrong key can read as the start of a command
+//! that acts, so PiLight uses the key chosen in Laser Settings, else 88 (most controllers), as other Ruida programs do.
 //!
 //! How a job starts is the laser's `jobStart` option: "panel" (default) stores it on the controller and the user starts
 //! it at the laser's panel; "run" sends it to run at once.
@@ -13,6 +18,7 @@
 //! settings (`DA 01`), and packets of a job are never sent twice unless the laser asks (a repeated packet would
 //! repeat its relative moves).
 
+use std::io::{Read, Write};
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 
 use super::*;
@@ -36,13 +42,12 @@ impl Connect for RuidaConnect {
     }
     fn opens(&self, kind: &str, _m: &Machine) -> Result<bool, String> {
         match kind {
-            "ruida" => Ok(true),
-            "serial" => Err("PiLight reaches Ruida lasers over the network only so far. Connect the laser with an Ethernet cable.".into()),
+            "ruida" | "serial" => Ok(true),
             _ => Ok(false),
         }
     }
-    fn open(&self, cx: &Cx, _kind: &str, address: &str, machine: Machine) -> Result<(), String> {
-        let (link, about) = open(address, ruida::UDP_TO_LASER, ruida::UDP_FROM_LASER, ruida::key_of(&machine))?;
+    fn open(&self, cx: &Cx, kind: &str, address: &str, machine: Machine) -> Result<(), String> {
+        let (link, about) = if kind == "serial" { open_usb(address, ruida::key_of(&machine))? } else { open(address, ruida::UDP_TO_LASER, ruida::UDP_FROM_LASER, ruida::key_of(&machine))? };
         cx.start(move |app, rx| run_ruida(app, rx, link, about, machine));
         Ok(())
     }
@@ -51,6 +56,12 @@ impl Connect for RuidaConnect {
 /// What a Ruida at this address says it is (Test link, the Add Laser wizard). Nothing moves.
 pub fn identify(address: &str, m: &Machine) -> Result<String, String> {
     let (_, a) = open(address, ruida::UDP_TO_LASER, ruida::UDP_FROM_LASER, ruida::key_of(m))?;
+    Ok(a.name())
+}
+
+/// What a Ruida on this USB port says it is (Test link). Nothing moves.
+pub fn identify_usb(port: &str, m: &Machine) -> Result<String, String> {
+    let (_, a) = open_usb(port, ruida::key_of(m))?;
     Ok(a.name())
 }
 
@@ -102,9 +113,42 @@ fn scan_on(hosts: &[std::net::Ipv4Addr], to_port: u16, from_port: u16) -> Vec<(S
 
 // ------------------------------------------------------------------ the link
 
+/// What a Ruida's USB cable looks like to PiLight: a port to write to and read from (a real serial port, or the
+/// stand-in's in the tests).
+trait UsbPort: Send {
+    fn write_all(&mut self, b: &[u8]) -> std::io::Result<()>;
+    /// What came, waiting up to `wait` for anything (0: nothing came).
+    fn read(&mut self, buf: &mut [u8], wait: Duration) -> std::io::Result<usize>;
+    /// Forget what came and hasn't been read.
+    fn clear_input(&mut self);
+}
+
+impl UsbPort for Box<dyn serialport::SerialPort> {
+    fn write_all(&mut self, b: &[u8]) -> std::io::Result<()> {
+        // the laser may hold PiLight back while it's busy (storing a job): as long as a packet may wait on the network
+        let _ = self.set_timeout(ACK_WAIT);
+        Write::write_all(self, b)?;
+        self.flush()
+    }
+    fn read(&mut self, buf: &mut [u8], wait: Duration) -> std::io::Result<usize> {
+        let _ = self.set_timeout(wait.max(Duration::from_millis(1)));
+        match Read::read(self, buf) {
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Ok(0),
+            r => r,
+        }
+    }
+    fn clear_input(&mut self) {
+        let _ = self.clear(serialport::ClearBuffer::Input);
+    }
+}
+
+enum Wire {
+    Udp { sock: UdpSocket, to: SocketAddr },
+    Usb { port: Box<dyn UsbPort>, name: String },
+}
+
 struct Link_ {
-    sock: UdpSocket,
-    to: SocketAddr,
+    wire: Wire,
     key: u8,
     /// answers that came while waiting for an acknowledgement
     early: Vec<Vec<u8>>,
@@ -141,35 +185,89 @@ fn open(address: &str, to_port: u16, from_port: u16, key: Option<u8>) -> Result<
         .ok_or_else(|| format!("{host} has no IPv4 address."))?;
     let sock = UdpSocket::bind(("0.0.0.0", from_port))
         .map_err(|e| format!("Another program is already listening for a Ruida on this computer (UDP port {from_port}: {e}). Close RDWorks, LightBurn or the other laser's connection, then try again."))?;
-    let mut l = Link_ { sock, to, key: key.unwrap_or(ruida::MAGICS[0]), early: Vec::new() };
+    let mut l = Link_ { wire: Wire::Udp { sock, to }, key: key.unwrap_or(ruida::MAGICS[0]), early: Vec::new() };
     if key.is_none() {
         l.find_key().map_err(|e| format!("{e} ({host})"))?;
     }
     let card = l
         .get(ruida::MEM_CARD)
         .map_err(|e| format!("No Ruida answered at {host}: {}. Check the address on the laser's panel, and that the laser is on this network.", e.text()))?;
-    let bed = match (l.get(ruida::MEM_BED_X), l.get(ruida::MEM_BED_Y)) {
-        (Ok(x), Ok(y)) if x > 0 && y > 0 => Some((x as f64 / 1000.0, y as f64 / 1000.0)),
-        _ => None,
-    };
-    let about = About { card, key: l.key, bed };
+    let about = l.about(card);
+    Ok((l, about))
+}
+
+/// A Ruida on its USB cable, at this serial port.
+fn open_usb(port: &str, key: Option<u8>) -> Result<(Link_, About), String> {
+    let name = port.trim();
+    if name.is_empty() {
+        return Err("Choose the laser's USB port first (plug the laser in and switch it on).".into());
+    }
+    // the controller's USB chip is a FIFO, so the speed is only nominal; flow control is what paces PiLight
+    let p = serialport::new(name, 115_200)
+        .flow_control(serialport::FlowControl::Hardware)
+        .timeout(Duration::from_millis(50))
+        .open()
+        .map_err(|e| format!("Couldn't open {name}: {e}. Close RDWorks, LightBurn or anything else using the laser, then try again."))?;
+    usb_link(Box::new(p), name, key)
+}
+
+fn usb_link(port: Box<dyn UsbPort>, name: &str, key: Option<u8>) -> Result<(Link_, About), String> {
+    let mut l = Link_ { wire: Wire::Usb { port, name: name.into() }, key: key.unwrap_or(ruida::MAGICS[0]), early: Vec::new() };
+    let card = l.get(ruida::MEM_CARD).map_err(|e| {
+        let k = if key.is_some() { "the controller key chosen in Laser Settings" } else { "key 88, which most controllers use" };
+        format!("No Ruida answered on {name}: {}. Check that the laser is on and this is its port. PiLight asked with {k}: if the laser's controller uses another, choose it in Laser Settings ▸ Machine & Work Area ▸ Controller key.", e.text())
+    })?;
+    let about = l.about(card);
     Ok((l, about))
 }
 
 impl Link_ {
+    /// Where the laser is: its address, or its USB port.
+    fn place(&self) -> String {
+        match &self.wire {
+            Wire::Udp { to, .. } => to.ip().to_string(),
+            Wire::Usb { name, .. } => name.clone(),
+        }
+    }
+
+    /// The rest of what it says about itself, after its card number.
+    fn about(&mut self, card: i64) -> About {
+        let bed = match (self.get(ruida::MEM_BED_X), self.get(ruida::MEM_BED_Y)) {
+            (Ok(x), Ok(y)) if x > 0 && y > 0 => Some((x as f64 / 1000.0, y as f64 / 1000.0)),
+            _ => None,
+        };
+        About { card, key: self.key, bed }
+    }
+
     /// The next packet from the laser, within `wait`.
     fn hear(&mut self, wait: Duration) -> Result<Option<Vec<u8>>, Fail> {
         let end = Instant::now() + wait;
         let mut b = [0u8; 2048];
+        let (sock, to) = match &mut self.wire {
+            Wire::Udp { sock, to } => (sock, *to),
+            // USB: whatever has come (it's a stream, not packets)
+            Wire::Usb { port, .. } => loop {
+                let left = end.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Ok(None);
+                }
+                match port.read(&mut b, left) {
+                    Ok(0) => {}
+                    Ok(n) => return Ok(Some(b[..n].to_vec())),
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(e) => return Err(Fail::Net(format!("the laser's USB connection failed: {e}"))),
+                }
+            },
+        };
         loop {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Ok(None);
             }
-            self.sock.set_read_timeout(Some(left.max(Duration::from_millis(1)))).map_err(|e| Fail::Net(e.to_string()))?;
-            match self.sock.recv_from(&mut b) {
+            sock.set_read_timeout(Some(left.max(Duration::from_millis(1)))).map_err(|e| Fail::Net(e.to_string()))?;
+            match sock.recv_from(&mut b) {
                 // only this laser (a second Ruida answers to the same port)
-                Ok((n, from)) if n > 0 && from.ip() == self.to.ip() => return Ok(Some(b[..n].to_vec())),
+                Ok((n, from)) if n > 0 && from.ip() == to.ip() => return Ok(Some(b[..n].to_vec())),
                 Ok(_) => {}
                 // Windows reports a closed port at the other end as a reset: the laser may still be starting
                 Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::Interrupted) => {}
@@ -181,18 +279,32 @@ impl Link_ {
     /// Forget anything that came late.
     fn hush(&mut self) {
         self.early.clear();
-        let mut b = [0u8; 2048];
-        if self.sock.set_nonblocking(true).is_ok() {
-            while self.sock.recv_from(&mut b).is_ok() {}
+        match &mut self.wire {
+            Wire::Udp { sock, .. } => {
+                let mut b = [0u8; 2048];
+                if sock.set_nonblocking(true).is_ok() {
+                    while sock.recv_from(&mut b).is_ok() {}
+                }
+                let _ = sock.set_nonblocking(false);
+            }
+            Wire::Usb { port, .. } => port.clear_input(),
         }
-        let _ = self.sock.set_nonblocking(false);
     }
 
     /// Send a packet of commands and wait for its acknowledgement. Sent again only when the laser asks.
     fn send(&mut self, commands: &[u8], wait: Duration) -> Result<(), Fail> {
+        let to = match &mut self.wire {
+            Wire::Udp { to, .. } => *to,
+            // USB: no checksum and no acknowledgement; the port's flow control holds PiLight back while the laser is busy
+            Wire::Usb { port, .. } => {
+                let b: Vec<u8> = commands.iter().map(|&c| ruida::scramble(c, self.key)).collect();
+                return port.write_all(&b).map_err(|e| Fail::Net(format!("couldn't send to the laser over USB: {e}")));
+            }
+        };
         let p = ruida::udp_packet(commands, self.key);
         for _ in 0..4 {
-            self.sock.send_to(&p, self.to).map_err(|e| Fail::Net(format!("couldn't send to the laser: {e}")))?;
+            let Wire::Udp { sock, .. } = &self.wire else { unreachable!() };
+            sock.send_to(&p, to).map_err(|e| Fail::Net(format!("couldn't send to the laser: {e}")))?;
             let end = Instant::now() + wait;
             loop {
                 let Some(d) = self.hear(end.saturating_duration_since(Instant::now()))? else { return Err(Fail::Silent) };
@@ -211,20 +323,43 @@ impl Link_ {
         Err(Fail::Refused)
     }
 
+    /// Send an order (Stop, Pause, a move…) and make sure the laser heard it. On the network its acknowledgement says
+    /// so; USB has none, so the laser is asked its status straight after: no answer, not heard.
+    fn order(&mut self, commands: &[u8]) -> Result<(), Fail> {
+        self.send(commands, QUICK)?;
+        if matches!(self.wire, Wire::Usb { .. }) {
+            self.get(ruida::MEM_STATUS)?;
+        }
+        Ok(())
+    }
+
     /// Ask for a value.
     fn get(&mut self, mem: u16) -> Result<i64, Fail> {
         self.hush();
         let q = ruida::ask(mem);
         self.send(&q, QUICK)?;
         let end = Instant::now() + QUICK;
+        let usb = matches!(self.wire, Wire::Usb { .. });
+        let a = [q[0], 0x01, q[2], q[3]];
+        // USB brings a stream: the answer's 9 bytes may come in pieces
+        let mut got = Vec::new();
         loop {
             let d = match self.early.pop() {
                 Some(d) => d,
                 None => self.hear(end.saturating_duration_since(Instant::now()))?.ok_or(Fail::Silent)?,
             };
+            if usb {
+                got.extend(d);
+                let un = ruida::unscramble_all(&got, self.key);
+                if let Some(at) = un.windows(4).position(|w| w == a) {
+                    if un.len() >= at + 9 {
+                        return Ok(read5(&un[at + 4..]));
+                    }
+                }
+                continue;
+            }
             let un = ruida::unscramble_all(&d, self.key);
             // the answer alone, or after a checksum
-            let a = [q[0], 0x01, q[2], q[3]];
             for at in [0, 2] {
                 if un.len() >= at + 9 && un[at..at + 4] == a {
                     return Ok(read5(&un[at + 4..]));
@@ -238,7 +373,9 @@ impl Link_ {
         let mut odd = None;
         for _ in 0..3 {
             self.hush();
-            self.sock.send_to(&ruida::udp_packet(&[ruida::ENQ], ruida::MAGICS[0]), self.to).map_err(|e| format!("Couldn't send to the laser: {e}"))?;
+            // only on the network: over USB the controller doesn't answer it (see the top of this file)
+            let Wire::Udp { sock, to } = &self.wire else { return Ok(()) };
+            sock.send_to(&ruida::udp_packet(&[ruida::ENQ], ruida::MAGICS[0]), *to).map_err(|e| format!("Couldn't send to the laser: {e}"))?;
             while let Some(d) = self.hear(Duration::from_secs(1)).map_err(|e| e.text())? {
                 if d.len() != 1 {
                     continue;
@@ -299,7 +436,7 @@ pub(super) struct RuidaSession {
 
 fn run_ruida<R: Runtime>(app: AppHandle<R>, rx: Receiver<Cmd>, link: Link_, about: About, m: Machine) {
     let h = Host { app: &app, rx: &rx };
-    h.console("info", format!("Connected to a {} at {} (key {:02X}).", about.name(), link.to.ip(), about.key));
+    h.console("info", format!("Connected to a {} at {} (key {:02X}).", about.name(), link.place(), about.key));
     h.console("info", "PiLight's Ruida support is a first version that has not run on a real laser yet. Stay at the laser, and try a small job at low power first.".into());
     if let Some((w, d)) = about.bed.filter(|(w, d)| (w - m.bed_w).abs() > 1.0 || (d - m.bed_h).abs() > 1.0) {
         h.console("error", format!("The laser says its work area is {w:.0} × {d:.0} mm, but PiLight has {:.0} × {:.0} mm. Change it in Laser Settings ▸ Machine & Work Area, or jobs will land in the wrong place.", m.bed_w, m.bed_h));
@@ -319,7 +456,7 @@ fn progress<R: Runtime>(h: &Host<R>, running: bool, est_s: f64, elapsed_s: f64, 
 impl RuidaSession {
     fn order<R: Runtime>(&mut self, h: &Host<R>, c: &[u8], what: &str) -> bool {
         self.link.hush();
-        match self.link.send(c, QUICK) {
+        match self.link.order(c) {
             Ok(()) => {
                 self.heard = Instant::now();
                 true
@@ -432,7 +569,7 @@ impl RuidaSession {
     fn halt<R: Runtime>(&mut self, h: &Host<R>) -> bool {
         for _ in 0..4 {
             self.link.hush();
-            if self.link.send(&[0xD8, 0x01], QUICK).is_ok() {
+            if self.link.order(&[0xD8, 0x01]).is_ok() {
                 self.heard = Instant::now();
                 return true;
             }

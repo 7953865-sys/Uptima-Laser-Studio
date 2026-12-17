@@ -604,7 +604,8 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     cameraFromDriver: (m: Machine) => !!xtoolProfileFor(m) || (m.controller === "xtool" && m.family === "xtool-v2"),
     autoFocusMatters: (m: Machine) => m.controller === "bsl",
     canAutoFocus: (s: S) => s.connKind === "usb-galvo" && s.machine.controller === "bsl" && !!s.machine.autoFocus,
-    upload: (s: S) => s.connKind === "xtool-v2" || s.connKind === "xtool-wifi",
+    // …and since 2026-12-17 a Ruida on its USB cable (a serial port), as on the network
+    upload: (s: S) => s.connKind === "xtool-v2" || s.connKind === "xtool-wifi" || (s.connKind === "serial" && s.machine.controller === "ruida"),
     buttonResumes: (s: S) => s.connKind === "xtool-v2",
     headCamOk: (s: S) => s.connKind === "xtool-v2" && s.machine.family === "xtool-v2" && s.machine.motion === "gantry" && !!xtoolProfileFor(s.machine),
     fieldCam: (m: Machine) => m.controller === "xtool" && m.family === "xtool-v2" && (m.motion === "galvo" || !xtoolProfileFor(m)),
@@ -796,13 +797,14 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(sized("X1", 20, 610, 465) && sized("X1", 40, 610, 465) && sized("X1", 60, 595, 455), "Aliencell X1: 610 × 465 mm (60 W: 595 × 455), a camera");
 }
 
-// Ruida lasers (a prototype, 2026-12-14): the network only, jobs as its own file, stored and started at its panel
+// Ruida lasers (a prototype, 2026-12-14; USB 2026-12-17): the network or USB, jobs as its own file, stored and started at its panel
 // unless the user chooses otherwise
 {
   const r = LASER_CATALOG.find((c) => c.maker === "Ruida")!.models.map((x) => fromCatalog(profiles, "Ruida", x, 80)!);
   const m = r[0];
   ok(r.length === 1 && driverOf(m)?.id === "ruida" && m.controller === "ruida" && m.origin === "rearRight" && m.watts === 80, "the Ruida laser is on the Ruida driver, X from the right");
-  ok(same(connKindsFor(m), [["ruida", "Network"]]) && same(linksFor(m), { ethernet: "ruida", wifi: "ruida" }), "Ruida: network only");
+  ok(same(connKindsFor(m), [["ruida", "Network"], ["serial", "USB"]]) && same(linksFor(m), { usb: "serial", ethernet: "ruida", wifi: "ruida" }), "Ruida: the network or USB");
+  ok(linkCaps({ machine: m, connKind: "serial" }).plannedJob && linkCaps({ machine: m, connKind: "serial" }).upload && !linkCaps({ machine: profiles[0], connKind: "serial" }).plannedJob, "Ruida on USB: planned jobs, sent whole, as on the network (GRBL on USB isn't)");
   ok(linkCaps({ machine: m, connKind: "ruida" }).plannedJob && linkCaps({ machine: m, connKind: "ruida" }).upload && !linkCaps({ machine: m, connKind: "ruida" }).noPause, "Ruida: planned jobs, sent whole; pause works");
   ok(capsFor(m).panelStart && capsFor({ ...m, options: {} }).panelStart && !capsFor({ ...m, options: { jobStart: "run" } }).panelStart, "Ruida: Start stores the job unless the user chose to run it at once");
   ok(capsFor(m).jog && capsFor(m).noRotary && !capsFor(m).gcodeJobs && !capsFor(m).grblCommands && !!capsFor(m).note, "Ruida: jogs, no rotary, no G-code, and says it's a first version");

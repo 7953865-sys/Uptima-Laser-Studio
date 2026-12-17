@@ -151,6 +151,10 @@ fn serial(port: &str, machine: &Machine) -> Result<String, String> {
     if port.is_empty() {
         return Err("Choose the laser's USB port first.".into());
     }
+    // a Ruida reads anything it's sent as scrambled commands, so it never gets the GRBL check: it's asked what it is
+    if machine.controller == Controller::Ruida {
+        return Ok(format!("A {} answered on {port}.", crate::session::ruida_identify_usb(port, machine)?));
+    }
     // the laser's own speed first, then the other usual ones (the wizard switches to the one that answers)
     if let Some((baud, lines)) = crate::probe::find_baud(port, machine.baud) {
         let fw = lines

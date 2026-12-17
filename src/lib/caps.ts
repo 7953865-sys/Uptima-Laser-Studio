@@ -119,7 +119,7 @@ const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; control
   // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
   // pause, carry on and stop only with the laser's button: Aliencell Space has none either (the user, 2026-12-08)
   aliencell: { upload: true, plannedJob: true, tools: true, controlsOnLaser: true },
-  // a Ruida on the network: the planned job goes up as its own file
+  // a Ruida on the network or its USB cable: the planned job goes up as its own file
   ruida: { upload: true, plannedJob: true },
   // no pause was ever recorded on a galvo card: Stop is all PiLight has
   "usb-galvo": { autoFocus: true, plannedJob: true, noPause: true },
@@ -141,8 +141,10 @@ export interface LinkCaps {
 }
 
 export function linkCaps(s: { connKind?: string | null; machine?: Machine | null }): LinkCaps {
-  const l = (s.connKind && LINKS[s.connKind]) || {};
   const m = s.machine;
+  // a Ruida's USB cable is a serial port, but the Ruida driver runs it as on the network
+  const kind = s.connKind === "serial" && m?.controller === "ruida" ? "ruida" : s.connKind;
+  const l = (kind && LINKS[kind]) || {};
   return {
     upload: !!l.upload,
     buttonResumes: !!l.buttonResumes,

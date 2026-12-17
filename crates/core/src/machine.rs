@@ -42,7 +42,7 @@ pub enum Controller {
     Bsl,
     /// xTool machines (proprietary protocol over USB / Wi-Fi; driver planned)
     Xtool,
-    /// Ruida DSP controllers over the network (prototype)
+    /// Ruida DSP controllers over the network or USB (prototype)
     Ruida,
 }
 

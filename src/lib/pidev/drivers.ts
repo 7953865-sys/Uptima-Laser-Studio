@@ -346,11 +346,11 @@ export const DRIVERS: DriverDescriptor[] = [
   },
   {
     // Ruida controllers on the network (src-tauri/src/session/ruida.rs, crates/core/src/ruida_job.rs): a first version
-    // from public descriptions of the protocol, never run on a real one (2026-12-14). USB isn't done: save the job as an
-    // .rd file and carry it to the laser on a USB stick.
+    // from public descriptions of the protocol, never run on a real one (2026-12-14). Its USB cable since 2026-12-17
+    // (an FTDI serial port); a job can also be saved as an .rd file for a USB stick.
     id: "ruida", version: 1, name: "Ruida DSP (prototype)", controller: "ruida", label: "Ruida",
     note: "Ruida support is a first version that hasn't run on a real laser yet. Stay at the laser, and try a small job at low power first.",
-    motion: ["gantry"], kinds: ["co2"], links: ["ethernet", "wifi", "file"],
+    motion: ["gantry"], kinds: ["co2"], links: ["usb", "ethernet", "wifi", "file"],
     baseByKind: { co2: "co2-ruida" },
     caps: { jog: true, noRotary: true },
     options: {
@@ -361,11 +361,11 @@ export const DRIVERS: DriverDescriptor[] = [
       },
       magic: {
         values: ["auto", "88", "10", "11", "13", "16", "1a", "33", "34", "38", "60", "75", "76", "77", "83", "99", "a1"], default: "auto",
-        hint: "How the controller scrambles what it's sent, by model. PiLight works it out when it connects; .rd files saved for a USB stick use 88 unless another is chosen",
-        user: { label: "Controller key", values: { auto: "Found when connecting", "88": "88 (most controllers)" } },
+        hint: "How the controller scrambles what it's sent, by model. PiLight works it out when it connects on the network; over USB, and in .rd files saved for a USB stick, it uses 88 unless another is chosen",
+        user: { label: "Controller key", values: { auto: "Found when connecting (88 on USB)", "88": "88 (most controllers)" } },
       },
     },
-    connect: { kinds: [["ruida", "Network"]], links: { ethernet: "ruida", wifi: "ruida" } },
+    connect: { kinds: [["ruida", "Network"], ["serial", "USB"]], links: { usb: "serial", ethernet: "ruida", wifi: "ruida" } },
     layerFields: {
       default: ["speed", "power", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
       optional: [],

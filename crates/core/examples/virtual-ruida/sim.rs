@@ -204,6 +204,53 @@ impl Sim {
     }
 }
 
+/// The stand-in on a USB cable: the computer's end of it. What's written is taken as commands (scrambled, no checksum,
+/// no acknowledgements); answers come back as their 9 scrambled bytes.
+#[allow(dead_code)] // the tests use it; the stand-in program is on the network only
+pub struct UsbEnd {
+    state: Arc<Mutex<State>>,
+    key: u8,
+    bed: (f64, f64),
+    out: std::collections::VecDeque<u8>,
+}
+
+#[allow(dead_code)]
+impl UsbEnd {
+    pub fn write(&mut self, b: &[u8]) {
+        let mut s = self.state.lock().unwrap();
+        if s.deaf {
+            return;
+        }
+        let un = unscramble_all(b, self.key);
+        for c in split(&un) {
+            if let Some(a) = s.take(c, self.bed) {
+                self.out.extend(a.iter().map(|&x| scramble(x, self.key)));
+            }
+        }
+    }
+    /// What has come back, up to `buf`'s length.
+    pub fn read(&mut self, buf: &mut [u8]) -> usize {
+        let n = buf.len().min(self.out.len());
+        for (i, b) in self.out.drain(..n).enumerate() {
+            buf[i] = b;
+        }
+        n
+    }
+    pub fn clear(&mut self) {
+        self.out.clear();
+    }
+}
+
+impl Sim {
+    /// A stand-in on a USB cable instead of the network.
+    #[allow(dead_code)]
+    pub fn usb(key: u8, bed: (f64, f64)) -> (Sim, UsbEnd) {
+        let state = Arc::new(Mutex::new(State { speed: 100_000.0, ..Default::default() }));
+        let end = UsbEnd { state: state.clone(), key, bed, out: Default::default() };
+        (Sim { state, port: 0, stop: Arc::new(AtomicBool::new(false)) }, end)
+    }
+}
+
 impl Drop for Sim {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);

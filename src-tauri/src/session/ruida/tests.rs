@@ -1,6 +1,6 @@
 //! The Ruida session end to end against the stand-in controller, as the app runs it.
 
-use super::sim::Sim;
+use super::sim::{Sim, UsbEnd};
 use super::*;
 use pilight_core::model::{Layer, LayerMode, Pt};
 use pilight_core::plan::{Job as Plan, Mv, Section};
@@ -33,6 +33,37 @@ fn rig(key: u8) -> Rig {
     let back = free_port();
     let sim = Sim::start(0, back, key, (900.0, 600.0), false).unwrap();
     let (link, about) = open("127.0.0.1", sim.port, back, None).unwrap();
+    rig_on(sim, link, about, key)
+}
+
+impl UsbPort for UsbEnd {
+    fn write_all(&mut self, b: &[u8]) -> std::io::Result<()> {
+        self.write(b);
+        Ok(())
+    }
+    fn read(&mut self, buf: &mut [u8], wait: Duration) -> std::io::Result<usize> {
+        let end = Instant::now() + wait;
+        loop {
+            let n = UsbEnd::read(self, buf);
+            if n > 0 || Instant::now() >= end {
+                return Ok(n);
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    fn clear_input(&mut self) {
+        self.clear();
+    }
+}
+
+/// The same, with the stand-in on a USB cable (`key`: the one chosen in Laser Settings, if any).
+fn rig_usb(key: u8, chosen: Option<u8>) -> Rig {
+    let (sim, end) = Sim::usb(key, (900.0, 600.0));
+    let (link, about) = usb_link(Box::new(end), "/dev/cu.usbserial-test", chosen).unwrap();
+    rig_on(sim, link, about, key)
+}
+
+fn rig_on(sim: Sim, link: Link_, about: About, key: u8) -> Rig {
     assert_eq!((about.key, about.bed), (key, Some((900.0, 600.0))));
     let app = tauri::test::mock_app();
     let h = app.handle().clone();
@@ -225,5 +256,69 @@ fn a_job_it_cannot_do_is_refused_aloud() {
     r.wait("laser-alert", "focus");
     r.wait("laser-upload", "failed");
     assert!(r.sim.state.lock().unwrap().files.is_empty());
+    r.end();
+}
+
+#[test]
+fn on_usb_a_job_is_stored_then_followed_from_the_panel() {
+    let r = rig_usb(0x88, None);
+    r.wait("laser-console", "Connected to a Ruida controller (card 6510, 900 × 600 mm) at /dev/cu.usbserial-test (key 88).");
+    r.send(Cmd::JobV2(job(2000), Box::new(laser(false)), 0.0, String::new()));
+    r.wait("laser-console", "The job is stored on the laser as PL");
+    {
+        let s = r.sim.state.lock().unwrap();
+        assert_eq!((s.files.len(), s.ran.len()), (1, 0), "stored, and nothing runs by itself");
+        let f = pilight_core::ruida_job::read(&s.files[0].1).unwrap();
+        assert!(f.ended && f.absolute);
+        assert_eq!(f.parts[0].moves.len(), 4000, "every move arrived, once");
+    }
+    r.sim.state.lock().unwrap().press_start(0.8);
+    r.wait("laser-console", "The job is running.");
+    r.wait("laser-console", "The job ended after");
+    r.end();
+}
+
+#[test]
+fn on_usb_jogs_frames_pause_and_stop() {
+    let r = rig_usb(0x11, Some(0x11));
+    r.wait("laser-status", "\"hasPos\":true");
+    r.send(Cmd::Line("$J=G91 G21 X10.000 Y0 F6000".into()));
+    r.wait_for("the jog", || r.sim.state.lock().unwrap().at() == (10_000.0, 0.0));
+    r.wait("laser-status", "\"Idle\",\"x\":10.0");
+    r.send(Cmd::FrameV2(vec![(850.0, 10.0), (880.0, 10.0), (880.0, 30.0)], Box::new(laser(false)), 0.0));
+    r.wait("laser-console", "Framing done.");
+    r.send(Cmd::JobV2(job(3), Box::new(laser(true)), 0.0, String::new()));
+    r.wait("laser-console", "The job is running.");
+    r.send(Cmd::Realtime(b'!'));
+    r.wait("laser-status", "\"Hold\"");
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "Stopped.");
+    let s = r.sim.state.lock().unwrap();
+    assert_eq!(s.ran.len(), 1);
+    assert!(s.orders.ends_with(&[vec![0xD8, 0x02], vec![0xD8, 0x01]]), "{:02x?}", s.orders);
+    drop(s);
+    r.end();
+}
+
+#[test]
+fn on_usb_the_key_is_never_guessed() {
+    // a controller on another key doesn't answer key 88, and PiLight sends nothing else: it says where to choose it
+    let (sim, end) = Sim::usb(0x11, (900.0, 600.0));
+    let e = usb_link(Box::new(end), "/dev/cu.usbserial-test", None).err().unwrap();
+    assert!(e.contains("No Ruida answered on /dev/cu.usbserial-test") && e.contains("Controller key"), "{e}");
+    assert!(sim.state.lock().unwrap().orders.is_empty() && sim.state.lock().unwrap().files.is_empty());
+    // nothing at all on the port
+    let (sim, end) = Sim::usb(0x88, (900.0, 600.0));
+    sim.state.lock().unwrap().deaf = true;
+    let e = usb_link(Box::new(end), "/dev/cu.usbserial-test", None).err().unwrap();
+    assert!(e.contains("didn't answer"), "{e}");
+}
+
+#[test]
+fn on_usb_a_stop_that_is_not_heard_is_shown_at_once() {
+    let r = rig_usb(0x88, None);
+    r.sim.state.lock().unwrap().deaf = true;
+    r.send(Cmd::Stop);
+    r.wait("laser-alert", "Stop it at the laser now");
     r.end();
 }
