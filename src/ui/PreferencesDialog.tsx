@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { getState, setState, useStore } from "../lib/store";
 import { DEFAULT_PREFS, getPrefs, setPrefs, type Prefs } from "../lib/prefs";
 import { setUnits } from "../lib/actions";
-import { speedUnitFor, type Units } from "../lib/units";
-import { Num, Segmented, Toggle, PopSelect } from "./fields";
+import type { SpeedTime, Units } from "../lib/units";
+import { Num, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { FontPicker } from "./FontPicker";
 import { invoke } from "@tauri-apps/api/core";
 import { allThemes, applyTheme, loadCustomThemes, prefTheme, resolveTheme, themeFileJson, themePair, themeProblems, useThemeSeq, type Theme } from "../lib/themes";
@@ -105,15 +105,12 @@ export function PreferencesDialog() {
                   <section>
                     <h3>Units</h3>
                     <Segmented<Units> value={units} onChange={setU} options={[["mm", "Millimeters"], ["in", "Inches"]]} />
-                    {/* per second or per minute, named in the length unit picked above */}
-                    <div className="field">
-                      <span className="field-label">Speed</span>
-                      <Segmented<"s" | "min">
-                        value={speedUnitFor(units, p.speedTime).endsWith("/min") ? "min" : "s"}
-                        onChange={(speedTime) => up({ speedTime })}
-                        options={[["s", `${units}/s`, "Per second"], ["min", `${units}/min`, "Per minute"]]}
-                      />
-                    </div>
+                    <Select<SpeedTime> label="Speed units" value={p.speedTime} onChange={(speedTime) => up({ speedTime })} options={[
+                      ["auto", "Follow length units (automatic)"],
+                      ["mm/s", "Millimeters per second (mm/s)"], ["mm/min", "Millimeters per minute (mm/min)"],
+                      ["in/s", "Inches per second (in/s)"], ["in/min", "Inches per minute (in/min)"],
+                      ["s", "Follow length units (per second)"], ["min", "Follow length units (per minute)"],
+                    ]} />
                   </section>
                 </div>
                 <div className="prefs-col">

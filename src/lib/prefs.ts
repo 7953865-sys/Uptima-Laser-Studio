@@ -1,3 +1,4 @@
+import { speedTimeIsValid, type SpeedTime } from "./units";
 // Preferences (PiLight ▸ Preferences…): how the editor behaves, kept between
 // runs. Machine-specific settings live in Laser Settings instead.
 import { useSyncExternalStore } from "react";
@@ -44,8 +45,8 @@ export interface Prefs {
   /** …and may home, jog, frame and turn the rotary (laser off) */
   mcpAllowMotion: boolean;
   // units & grid
-  /** speeds per second or per minute ("auto": mm/s with millimeters, in/min with inches); see units.ts */
-  speedTime: "auto" | "s" | "min";
+  /** Display speeds in a fixed unit or follow the chosen length unit. */
+  speedTime: SpeedTime;
   showGrid: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
   snapGridDefault: boolean;
@@ -123,7 +124,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
   const was = (k: string) => (typeof r[k] === "string" ? (r[k] as string) : "");
   if (p.theme === "light") p.theme = was("themeLight") || "pilight";
   if (p.theme === "dark") p.theme = was("themeDark") || "pilight-dark";
-  if (!["auto", "s", "min"].includes(p.speedTime)) p.speedTime = "auto";
+  if (!speedTimeIsValid(p.speedTime)) p.speedTime = "auto";
   if (!p.customKeys || Array.isArray(p.customKeys)) p.customKeys = {};
   p.customKeys = Object.fromEntries(Object.entries(p.customKeys).filter(([k, v]) => typeof k === "string" && typeof v === "string"));
   p.eraserSize = Number.isFinite(p.eraserSize) ? Math.min(200, Math.max(4, p.eraserSize)) : 20;

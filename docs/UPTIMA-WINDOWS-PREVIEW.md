@@ -5,11 +5,23 @@ This Windows preview is based on PiLight 0.27.2. It uses its own application ide
 ## Prepare a tumbler job
 
 1. Open a copy of a LightBurn project or import its artwork. To simulate a specific machine, choose a profile by model or use **Set it up myself** to import a LightBurn device file. This creates a preview profile.
-2. Select the artwork and open **Tumbler Fit** on the top toolbar. Measure the outside diameter where the artwork will sit and the usable length along the tumbler. Enter the portion of one revolution you want to use. For example, 90° is one quarter of the circumference.
+2. Select the artwork and open **Tools → Tumbler Fit**. Measure the outside diameter where the artwork will sit and the usable length along the tumbler. Enter the portion of one revolution you want to use. For example, 90° is one quarter of the circumference.
 3. Compare the selected artwork with the available band. **Shrink artwork to fit** keeps the aspect ratio and center and can be undone. The centered outline shows the artwork's size. Set its actual position on the design canvas.
 4. Use **Open Virtual Laser** to preview the job. For a physical job, use **File → Export Artwork as SVG** and import the SVG into LightBurn. Set or verify rotary position, layer settings, and artwork orientation in LightBurn before running it.
 
-The fit calculation assumes a straight cylindrical band. LightBurn handles Taper Warp for tapered rotary jobs.
+The fit calculation assumes a straight cylindrical band. Use **Tools → Taper Warp** for a tapered band on a chuck rotary.
+
+## Set dimensions and speed units
+
+Open **Preferences → General → Units**. Choose **Inches** for dimensions, then **Millimeters per second (mm/s)** or **Millimeters per minute (mm/min)** in **Speed units**. The existing **Follow length units** choices preserve PiLight's original behavior. The Tumbler Fit, Taper Warp, Cylinder Correction and IndexX dialogs follow the selected dimension units. IndexX converts linear travel, fixture spacing and steps per unit together.
+
+## Warp artwork for a tapered tumbler
+
+1. Select vector artwork and open **Tools → Taper Warp**. Measure the outside diameter at each end of the engraving band and the distance between those measurements along the rotary axis. Use a band with a straight, even taper.
+2. Set where the tumbler's top is in the artwork. Center it along the band or enter the distance from the measured top. Enter a minimum gap at the seam in degrees. Compare the original and warped outlines and check the spacing at both ends.
+3. **Save warped SVG** exports a separate file at the reference scale. Open it in LightBurn with the displayed chuck diameter and matching rotary axis. Set the artwork position, layer parameters and focus in LightBurn. Apply Taper Warp only once per design. Verify the result on a practice blank before using it for a production job.
+
+The model uses the largest measured diameter as the reference and scales each outline row using its local diameter. It assumes a chuck rotary and a linear taper. The export carries vector outlines and physical dimensions. LightBurn handles marking and layer settings. [LightBurn Taper Warp](https://docs.lightburnsoftware.com/latest/Reference/TaperWarp/) · [Galvo rotary setup](https://docs.lightburnsoftware.com/latest/Reference/RotaryMode/RotaryModeGalvo/)
 
 ## Preview stationary Cylinder Correction
 
@@ -17,7 +29,7 @@ Select vector artwork on the flat canvas and open **Cylinder Correction**. Enter
 
 ## Plan IndexX jobs
 
-The **IndexX Table** toolbar button opens a preview for a linear table. Enter the available travel in the working direction, starting at the first mark. Use the LightBurn Repeat Marking external-axis profile for the fixture pitch, count and optional step conversion. The separate chuck rotary setup uses rotational units.
+**Tools → IndexX Table** opens a preview for a linear table. Enter the available travel in the working direction, starting at the first mark. Use the LightBurn Repeat Marking external-axis profile for the fixture pitch, count and optional step conversion. The separate chuck rotary setup uses rotational units.
 
 - **Repeat marking** shows one stop per fixture, including position, settling pause and an optional return to the first station.
 - **Shuttle batches** alternate directions, with an operator reload between passes. The last station of one pass is the first station of the next.
@@ -46,4 +58,4 @@ npm.cmd run tauri -- build --bundles nsis
 
 Tauri writes the installer into `target/release/bundle/nsis/`.
 
-The preview tests run on Node.js 22.18 or newer with `node --test scripts/test-tumbler-fit.mjs scripts/test-cylinder-correction.mjs scripts/test-indexx-plan.mjs scripts/test-lightburn-bridge.mjs`.
+The preview tests run on Node.js 22.18 or newer with `node --test scripts/test-tumbler-fit.mjs scripts/test-cylinder-correction.mjs scripts/test-indexx-plan.mjs scripts/test-lightburn-bridge.mjs scripts/test-taper-warp.mjs scripts/test-speed-units.mjs`.

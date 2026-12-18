@@ -44,23 +44,20 @@ export function TumblerFitDialog({ open, onClose }: { open: boolean; onClose: ()
   };
 
   return (
-    <dialog className="tumbler-fit" ref={dialog} aria-labelledby="tumbler-fit-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <dialog className="modal tumbler-fit" ref={dialog} aria-labelledby="tumbler-fit-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <header>
-        <div>
-          <h2 id="tumbler-fit-title">Tumbler Fit</h2>
-          <p>Check selected artwork against a measured band on a straight-sided tumbler.</p>
-        </div>
+        <h2 id="tumbler-fit-title">Tumbler Fit</h2>
         <button type="button" className="icon-btn" aria-label="Close Tumbler Fit" onClick={onClose}>×</button>
       </header>
       <div className="tumbler-fit-body">
         <div className="tumbler-fit-fields">
-          <label>Outside diameter ({units})
+          <label className="field"><span className="field-label">Outside diameter ({units})</span>
             <input type="number" min="0" step="any" value={shown("diameter", units)} onChange={(e) => setMeasure("diameter", e.target.value)} />
           </label>
-          <label>Usable length along tumbler ({units})
+          <label className="field"><span className="field-label">Usable length along tumbler ({units})</span>
             <input type="number" min="0" step="any" value={shown("length", units)} onChange={(e) => setMeasure("length", e.target.value)} />
           </label>
-          <label>Wrap angle (°)
+          <label className="field"><span className="field-label">Wrap angle (°)</span>
             <input type="number" min="0" max="360" step="any" value={sweep} onChange={(e) => setSweep(e.target.value)} />
           </label>
           <p>{rotary ? "Rotary canvas uses Y around the tumbler and X along it." : "Flat artwork uses X around the tumbler and Y along it."}</p>
@@ -76,7 +73,7 @@ export function TumblerFitDialog({ open, onClose }: { open: boolean; onClose: ()
         </div>
       </div>
       <footer>
-        <p>For physical engraving, export the artwork as SVG and use your verified LightBurn settings.</p>
+        <p className="muted-text">For physical engraving, export the artwork as SVG and use your verified LightBurn settings.</p>
         <button type="button" className="btn primary" disabled={scale === null || scale >= 1} onClick={shrink}>Shrink artwork to fit</button>
       </footer>
     </dialog>

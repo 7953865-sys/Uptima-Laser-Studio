@@ -50,25 +50,22 @@ export function CylinderCorrectionDialog({ open, onClose }: { open: boolean; onC
   }, [open]);
 
   return (
-    <dialog className="tumbler-fit" ref={dialog} aria-labelledby="cylinder-preview-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <dialog className="modal tumbler-fit" ref={dialog} aria-labelledby="cylinder-preview-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <header>
-        <div>
-          <h2 id="cylinder-preview-title">Cylinder Correction Preview</h2>
-          <p>Compare outlines for a stationary, straight-sided tumbler centered under a galvo.</p>
-        </div>
+        <h2 id="cylinder-preview-title">Cylinder Correction</h2>
         <button type="button" className="icon-btn" aria-label="Close Cylinder Correction Preview" onClick={onClose}>×</button>
       </header>
       <div className="tumbler-fit-body">
         <div className="tumbler-fit-fields">
           <Num label="Object diameter" unit="mm" min={0} value={diameter} onChange={setDiameter} spin={false} blank={0} />
           <Num label="Mirror distance" unit="mm" min={0} value={mirrorDistance} onChange={setMirrorDistance} spin={false} blank={0} />
-          <label>Curves along
+          <label className="field"><span className="field-label">Curves along</span>
             <select value={axis} onChange={(event) => setAxis(event.target.value === "y" ? "y" : "x")}>
               <option value="x">X · across the canvas</option>
               <option value="y">Y · down the canvas</option>
             </select>
           </label>
-          <p>Mirror distance is from the galvo mirrors to the near surface of the tumbler.</p>
+          <p className="muted-text">For stationary, straight-sided tumblers. Measure from the galvo mirrors to the near surface.</p>
         </div>
         <div className="tumbler-fit-results">
           {correction?.corrected && artwork && <>
@@ -79,7 +76,7 @@ export function CylinderCorrectionDialog({ open, onClose }: { open: boolean; onC
           {artwork?.hasImages && <p>Only vector outlines are shown. Images and filled scan paths are omitted.</p>}
         </div>
       </div>
-      <footer><p>For live marking, use Cylinder Correction in LightBurn. This preview models geometry only. Lens focus and field calibration require the actual machine.</p></footer>
+      <footer><p className="muted-text">For live marking, use Cylinder Correction in LightBurn. Set focus and field calibration on the actual machine.</p></footer>
     </dialog>
   );
 }

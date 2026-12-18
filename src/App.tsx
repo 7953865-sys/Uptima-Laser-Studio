@@ -17,6 +17,7 @@ import { Toolbars } from "./ui/Toolbars";
 import { TumblerFitDialog } from "./ui/TumblerFitDialog";
 import { CylinderCorrectionDialog } from "./ui/CylinderCorrectionDialog";
 import { IndexXDialog } from "./ui/IndexXDialog";
+import { TaperWarpDialog } from "./ui/TaperWarpDialog";
 import { MenuIcon } from "./ui/MenuIcon";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
@@ -112,7 +113,7 @@ function textSelected() {
 }
 
 export default function App() {
-  const [productionTool, setProductionTool] = useState<"fit" | "cylinder" | "indexx" | null>(null);
+  const [productionTool, setProductionTool] = useState<"fit" | "cylinder" | "taper" | "indexx" | null>(null);
   const view = useStore((s) => s.view);
   const tool = useStore((s) => s.tool);
   const toast = useStore((s) => s.toast);
@@ -239,7 +240,15 @@ export default function App() {
             refreshXtoolField().catch(() => {});
         }),
       ),
-      events.menu(handleMenu),
+      events.menu((id) => {
+        switch (id) {
+          case "tools.tumblerFit": return setProductionTool("fit");
+          case "tools.cylinderCorrection": return setProductionTool("cylinder");
+          case "tools.taperWarp": return setProductionTool("taper");
+          case "tools.indexX": return setProductionTool("indexx");
+          default: return handleMenu(id);
+        }
+      }),
     ];
     const dd = getCurrentWebview().onDragDropEvent(async (e) => {
       if (e.payload.type !== "drop") return;
@@ -371,11 +380,6 @@ export default function App() {
       {/* the logo leads the first toolbar row (it doesn't move) */}
       <Toolbars
         lead={<button type="button" className="btn ghost brand" title="About Uptima Laser Studio" onClick={() => setState({ aboutOpen: true })}>Uptima Laser Studio</button>}
-        trail={<>
-          <button type="button" className="btn small" onClick={() => setProductionTool("fit")}>Tumbler Fit</button>
-          <button type="button" className="btn small" onClick={() => setProductionTool("cylinder")}>Cylinder Correction</button>
-          <button type="button" className="btn small" onClick={() => setProductionTool("indexx")}>IndexX Table</button>
-        </>}
       />
 
       <div className="body">
@@ -428,6 +432,7 @@ export default function App() {
       <TumblerFitDialog open={productionTool === "fit"} onClose={() => setProductionTool(null)} />
       <IndexXDialog open={productionTool === "indexx"} onClose={() => setProductionTool(null)} onCylinder={() => setProductionTool("cylinder")} />
       <CylinderCorrectionDialog open={productionTool === "cylinder"} onClose={() => setProductionTool(null)} />
+      <TaperWarpDialog open={productionTool === "taper"} onClose={() => setProductionTool(null)} />
       <AddLaserWizard />
       <RestoreLaserDialog />
       <LaserDeviceEditorWindow />

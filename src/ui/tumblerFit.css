@@ -1,33 +1,22 @@
-.tumbler-fit {
-  width: min(660px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+dialog.modal.tumbler-fit {
+  width: 660px;
   padding: 0;
   color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
 }
-.tumbler-fit::backdrop { background: rgb(0 0 0 / 55%); }
-.tumbler-fit header, .tumbler-fit footer {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
-}
-.tumbler-fit h2, .tumbler-fit p { margin: 0; }
-.tumbler-fit h2 { margin-bottom: 6px; }
-.tumbler-fit p { color: var(--muted); line-height: 1.45; }
+dialog.modal.tumbler-fit:not([open]) { display: none; }
+.tumbler-fit::backdrop { background: var(--scrim); }
+.tumbler-fit p { margin: 0; line-height: 1.45; }
 .tumbler-fit-body {
   display: grid;
-  grid-template-columns: minmax(140px, 2fr) minmax(200px, 3fr);
-  gap: 20px;
-  padding: 16px 20px;
-  border-block: 1px solid var(--line);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
 }
-.tumbler-fit-fields { display: grid; align-content: start; gap: 12px; }
-.tumbler-fit-fields label { display: grid; gap: 5px; }
+.tumbler-fit-fields { display: grid; align-content: start; gap: 8px; }
+.tumbler-fit-fields .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tumbler-fit-fields input { width: 100%; min-width: 0; }
+.tumbler-fit-fields input[type="checkbox"] { width: auto; }
 .tumbler-fit-results { min-width: 0; }
 .tumbler-fit-results dl {
   display: grid;
@@ -41,20 +30,18 @@
   display: block;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--inset);
+  background: var(--well);
 }
 .tumbler-fit-empty { min-height: 110px; padding: 16px; color: var(--muted); }
 .tumbler-fit-band { fill: var(--panel-2); stroke: var(--muted); }
 .tumbler-fit-art { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 3; }
 .tumbler-fit-art.over { stroke: var(--danger); }
 .tumbler-fit footer .btn { flex: none; }
-.indexx-plan { width: min(760px, calc(100vw - 32px)); }
-.indexx-plan .indexx-toggle { display: flex; align-items: center; gap: 7px; }
-.indexx-toggle input { width: auto; }
+dialog.modal.indexx-plan { width: 760px; }
 .indexx-results > p { margin-bottom: 10px; }
 .indexx-track { max-height: 80px; }
 .indexx-control { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 520px) {
   .tumbler-fit-body { grid-template-columns: 1fr; }
-  .tumbler-fit footer { flex-wrap: wrap; }
+  .modal.tumbler-fit > footer { flex-wrap: wrap; }
 }
